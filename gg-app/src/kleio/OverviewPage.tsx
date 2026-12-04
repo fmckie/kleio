@@ -8,6 +8,7 @@
 // OverviewMoments.tsx.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isSessionLost, onSessionRenewed, reconnectingWords } from "../session-renewal";
 import {
   ArrowClockwiseIcon,
   BrainIcon,
@@ -188,6 +189,8 @@ export function OverviewPage({
     asked.current = now;
     setTick((t) => t + 1);
   }, []);
+  // The host restarted and this window's session is back: read it all again.
+  useEffect(() => onSessionRenewed(() => setTick((t) => t + 1)), []);
   useEffect(() => {
     const back = (): void => again(false);
     window.addEventListener("focus", back);
@@ -276,16 +279,18 @@ export function OverviewPage({
       ? CHECKING
       : models.length > 0
         ? { mark: "ok", status: list(models) }
-        : auth instanceof Error
-          ? couldnt(auth, [])
-          : auth.error
-            ? { mark: "fault", status: "Couldn't read your AI providers" }
-            : lostKey
-              ? {
-                  mark: "fault",
-                  status: `${lostKey.apiKeyLabel ?? lostKey.label} refused your key`,
-                }
-              : { mark: "unset", status: "Needs an AI provider" }),
+        : isSessionLost(auth instanceof Error ? auth : auth.error)
+          ? { mark: "waiting", status: reconnectingWords(hostName) }
+          : auth instanceof Error
+            ? couldnt(auth, [])
+            : auth.error
+              ? { mark: "fault", status: "Couldn't read your AI providers" }
+              : lostKey
+                ? {
+                    mark: "fault",
+                    status: `${lostKey.apiKeyLabel ?? lostKey.label} refused your key`,
+                  }
+                : { mark: "unset", status: "Needs an AI provider" }),
   };
 
   const voice_: Row = {

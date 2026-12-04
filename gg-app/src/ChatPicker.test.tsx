@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   arrangeAllWindows,
   deleteChat,
   focusWindowByOffset,
-  getSettings,
-  listSessions,
+  readSessions,
+  readSettings,
   restoreTarget,
   selectWorkspace,
   waitForReady,
   type RecentSession,
 } from "./agent";
 import { ChatPicker } from "./ChatPicker";
+import { announceSessionRenewed } from "./session-renewal";
 import phoneCss from "./kleio/kleio-phone.css?raw";
 import themeCss from "./kleio/kleio-theme.css?raw";
 import chromeCss from "./kleio/kleio-chrome.css?raw";
@@ -21,8 +22,8 @@ vi.mock("./agent", () => ({
   arrangeAllWindows: vi.fn(),
   deleteChat: vi.fn(),
   focusWindowByOffset: vi.fn(),
-  getSettings: vi.fn(),
-  listSessions: vi.fn(),
+  readSessions: vi.fn(),
+  readSettings: vi.fn(),
   restoreTarget: vi.fn(),
   selectWorkspace: vi.fn(),
   waitForReady: vi.fn(),
@@ -33,11 +34,13 @@ vi.mock("./WindowLayoutButton", () => ({
 }));
 
 const deleteChatMock = vi.mocked(deleteChat);
-const getSettingsMock = vi.mocked(getSettings);
-const listSessionsMock = vi.mocked(listSessions);
+const readSettingsMock = vi.mocked(readSettings);
+const readSessionsMock = vi.mocked(readSessions);
 const restoreTargetMock = vi.mocked(restoreTarget);
 const selectWorkspaceMock = vi.mocked(selectWorkspace);
 const waitForReadyMock = vi.mocked(waitForReady);
+
+const copyEmpty = "No previous chats yet.";
 
 const session: RecentSession = {
   id: "chat-1",
@@ -55,9 +58,12 @@ afterEach(() => {
 
 describe("ChatPicker", () => {
   it("loads sessions from projectsRoot and resumes them in chat mode", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
     selectWorkspaceMock.mockResolvedValue();
     const onChosen = vi.fn();
 
@@ -65,7 +71,7 @@ describe("ChatPicker", () => {
 
     expect(await screen.findByText("Plan my week")).toBeDefined();
     expect(waitForReadyMock).toHaveBeenCalledOnce();
-    expect(listSessionsMock).toHaveBeenCalledWith("/workspaces", "all");
+    expect(readSessionsMock).toHaveBeenCalledWith("/workspaces", "all");
 
     fireEvent.click(screen.getByText("Plan my week"));
     await waitFor(() => {
@@ -80,9 +86,12 @@ describe("ChatPicker", () => {
   });
 
   it("leaves window shortcuts to App's one listener, so a press acts once", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
     render(<ChatPicker onChosen={vi.fn()} />);
     await screen.findByText(session.preview);
     fireEvent.keyDown(window, { key: "`", code: "Backquote", metaKey: true });
@@ -92,9 +101,12 @@ describe("ChatPicker", () => {
   });
 
   it("starts a new chat without a resume path", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([]);
+    readSessionsMock.mockResolvedValue([]);
     selectWorkspaceMock.mockResolvedValue();
 
     render(<ChatPicker onChosen={vi.fn()} />);
@@ -107,9 +119,12 @@ describe("ChatPicker", () => {
   });
 
   it("starts a new chat with the initially active agent", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([]);
+    readSessionsMock.mockResolvedValue([]);
     selectWorkspaceMock.mockResolvedValue();
 
     render(<ChatPicker onChosen={vi.fn()} initialAgent="research" />);
@@ -117,7 +132,7 @@ describe("ChatPicker", () => {
     fireEvent.click(newChatButtons[0]);
 
     await waitFor(() => {
-      expect(listSessionsMock).toHaveBeenCalledWith("/workspaces", "all");
+      expect(readSessionsMock).toHaveBeenCalledWith("/workspaces", "all");
       expect(selectWorkspaceMock).toHaveBeenCalledWith(
         "chat",
         "/workspaces",
@@ -129,16 +144,19 @@ describe("ChatPicker", () => {
   });
 
   it("opens Motion in its own folder and lists only Motion sessions", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces/", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces/", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([]);
+    readSessionsMock.mockResolvedValue([]);
     selectWorkspaceMock.mockResolvedValue();
     const onChosen = vi.fn();
 
     render(<ChatPicker mode="motion" onChosen={onChosen} />);
 
     expect(await screen.findByText("No motion sessions yet.")).toBeDefined();
-    expect(listSessionsMock).toHaveBeenCalledWith("/workspaces/Kleio Motion", "motion");
+    expect(readSessionsMock).toHaveBeenCalledWith("/workspaces/Kleio Motion", "motion");
     fireEvent.click(screen.getAllByRole("button", { name: "+ New video" })[0]);
     await waitFor(() => {
       expect(selectWorkspaceMock).toHaveBeenCalledWith(
@@ -152,7 +170,10 @@ describe("ChatPicker", () => {
   });
 
   it("shows a clear prerequisite error when projectsRoot is unavailable", async () => {
-    getSettingsMock.mockResolvedValue(null);
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "", configured: false },
+    });
 
     render(<ChatPicker onChosen={vi.fn()} />);
 
@@ -163,10 +184,65 @@ describe("ChatPicker", () => {
     expect(selectWorkspaceMock).not.toHaveBeenCalled();
   });
 
-  it("deletes a chat after X then Delete, without opening it", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+  it("never reads a failed settings read as no projects folder", async () => {
+    readSettingsMock.mockResolvedValue({ ok: false, reconnecting: false, error: "boom" });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+
+    render(<ChatPicker onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Chats could not be loaded.")).toBeDefined();
+    expect(screen.queryByText(/Choose a projects folder/)).toBeNull();
+  });
+
+  it("says it is reconnecting while the host restarts, then reads again", async () => {
+    readSettingsMock.mockResolvedValue({
+      ok: false,
+      reconnecting: true,
+      error: "host settings: unknown session",
+    });
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockResolvedValue([session]);
+
+    render(<ChatPicker onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Reconnecting to your host…")).toBeDefined();
+    expect(screen.queryByText(/Choose a projects folder/)).toBeNull();
+    expect(screen.queryByText(/unknown session/)).toBeNull();
+    expect((screen.getByRole("button", { name: "+ New chat" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    act(() => announceSessionRenewed());
+
+    expect(await screen.findByText("Plan my week")).toBeDefined();
+    expect(screen.queryByText("Reconnecting to your host…")).toBeNull();
+  });
+
+  it("says it is reconnecting when the chat list meets the forgotten session", async () => {
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockRejectedValue("unknown session");
+
+    render(<ChatPicker onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Reconnecting to your host…")).toBeDefined();
+    expect(screen.queryByText(copyEmpty)).toBeNull();
+  });
+
+  it("deletes a chat after X then Delete, without opening it", async () => {
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockResolvedValue([session]);
     deleteChatMock.mockResolvedValue({ ok: true });
 
     render(<ChatPicker onChosen={vi.fn()} />);
@@ -182,9 +258,12 @@ describe("ChatPicker", () => {
   });
 
   it("deletes when Delete is pressed in WebKit, which blurs a pressed button", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
     deleteChatMock.mockResolvedValue({ ok: true });
 
     render(<ChatPicker onChosen={vi.fn()} />);
@@ -199,9 +278,12 @@ describe("ChatPicker", () => {
   });
 
   it("keeps the row and shows the error when deleting fails", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
     deleteChatMock.mockResolvedValue({
       ok: false,
       error: "This chat is open in a window. Close it there first.",
@@ -219,9 +301,12 @@ describe("ChatPicker", () => {
   });
 
   it("cancels the confirm with Escape", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
 
     render(<ChatPicker onChosen={vi.fn()} />);
 
@@ -237,9 +322,12 @@ describe("ChatPicker", () => {
   });
 
   it("shows no delete control in Motion mode", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([session]);
+    readSessionsMock.mockResolvedValue([session]);
 
     render(<ChatPicker mode="motion" onChosen={vi.fn()} />);
 
@@ -248,9 +336,12 @@ describe("ChatPicker", () => {
   });
 
   it("titles an image-only chat Image, not the saved file's path", async () => {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue([
+    readSessionsMock.mockResolvedValue([
       {
         ...session,
         preview: "[Image saved at /workspaces/.gg/uploads/mhj2k3l0-Screenshot_2026-11-03_at_10.15",
@@ -274,9 +365,12 @@ describe("the Chats browser", () => {
   };
 
   function ready(sessions: RecentSession[]): void {
-    getSettingsMock.mockResolvedValue({ projectsRoot: "/workspaces", configured: true });
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
     waitForReadyMock.mockResolvedValue();
-    listSessionsMock.mockResolvedValue(sessions);
+    readSessionsMock.mockResolvedValue(sessions);
   }
 
   it("draws a row's delete, its confirm and the empty list's button flat", async () => {

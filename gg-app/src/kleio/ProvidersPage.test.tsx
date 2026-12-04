@@ -11,6 +11,7 @@ import type {
 } from "../agent";
 import { SettingsHeaderProvider } from "../settings-header";
 import { ProvidersPage } from "./ProvidersPage";
+import { announceSessionRenewed } from "../session-renewal";
 
 const listeners = vi.hoisted(() => new Set<(e: SidecarEvent) => void>());
 const native = vi.hoisted(() => ({
@@ -145,6 +146,22 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe("ProvidersPage after the host restarts", () => {
+  it("says it is reconnecting, never the raw words, then shows the providers", async () => {
+    native.authStatusWithError.mockResolvedValue({ providers: [], error: "unknown session" });
+    await renderPage();
+
+    expect(within(addSection()).getByText("Reconnecting to mac-mini-1…")).toBeDefined();
+    expect(screen.queryByText(/unknown session/)).toBeNull();
+
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    await act(async () => announceSessionRenewed());
+
+    await waitFor(() => expect(connectedList()).not.toBeNull());
+    expect(screen.queryByText("Reconnecting to mac-mini-1…")).toBeNull();
+  });
 });
 
 describe("ProvidersPage across windows", () => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   authStatusWithError,
   getLocalModels,
@@ -25,6 +25,7 @@ import {
 } from "./kleioApi";
 import type * as KleioApi from "./kleioApi";
 import type { Diagnosis } from "./connectionDiagnosis";
+import { announceSessionRenewed } from "../session-renewal";
 import { OverviewPage, REREAD_MS, SETTLE_MS } from "./OverviewPage";
 import { takeSettingsIntent } from "./settingsIntent";
 import { useKleioRemote } from "./useKleioRemote";
@@ -806,6 +807,18 @@ describe("OverviewPage when something needs a look", () => {
     expect(mark("apps")).toBe("is-signin");
     fireEvent.click(screen.getByRole("button", { name: "Fix Apps" }));
     expect(onOpenTab).toHaveBeenCalledWith("apps");
+  });
+
+  it("says Models is reconnecting while the host restarts, then reads again", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: "unknown session" });
+    await renderPage();
+    expect(status("models")).toBe("Reconnecting to mac-mini…");
+    expect(screen.queryByText("Couldn't read your AI providers")).toBeNull();
+
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(true)], error: null });
+    await act(async () => announceSessionRenewed());
+    await waitFor(() => expect(status("models")).not.toMatch(/Reconnecting/));
+    expect(vi.mocked(authStatusWithError)).toHaveBeenCalledTimes(2);
   });
 
   it("fills only the first Fix when two rows need one", async () => {

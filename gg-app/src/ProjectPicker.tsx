@@ -4,7 +4,7 @@ import { XIcon } from "@phosphor-icons/react";
 import { theme } from "./theme";
 import {
   waitForReady,
-  listProjects,
+  readProjects,
   setProjectHidden,
   listSessions,
   selectProject,
@@ -25,6 +25,8 @@ import { HostFoldersModal } from "./HostFoldersModal";
 import { MetalButton } from "./MetalButton";
 import { useWindowFocused } from "./useWindowFocused";
 import { useKleioRemote } from "./kleio/useKleioRemote";
+import { isSessionLost, reconnectingWords, useSessionRenewals } from "./session-renewal";
+import { shortHost } from "./kleio/host-name";
 
 /**
  * Does this row point at another tool's transcript rather than a GG Coder
@@ -91,6 +93,11 @@ export function ProjectPicker({
   // Paired with a Kleio host: projects live on ITS disk, which this Mac's
   // Finder can't see, so "Open existing" lists the host's folders instead.
   const remoteHost = useKleioRemote().status?.active?.host ?? null;
+  // Why the list couldn't be read (never shown as "No projects yet.").
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Read again once the host's restarted engine has this window's session back.
+  const renewals = useSessionRenewals();
+  const [reconnecting, setReconnecting] = useState(false);
 
   const q = query.trim().toLowerCase();
   const filteredProjects = q
@@ -111,31 +118,38 @@ export function ProjectPicker({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [renewals]);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    setReconnecting(false);
     // The window's sidecar serves project discovery; wait for it before asking.
     void waitForReady()
-      .then(() => listProjects())
+      .then(() => readProjects())
       .then((p) => {
         if (cancelled) return;
         setProjects(p);
         setLoading(false);
-        // Deep-link straight to the current project's sessions when asked.
-        if (initialProjectPath) {
+        // Deep-link straight to the current project's sessions when asked
+        // (once: a read after a host restart leaves the person where they are).
+        if (initialProjectPath && renewals === 0) {
           const match = p.find((proj) => proj.path === initialProjectPath);
           if (match) openProject(match);
         }
       })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        if (isSessionLost(reason)) setReconnecting(true);
+        else setLoadError("Projects could not be loaded.");
+        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [renewals]);
 
   /**
    * Drop a project from the list and persist the decision. Removed optimistically
@@ -320,7 +334,14 @@ export function ProjectPicker({
       {!selected ? (
         <div className="picker-list">
           {loading && <ListSkeleton rows={6} />}
-          {!loading && projects.length === 0 && (
+          {!loading && (loadError || reconnecting) && (
+            <div className="picker-empty" role="status" style={{ color: theme.textMuted }}>
+              {reconnecting
+                ? reconnectingWords(remoteHost ? shortHost(remoteHost) : "your host")
+                : loadError}
+            </div>
+          )}
+          {!loading && !loadError && !reconnecting && projects.length === 0 && (
             <div className="picker-empty">
               <span style={{ color: theme.textMuted }}>No projects yet.</span>
               <span style={{ display: "flex", gap: 8 }}>

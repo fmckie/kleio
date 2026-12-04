@@ -36,6 +36,7 @@ import { shortHost } from "./host-name";
 import { KleioMark } from "./KleioMark";
 import { privateServers, type PrivateServerState } from "./privateModels";
 import { useKleioRemote } from "./useKleioRemote";
+import { isSessionLost, reconnectingWords, useSessionRenewals } from "../session-renewal";
 
 // Local-model setup and downloads are explicit actions, not startup work.
 const LocalModelsModal = lazy(() =>
@@ -110,6 +111,8 @@ export function ProvidersPage({
   }, []);
   const host = useKleioRemote().status?.active?.host;
   const hostLabel = host ? shortHost(host) : "your host";
+  // Read again once the host's restarted engine has this window's session back.
+  const renewals = useSessionRenewals();
   const openHfPull = useCallback((): void => {
     setActive(null);
     setLocalOpen(false);
@@ -152,7 +155,7 @@ export function ProvidersPage({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [renewals]);
 
   useEffect(() => {
     if (!openProvider) return;
@@ -351,9 +354,9 @@ export function ProvidersPage({
         Add a provider
       </h2>
       {error && providers.length === 0 ? (
-        // A fault, marked as one: the words say why.
-        <p className="pv-add-line is-fault" role="status">
-          {error}
+        // A fault, marked as one: the words say why. A host restart isn't one.
+        <p className={isSessionLost(error) ? "pv-add-line" : "pv-add-line is-fault"} role="status">
+          {isSessionLost(error) ? reconnectingWords(hostLabel) : error}
         </p>
       ) : toAdd.length === 0 ? (
         <p className="pv-add-line">Every cloud provider is connected.</p>

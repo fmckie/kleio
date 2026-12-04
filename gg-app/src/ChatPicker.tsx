@@ -3,8 +3,8 @@ import { XIcon } from "@phosphor-icons/react";
 import { theme } from "./theme";
 import {
   deleteChat,
-  getSettings,
-  listSessions,
+  readSessions,
+  readSettings,
   restoreTarget,
   selectWorkspace,
   waitForReady,
@@ -19,6 +19,12 @@ import { RadioButton } from "./RadioButton";
 import { WindowLayoutButton } from "./WindowLayoutButton";
 import { MetalButton } from "./MetalButton";
 import { useWindowFocused } from "./useWindowFocused";
+import {
+  isSessionLost,
+  reconnectingWords,
+  useHostLabel,
+  useSessionRenewals,
+} from "./session-renewal";
 
 interface Props {
   onChosen: (cwd: string) => void;
@@ -77,6 +83,11 @@ export function ChatPicker({
   const canDelete = mode === "chat";
   const [query, setQuery] = useState("");
   const [currentPath, setCurrentPath] = useState<string | null>(null);
+  // Re-read once the host's restarted engine has this window's session again.
+  const renewals = useSessionRenewals();
+  const hostLabel = useHostLabel();
+  // The host restarted: the folder isn't known until the session is back.
+  const [reconnecting, setReconnecting] = useState(false);
 
   useEffect(() => {
     if (!markCurrent) return;
@@ -103,17 +114,20 @@ export function ChatPicker({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    void getSettings()
-      .then(async (settings) => {
-        const projects = settings?.projectsRoot.trim() ?? "";
+    setReconnecting(false);
+    void readSettings()
+      .then(async (read) => {
+        // A failed read is not "no folder": say why, never "choose a folder".
+        if (!read.ok) throw new Error(read.reconnecting ? read.error : copy.loadError);
+        const projects = read.settings.projectsRoot.trim();
         if (!projects) throw new Error(copy.noRoot);
         if (mode !== "motion") {
           if (!cancelled) setProjectsRoot(projects);
           await waitForReady();
-          return listSessions(projects, "all");
+          return readSessions(projects, "all");
         }
         await waitForReady();
-        const motion = await resolveMotionWorkspace(projects, (cwd) => listSessions(cwd, "motion"));
+        const motion = await resolveMotionWorkspace(projects, (cwd) => readSessions(cwd, "motion"));
         if (!cancelled) setProjectsRoot(motion.root);
         return motion.sessions;
       })
@@ -121,7 +135,11 @@ export function ChatPicker({
         if (!cancelled) setSessions(recent);
       })
       .catch((reason: unknown) => {
-        if (!cancelled) {
+        if (cancelled) return;
+        if (isSessionLost(reason)) {
+          setProjectsRoot("");
+          setReconnecting(true);
+        } else {
           setError(reason instanceof Error ? reason.message : copy.loadError);
         }
       })
@@ -131,7 +149,7 @@ export function ChatPicker({
     return () => {
       cancelled = true;
     };
-  }, [copy, mode]);
+  }, [copy, mode, renewals]);
 
   function choose(session?: RecentSession): void {
     if (busy || !projectsRoot) return;
@@ -156,6 +174,7 @@ export function ChatPicker({
     });
   }
 
+  const shownError = reconnecting ? reconnectingWords(hostLabel) : error;
   const rows = sessions.map((session) => ({
     session,
     title: readableSessionTitle(session.preview) || "(no preview)",
@@ -219,7 +238,7 @@ export function ChatPicker({
       <div className="chat-browser-heading">
         <h1 className="chat-browser-title">
           {copy.title}{" "}
-          {!loading && !error && <span className="chat-browser-count">{sessions.length}</span>}
+          {!loading && !shownError && <span className="chat-browser-count">{sessions.length}</span>}
         </h1>
         <div className="chat-browser-controls">
           <label className="chat-browser-search">
@@ -254,12 +273,12 @@ export function ChatPicker({
           </div>
         )}
         {loading && <ListSkeleton rows={5} />}
-        {!loading && error && (
+        {!loading && shownError && (
           <div className="picker-empty" style={{ color: theme.textMuted }}>
-            {error}
+            {shownError}
           </div>
         )}
-        {!loading && !error && sessions.length === 0 && (
+        {!loading && !shownError && sessions.length === 0 && (
           <div className="picker-empty">
             <span style={{ color: theme.textMuted }}>{copy.empty}</span>
             <MetalButton
@@ -272,12 +291,12 @@ export function ChatPicker({
             </MetalButton>
           </div>
         )}
-        {!loading && !error && sessions.length > 0 && shown.length === 0 && (
+        {!loading && !shownError && sessions.length > 0 && shown.length === 0 && (
           <p className="chat-browser-none" role="status">
             {copy.noMatch}
           </p>
         )}
-        {!loading && !error && shown.length > 0 && (
+        {!loading && !shownError && shown.length > 0 && (
           <ul className="chat-browser-list">
             {shown.map(({ session, title }) => {
               const current = currentPath !== null && session.path === currentPath;
