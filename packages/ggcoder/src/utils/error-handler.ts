@@ -1,4 +1,5 @@
 import chalk from "chalk";
+import { providerName } from "@kleio/ai";
 import { KLEIO_PRODUCT_PROFILE } from "@kleio/core";
 
 const LOGIN_COMMAND = `${KLEIO_PRODUCT_PROFILE.coder.preferredCommand} login`;
@@ -34,7 +35,12 @@ export function formatUserError(err: unknown): string {
     /invalid.*key/.test(lowerMsg) ||
     /invalid.*token/.test(lowerMsg)
   ) {
-    return chalk.red(`Session expired or invalid. Run "${LOGIN_COMMAND}" to re-authenticate.`);
+    const name = providerName(provider);
+    return chalk.red(
+      name
+        ? `${name} refused your sign-in or key. Run "${LOGIN_COMMAND}" to re-authenticate.`
+        : `Session expired or invalid. Run "${LOGIN_COMMAND}" to re-authenticate.`,
+    );
   }
 
   // Billing/quota errors (GLM returns 429 for these)
@@ -87,6 +93,13 @@ export function formatUserError(err: unknown): string {
     const modelHint = modelMatch ? ` (${modelMatch[1]})` : "";
     return chalk.red(
       `${name} does not recognize the requested model${modelHint}. It may not exist or your account may not have access. Check the model name and your account permissions.`,
+    );
+  }
+
+  if (statusCode === 403) {
+    const name = displayProvider(provider);
+    return chalk.red(
+      `${name} refused this request (403). Check your account's access, or use another provider.`,
     );
   }
 
@@ -162,18 +175,7 @@ function extractErrorInfo(err: unknown): ErrorInfo {
 }
 
 function displayProvider(provider: string | undefined): string {
-  switch (provider) {
-    case "anthropic":
-      return "Anthropic";
-    case "openai":
-      return "OpenAI";
-    case "glm":
-      return "Z.AI (GLM)";
-    case "moonshot":
-      return "Moonshot";
-    default:
-      return "The provider";
-  }
+  return providerName(provider) ?? "The provider";
 }
 
 function extractPath(message: string): string | undefined {

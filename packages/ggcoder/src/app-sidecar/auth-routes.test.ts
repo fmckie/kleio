@@ -181,6 +181,14 @@ describe("a key the provider refused, set aside on the host", () => {
   it("says when the provider can't be asked, or nothing is set aside", async () => {
     await setAside("sakana");
     expect((await post("/auth/key/recheck", { provider: "sakana" })).json.result).toBe("no_check");
+    // A MiniMax pay-as-you-go key: its balance endpoint can't tell a good key from a bad one.
+    await auth.setCredentials("minimax", {
+      accessToken: "sk-api-payg",
+      refreshToken: "",
+      expiresAt: Date.now() + 60_000,
+    });
+    await auth.setAsideRejectedApiKey("minimax", { status: 401 });
+    expect((await post("/auth/key/recheck", { provider: "minimax" })).json.result).toBe("no_check");
     expect((await post("/auth/key/recheck", { provider: "deepseek" })).json.result).toBe("missing");
     expect(checkApiKey).not.toHaveBeenCalled();
   });

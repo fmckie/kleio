@@ -143,6 +143,8 @@ export interface SessionRouteContext {
       keyState?: "unchecked" | "refused";
       /** When the set-aside key was refused (ms). */
       keyRefusedAt?: number;
+      /** False when no check can tell anything about the set-aside key. */
+      keyCheckable?: boolean;
       /** Which kind of key was refused, for a provider with more than one. */
       keyRefusedVariant?: string;
     })[];
