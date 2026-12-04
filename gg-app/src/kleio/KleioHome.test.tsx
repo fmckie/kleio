@@ -8,6 +8,8 @@ import { KleioHome } from "./KleioHome";
 import { setVoiceReady } from "./VoiceMode";
 import { shortHost } from "./host-name";
 import type * as VoiceCall from "./voiceCall";
+import { startCall } from "./voiceCall";
+import { briefMe } from "./BriefPanel";
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn(async () => "0.73.2") }));
 vi.mock("../HomeDither", () => ({
@@ -19,7 +21,9 @@ const voice = vi.hoisted(() => ({ open: false }));
 vi.mock("./voiceCall", async (importOriginal) => ({
   ...(await importOriginal<typeof VoiceCall>()),
   useCallOpen: () => voice.open,
+  startCall: vi.fn(async () => undefined),
 }));
+vi.mock("./BriefPanel", () => ({ briefMe: vi.fn(async () => undefined) }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 vi.mock("./assets/kleio-mark.png", () => ({ default: "kleio-mark.png" }));
 vi.mock("./useKleioRemote", () => ({
@@ -180,6 +184,57 @@ describe("KleioHome", () => {
     expect(talk.getAttribute("title")).toBe(
       "Talk to Kleio: ask what's happening, or plan something out (⌘⇧B)",
     );
+    act(() => setVoiceReady(false));
+  });
+
+  it("calls it Voice agent without voice set up too, and says what it needs instead of briefing", async () => {
+    const p = renderHome();
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    // The host's answer (no voice) can land late; set it until it holds.
+    const talk = await waitFor(() => {
+      act(() => setVoiceReady(false));
+      const plate = screen.getByRole("button", { name: "Voice agent" });
+      expect(plate.getAttribute("aria-keyshortcuts")).toBeNull();
+      return plate;
+    });
+    expect(screen.queryByRole("button", { name: "Brief me" })).toBeNull();
+    expect(talk.getAttribute("title")).toBe(
+      "Talk to Kleio out loud. Needs an OpenAI key on your host.",
+    );
+
+    fireEvent.click(talk);
+    const box = await screen.findByRole("dialog", { name: "Voice agent needs an OpenAI key" });
+    expect(box.textContent).toContain(
+      "Kleio talks out loud with OpenAI's voice, so it needs an OpenAI key saved on your host. You add it in Settings, under Kleio.",
+    );
+    expect(briefMe).not.toHaveBeenCalled();
+    expect(startCall).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(p.onSettings).not.toHaveBeenCalled();
+
+    fireEvent.click(talk);
+    fireEvent.click(await screen.findByRole("button", { name: "Open Kleio settings" }));
+    expect(p.onSettings).toHaveBeenCalledWith("kleio");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(briefMe).not.toHaveBeenCalled();
+  });
+
+  it("starts a call when voice is set up, with no window in the way", async () => {
+    renderHome();
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    const talk = await waitFor(() => {
+      act(() => setVoiceReady(true));
+      const plate = screen.getByRole("button", { name: "Voice agent" });
+      expect(plate.getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+B");
+      return plate;
+    });
+    act(() => setVoiceReady(true));
+    fireEvent.click(talk);
+    await waitFor(() => expect(startCall).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(briefMe).not.toHaveBeenCalled();
     act(() => setVoiceReady(false));
   });
 

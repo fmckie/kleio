@@ -11,7 +11,8 @@ import { KLEIO_BACKGROUND, KLEIO_WAVES } from "./kleioWaves";
 import type { SettingsTabId } from "../SettingsScreen";
 import { authStatusWithError, getLocalModels, getSettings, waitForReady } from "../agent";
 import { toast } from "../toast";
-import { refreshVoiceReady, talkToKleio, useVoiceReady } from "./VoiceMode";
+import { callKleio, refreshVoiceReady, useVoiceReady } from "./VoiceMode";
+import { ConfirmModal } from "../ConfirmModal";
 import { useCallOpen } from "./voiceCall";
 import { KleioMark } from "./KleioMark";
 import { hasUsableLocalModel } from "./privateModels";
@@ -54,8 +55,10 @@ export function KleioHome({
   const backgroundOn = useHomeBackgroundEnabled();
   // The voice screen covers this one and moves its own waves: these hold still.
   const covered = useCallOpen();
-  // Her natural voice is set up on the Mac mini: "Voice agent" (Talk to Kleio), else "Brief me".
+  // Her natural voice is set up on the host. Voice agent means a call either way:
+  // without it, pressing says what's needed (Brief me is the menu bar's and ⌘⇧B).
   const voiceReady = useVoiceReady();
+  const [voiceNeedsKey, setVoiceNeedsKey] = useState(false);
   // Paired is not enough: the Mac mini has to be answering right now.
   const reach = useHostReach();
   // Over Kleio's link, why it isn't (diagnoseLink's words).
@@ -162,10 +165,13 @@ export function KleioHome({
       tip: "Specialists (⌘⇧L)",
     },
   ];
-  const talkLabel = voiceReady ? "Voice agent" : "Brief me";
+  // ⌘⇧B starts the same call only while voice is set up; otherwise it briefs.
   const talkTitle = voiceReady
     ? "Talk to Kleio: ask what's happening, or plan something out (⌘⇧B)"
-    : "Hear what needs you, what finished and what's still working (⌘⇧B)";
+    : "Talk to Kleio out loud. Needs an OpenAI key on your host.";
+  async function voiceAgent(): Promise<void> {
+    if (!(await callKleio())) setVoiceNeedsKey(true);
+  }
 
   return (
     <div className="home kleio-home" data-tauri-drag-region>
@@ -206,12 +212,25 @@ export function KleioHome({
         ))}
         <KleioPlate
           className="home-brief"
-          label={talkLabel}
-          aria-keyshortcuts="Meta+Shift+B"
+          label="Voice agent"
+          {...(voiceReady ? { "aria-keyshortcuts": "Meta+Shift+B" } : {})}
           title={talkTitle}
-          onClick={() => void talkToKleio()}
+          onClick={() => void voiceAgent()}
         />
       </div>
+      {voiceNeedsKey && (
+        <ConfirmModal
+          title="Voice agent needs an OpenAI key"
+          message="Kleio talks out loud with OpenAI's voice, so it needs an OpenAI key saved on your host. You add it in Settings, under Kleio."
+          confirmLabel="Open Kleio settings"
+          cancelLabel="Not now"
+          onConfirm={() => {
+            setVoiceNeedsKey(false);
+            onSettings("kleio");
+          }}
+          onClose={() => setVoiceNeedsKey(false)}
+        />
+      )}
       <button
         type="button"
         className="home-settings"
