@@ -1139,6 +1139,12 @@ export interface AuthProvider {
   keyState?: "unchecked" | "refused";
   /** When the set-aside key was refused (ms). */
   keyRefusedAt?: number;
+  /**
+   * False when nothing can check the set-aside key without using it (Sakana,
+   * MiniMax pay-as-you-go): it can only be replaced or removed. Absent from an
+   * older host.
+   */
+  keyCheckable?: boolean;
   /** Which kind of key was refused, for a provider with more than one (Xiaomi). */
   keyRefusedVariant?: string;
 }
