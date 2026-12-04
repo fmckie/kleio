@@ -77,13 +77,14 @@ describe("kleio.status", () => {
   it("keeps which host is on this Mac, so every label calls it this Mac", async () => {
     const said: RemoteStatus = { active: null, paired: null, thisMacHost: HERE };
     vi.mocked(invoke).mockResolvedValue(said);
-    expect(shortHost(HERE)).toBe(HERE);
+    // Until Rust says, a host named only by its key is "your host", never the key.
+    expect(shortHost(HERE)).toBe("your host");
     expect(await kleio.status()).toBe(said);
     expect(invoke).toHaveBeenCalledWith("kleio_remote_status");
     expect(shortHost(HERE)).toBe("this Mac");
     // An older build, Windows and the iPhone say none.
     vi.mocked(invoke).mockResolvedValue({ active: null, paired: null });
     await kleio.status();
-    expect(shortHost(HERE)).toBe(HERE);
+    expect(shortHost(HERE)).toBe("your host");
   });
 });

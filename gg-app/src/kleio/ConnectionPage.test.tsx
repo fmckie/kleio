@@ -997,6 +997,16 @@ describe("ConnectionPage — Kleio's link", () => {
       expect(document.body.textContent).not.toContain("kleio-0742");
     });
 
+    it("calls it your host from another device, never by its key's name", async () => {
+      onThisMac();
+      // The same pairing seen from the iPhone or another Mac: no host of its own.
+      rememberThisMacHost(null);
+      remote.status = { ...remote.status, thisMacHost: null } as RemoteStatus;
+      await card();
+      expect(fact(screen.getByRole("region", { name: "Host" }), "Name")).toBe("Your host");
+      expect(document.body.textContent).not.toContain("kleio-0742");
+    });
+
     it("Forget host says the app reopens, says it forgot, and reopens by itself", async () => {
       onThisMac();
       vi.mocked(kleio.forget).mockImplementation(async () => {

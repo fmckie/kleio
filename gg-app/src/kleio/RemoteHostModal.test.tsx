@@ -9,6 +9,7 @@ import vectors from "../../../packages/kleio-link/tests/fixtures/tickets.json";
 import { RemoteHostModal } from "./RemoteHostModal";
 import { relTime } from "./relTime";
 import { KleioBadge } from "./KleioBadge";
+import { rememberThisMacHost } from "./host-name";
 import { diagnoseLink, type Diagnosis } from "./connectionDiagnosis";
 import { useHostReachWords } from "./hostReach";
 import type { LinkStatus } from "./kleioLink";
@@ -134,7 +135,7 @@ describe("KleioBadge", () => {
     ] as const) {
       vi.mocked(useHostReachWords).mockReturnValue(verdict(silent, laptop));
       render(<KleioBadge active={ACTIVE} onClick={() => {}} />);
-      const b = screen.getByRole("button", { name: `Kleio host ${ACTIVE.host}: ${headline}` });
+      const b = screen.getByRole("button", { name: `Kleio host mac-mini-1: ${headline}` });
       expect(b.className).toContain("is-away");
       expect(b.getAttribute("title")).toMatch(new RegExp(`^${headline}\\. `));
       expect(b.textContent).toContain("on mac-mini-1");
@@ -147,6 +148,27 @@ describe("KleioBadge", () => {
     const b = screen.getByRole("button", { name: /connected to kleio host/i });
     expect(b.className).not.toContain("is-away");
     vi.mocked(useHostReachWords).mockReturnValue(null);
+  });
+
+  it("never shows a host's key name: this Mac on the host's own Mac, your host elsewhere", () => {
+    const HERE = "kleio-0742f22131e78015";
+    const keyNamed = { ...ACTIVE, host: HERE };
+    try {
+      rememberThisMacHost(HERE);
+      render(<KleioBadge active={keyNamed} onClick={() => {}} />);
+      let b = screen.getByRole("button", { name: "Connected to this Mac" });
+      expect(b.textContent).toContain("on this Mac");
+      expect(b.getAttribute("title")).toMatch(/^Sessions run on this Mac as /);
+      cleanup();
+      // The iPhone, or another Mac, paired with that host.
+      rememberThisMacHost(null);
+      render(<KleioBadge active={keyNamed} onClick={() => {}} />);
+      b = screen.getByRole("button", { name: "Connected to your host" });
+      expect(b.textContent).toContain("on your host");
+      expect(document.body.innerHTML).not.toContain("kleio-0742");
+    } finally {
+      rememberThisMacHost(null);
+    }
   });
 });
 

@@ -117,7 +117,7 @@ async function chooseCommand(name: "add-dir" | "remove-dir"): Promise<void> {
 
 /** Paired: wait for the window to know it, so the command sees the host. */
 async function waitForHost(): Promise<void> {
-  await screen.findByRole("button", { name: `Connected to Kleio host ${HOST}` });
+  await screen.findByRole("button", { name: "Connected to Kleio host mac-mini-1" });
 }
 
 // jsdom implements no layout, so it ships neither scroll API the transcript
