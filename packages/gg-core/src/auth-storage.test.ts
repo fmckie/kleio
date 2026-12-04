@@ -839,6 +839,7 @@ describe("AuthStorage — a key the provider refused", () => {
     expect(await storage.refusedKey("glm")).toEqual({
       refusedAt: file["refused:glm"]?.refusedAt,
       status: 401,
+      checkable: true,
     });
   });
 
@@ -927,6 +928,22 @@ describe("AuthStorage — a key the provider refused", () => {
     expect(await storage.recheckRefusedKey("glm", { fetch: fetchFn })).toBe("missing");
     expect(fetchFn).not.toHaveBeenCalled();
     expect(Object.keys(await onDisk(storage))).toEqual(["refused:sakana"]);
+    expect((await storage.refusedKey("sakana"))?.checkable).toBe(false);
+  });
+
+  it("can't ask about a MiniMax pay-as-you-go key, but can about a MiniMax plan key", async () => {
+    const storage = await makeStorage();
+    await storage.setCredentials("minimax", key("sk-api-payg"));
+    await storage.setAsideRejectedApiKey("minimax", { status: 401 });
+    const fetchFn = answering(200);
+
+    expect((await storage.refusedKey("minimax"))?.checkable).toBe(false);
+    expect(await storage.recheckRefusedKey("minimax", { fetch: fetchFn })).toBe("no_check");
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    await storage.setCredentials("minimax", key("sk-cp-plan"));
+    await storage.setAsideRejectedApiKey("minimax", { status: 401 });
+    expect((await storage.refusedKey("minimax"))?.checkable).toBe(true);
   });
 
   it("never overwrites a key saved while the provider was being asked", async () => {

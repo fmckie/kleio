@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkApiKey, hasKeyCheck } from "./key-check.js";
+import { canCheckKey, checkApiKey, hasKeyCheck } from "./key-check.js";
 import { MINIMAX_CN_BASE_URL } from "./minimax-region.js";
 
 type Reply = { status: number; body?: unknown; html?: string } | "network-error";
@@ -208,5 +208,13 @@ describe("checkApiKey: providers with no check", () => {
       throw new Error("boom");
     }) as unknown as typeof globalThis.fetch;
     expect(await checkApiKey("glm", "a-key", undefined, { fetch })).toEqual({ verdict: "unknown" });
+  });
+
+  it("can tell nothing about a Sakana key or a MiniMax pay-as-you-go key", () => {
+    expect(canCheckKey("sakana", "sk-anything")).toBe(false);
+    expect(canCheckKey("minimax", "sk-api-payg")).toBe(false);
+    expect(canCheckKey("minimax", "sk-cp-plan")).toBe(true);
+    expect(canCheckKey("deepseek", "sk-api-looks-alike")).toBe(true);
+    expect(canCheckKey("xiaomi-credits", "k")).toBe(true);
   });
 });
