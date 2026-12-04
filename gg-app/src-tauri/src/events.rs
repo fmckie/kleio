@@ -48,6 +48,15 @@ pub(crate) fn drain_sse_frames(buf: &mut Vec<u8>) -> Vec<String> {
     frames
 }
 
+/// kleio: the host's last frame on a stream whose session its engine forgot.
+pub(crate) fn is_session_gone_frame(frame: &str) -> bool {
+    frame.lines().any(|line| {
+        line.strip_prefix("data: ")
+            .and_then(|payload| serde_json::from_str::<serde_json::Value>(payload).ok())
+            .is_some_and(|v| v.get("type").and_then(|t| t.as_str()) == Some("kleio_session_gone"))
+    })
+}
+
 /// Connect to a window's sidecar SSE stream and re-emit each frame ONLY to that
 /// window (`emit_to` the window label) as `agent-event`, so windows never see
 /// each other's agent activity. Rust has no mixed-content restriction, so the
@@ -99,24 +108,13 @@ pub(crate) fn start_event_bridge(
             // forgotten session is started again from its conversation, as
             // after a local daemon respawn. A live one notes where its
             // conversation is now, for exactly that.
-            if kleio::remote().is_some() {
-                match fetch_session_state(&client, port, &session_id).await {
-                    SessionState::Gone => {
-                        if speaks_for_window(&app) {
-                            log::warn!(
-                                "kleio: the host forgot session {session_id} of {label}; starting it again"
-                            );
-                            recreate_window_session(&app, &label);
-                        }
-                        return;
-                    }
-                    SessionState::Found(state) => {
-                        let windows: State<Windows> = app.state();
-                        let mut map = windows.map.lock().unwrap();
-                        remember_session_path(&mut map, &label, &session_id, &state);
-                    }
-                    SessionState::Unknown => {}
-                }
+            if kleio::remote().is_some()
+                && matches!(
+                    renew_if_forgotten(&app, &label, port, &session_id).await,
+                    SessionState::Gone
+                )
+            {
+                return;
             }
             // The daemon adds this response to the target session's SSE clients.
             let url = format!(
@@ -151,9 +149,20 @@ pub(crate) fn start_event_bridge(
                             }
                         };
                         buf.extend_from_slice(&bytes);
+                        let mut session_gone = false;
                         for frame in drain_sse_frames(&mut buf) {
+                            // A retired bridge stops at the host's next ping too.
+                            if !speaks_for_window(&app) {
+                                return;
+                            }
                             if let Some(id) = kleio::sse_frame_id(&frame) {
                                 last_event_id = Some(id);
+                            }
+                            // kleio: the host's engine forgot the session; the
+                            // check above starts it again on reconnect.
+                            if is_session_gone_frame(&frame) {
+                                session_gone = true;
+                                break;
                             }
                             for line in frame.lines() {
                                 if let Some(payload) = line.strip_prefix("data: ") {
@@ -171,6 +180,9 @@ pub(crate) fn start_event_bridge(
                                     }
                                 }
                             }
+                        }
+                        if session_gone {
+                            break;
                         }
                     }
                     if !resumed {
@@ -249,6 +261,21 @@ mod tests {
             frames[0]
         );
         assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn knows_the_hosts_session_gone_frame() {
+        assert!(is_session_gone_frame(
+            "id: 7\ndata: {\"type\":\"kleio_session_gone\"}"
+        ));
+        assert!(!is_session_gone_frame(
+            "id: 8\ndata: {\"type\":\"text_delta\"}"
+        ));
+        assert!(!is_session_gone_frame(": ping"));
+        // A reply that only mentions the words is not the frame.
+        assert!(!is_session_gone_frame(
+            "data: {\"type\":\"text_delta\",\"text\":\"kleio_session_gone\"}"
+        ));
     }
 
     #[test]

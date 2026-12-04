@@ -44,6 +44,7 @@ pub mod store;
 pub mod switch;
 pub mod tailscale;
 
+use crate::daemon::SendForSession as _;
 use std::sync::{Once, OnceLock};
 
 pub struct Remote {
@@ -506,6 +507,21 @@ where
 // The sidecar's /settings is the HOST's `~/.gg/gg-app.json`. Session-scoped
 // like every other sidecar route; the managed client carries the device token.
 
+/// The host's own words for a refused settings call ("unknown session" after
+/// its engine restarted), so the app can tell that apart from a real fault.
+async fn host_settings_error(res: reqwest::Response) -> String {
+    let status = res.status();
+    let said = res
+        .json::<serde_json::Value>()
+        .await
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string));
+    match said {
+        Some(error) if !error.trim().is_empty() => format!("host settings: {error}"),
+        _ => format!("host settings: HTTP {status}"),
+    }
+}
+
 /// Marker cwd for "let the host's sidecar pick": never sent on the wire.
 pub const HOST_DEFAULT_CWD: &str = "kleio://host-default";
 
@@ -517,11 +533,11 @@ pub async fn host_settings(
     let res = client
         .get(format!("{base}/settings"))
         .header("x-gg-session", gg_sid)
-        .send()
+        .send_for(gg_sid)
         .await
         .map_err(|e| format!("host settings: {e}"))?;
     if !res.status().is_success() {
-        return Err(format!("host settings: HTTP {}", res.status()));
+        return Err(host_settings_error(res).await);
     }
     res.json().await.map_err(|e| format!("host settings: {e}"))
 }
@@ -536,11 +552,11 @@ pub async fn host_settings_save(
         .post(format!("{base}/settings"))
         .header("x-gg-session", gg_sid)
         .json(&serde_json::json!({ "projectsRoot": projects_root }))
-        .send()
+        .send_for(gg_sid)
         .await
         .map_err(|e| format!("host settings: {e}"))?;
     if !res.status().is_success() {
-        return Err(format!("host settings: HTTP {}", res.status()));
+        return Err(host_settings_error(res).await);
     }
     res.json().await.map_err(|e| format!("host settings: {e}"))
 }
@@ -560,7 +576,7 @@ pub async fn host_create_project(
         .post(format!("{base}/create-project"))
         .header("x-gg-session", gg_sid)
         .json(&serde_json::json!({ "name": name }))
-        .send()
+        .send_for(gg_sid)
         .await
         .map_err(cant_reach)?;
     let status = res.status().as_u16();

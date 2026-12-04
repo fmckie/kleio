@@ -398,6 +398,9 @@ pub fn run() {
             tray::set_remote_active
         ])
         .setup(|app| {
+            // kleio: a call that finds its window's session forgotten (the
+            // host's engine restarted) starts it again.
+            daemon::watch_forgotten_sessions(app.handle());
             // Windows-only: track per-window minimized state so restoring one
             // window can restore its siblings (macOS does this natively).
             #[cfg(target_os = "windows")]

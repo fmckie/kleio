@@ -22,6 +22,7 @@
 
 use super::biometric::{reason_for, BiometricGate, Denied};
 use super::{keychain, store, CONTROL_HEADER, DEVICE_TOKEN_HEADER};
+use crate::daemon::SendForSession as _;
 use std::time::Duration;
 use tauri::State;
 
@@ -1282,6 +1283,9 @@ pub async fn kleio_api(
     }
     let res = req.send().await.map_err(|e| root_cause(&e))?;
     let status = res.status().as_u16();
+    if let (true, 404, Some(s)) = (scoped, status, session.as_deref()) {
+        crate::daemon::session_maybe_forgotten(s);
+    }
     let text = res.text().await.map_err(|e| root_cause(&e))?;
     let body = if text.trim().is_empty() {
         serde_json::Value::Null
@@ -1367,7 +1371,7 @@ pub async fn host_auth(
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let res = req.send().await.map_err(|e| root_cause(&e))?;
+    let res = req.send_for(gg_session).await.map_err(|e| root_cause(&e))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| root_cause(&e))?;
     let value: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
