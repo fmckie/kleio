@@ -68,6 +68,71 @@ describe("formatChatError", () => {
     ).toBe(`${name} is limiting requests`);
   });
 
+  it.each([
+    ["openai", "OpenAI"],
+    ["anthropic", "Anthropic"],
+    ["xai", "xAI"],
+    ["glm", "Z.AI"],
+    ["moonshot", "Moonshot"],
+    ["deepseek", "DeepSeek"],
+    ["openrouter", "OpenRouter"],
+    ["huggingface", "Hugging Face"],
+    ["xiaomi", "Xiaomi"],
+    ["minimax", "MiniMax"],
+    ["sakana", "Sakana"],
+  ])("names %s when it refuses a request, a model or a conversation's size", (provider, name) => {
+    const refusal = (message: string, statusCode: number) =>
+      formatChatError(new ProviderError(provider, message, { statusCode })).headline;
+    expect(refusal("Forbidden", 403)).toBe(`${name} refused this request`);
+    expect(refusal("model_not_found", 404)).toBe(
+      `${name} doesn’t offer this model to your account`,
+    );
+    expect(refusal("request_too_large", 413)).toBe(`This conversation is too large for ${name}`);
+  });
+
+  it("says Sakana refused, and why, when its edge answers a 403 with a web page", () => {
+    // What the OpenAI-compatible adapter makes of Sakana's region block.
+    const error = formatChatError(
+      new ProviderError(
+        "sakana",
+        "The provider returned an HTML error page (HTTP 403) instead of an API response.",
+        { statusCode: 403 },
+      ),
+    );
+    expect(error).toMatchObject({
+      reason: "model_access",
+      headline: "Sakana refused this request",
+    });
+    expect(error.guidance).toBe(
+      "Sakana answered with a web page, not its API. It may not serve your region or network. Use another provider.",
+    );
+    // A JSON 403 is about the account, not the network.
+    expect(
+      formatChatError(new ProviderError("sakana", "permission denied", { statusCode: 403 }))
+        .guidance,
+    ).toBe("Check account access or choose another model.");
+  });
+
+  it("keeps its own words where it can't tell which provider refused", () => {
+    expect(
+      formatChatError(new ProviderError("palsu", "Forbidden", { statusCode: 403 })).headline,
+    ).toBe("The provider refused this request");
+    expect(formatChatError(new Error("context_length_exceeded")).headline).toBe(
+      "This conversation is too large",
+    );
+  });
+
+  it("doesn't offer Check again for a refused key nothing can check", () => {
+    const refused = new ProviderError("sakana", "bad key", { statusCode: 401 });
+    refused.keyRefused = true;
+    refused.keyCheckable = false;
+    expect(formatChatError(refused)).toMatchObject({
+      reason: "key_refused",
+      headline: "Sakana refused your API key",
+      guidance: "Sakana can’t check a key without using it. Replace or remove it in AI Providers.",
+    });
+  });
+
   it("sends a rejected local key to the local endpoint settings, not account sign-in", () => {
     const error = formatChatError(new ProviderError("local", "Unauthorized", { statusCode: 401 }));
     expect(error.reason).toBe("auth");

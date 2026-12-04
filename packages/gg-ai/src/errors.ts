@@ -147,6 +147,8 @@ export class ProviderError extends GGAIError {
    * refusal: the fix is then "check or replace the key", not "sign in again".
    */
   keyRefused?: boolean;
+  /** False when nothing can check the refused key without using it: only replacing it helps. */
+  keyCheckable?: boolean;
 
   constructor(
     provider: string,

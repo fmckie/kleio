@@ -91,7 +91,7 @@ export {
   isHardBillingMessage,
 } from "./errors.js";
 export type { ErrorDisplayOptions, ErrorSource, FormattedError } from "./errors.js";
-export { formatChatError } from "./chat-error.js";
+export { formatChatError, providerName } from "./chat-error.js";
 export type { ChatErrorReason, FormattedChatError } from "./chat-error.js";
 export { classifyProviderError } from "./error-classification.js";
 export { REDACTION_MARKER, environmentSecrets, redactText, redactValue } from "./redaction.js";
