@@ -1781,6 +1781,71 @@ describe("host: sidecar lifecycle", () => {
     expect(sidecar.seen.some((s) => s.url === "/state")).toBe(true);
   });
 
+  it("ends a device's stream when the restarted sidecar forgot its session, so the app starts it again", async () => {
+    const admin = await pairAdmin();
+    const H = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const created = await call("POST", "/session", {
+      headers: H,
+      body: { mode: "chat", cwd: "/tmp" },
+    });
+    const sid = created.body.sessionId as string;
+    const got: any[] = [];
+    let ended = false;
+    const stream = sse(`/events?session=${sid}`, H, (_id, d) => {
+      got.push(d);
+    });
+    void stream.then(() => (ended = true));
+    await Promise.all([stream.opened, sidecar.whenListening(sid)]);
+
+    // The engine restarts (an update, a crash) and keeps no sessions.
+    await sidecar.close();
+    sidecar = await fakeSidecar();
+    publishEndpoint(sidecar);
+    await stream;
+    expect(ended).toBe(true);
+    expect(got.at(-1)).toEqual({ type: "kleio_session_gone" });
+    expect((await call("GET", "/state", { headers: { ...H, "x-gg-session": sid } })).status).toBe(
+      404,
+    );
+
+    // The app starts a new session; its stream works as before.
+    const again = await call("POST", "/session", {
+      headers: H,
+      body: { mode: "chat", cwd: "/tmp" },
+    });
+    const fresh = again.body.sessionId as string;
+    const frames: any[] = [];
+    const p = sse(`/events?session=${fresh}`, H, (_id, d) => {
+      frames.push(d);
+      return d.type === "text_delta";
+    });
+    await Promise.all([p.opened, sidecar.whenListening(fresh)]);
+    sidecar.emit(fresh, `data: ${JSON.stringify({ type: "text_delta", n: 1 })}`);
+    await p;
+    expect(frames.map((f) => f.type)).toEqual(["ready", "text_delta"]);
+  });
+
+  it("keeps a device's stream open while the sidecar still knows its session", async () => {
+    const admin = await pairAdmin();
+    const H = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const sid = (
+      await call("POST", "/session", { headers: H, body: { mode: "chat", cwd: "/tmp" } })
+    ).body.sessionId as string;
+    const got: any[] = [];
+    const stream = sse(`/events?session=${sid}`, H, (_id, d) => {
+      got.push(d);
+      return d.type === "text_delta";
+    });
+    await Promise.all([stream.opened, sidecar.whenListening(sid)]);
+    const taps = sidecar.opened(sid);
+    // The upstream drops but the session lives: the host reattaches quietly.
+    sidecar.dropStreams(sid);
+    await sidecar.whenListening(sid, taps);
+    sidecar.emit(sid, `data: ${JSON.stringify({ type: "text_delta", n: 1 })}`);
+    await stream;
+    expect(got.map((d) => d.type)).toEqual(["ready", "ready", "text_delta"]);
+  });
+
   it("health probes the sidecar: a stale endpoint file reports 'stale', not 'up'", async () => {
     expect((await call("GET", "/kleio/health")).body.sidecar).toBe("up");
     await sidecar.close();
@@ -1950,6 +2015,31 @@ describe("host: home thread (GET /kleio/home)", () => {
       { mode: "chat", chatAgent: "general", cwd: join(home, "Kleio"), sessionPath: path },
     ]);
     expect(homeJson()).toMatchObject({ sessionId: r.body.sessionId, sessionPath: path });
+  });
+
+  it("after only the sidecar restarts, ends the device's home stream and resumes the transcript", async () => {
+    const admin = await pairAdmin();
+    const H = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const path = transcript("home-gone.jsonl");
+    const old = (await call("GET", "/kleio/home", { headers: H })).body.sessionId as string;
+    sidecar.sessions.set(old, path);
+    await runEnd(old);
+    await recorded(path);
+    const got: any[] = [];
+    const stream = sse(`/events?session=${old}`, H, (_id, d) => {
+      got.push(d);
+    });
+    await stream.opened;
+
+    await sidecar.close();
+    sidecar = await fakeSidecar();
+    publishEndpoint(sidecar);
+    await stream;
+    expect(got.at(-1)).toEqual({ type: "kleio_session_gone" });
+
+    const r = await call("GET", "/kleio/home", { headers: H });
+    expect(r.body).toMatchObject({ sessionPath: path, created: true });
+    expect(r.body.sessionId).not.toBe(old);
   });
 
   it("a transcript the sidecar refuses costs one fresh session, not a loop", async () => {

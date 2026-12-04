@@ -23,6 +23,8 @@ export interface FakeSidecar {
    * opened() from before it so the old host's closing stream doesn't count.
    */
   whenListening(sessionId: string, since?: number): Promise<void>;
+  /** Ends the host's open streams for the session (the session lives on). */
+  dropStreams(sessionId: string): void;
   /** How many streams have been opened for the session so far. */
   opened(sessionId: string): number;
   /** What GET /routines reports as routine → session (the daemon's own sessions). */
@@ -147,6 +149,11 @@ export async function fakeSidecar(): Promise<FakeSidecar> {
     }
     if (url.pathname === "/events") {
       const sid = url.searchParams.get("session") ?? "none";
+      // Like /state: a created session this process does not know is a 404.
+      if (sid.startsWith("created-") && !api.sessions.has(sid)) {
+        res.writeHead(404, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: "unknown session" }));
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(`data: ${JSON.stringify({ type: "ready", session: sid })}\n\n`);
       let set = streams.get(sid);
@@ -451,6 +458,9 @@ export async function fakeSidecar(): Promise<FakeSidecar> {
     dictationPrepared: undefined,
     dictationCalls: [],
     keepAwake: { status: 200, body: { enabled: true, holding: false } },
+    dropStreams: (sessionId) => {
+      for (const res of streams.get(sessionId) ?? []) res.end();
+    },
     close: () =>
       new Promise((r) => {
         for (const set of streams.values()) for (const s of set) s.destroy();
