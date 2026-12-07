@@ -2406,6 +2406,7 @@ async function createSession(
       methodGuidance: AuthMethodMeta[];
       keyState?: "unchecked" | "refused";
       keyRefusedAt?: number;
+      keyCheckable?: boolean;
       keyRefusedVariant?: string;
     })[];
     localConnected: boolean;
@@ -2460,12 +2461,12 @@ async function createSession(
           : [];
         const keyUnchecked = keyCreds.length > 0 && keyCreds.every((c) => c.unchecked === true);
         // A key the provider refused mid-chat, set aside and still on file.
-        let refused: { at: number; variant: string } | undefined;
+        let refused: { at: number; variant: string; checkable: boolean } | undefined;
         if (p.methods.includes("apikey")) {
           for (const k of apiKeyKeys) {
             const info = await auth.refusedKey(k);
             if (info) {
-              refused = { at: info.refusedAt, variant: k };
+              refused = { at: info.refusedAt, variant: k, checkable: info.checkable };
               break;
             }
           }
@@ -2487,6 +2488,9 @@ async function createSession(
             ? {
                 keyState: "refused" as const,
                 keyRefusedAt: refused.at,
+                // False where no check can tell anything about this key (Sakana,
+                // MiniMax pay-as-you-go): the app then offers only replace or remove.
+                keyCheckable: refused.checkable,
                 // Only where the provider has more than one kind of key (Xiaomi).
                 ...(p.apiKeyVariants ? { keyRefusedVariant: refused.variant } : {}),
               }

@@ -480,6 +480,7 @@ describe("connecting a provider", () => {
       (p) => p.value === "deepseek",
     );
     expect(deepseek?.keyRefusedAt).toBe(1_700_000_000_000);
+    expect(deepseek?.keyCheckable).toBe(true);
     // The key form's "Get a key" link comes from the host's list.
     expect(deepseek?.apiKeyUrl).toBe("https://platform.deepseek.com/api_keys");
     expect(JSON.stringify(status.json)).not.toContain("sk-test-key");
@@ -491,6 +492,19 @@ describe("connecting a provider", () => {
     });
     expect(removed.json).toEqual({ ok: true, removed: true });
     expect((await keyStates()).deepseek).toEqual([false, undefined]);
+
+    // Where no check can tell anything about the key, the status says so.
+    const now = JSON.parse(await fs.readFile(authFile, "utf-8")) as Record<string, unknown>;
+    now["refused:sakana"] = { accessToken: "sk-sakana", refreshToken: "", expiresAt: 0 };
+    now["refused:minimax"] = { accessToken: "sk-api-payg", refreshToken: "", expiresAt: 0 };
+    await fs.writeFile(authFile, JSON.stringify(now));
+    await waitFor(
+      async () => (await keyStates()).sakana?.toString() === [false, "refused"].toString(),
+    );
+    const after = (await request("GET", "/auth/status", { session: windowA })).json
+      .providers as Record<string, unknown>[];
+    expect(after.find((p) => p.value === "sakana")?.keyCheckable).toBe(false);
+    expect(after.find((p) => p.value === "minimax")?.keyCheckable).toBe(false);
   }, 90_000);
 
   it("closes the login modal in every window via auth_done", async () => {

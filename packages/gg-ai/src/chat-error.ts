@@ -42,7 +42,8 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
   const raw = error instanceof Error ? error.message : "";
   const code = causeCode(error);
   const text = `${code} ${raw}`.toLowerCase();
-  const provider = /chatgpt/i.test(raw) ? "ChatGPT" : providerLabel(base.provider);
+  const named = /chatgpt/i.test(raw) ? "ChatGPT" : providerName(base.provider);
+  const provider = named ?? "The provider";
   const present = (
     reason: ChatErrorReason,
     headline: string,
@@ -92,7 +93,9 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
     return present(
       "key_refused",
       `${provider} refused your API key`,
-      "Check it again or replace it in AI Providers.",
+      error.keyCheckable === false
+        ? `${provider} can’t check a key without using it. Replace or remove it in AI Providers.`
+        : "Check it again or replace it in AI Providers.",
     );
   }
   // Check billing and entitlement BEFORE the canonical hard-stop token stamped by adapters.
@@ -114,7 +117,9 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
   ) {
     return present(
       "model_access",
-      "This model isn’t available to this account",
+      named
+        ? `${named} doesn’t offer this model to your account`
+        : "This model isn’t available to this account",
       "Choose another model available to your account.",
     );
   }
@@ -181,7 +186,7 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
   ) {
     return present(
       "context",
-      "This conversation is too large",
+      named ? `This conversation is too large for ${named}` : "This conversation is too large",
       "Compact the conversation or send a smaller request.",
     );
   }
@@ -193,10 +198,14 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
     );
   }
   if (base.statusCode === 403) {
+    // A web page instead of an API answer is an edge block (Sakana answers every
+    // request from the EU this way), not something the account can fix.
     return present(
       "model_access",
-      "This account can’t use this request",
-      "Check account access or choose another model.",
+      named ? `${named} refused this request` : "The provider refused this request",
+      /html error page/i.test(base.message)
+        ? `${provider} answered with a web page, not its API. It may not serve your region or network. Use another provider.`
+        : "Check account access or choose another model.",
     );
   }
   if (error instanceof ProviderError) {
@@ -216,7 +225,8 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
   return present("unknown", "Something went wrong", "Open details to see what was reported.");
 }
 
-function providerLabel(provider: string | undefined): string {
+/** A provider's name for people to read, or undefined for one it doesn't know. */
+export function providerName(provider: string | undefined): string | undefined {
   switch (provider) {
     case "openai":
       return "OpenAI";
@@ -245,6 +255,6 @@ function providerLabel(provider: string | undefined): string {
     case "local":
       return "The local server";
     default:
-      return "The provider";
+      return undefined;
   }
 }

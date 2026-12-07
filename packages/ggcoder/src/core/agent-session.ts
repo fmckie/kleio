@@ -2709,6 +2709,9 @@ export class AgentSession {
       );
       if (setAside) {
         error.keyRefused = true;
+        if ((await this.authStorage.refusedKey(badKey))?.checkable === false) {
+          error.keyCheckable = false;
+        }
         this.eventBus.emit("key_refused", { provider: this.provider });
       }
       return true;

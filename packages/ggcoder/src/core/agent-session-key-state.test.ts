@@ -201,6 +201,22 @@ describe("a key the provider refuses in the middle of a chat", () => {
     await session.dispose();
   });
 
+  it("doesn't offer Check again where nothing can check the key", async () => {
+    await writeAuth({ sakana: key() });
+    const session = await makeSession("sakana", "fugu");
+    refuseWith(new ProviderError("sakana", "Unauthorized", { statusCode: 401 }));
+
+    const thrown = await promptAndCatch(session);
+
+    expect(Object.keys(await readAuth())).toEqual(["refused:sakana"]);
+    expect(formatChatError(thrown)).toMatchObject({
+      reason: "key_refused",
+      headline: "Sakana refused your API key",
+      guidance: "Sakana can’t check a key without using it. Replace or remove it in AI Providers.",
+    });
+    await session.dispose();
+  });
+
   it("stays in use after an error that isn't a refusal", async () => {
     await writeAuth({ deepseek: key(), xai: key() });
     const refused: unknown[] = [];

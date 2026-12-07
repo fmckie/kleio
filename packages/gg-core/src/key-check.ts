@@ -85,6 +85,16 @@ export function hasKeyCheck(provider: string, variant?: string): boolean {
   return checkFor(provider, variant) !== undefined;
 }
 
+/**
+ * Whether a check can tell anything about this particular key. False where the
+ * provider has no free check (Sakana), and for MiniMax pay-as-you-go keys
+ * (`sk-api-`), whose balance endpoint answers a good key and a bad one alike.
+ */
+export function canCheckKey(storageKey: string, key: string): boolean {
+  if (!hasKeyCheck(storageKey)) return false;
+  return !(storageKey === "minimax" && key.startsWith("sk-api-"));
+}
+
 /** `unknown` for a provider with no check. Never throws. */
 export async function checkApiKey(
   provider: string,

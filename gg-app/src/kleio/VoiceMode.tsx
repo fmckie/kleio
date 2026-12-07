@@ -90,6 +90,16 @@ export function useVoiceReady(): boolean | null {
 }
 
 /**
+ * Home's Voice agent: a call when her voice is set up. False, with nothing
+ * started, when it isn't: the caller says what's needed. Call it straight from a tap.
+ */
+export async function callKleio(): Promise<boolean> {
+  const ready = voiceReady ?? (await refreshVoiceReady());
+  if (ready) await startCall();
+  return ready;
+}
+
+/**
  * Talk to Kleio when her voice is set up; otherwise the spoken briefing.
  * Call it straight from a tap, click or menu (the microphone asks then).
  */

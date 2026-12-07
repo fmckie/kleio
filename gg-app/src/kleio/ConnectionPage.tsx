@@ -60,7 +60,7 @@ import {
   type LinkHealth,
 } from "./connectionDiagnosis";
 import { ConnectionPath, routeOf } from "./ConnectionPath";
-import { atStart, shortHost, THIS_MAC } from "./host-name";
+import { atStart, isKeyName, shortHost, THIS_MAC } from "./host-name";
 import { linkVerdict, REACH_TIMEOUT_MS, rememberedHostKind } from "./hostReach";
 import {
   getHostInfo,
@@ -334,7 +334,7 @@ export function ConnectionPage(): React.ReactElement {
           <dl className="conn-facts">
             {linkInUse ? (
               <Fact label="Name">
-                {onThisMac ? (
+                {onThisMac || isKeyName(active?.host ?? linkInUse.host) ? (
                   atStart(hostLabel)
                 ) : (
                   <code className="conn-code">{active?.host ?? linkInUse.host ?? "—"}</code>

@@ -483,6 +483,42 @@ describe("ProviderLoginModal: a key the provider refused in a chat", () => {
     expect(screen.queryByRole("group", { name: "Refused API key" })).toBeNull();
   });
 
+  it.each([
+    ["Sakana", "sakana", "Sakana"],
+    ["MiniMax", "minimax", "MiniMax"],
+  ])(
+    "offers only Replace key and Remove key where nothing can check %s's key, and says why",
+    async (_, value, name) => {
+      const { onClose } = open({
+        ...REFUSED,
+        value,
+        label: name,
+        apiKeyLabel: name,
+        keyCheckable: false,
+      });
+      const block = screen.getByRole("group", { name: "Refused API key" });
+      expect(block.textContent).toContain(`${name} refused this key on ${DAY}.`);
+      expect(block.textContent).toContain(
+        `Kleio stopped using it. ${name} has no way to check a key without using it, so Kleio can't check this one again. Replace it, or remove it.`,
+      );
+      expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+      expect(block.textContent).not.toMatch(/check it again/);
+      expect(screen.getByRole("button", { name: "Replace key" }).className).toContain("primary");
+      await press("Remove key");
+      expect(native.authRemoveRefusedKey).toHaveBeenCalledWith(value, undefined);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(native.authRecheckRefusedKey).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps Check again for a key the host says can be checked, or an older host", () => {
+    open({ ...REFUSED, keyCheckable: true });
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    cleanup();
+    open(REFUSED);
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
   it("closes when the provider accepts the key on Check again", async () => {
     const { onClose, onChanged } = open(REFUSED);
     await press("Check again");

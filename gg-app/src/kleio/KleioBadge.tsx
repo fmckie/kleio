@@ -4,6 +4,7 @@
 // the state a chat's headline comes from (hostAway).
 
 import { hostAway } from "./connectionDiagnosis";
+import { atStart, shortHost, THIS_MAC, YOUR_HOST } from "./host-name";
 import { useHostReachWords } from "./hostReach";
 import type { ActiveRemote } from "./useKleioRemote";
 
@@ -16,7 +17,8 @@ export function KleioBadge({
 }): React.ReactElement | null {
   const away = hostAway(useHostReachWords());
   if (!active) return null;
-  const short = active.host.split(".")[0] ?? active.host;
+  const name = shortHost(active.host);
+  const named = name === THIS_MAC || name === YOUR_HOST ? name : `Kleio host ${name}`;
   return (
     <button
       type="button"
@@ -25,14 +27,12 @@ export function KleioBadge({
       title={
         away
           ? away.detail
-          : `Sessions run on ${active.host} as “${active.label}”${active.admin ? " (admin)" : ""} · ⌘⇧K`
+          : `Sessions run on ${name} as “${active.label}”${active.admin ? " (admin)" : ""} · ⌘⇧K`
       }
-      aria-label={
-        away ? `Kleio host ${active.host}: ${away.label}` : `Connected to Kleio host ${active.host}`
-      }
+      aria-label={away ? `${atStart(named)}: ${away.label}` : `Connected to ${named}`}
     >
       <span className="kleio-badge-dot" aria-hidden="true" />
-      on {short}
+      on {name}
     </button>
   );
 }

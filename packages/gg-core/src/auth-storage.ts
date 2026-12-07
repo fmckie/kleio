@@ -5,7 +5,7 @@ import { getAppPaths } from "./paths.js";
 import type { OAuthCredentials } from "./oauth/types.js";
 import {
   checkApiKey,
-  hasKeyCheck,
+  canCheckKey,
   type KeyCheckOptions,
   type KeyCheckResult,
 } from "./key-check.js";
@@ -163,6 +163,8 @@ export function refusedStorageKey(storageKey: string): string {
 export interface RefusedKeyInfo {
   refusedAt: number;
   status?: number;
+  /** False when no check can tell anything about this key: only replacing it helps. */
+  checkable: boolean;
 }
 
 /**
@@ -635,6 +637,7 @@ export class AuthStorage {
     return {
       refusedAt: aside.refusedAt ?? 0,
       ...(aside.refusedStatus !== undefined ? { status: aside.refusedStatus } : {}),
+      checkable: canCheckKey(storageKey, aside.accessToken),
     };
   }
 
@@ -652,7 +655,7 @@ export class AuthStorage {
     await this.ensureFresh();
     const aside = this.data[refusedStorageKey(storageKey)];
     if (!aside) return "missing";
-    if (!hasKeyCheck(storageKey)) return "no_check";
+    if (!canCheckKey(storageKey, aside.accessToken)) return "no_check";
     const result = options.check
       ? await options.check(storageKey, aside.accessToken)
       : await checkApiKey(storageKey, aside.accessToken, undefined, options);

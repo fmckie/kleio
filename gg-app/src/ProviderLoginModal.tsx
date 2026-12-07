@@ -366,6 +366,8 @@ export function ProviderLoginModal({
   const connectedMethods = provider.connectedMethods ?? [];
   const guidance = provider.methodGuidance ?? [];
   const refused = provider.keyState === "refused";
+  // Check again could only ever say it can't check: don't offer it.
+  const recheckable = provider.keyCheckable !== false;
   const keyPage = keyPageUrl(provider, variantKey);
   const refusedOn = refusedDay(provider.keyRefusedAt);
 
@@ -381,13 +383,25 @@ export function ProviderLoginModal({
             {`${apiKeyLabel} refused this key${refusedOn ? ` on ${refusedOn}` : ""}.`}
           </div>
           <div className="login-method-card-line">
-            Kleio stopped using it and kept it, so you can check it again.
+            {recheckable
+              ? "Kleio stopped using it and kept it, so you can check it again."
+              : `Kleio stopped using it. ${apiKeyLabel} has no way to check a key without using it, so Kleio can't check this one again. Replace it, or remove it.`}
           </div>
           <div className="login-method-card-actions">
-            <button className="modal-btn primary" disabled={busy} onClick={() => void recheckKey()}>
-              {fixing === "recheck" ? "Checking the key…" : "Check again"}
-            </button>
-            <button className="modal-btn" disabled={busy} onClick={replaceKey}>
+            {recheckable && (
+              <button
+                className="modal-btn primary"
+                disabled={busy}
+                onClick={() => void recheckKey()}
+              >
+                {fixing === "recheck" ? "Checking the key…" : "Check again"}
+              </button>
+            )}
+            <button
+              className={"modal-btn" + (recheckable ? "" : " primary")}
+              disabled={busy}
+              onClick={replaceKey}
+            >
               Replace key
             </button>
             <button
