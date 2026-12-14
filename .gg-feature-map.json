@@ -1,0 +1,879 @@
+{
+  "features": [
+    {
+      "id": "setup",
+      "name": "First Run",
+      "area": "Setup & devices",
+      "say": "Set up Kleio on this Mac or connect to another computer and see when chat is ready.",
+      "files": [
+        "gg-app/src/kleio/KleioGate.tsx",
+        "gg-app/src/kleio/WhereKleioLives.tsx",
+        "gg-app/src/kleio/thisMac.ts",
+        "gg-app/src/kleio/OverviewPage.tsx",
+        "gg-app/src/kleio/OverviewMoments.tsx",
+        "gg-app/src/kleio/overviewSeen.ts",
+        "gg-app/src/app-entry-view.ts",
+        "gg-app/src/kleio/KleioHome.tsx",
+        "gg-app/src/kleio/settingsIntent.ts",
+        "gg-app/src-tauri/src/kleio/host_install.rs",
+        "gg-app/src/kleio/StepBadge.tsx"
+      ],
+      "links": [
+        "devices",
+        "providers",
+        "chat"
+      ]
+    },
+    {
+      "id": "devices",
+      "name": "Device Pairing",
+      "area": "Setup & devices",
+      "say": "Scan a QR code or paste pairing text to add a device, approve it or revoke its access.",
+      "files": [
+        "gg-app/src/kleio/RemoteHostModal.tsx",
+        "gg-app/src/kleio/PairingOffer.tsx",
+        "gg-app/src/kleio/LinkPairing.tsx",
+        "gg-app/src/kleio/UrlPairing.tsx",
+        "gg-app/src/kleio/NewPairingNotice.tsx",
+        "gg-app/src/kleio/ForgetHost.tsx",
+        "gg-app/src/kleio/qrScan.ts",
+        "gg-app/src/kleio/pairTicket.ts",
+        "gg-app/src/kleio/qr.ts",
+        "gg-app/src/kleio/useKleioRemote.ts",
+        "gg-app/src-tauri/src/kleio/biometric.rs",
+        "packages/kleio-host/src/device-registry.ts",
+        "packages/kleio-host/src/pair-code.ts",
+        "packages/kleio-host/src/pair-offer.ts",
+        "packages/kleio-link/src/pair.rs",
+        "packages/kleio-link/src/ticket.rs",
+        "packages/kleio-link/src/host/pairing.rs"
+      ],
+      "links": [
+        "setup",
+        "connection"
+      ]
+    },
+    {
+      "id": "providers",
+      "name": "AI Providers",
+      "area": "Setup & devices",
+      "say": "Sign in with a provider, check an API key or connect a model running locally.",
+      "files": [
+        "gg-app/src/kleio/ProvidersPage.tsx",
+        "gg-app/src/ProviderLoginModal.tsx",
+        "gg-app/src/provider-state.ts",
+        "gg-app/src/kleio/privateModels.ts",
+        "packages/gg-core/src/auth-providers.ts",
+        "packages/ggcoder/src/app-sidecar/start-model.ts",
+        "gg-app/src/LocalModelsModal.tsx",
+        "gg-app/src/OllamaNotice.tsx",
+        "gg-app/src/HfPullModal.tsx",
+        "gg-app/src-tauri/src/auth.rs",
+        "packages/ggcoder/src/app-sidecar/auth-routes.ts",
+        "packages/ggcoder/src/app-sidecar/sign-in.ts",
+        "packages/ggcoder/src/app-sidecar/hf-pull-manager.ts",
+        "packages/ggcoder/src/core/local-endpoint-store.ts",
+        "packages/gg-core/src/local-models.ts",
+        "packages/gg-core/src/key-check.ts",
+        "packages/ggcoder/src/app-sidecar/integration-routes.ts"
+      ],
+      "links": [
+        "setup",
+        "models"
+      ]
+    },
+    {
+      "id": "connection",
+      "name": "Host Connection",
+      "area": "Setup & devices",
+      "say": "Check the route to your computer, troubleshoot a lost link and see how to keep Kleio available.",
+      "files": [
+        "gg-app/src/kleio/ConnectionPage.tsx",
+        "gg-app/src/kleio/ConnectionPath.tsx",
+        "gg-app/src/kleio/connectionDiagnosis.ts",
+        "gg-app/src/kleio/connectionState.ts",
+        "gg-app/src/kleio/FixSteps.tsx",
+        "gg-app/src/kleio/AlwaysOn.tsx",
+        "gg-app/src/kleio/hostReach.tsx",
+        "gg-app/src/kleio/kleioLink.ts",
+        "gg-app/src/kleio/kleioRelays.ts",
+        "gg-app/src/kleio/keepAwake.ts",
+        "gg-app/src/session-renewal.ts",
+        "gg-app/src-tauri/src/kleio/link.rs",
+        "gg-app/src-tauri/src/kleio/tailscale.rs",
+        "gg-app/src-tauri/src/keep_awake.rs",
+        "gg-app/src-tauri/src/daemon.rs",
+        "packages/kleio-host/src/link.ts",
+        "packages/kleio-host/src/link-relays.ts",
+        "packages/kleio-host/src/always-on.ts",
+        "packages/kleio-host/src/host-info.ts",
+        "packages/kleio-host/src/cli.ts",
+        "packages/kleio-host/src/link-cli.ts",
+        "packages/kleio-link/src/link.rs",
+        "packages/kleio-link/src/relays.rs",
+        "packages/kleio-link/src/probe.rs",
+        "packages/kleio-link/src/forward.rs",
+        "packages/kleio-link/src/bin/kleio-link-host.rs",
+        "gg-app/src/kleio/kleioApi.ts",
+        "gg-app/src-tauri/src/kleio/commands.rs"
+      ],
+      "links": [
+        "devices",
+        "setup"
+      ]
+    },
+    {
+      "id": "notifications",
+      "name": "Phone Notifications",
+      "area": "Setup & devices",
+      "say": "Follow work on the lock screen, control what notifications reveal and answer questions from your iPhone.",
+      "files": [
+        "gg-app/src/kleio/liveActivity.ts",
+        "gg-app/src/notification-tap.ts",
+        "gg-app/src/phone-lifecycle.ts",
+        "gg-app/src-tauri/src/kleio/live.rs",
+        "gg-app/src-tauri/src/kleio/phone.rs",
+        "gg-app/src-tauri/src/kleio/push.rs",
+        "packages/kleio-host/src/apns.ts",
+        "packages/kleio-host/src/ask-push.ts",
+        "packages/kleio-host/src/live-activity.ts",
+        "packages/kleio-host/src/notification-settings.ts",
+        "packages/kleio-host/src/notification-copy.ts",
+        "gg-app/src-tauri/gen/apple/KleioWidgets/KleioLiveActivity.swift",
+        "gg-app/src-tauri/gen/apple/Shared/KleioAnswerIntent.swift",
+        "gg-app/src-tauri/gen/apple/Sources/gg-app/KleioLiveActivities.swift",
+        "gg-app/src-tauri/gen/apple/Sources/gg-app/KleioAnswer.swift"
+      ],
+      "links": [
+        "devices",
+        "connection",
+        "chat",
+        "groups"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "App Settings",
+      "area": "Setup & devices",
+      "say": "Choose a project folder, manage permissions, sounds and windows, and check updates and release notes.",
+      "files": [
+        "gg-app/src/kleio/GeneralPage.tsx",
+        "gg-app/src/kleio/AboutPage.tsx",
+        "gg-app/src/kleio/AboutColophon.tsx",
+        "gg-app/src/kleio/settingsLayout.tsx",
+        "gg-app/src/SettingsScreen.tsx",
+        "gg-app/src/SettingsModal.tsx",
+        "gg-app/src/SettingsTabBar.tsx",
+        "gg-app/src/HomeBackgroundButton.tsx",
+        "gg-app/src/SoundButton.tsx",
+        "gg-app/src/ZoomController.tsx",
+        "gg-app/src/WindowLayoutButton.tsx",
+        "gg-app/src/window-shortcuts.ts",
+        "gg-app/src/useWindowOrder.ts",
+        "gg-app/src/useTrayIntents.ts",
+        "gg-app/src/update.ts",
+        "gg-app/src/UpdateBanner.tsx",
+        "gg-app/src/WhatsNewWindow.tsx",
+        "gg-app/src/WhatsNewModal.tsx",
+        "gg-app/src/kleio-changelog.ts",
+        "gg-app/src-tauri/src/settings.rs",
+        "gg-app/src-tauri/src/windows.rs",
+        "gg-app/src-tauri/src/tray.rs",
+        "gg-app/src/SessionHelp.tsx"
+      ],
+      "links": [
+        "setup",
+        "devices",
+        "tools"
+      ]
+    },
+    {
+      "id": "chat",
+      "name": "AI Chat",
+      "area": "Conversations",
+      "say": "Ask questions, research the web and find, resume or export saved conversations.",
+      "files": [
+        "gg-app/src/ChatPicker.tsx",
+        "gg-app/src/WakeScreen.tsx",
+        "gg-app/src/TranscriptRow.tsx",
+        "gg-app/src/StreamingMarkdown.tsx",
+        "gg-app/src/ExportChatButton.tsx",
+        "gg-app/src/useTranscriptExport.ts",
+        "gg-app/src/useTranscriptScroll.ts",
+        "gg-app/src/transcript-item.ts",
+        "gg-app/src/transcript-window.ts",
+        "gg-app/src/placeholder/TranscriptJump.tsx",
+        "packages/kleio-host/src/home-thread.ts",
+        "packages/kleio-host/src/started-chats.ts",
+        "packages/kleio-host/src/saved-sessions.ts",
+        "packages/ggcoder/src/app-sidecar/history-routes.ts",
+        "packages/ggcoder/src/app-sidecar/stored-session-routes.ts",
+        "packages/ggcoder/src/app-sidecar/session-routes.ts",
+        "packages/ggcoder/src/core/session-manager.ts",
+        "packages/ggcoder/src/core/session-export.ts",
+        "packages/ggcoder/src/core/session-preview.ts",
+        "packages/ggcoder/src/chat-agents/index.ts",
+        "packages/ggcoder/src/chat-agents/general.ts",
+        "packages/ggcoder/src/chat-agents/therapist.ts",
+        "packages/ggcoder/src/chat-agents/research.ts",
+        "packages/ggcoder/src/chat-agents/shared.ts",
+        "packages/ggcoder/src/tools/web-search.ts",
+        "packages/ggcoder/src/tools/web-fetch.ts",
+        "gg-app/src/useAgentEvents.ts",
+        "packages/ggcoder/src/app-sidecar.ts"
+      ],
+      "links": [
+        "prompts",
+        "models",
+        "files"
+      ]
+    },
+    {
+      "id": "prompts",
+      "name": "Message Composer",
+      "area": "Conversations",
+      "say": "Draft, improve or dictate a message, attach files and queue a follow-up while Kleio works.",
+      "files": [
+        "gg-app/src/Composer.tsx",
+        "gg-app/src/AttachmentBar.tsx",
+        "gg-app/src/useAttachments.ts",
+        "gg-app/src/useFileDrop.ts",
+        "gg-app/src/FileMentionMenu.tsx",
+        "gg-app/src/SlashMenu.tsx",
+        "gg-app/src/QueuedBar.tsx",
+        "gg-app/src/PromptEnhancement.tsx",
+        "gg-app/src/usePromptEnhance.ts",
+        "gg-app/src/usePromptHistory.ts",
+        "gg-app/src/DictationSession.tsx",
+        "gg-app/src/DictateButton.tsx",
+        "gg-app/src/dictation-recorder.ts",
+        "gg-app/src/useDictation.ts",
+        "gg-app/src/kleio/DictationCard.tsx",
+        "packages/ggcoder/src/app-sidecar/attachments.ts",
+        "packages/ggcoder/src/app-sidecar/prompt-routes.ts",
+        "packages/ggcoder/src/app-sidecar/dictation-routes.ts",
+        "packages/ggcoder/src/app-sidecar/transcribe-routes.ts",
+        "packages/kleio-host/src/dictation-setup.ts",
+        "packages/gg-core/src/dictation.ts"
+      ],
+      "links": [
+        "chat",
+        "files"
+      ]
+    },
+    {
+      "id": "models",
+      "name": "Model Controls",
+      "area": "Conversations",
+      "say": "Switch models, adjust thinking effort and check context space and subscription usage.",
+      "files": [
+        "gg-app/src/ModelPanel.tsx",
+        "gg-app/src/ModelSelect.tsx",
+        "gg-app/src/placeholder/PaidModelConfirm.tsx",
+        "gg-app/src/ContextMeter.tsx",
+        "gg-app/src/ContextButton.tsx",
+        "gg-app/src/TitleUsageMeter.tsx",
+        "gg-app/src/CompactionNotice.tsx",
+        "gg-app/src/usage-display.ts",
+        "packages/gg-core/src/model-registry.ts",
+        "packages/gg-core/src/provider-usage.ts",
+        "packages/gg-core/src/thinking-level.ts",
+        "packages/ggcoder/src/app-sidecar/usage.ts",
+        "packages/gg-ai/src/fast-mode.ts",
+        "packages/gg-ai/src/provider-registry.ts",
+        "packages/gg-ai/src/stream.ts",
+        "packages/ggcoder/src/core/context-limits.ts",
+        "packages/ggcoder/src/core/session-compaction.ts"
+      ],
+      "links": [
+        "providers",
+        "chat"
+      ]
+    },
+    {
+      "id": "brain",
+      "name": "Kleio Brain",
+      "area": "Conversations",
+      "say": "Introduce yourself and review, edit or delete memories and working preferences shared across devices.",
+      "files": [
+        "gg-app/src/kleio/KleioPage.tsx",
+        "gg-app/src/kleio/BrainCard.tsx",
+        "gg-app/src/kleio/introduce.ts",
+        "gg-app/src/kleio/quotableMemories.ts",
+        "gg-app/src/MemoryModal.tsx",
+        "packages/ggcoder/src/app-sidecar/brain-routes.ts",
+        "packages/ggcoder/src/app-sidecar/brain-edit-routes.ts",
+        "packages/ggcoder/src/chat-agents/memory.ts",
+        "packages/ggcoder/src/chat-agents/jiwa.ts",
+        "packages/ggcoder/src/chat-agents/brain-edit.ts"
+      ],
+      "links": [
+        "chat",
+        "settings"
+      ]
+    },
+    {
+      "id": "voice",
+      "name": "Voice Agent",
+      "area": "Conversations",
+      "say": "Talk with live captions, hear a briefing and confirm instructions before Kleio sends them.",
+      "files": [
+        "gg-app/src/kleio/VoiceMode.tsx",
+        "gg-app/src/kleio/VoiceGuide.tsx",
+        "gg-app/src/kleio/VoiceCard.tsx",
+        "gg-app/src/kleio/VoiceOrb.tsx",
+        "gg-app/src/kleio/voiceCall.ts",
+        "gg-app/src/kleio/voiceTools.ts",
+        "gg-app/src/kleio/kleioVoice.ts",
+        "gg-app/src/kleio/BriefPanel.tsx",
+        "gg-app/src/kleio/ShowPanel.tsx",
+        "gg-app/src-tauri/src/kleio/brief.rs",
+        "gg-app/src-tauri/src/kleio/show.rs",
+        "packages/kleio-host/src/voice.ts",
+        "packages/kleio-host/src/brief.ts",
+        "packages/kleio-host/src/show.ts"
+      ],
+      "links": [
+        "chat",
+        "brain",
+        "files",
+        "projects"
+      ]
+    },
+    {
+      "id": "files",
+      "name": "File Viewer",
+      "area": "Conversations",
+      "say": "Preview shared documents, images, tables and web pages, then open them in another app or save a copy.",
+      "files": [
+        "gg-app/src/kleio/FileViewerProvider.tsx",
+        "gg-app/src/kleio/FileViewer.tsx",
+        "gg-app/src/kleio/FileCard.tsx",
+        "gg-app/src/kleio/ShowViews.tsx",
+        "gg-app/src/kleio/AssetsPanel.tsx",
+        "gg-app/src/kleio/CsvTable.tsx",
+        "gg-app/src/kleio/fileOpen.ts",
+        "gg-app/src/kleio/kleioFiles.ts",
+        "gg-app/src/kleio/WorkspaceFiles.tsx",
+        "gg-app/src/kleio/WorkspaceOutputCards.tsx",
+        "gg-app/src-tauri/src/kleio/files.rs",
+        "packages/kleio-host/src/files.ts",
+        "packages/kleio-host/src/agent-files.ts",
+        "packages/kleio-host/src/send-file.ts",
+        "packages/kleio-host/src/capture.ts",
+        "packages/kleio-host/src/preview.ts"
+      ],
+      "links": [
+        "chat",
+        "voice",
+        "projects"
+      ]
+    },
+    {
+      "id": "specialists",
+      "name": "Custom Specialists",
+      "area": "Specialists & tools",
+      "say": "Give each specialist a job, appearance and model, then return to its conversation from any paired device.",
+      "files": [
+        "gg-app/src/kleio/KleioScreen.tsx",
+        "gg-app/src/kleio/BlobsPage.tsx",
+        "gg-app/src/kleio/BlobForm.tsx",
+        "gg-app/src/kleio/BlobAvatar.tsx",
+        "gg-app/src/kleio/LookPicker.tsx",
+        "gg-app/src/kleio/CastList.tsx",
+        "gg-app/src/kleio/CastForm.tsx",
+        "gg-app/src/kleio/ThreadChat.tsx",
+        "packages/kleio-host/src/blobs.ts",
+        "packages/kleio-host/src/pinned-thread.ts",
+        "packages/ggcoder/src/chat-agents/persona.ts"
+      ],
+      "links": [
+        "models",
+        "groups",
+        "schedules",
+        "apps",
+        "chat"
+      ]
+    },
+    {
+      "id": "groups",
+      "name": "Group Chats",
+      "area": "Specialists & tools",
+      "say": "Put specialists in one room to take turns on a request and share their results and files.",
+      "files": [
+        "gg-app/src/kleio/GroupsPage.tsx",
+        "gg-app/src/kleio/CastGroups.tsx",
+        "gg-app/src/kleio/CastGroupForm.tsx",
+        "gg-app/src/kleio/CastRoom.tsx",
+        "gg-app/src/kleio/useGroupChat.ts",
+        "gg-app/src/kleio/groupOutcome.ts",
+        "gg-app/src/kleio/groupParts.ts",
+        "packages/kleio-host/src/groups.ts",
+        "packages/kleio-host/src/group-router.ts",
+        "packages/kleio-host/src/jev.ts"
+      ],
+      "links": [
+        "specialists",
+        "files"
+      ]
+    },
+    {
+      "id": "schedules",
+      "name": "Scheduled Work",
+      "area": "Specialists & tools",
+      "say": "Set recurring prompts or specialist jobs, run them early and check results even after closing the app.",
+      "files": [
+        "gg-app/src/kleio/BlobSchedules.tsx",
+        "gg-app/src/kleio/CastSchedules.tsx",
+        "gg-app/src/RunningSchedulesButton.tsx",
+        "gg-app/src/ScheduleHint.tsx",
+        "gg-app/src/scheduleCommand.ts",
+        "gg-app/src/useRoutines.ts",
+        "gg-app/src/schedule-labels.ts",
+        "packages/kleio-host/src/auto-schedules.ts",
+        "packages/kleio-host/src/blob-schedule.ts",
+        "packages/ggcoder/src/app-sidecar/routine-routes.ts",
+        "packages/ggcoder/src/routines.ts",
+        "packages/ggcoder/src/tools/routine-output.ts"
+      ],
+      "links": [
+        "specialists",
+        "chat",
+        "notifications"
+      ]
+    },
+    {
+      "id": "apps",
+      "name": "Connected Apps",
+      "area": "Specialists & tools",
+      "say": "Find and link services such as Gmail or Notion so Kleio and specialists can use them on your behalf.",
+      "files": [
+        "gg-app/src/kleio/AppsPage.tsx",
+        "gg-app/src/kleio/AppsShelf.tsx",
+        "gg-app/src/kleio/KeyForm.tsx",
+        "packages/kleio-host/src/connections.ts",
+        "packages/kleio-host/src/setup-keys.ts"
+      ],
+      "links": [
+        "specialists",
+        "tools"
+      ]
+    },
+    {
+      "id": "tools",
+      "name": "MCP Tools",
+      "area": "Specialists & tools",
+      "say": "Add tool servers, sign in, inspect their available tools and fix connections that stop working.",
+      "files": [
+        "gg-app/src/kleio/ToolsPage.tsx",
+        "gg-app/src/McpModal.tsx",
+        "gg-app/src/McpElicitModal.tsx",
+        "gg-app/src/placeholder/McpRowNotes.tsx",
+        "packages/ggcoder/src/app-sidecar/mcp-routes.ts",
+        "packages/ggcoder/src/app-sidecar/mcp-rows.ts",
+        "packages/ggcoder/src/core/mcp/client.ts",
+        "packages/ggcoder/src/core/mcp/store.ts",
+        "packages/ggcoder/src/core/mcp/oauth-provider.ts",
+        "packages/ggcoder/src/core/mcp/parse-add-command.ts",
+        "packages/ggcoder/src/core/mcp/elicitation-bridge.ts",
+        "packages/ggcoder/src/tools/tool-search.ts"
+      ],
+      "links": [
+        "apps",
+        "settings"
+      ]
+    },
+    {
+      "id": "projects",
+      "name": "Project Folders",
+      "area": "Projects & creation",
+      "say": "Create a project or open an existing folder, resume its sessions and keep notes with the project.",
+      "files": [
+        "gg-app/src/ProjectPicker.tsx",
+        "gg-app/src/NewProjectModal.tsx",
+        "gg-app/src/RemoveDirModal.tsx",
+        "gg-app/src/HostFoldersModal.tsx",
+        "gg-app/src/NotesModal.tsx",
+        "gg-app/src/useProjectNotes.ts",
+        "gg-app/src/projectAccent.ts",
+        "packages/kleio-host/src/projects.ts",
+        "packages/kleio-host/src/workspace-roots.ts",
+        "packages/ggcoder/src/app-sidecar/project-folder-routes.ts",
+        "packages/ggcoder/src/app-sidecar/workspace-routes.ts",
+        "packages/ggcoder/src/core/project-discovery.ts",
+        "packages/ggcoder/src/core/project-files.ts"
+      ],
+      "links": [
+        "settings",
+        "code",
+        "git"
+      ]
+    },
+    {
+      "id": "code",
+      "name": "Coding Agent",
+      "area": "Projects & creation",
+      "say": "Ask Kleio to inspect files, edit code and run commands while you follow the work and see safety warnings.",
+      "files": [
+        "gg-app/src/WorkspaceHeader.tsx",
+        "gg-app/src/LiveToolPanel.tsx",
+        "gg-app/src/ToolRow.tsx",
+        "gg-app/src/SubAgentFeed.tsx",
+        "gg-app/src/BackgroundTasksButton.tsx",
+        "gg-app/src/security-notices.ts",
+        "gg-app/src/kleio/LiveToolFeed.tsx",
+        "gg-app/src/kleio/SteroidsPage.tsx",
+        "gg-app/src/placeholder/SecurityNotice.tsx",
+        "packages/ggcoder/src/tools/index.ts",
+        "packages/ggcoder/src/tools/read.ts",
+        "packages/ggcoder/src/tools/write.ts",
+        "packages/ggcoder/src/tools/edit.ts",
+        "packages/ggcoder/src/tools/bash.ts",
+        "packages/ggcoder/src/tools/grep.ts",
+        "packages/ggcoder/src/tools/debug.ts",
+        "packages/ggcoder/src/tools/steroids.ts",
+        "packages/ggcoder/src/tools/subagent.ts",
+        "packages/ggcoder/src/tools/task-output.ts",
+        "packages/ggcoder/src/tools/task-stop.ts",
+        "packages/ggcoder/src/core/agent-session.ts",
+        "packages/ggcoder/src/core/skills.ts",
+        "packages/ggcoder/src/core/steroids.ts",
+        "packages/ggcoder/src/core/process-manager.ts",
+        "packages/ggcoder/src/core/workspace-guard.ts",
+        "packages/ggcoder/src/core/destructive-git-guard.ts",
+        "packages/ggcoder/src/core/shell-threats.ts",
+        "packages/gg-agent/src/agent-loop.ts",
+        "packages/gg-agent/src/agent.ts",
+        "packages/ggcoder/src/app-sidecar/run-control-routes.ts",
+        "gg-app/src/olympus/LaneMount.tsx",
+        "gg-app/src/olympus/OlympusLane.tsx",
+        "gg-app/src-tauri/src/commands/agent.rs",
+        "packages/ggcoder/src/tools/skill.ts"
+      ],
+      "links": [
+        "prompts",
+        "models",
+        "tools",
+        "projects"
+      ]
+    },
+    {
+      "id": "planning",
+      "name": "Plan Review",
+      "area": "Projects & creation",
+      "say": "Review proposed steps, accept them, request changes or reject the plan and answer questions as they arise.",
+      "files": [
+        "gg-app/src/PlanReviewModal.tsx",
+        "gg-app/src/AskBand.tsx",
+        "gg-app/src/plan-steps.ts",
+        "gg-app/src/ask-user.ts",
+        "gg-app/src/placeholder/PlanDecisionNotice.tsx",
+        "gg-app/src/kleio/ChatAsk.tsx",
+        "packages/ggcoder/src/core/plan-handoff.ts",
+        "packages/ggcoder/src/core/plan-submission-gate.ts",
+        "packages/ggcoder/src/core/ask-user.ts",
+        "packages/ggcoder/src/tools/enter-plan.ts",
+        "packages/ggcoder/src/tools/exit-plan.ts",
+        "packages/ggcoder/src/tools/ask-user.ts"
+      ],
+      "links": [
+        "code",
+        "notifications"
+      ]
+    },
+    {
+      "id": "helper",
+      "name": "Helper and Autopilot",
+      "area": "Projects & creation",
+      "say": "Ask Helper a read-only question during a build or let Autopilot review the result and request fixes.",
+      "files": [
+        "gg-app/src/useKenMentor.ts",
+        "gg-app/src/helper-mention.ts",
+        "gg-app/src/KenActivityBar.tsx",
+        "gg-app/src/KenPowerBanner.tsx",
+        "gg-app/src/AutopilotReviewBar.tsx",
+        "gg-app/src/AutopilotToggle.tsx",
+        "gg-app/src/useAutopilot.ts",
+        "packages/ggcoder/src/app-sidecar/autopilot-runner.ts",
+        "packages/ggcoder/src/app-sidecar/ken-context.ts",
+        "packages/ggcoder/src/core/ken-context.ts",
+        "packages/ggcoder/src/core/ken-model.ts",
+        "packages/ggcoder/src/core/ken-prompt.ts",
+        "packages/ggcoder/src/core/autopilot-cycle.ts",
+        "packages/ggcoder/src/core/autopilot-gate.ts",
+        "packages/ggcoder/src/core/autopilot-verdict.ts"
+      ],
+      "links": [
+        "code",
+        "planning"
+      ]
+    },
+    {
+      "id": "checklist",
+      "name": "Project Checklist",
+      "area": "Projects & creation",
+      "say": "Review past project health checks, run project tasks and track progress on the scorecard.",
+      "files": [
+        "gg-app/src/TasksModal.tsx",
+        "gg-app/src/useTaskActivity.ts",
+        "gg-app/src/ScorecardModal.tsx",
+        "gg-app/src/useProgress.ts",
+        "gg-app/src/RankBadge.tsx",
+        "gg-app/src/placeholder/ChecklistView.tsx",
+        "packages/ggcoder/src/app-sidecar/task-routes.ts",
+        "packages/ggcoder/src/app-sidecar/progress-manager.ts",
+        "packages/ggcoder/src/core/tasks-store.ts",
+        "packages/ggcoder/src/core/checklist-items.ts",
+        "packages/ggcoder/src/core/checklist-snapshot.ts",
+        "packages/ggcoder/src/core/checklist-store.ts",
+        "packages/ggcoder/src/core/checklist-detection.ts",
+        "packages/ggcoder/src/core/checklist-prompt.ts",
+        "packages/ggcoder/src/tools/tasks.ts",
+        "packages/ggcoder/src/tools/checklist.ts"
+      ],
+      "links": [
+        "projects",
+        "code",
+        "git"
+      ]
+    },
+    {
+      "id": "git",
+      "name": "Git and GitHub",
+      "area": "Projects & creation",
+      "say": "Initialize a repository, run the project’s commit command and check branch and build status.",
+      "files": [
+        "gg-app/src/BranchPanel.tsx",
+        "gg-app/src/InitGitModal.tsx",
+        "gg-app/src/CIIndicator.tsx",
+        "gg-app/src/WorkspaceHeaderActions.tsx",
+        "gg-app/src/MorePanel.tsx",
+        "gg-app/src/init-git-prompt.ts",
+        "packages/ggcoder/src/core/checklist-git.ts",
+        "packages/ggcoder/src/app-sidecar/git-target.ts"
+      ],
+      "links": [
+        "projects",
+        "checklist"
+      ]
+    },
+    {
+      "id": "goals",
+      "name": "Long-running Goals",
+      "area": "Projects & creation",
+      "say": "Set an objective with instructions and files, follow the assigned workers and review what they finished and checked.",
+      "files": [
+        "gg-app/src/placeholder/GoalList.tsx",
+        "gg-app/src/placeholder/GoalForm.tsx",
+        "gg-app/src/placeholder/GoalPanel.tsx",
+        "gg-app/src/placeholder/GoalFinish.tsx",
+        "gg-app/src/placeholder/GoalStele.tsx",
+        "gg-app/src/placeholder/WorkerList.tsx",
+        "gg-app/src/placeholder/goal-progress.ts",
+        "gg-app/src/placeholder/goal-status.ts",
+        "gg-app/src/placeholder/goal-finish.ts",
+        "gg-app/src/placeholder/worker-status.ts",
+        "gg-app/src/olympus/CourtMount.tsx",
+        "gg-app/src/olympus/OlympusCourt.tsx",
+        "gg-app/src/olympus/OlympusRows.tsx",
+        "packages/ggcoder/src/goals-agent/goals-agent.ts",
+        "packages/ggcoder/src/goals-agent/goal-team.ts",
+        "packages/ggcoder/src/app-sidecar/goal-routes.ts",
+        "packages/ggcoder/src/core/goals-store.ts",
+        "packages/ggcoder/src/core/goal-run-marker.ts",
+        "packages/ggcoder/src/core/goal-summary.ts",
+        "packages/ggcoder/src/core/subagent-manager.ts",
+        "packages/ggcoder/src/core/subagent-receipt.ts"
+      ],
+      "links": [
+        "planning",
+        "code",
+        "notifications"
+      ]
+    },
+    {
+      "id": "motion",
+      "name": "Motion Videos",
+      "area": "Projects & creation",
+      "say": "Describe an animation or choose a starter, refine the video in its own session and get an MP4.",
+      "files": [
+        "gg-app/src/MotionStarters.tsx",
+        "gg-app/src/motion-starters.ts",
+        "gg-app/src/motion-workspace.ts",
+        "packages/ggcoder/src/motion-agent/motion-agent.ts",
+        "packages/ggcoder/src/motion-agent/motion-prompt.ts",
+        "packages/ggcoder/src/motion-agent/motion-studio-context.ts",
+        "packages/ggcoder/src/motion-agent/motion-review.ts",
+        "packages/ggcoder/src/tools/generate-image.ts",
+        "packages/ggcoder/assets/motion/skills/"
+      ],
+      "links": [
+        "chat",
+        "files",
+        "projects"
+      ]
+    },
+    {
+      "id": "coder",
+      "name": "Kleio Coder",
+      "area": "Developer tools",
+      "say": "Run coding sessions in the terminal, resume previous work or send instructions over Telegram.",
+      "files": [
+        "packages/ggcoder/src/cli.ts",
+        "packages/ggcoder/src/interactive.ts",
+        "packages/ggcoder/src/ui/App.tsx",
+        "packages/ggcoder/src/ui/render.ts",
+        "packages/ggcoder/src/core/slash-commands.ts",
+        "packages/ggcoder/src/modes/print-mode.ts",
+        "packages/ggcoder/src/modes/rpc-mode.ts",
+        "packages/ggcoder/src/modes/acp-mode.ts",
+        "packages/ggcoder/src/modes/serve-mode.ts",
+        "packages/ggcoder/src/core/telegram-config.ts",
+        "packages/gg-core/src/telegram.ts",
+        "packages/gg-voice/src/bridges/ggcoder-rpc.ts"
+      ],
+      "links": [
+        "code",
+        "models",
+        "planning"
+      ]
+    },
+    {
+      "id": "manager",
+      "name": "Kleio Manager",
+      "area": "Developer tools",
+      "say": "Link multiple projects and coordinate their coding workers from one terminal or Telegram conversation.",
+      "files": [
+        "packages/gg-boss/src/cli.ts",
+        "packages/gg-boss/src/link-command.tsx",
+        "packages/gg-boss/src/links.ts",
+        "packages/gg-boss/src/orchestrator.ts",
+        "packages/gg-boss/src/orchestrator-app.tsx",
+        "packages/gg-boss/src/boss-chat-screen.tsx",
+        "packages/gg-boss/src/boss-tasks-overlay.tsx",
+        "packages/gg-boss/src/worker.ts",
+        "packages/gg-boss/src/task-tools.ts",
+        "packages/gg-boss/src/serve-mode.ts",
+        "packages/gg-boss/src/telegram-setup.ts",
+        "packages/gg-voice/src/bridges/ggboss.ts"
+      ],
+      "links": [
+        "coder",
+        "projects"
+      ]
+    },
+    {
+      "id": "editor",
+      "name": "Video Editor",
+      "area": "Developer tools",
+      "say": "Edit footage, clean up audio, add captions and render timelines in DaVinci Resolve or Premiere Pro.",
+      "files": [
+        "packages/gg-editor/src/cli.ts",
+        "packages/gg-editor/src/system-prompt.ts",
+        "packages/gg-editor/src/core/hosts/detect.ts",
+        "packages/gg-editor/src/core/hosts/resolve/adapter.ts",
+        "packages/gg-editor/src/core/hosts/premiere/adapter.ts",
+        "packages/gg-editor/src/tools/index.ts",
+        "packages/gg-editor/src/tools/create-timeline.ts",
+        "packages/gg-editor/src/tools/clean-audio.ts",
+        "packages/gg-editor/src/tools/burn-subtitles.ts",
+        "packages/gg-editor/src/tools/render.ts",
+        "packages/gg-editor-premiere-panel/bin/cli.ts",
+        "packages/gg-editor-premiere-panel/src/installer.ts",
+        "packages/gg-editor-premiere-panel/panel-uxp/main.js",
+        "packages/gg-editor-premiere-panel/panel/lib/server.js"
+      ],
+      "links": [
+        "motion"
+      ]
+    },
+    {
+      "id": "pixel",
+      "name": "Error Tracking",
+      "area": "Developer tools",
+      "say": "Collect application errors with Pixel, review grouped reports and ask the coding agent to fix them.",
+      "files": [
+        "packages/gg-pixel/src/cli.ts",
+        "packages/gg-pixel/src/install.ts",
+        "packages/gg-pixel/src/index.ts",
+        "packages/gg-pixel/src/browser.ts",
+        "packages/gg-pixel/src/workers.ts",
+        "packages/gg-pixel/src/core/fingerprint.ts",
+        "packages/gg-pixel/src/core/queue.ts",
+        "packages/gg-pixel-server/src/index.ts",
+        "packages/gg-pixel-server/src/handlers/ingest.ts",
+        "packages/gg-pixel-server/src/handlers/errors.ts",
+        "packages/gg-pixel-server/src/handlers/projects.ts",
+        "packages/gg-pixel-go/pixel.go",
+        "packages/gg-pixel-py/src/gg_pixel/",
+        "packages/gg-pixel-rb/lib/",
+        "packages/gg-pixel-rs/src/",
+        "packages/gg-pixel-swift/Sources/GGPixel/",
+        "packages/ggcoder/src/cli/pixel.ts",
+        "packages/ggcoder/src/ui/pixel.ts",
+        "packages/ggcoder/src/core/pixel.ts",
+        "packages/ggcoder/src/core/pixel-fix.ts",
+        "packages/ggcoder/src/core/pixel-fix-agent.ts"
+      ],
+      "links": [
+        "coder",
+        "code"
+      ]
+    },
+    {
+      "id": "eyes",
+      "name": "Eyes Probes",
+      "area": "Developer tools",
+      "say": "Install and verify ways for a coding agent to inspect screenshots, runtime logs, HTTP responses and captured email.",
+      "files": [
+        "packages/ggcoder-eyes/src/cli.ts",
+        "packages/ggcoder-eyes/src/manifest.ts",
+        "packages/ggcoder-eyes/src/journal.ts",
+        "packages/ggcoder-eyes/probes/visual/impl/",
+        "packages/ggcoder-eyes/probes/runtime_logs/impl/",
+        "packages/ggcoder-eyes/probes/http/impl/",
+        "packages/ggcoder-eyes/probes/capture_email/impl/"
+      ],
+      "links": [
+        "coder"
+      ]
+    }
+  ],
+  "hubs": [
+    "gg-app/src/main.tsx",
+    "gg-app/src/App.tsx",
+    "gg-app/src/agent.ts",
+    "packages/kleio-host/src/host.ts"
+  ],
+  "ignore": [
+    "bench/",
+    "experiments/",
+    "gg-app/dev/",
+    "gg-app/dist/",
+    "gg-app/src-tauri/target/",
+    "node_modules/",
+    "packages/kleio-link/target/",
+    "docs/screenshots/",
+    "packages/ggcoder/assets/motion/vendor/",
+    "gg-app/scripts/fixtures/",
+    "packages/kleio-host/test/",
+    "packages/kleio-link/tests/",
+    "packages/ggcoder/src/__fixtures__/",
+    "packages/ggcoder/src/tools/__fixtures__/",
+    "packages/ggcoder/src/core/__fixtures__/",
+    "packages/ggcoder/src/core/mcp/__fixtures__/",
+    "packages/ggcoder/src/__golden__/",
+    "packages/ggcoder/src/modes/__fixtures__/",
+    "packages/gg-agent/dist/",
+    "packages/gg-ai/dist/",
+    "packages/gg-boss/dist/",
+    "packages/gg-core/dist/",
+    "packages/gg-editor-premiere-panel/dist/",
+    "packages/gg-editor/dist/",
+    "packages/gg-pixel/dist/",
+    "packages/gg-voice/dist/",
+    "packages/ggcoder-eyes/dist/",
+    "packages/ggcoder/dist/",
+    "packages/kleio-host/dist/"
+  ]
+}
