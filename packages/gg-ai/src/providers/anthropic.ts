@@ -109,7 +109,7 @@ export function fineGrainedToolStreamingEnabled(): boolean {
 
 /** Beta that enables server-side refusal fallback (`fallbacks` body param). */
 export const SERVER_FALLBACK_BETA = "server-side-fallback-2026-07-01";
-/** Beta that gates `speed: "fast"` (fast mode research preview, Opus 5.5/5/4.8). */
+/** Beta that gates `speed: "fast"` (fast mode research preview, Fable 5.2 and Opus). */
 export const FAST_MODE_BETA = "fast-mode-2026-02-01";
 
 /**

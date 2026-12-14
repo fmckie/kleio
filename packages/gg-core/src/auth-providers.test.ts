@@ -43,6 +43,9 @@ describe("AUTH_PROVIDERS descriptions match the model registry", () => {
       "Opus 4.6",
       "GPT-5.4",
       "GPT-6 Sol",
+      "GPT-6 Astra",
+      "GPT-6.1 Sol",
+      "Qwen3 Coder 480B",
       "Grok 4.4",
     ];
     for (const { value, description } of AUTH_PROVIDERS) {

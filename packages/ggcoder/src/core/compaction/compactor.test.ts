@@ -249,8 +249,9 @@ describe("compaction thresholds across all models", () => {
   });
 
   const openAITransportCases = [
-    { id: "gpt-6-astra", publicWindow: 1_050_000, codexWindow: 272_000 },
-    { id: "gpt-6.1-sol", publicWindow: 1_050_000, codexWindow: 272_000 },
+    { id: "gpt-6.3-astra", publicWindow: 1_050_000, codexWindow: 272_000 },
+    { id: "gpt-6.2-sol", publicWindow: 1_050_000, codexWindow: 500_000 },
+    { id: "gpt-6.1-terra", publicWindow: 1_050_000, codexWindow: 500_000 },
     { id: "gpt-6-luna", publicWindow: 1_050_000, codexWindow: 272_000 },
   ] as const;
 
@@ -816,7 +817,7 @@ describe("compact", () => {
 
   it.each([
     ["anthropic", "claude-opus-5-5", "claude-sonnet-5-5"],
-    ["openai", "gpt-6.1-sol", "gpt-6-luna"],
+    ["openai", "gpt-6.2-sol", "gpt-6-luna"],
     ["glm", "glm-5.3", "glm-5.3-flash"],
     ["deepseek", "deepseek-v4-pro", "deepseek-flash"],
   ] as const)(
@@ -886,8 +887,7 @@ describe("compact", () => {
     });
 
     it("re-sizes the request for the active model's own context window", async () => {
-      // gpt-oss-120b has half Qwen3-Coder's window: a request sized for one
-      // must not be replayed unchanged against the other.
+      // The fallback has a much smaller window than the Flash summary model.
       const mockStream = vi.mocked(stream);
       mockStream.mockReset();
       mockStream
@@ -901,12 +901,12 @@ describe("compact", () => {
       await compact(buildConversation(30), {
         ...baseOptions,
         provider: "huggingface",
-        model: "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+        model: "openai/gpt-oss-120b",
       });
 
       const [cheap, active] = mockStream.mock.calls.map(([request]) => request);
-      expect(cheap?.model).toBe("openai/gpt-oss-120b");
-      expect(active?.model).toBe("Qwen/Qwen3-Coder-480B-A35B-Instruct");
+      expect(cheap?.model).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
+      expect(active?.model).toBe("openai/gpt-oss-120b");
       expect(active?.maxTokens).not.toBe(cheap?.maxTokens);
     });
 
@@ -923,7 +923,7 @@ describe("compact", () => {
       await compact(buildConversation(30), {
         ...baseOptions,
         provider: "openai",
-        model: "gpt-6.1-sol",
+        model: "gpt-6.2-sol",
       });
 
       expect(mockStream.mock.calls.map(([request]) => request.model)).toEqual(["gpt-6-luna"]);

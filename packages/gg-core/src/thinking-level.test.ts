@@ -12,9 +12,10 @@ import type { ThinkingLevel } from "@kleio/ai";
 describe("getLowestThinkingLevel", () => {
   it.each([
     ["anthropic", "claude-opus-5-5"],
-    ["openai", "gpt-6.1-sol"],
+    ["openai", "gpt-6.2-sol"],
     ["gemini", "gemini-3.8-flash"],
     ["glm", "glm-5.3"],
+    ["glm", "glm-5.4"],
     ["deepseek", "deepseek-v4-pro"],
     ["xai", "grok-4.7"],
     ["moonshot", "kimi-k3"],
@@ -25,16 +26,18 @@ describe("getLowestThinkingLevel", () => {
     expect(lowest).toBe(getSupportedThinkingLevels(provider, model)[0]);
   });
 
-  it("is undefined only for a model that cannot reason at all", () => {
-    expect(
-      getLowestThinkingLevel("huggingface", "Qwen/Qwen3-Coder-480B-A35B-Instruct"),
-    ).toBeUndefined();
-  });
+  it.each(["moonshotai/Kimi-K2.7-Code", "deepseek-ai/DeepSeek-V4.1-Flash"])(
+    "does not offer effort for %s on the HF router",
+    (model) => {
+      expect(getLowestThinkingLevel("huggingface", model)).toBeUndefined();
+      expect(getSupportedThinkingLevels("huggingface", model)).toEqual([]);
+    },
+  );
 });
 
 describe("thinking-level helpers", () => {
-  it("cycles GPT-6 Astra through the full six-rung ladder up to ultra", () => {
-    expect(getSupportedThinkingLevels("openai", "gpt-6-astra")).toEqual([
+  it("cycles GPT-6.3 Astra through the full six-rung ladder up to ultra", () => {
+    expect(getSupportedThinkingLevels("openai", "gpt-6.3-astra")).toEqual([
       "low",
       "medium",
       "high",
@@ -42,9 +45,9 @@ describe("thinking-level helpers", () => {
       "max",
       "ultra",
     ]);
-    expect(getNextThinkingLevel("openai", "gpt-6-astra", undefined)).toBe("low");
-    expect(getNextThinkingLevel("openai", "gpt-6-astra", "max")).toBe("ultra");
-    expect(getNextThinkingLevel("openai", "gpt-6-astra", "ultra")).toBeUndefined();
+    expect(getNextThinkingLevel("openai", "gpt-6.3-astra", undefined)).toBe("low");
+    expect(getNextThinkingLevel("openai", "gpt-6.3-astra", "max")).toBe("ultra");
+    expect(getNextThinkingLevel("openai", "gpt-6.3-astra", "ultra")).toBeUndefined();
   });
 
   it("keeps the legacy medium/high ladder for unregistered custom GPT ids", () => {
@@ -54,10 +57,14 @@ describe("thinking-level helpers", () => {
 
   it("exposes Ultra only for GPT-6 models that support proactive delegation", () => {
     const baseLevels = ["low", "medium", "high", "xhigh", "max"];
-    expect(getSupportedThinkingLevels("openai", "gpt-6.1-sol")).toEqual([...baseLevels, "ultra"]);
+    expect(getSupportedThinkingLevels("openai", "gpt-6.2-sol")).toEqual([...baseLevels, "ultra"]);
     expect(getSupportedThinkingLevels("openai", "gpt-6-luna")).toEqual(baseLevels);
-    expect(getNextThinkingLevel("openai", "gpt-6.1-sol", "max")).toBe("ultra");
-    expect(getNextThinkingLevel("openai", "gpt-6.1-sol", "ultra")).toBeUndefined();
+    expect(getSupportedThinkingLevels("openai", "gpt-6.1-terra-fast")).toEqual([
+      ...baseLevels,
+      "ultra",
+    ]);
+    expect(getNextThinkingLevel("openai", "gpt-6.2-sol", "max")).toBe("ultra");
+    expect(getNextThinkingLevel("openai", "gpt-6.2-sol", "ultra")).toBeUndefined();
   });
 
   it("cycles Anthropic adaptive Opus models through max, including xhigh", () => {

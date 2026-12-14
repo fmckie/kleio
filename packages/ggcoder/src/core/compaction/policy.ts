@@ -30,10 +30,7 @@ const PROVIDER_WINDOW_CAPS: Partial<Record<Provider, number | "uncapped">> = {
   anthropic: "uncapped",
   // Price line: once input passes 272K, OpenAI bills the WHOLE request at 2×
   // input/cache and 1.5× output (OpenAI model pages, via CodeWhale pricing.rs
-  // OPENAI_LONG_CONTEXT_SURCHARGE_THRESHOLD). Codex itself stays under it,
-  // compacting at 90% of a 272K window (codex-rs/protocol/src/openai_models.rs
-  // auto_compact_token_limit). Trigger 231K on both routes: the API key's
-  // 1.05M window is capped here, the Codex OAuth route already passes 272K.
+  // OPENAI_LONG_CONTEXT_SURCHARGE_THRESHOLD). Keep the cap even on 500K Codex windows.
   openai: 272_000,
   // Measured slow: every turn re-prefilled the whole context on the Coding
   // Plan endpoint at ~3–5K tok/s (2026-09-22 sidecar log: 44–68s TTFT at 213K).

@@ -171,12 +171,19 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   const k3Effort = options.thinking ? toKimiK3Effort(options.thinking) : undefined;
   const isKimiK27 = options.provider === "moonshot" && options.model.startsWith("kimi-k2.7-code");
   const hasFixedKimiSampling = isKimiK3 || isKimiK27;
+  // HF hosts may reject reasoning_effort even when a previous model accepted it.
+  const fixedRouterEffort =
+    options.provider === "huggingface" &&
+    (options.model === "moonshotai/Kimi-K2.7-Code" ||
+      options.model === "deepseek-ai/DeepSeek-V4.1-Flash");
   const usesThinkingParam =
     options.provider === "deepseek" ||
     options.provider === "glm" ||
     (options.provider === "moonshot" && !isKimiK3 && !isKimiK27) ||
     options.provider === "xiaomi";
 
+  const useDefaultEffort =
+    !fixedRouterEffort && !usesThinkingParam && !isKimiK3 && !isKimiK27 && !isLocal;
   const downgradedImages = downgradeUnsupportedImages(options.messages, options.supportsImages);
   const downgradedMessages = downgradeUnsupportedVideos(downgradedImages, options.supportsVideo);
   // Moonshot/Kimi requires video uploaded to the file service and referenced by
@@ -225,7 +232,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
       : {}),
     ...(options.topP != null && !hasFixedKimiSampling ? { top_p: options.topP } : {}),
     ...(options.stop ? { stop: options.stop } : {}),
-    ...(options.thinking && !usesThinkingParam && !isKimiK3 && !isKimiK27 && !isLocal
+    ...(options.thinking && useDefaultEffort
       ? { reasoning_effort: toOpenAIReasoningEffort(options.thinking, options.model) }
       : {}),
     ...(options.tools?.length
@@ -335,8 +342,8 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
           options.thinking,
         );
       }
-    } else {
-      // The providers/models routed through this block support explicit disabled.
+    } else if (options.provider !== "glm" || options.model !== "glm-5.3") {
+      // GLM-5.3 rejects an explicit disabled toggle.
       // MiMo is an always-on reasoning model — without { type: "disabled" } it
       // returns reasoning_content and may produce thinking-only responses with
       // no actionable output, causing the agent loop to silently end.

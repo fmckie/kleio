@@ -297,6 +297,8 @@ describe("streamAnthropic request shaping", () => {
 
   it.each([
     { label: "fast-mode id", model: "claude-opus-5-5-fast", baseUrl: undefined, fast: true },
+    { label: "Fable Fast id", model: "claude-fable-5-2-fast", baseUrl: undefined, fast: true },
+    { label: "standard Fable id", model: "claude-fable-5-2", baseUrl: undefined, fast: false },
     { label: "standard id", model: "claude-opus-5-5", baseUrl: undefined, fast: false },
     {
       label: "fast-mode id via a gateway",
@@ -326,7 +328,7 @@ describe("streamAnthropic request shaping", () => {
       Record<string, unknown>,
       { headers?: Record<string, string> },
     ];
-    expect(params.model).toBe("claude-opus-5-5");
+    expect(params.model).toBe(route.model.replace(/-fast$/, ""));
     const beta = requestOptions.headers?.["anthropic-beta"] ?? "";
     if (route.fast) {
       expect(params.speed).toBe("fast");

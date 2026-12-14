@@ -481,7 +481,13 @@ describe("streamGemini", () => {
     }
   });
 
-  it("sends an AI Studio API key to the public Gemini API, not Code Assist", async () => {
+  it.each([
+    "gemini-3-flash",
+    "gemini-3.6-flash",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-4-carbon",
+  ])("sends %s with a thinking level to AI Studio, not Code Assist", async (model) => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -496,8 +502,8 @@ describe("streamGemini", () => {
 
     const result = streamGemini({
       provider: "gemini",
-      // Code Assist's wire name for 3.5 Flash; the public API calls it gemini-3.5-flash.
-      model: "gemini-3-flash",
+      model,
+      thinking: "high",
       apiKey: "aistudio-key",
       baseUrl: "https://generativelanguage.googleapis.com/v1beta",
       promptCacheKey: "ggcoder:session-1",
@@ -508,13 +514,16 @@ describe("streamGemini", () => {
     expect(response.message.content).toEqual([{ type: "text", text: "ok" }]);
 
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    const publicId = model === "gemini-3-flash" ? "gemini-3.5-flash" : model;
     expect(String(url)).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+      `https://generativelanguage.googleapis.com/v1beta/models/${publicId}:generateContent`,
     );
     const headers = init.headers as Record<string, string>;
     expect(headers["x-goog-api-key"]).toBe("aistudio-key");
     expect(headers.Authorization).toBeUndefined();
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: "HIGH" } });
+    expect(body.generationConfig).not.toHaveProperty("thinkingConfig.thinkingBudget");
     // Bare request: no Code Assist envelope, and no Code Assist-only session_id.
     expect(body.contents).toBeDefined();
     expect(body.request).toBeUndefined();

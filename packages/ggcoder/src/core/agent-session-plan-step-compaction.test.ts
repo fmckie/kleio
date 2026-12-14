@@ -122,7 +122,7 @@ async function runApprovedPlan(): Promise<{ internals: PlanStepInternals }> {
   const { AgentSession } = await import("./agent-session.js");
   const session = new AgentSession({
     provider: "openai",
-    model: "gpt-6.1-sol",
+    model: "gpt-6.2-sol",
     cwd: tmpProject,
     systemPrompt: "test system prompt",
     transient: true,
@@ -201,7 +201,7 @@ afterEach(async () => {
 
 describe("plan-step compaction inside one approved-plan run", () => {
   it("compacts mid-run at the step boundary when the cost rule says it pays", async () => {
-    // Sol over ChatGPT OAuth: 272K window, size trigger at 231,200 — never reached here.
+    // Sol over ChatGPT OAuth: 500K window, 272K price cap, size trigger at 231,200 — never reached here.
     scriptStream(planRun([20_000, 40_000, 60_000, 70_000, 80_000, 90_000]));
 
     const { internals } = await runApprovedPlan();

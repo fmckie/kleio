@@ -106,7 +106,7 @@ async function encodeCodexRequest(body: Record<string, unknown>): Promise<Encode
   }
 }
 
-// GPT-6 point releases (gpt-6.1-sol) keep the dotted version in the id, so a
+// GPT-6 point releases (gpt-6.2-sol) keep the dotted version in the id, so a
 // bare `gpt-6-` prefix would miss them. This is the model family Codex CLI
 // serves with Responses-Lite; it also owns the effort floor, verbosity and
 // client identity, which stay on even when the lite request shape is turned off.
@@ -201,8 +201,7 @@ async function* runStream(
     summary: "auto",
     ...(liteShape ? { context: "all_turns" } : {}),
   };
-  // Catalog parity: every responses-lite model (gpt-6-astra, gpt-6.1-sol,
-  // gpt-6-luna and the older gpt-6-sol and gpt-5.6-sol/terra/luna) declares
+  // Catalog parity: every responses-lite model declares
   // `support_verbosity: true` with `default_verbosity: "low"` in openai/codex
   // models.json, and the Codex CLI sends `text.verbosity` accordingly. Omitting
   // it leaves the server default in place, which produces noticeably longer

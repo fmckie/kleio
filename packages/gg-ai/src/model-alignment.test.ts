@@ -39,6 +39,7 @@ const messages: Message[] = [{ role: "user", content: "hello" }];
 describe("model settings on the wire", () => {
   it.each([
     { provider: "glm" as const, model: "glm-5.3" },
+    { provider: "glm" as const, model: "glm-5.4" },
     { provider: "moonshot" as const, model: "kimi-k3" },
     { provider: "moonshot" as const, model: "kimi-k3", baseUrl: "https://api.kimi.com/coding/v1" },
   ])("sends the documented output cap to $provider at $baseUrl", async (route) => {
@@ -46,6 +47,40 @@ describe("model settings on the wire", () => {
     expect(body.max_tokens).toBe(1234);
     expect(body).not.toHaveProperty("max_completion_tokens");
   });
+
+  it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])(
+    "sends the base ID and priority for %s Fast on the API-key route",
+    async (model) => {
+      const body = await captureRequest({ provider: "openai", model: `${model}-fast`, messages });
+      expect(body).toMatchObject({ model, service_tier: "priority" });
+    },
+  );
+
+  it("keeps GLM 5.4 effort and off distinct from always-thinking GLM 5.3", async () => {
+    const route = { provider: "glm" as const, model: "glm-5.4", messages };
+    expect(await captureRequest({ ...route, thinking: "max" })).toMatchObject({
+      model: route.model,
+      thinking: { type: "enabled" },
+      reasoning_effort: "max",
+    });
+    expect((await captureRequest(route)).thinking).toEqual({ type: "disabled" });
+    expect(await captureRequest({ ...route, model: "glm-5.3" })).not.toHaveProperty("thinking");
+  });
+
+  it.each(["moonshotai/Kimi-K2.7-Code", "deepseek-ai/DeepSeek-V4.1-Flash"])(
+    "sends %s verbatim to Hugging Face without stale reasoning controls",
+    async (model) => {
+      const body = await captureRequest({
+        provider: "huggingface",
+        model,
+        messages,
+        thinking: "max",
+      });
+      expect(body.model).toBe(model);
+      expect(body).not.toHaveProperty("reasoning_effort");
+      expect(body).not.toHaveProperty("thinking");
+    },
+  );
 
   it.each(["deepseek-v4-pro", "deepseek-flash"])(
     "disables DeepSeek thinking explicitly and sends its documented output cap: %s",
@@ -148,7 +183,7 @@ describe("model settings on the wire", () => {
     ];
     const body = await captureRequest({
       provider: "openrouter",
-      model: "qwen/qwen3.8-max",
+      model: "qwen/qwen3.8-max-0902",
       supportsImages: true,
       supportsVideo: true,
       messages: toolResult
@@ -165,6 +200,7 @@ describe("model settings on the wire", () => {
           ]
         : [{ role: "user", content: media }],
     });
+    expect(body.model).toBe("qwen/qwen3.8-max-0902");
     expect(body.messages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

@@ -91,20 +91,21 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
   {
     value: "anthropic",
     label: "Anthropic",
-    description: "Claude Fable 5.2, Opus 5.5, Opus 5.5 Fast, Sonnet 5.5, Haiku 5.5",
+    description: "Claude Fable 5.2, Fable 5.2 Fast, Opus 5.5, Opus 5.5 Fast, Sonnet 5.5, Haiku 5.5",
     methods: ["oauth"],
   },
   {
     value: "openai",
     label: "OpenAI",
     description:
-      "GPT-6 Astra, GPT-6 Astra Fast, GPT-6.1 Sol, GPT-6.1 Sol Fast, GPT-6 Luna, GPT-6 Luna Fast",
+      "GPT-6.3 Astra, GPT-6.3 Astra Fast, GPT-6.2 Sol, GPT-6.2 Sol Fast, GPT-6.1 Terra, GPT-6.1 Terra Fast, GPT-6 Luna, GPT-6 Luna Fast",
     methods: ["oauth"],
   },
   {
     value: "gemini",
     label: "Gemini",
-    description: "Gemini 3.8 Flash, 3.5 Flash Lite, 3.1 Flash Lite, 3.5 Flash, 3.1 Pro (Preview)",
+    description:
+      "Gemini 4 Hydrogen, 4 Neon, 4 Carbon, 3.8 Flash, 3.6 Flash, 3.5 Flash Lite, 3.1 Flash Lite, 3.1 Pro (Preview)",
     methods: ["oauth", "apikey"],
     apiKeyLabel: "Gemini",
     apiKeyBaseUrl: GEMINI_API_KEY_BASE_URL,
@@ -174,7 +175,7 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
   {
     value: "glm",
     label: "Z.AI (GLM)",
-    description: "GLM-5.3, GLM-5.3-Flash",
+    description: "GLM-5.4, GLM-5.3, GLM-5.3-Flash",
     methods: ["apikey"],
     apiKeyLabel: "Z.AI",
     apiKeyUrl: "https://z.ai/manage-apikey/apikey-list",
@@ -238,7 +239,7 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
   {
     value: "huggingface",
     label: "Hugging Face",
-    description: "Qwen3 Coder 480B, GPT-OSS 120B",
+    description: "Kimi K2.7 Code, DeepSeek V4.1 Flash, GPT-OSS 120B",
     methods: ["apikey"],
     apiKeyLabel: "Hugging Face",
     apiKeyUrl: "https://huggingface.co/settings/tokens",

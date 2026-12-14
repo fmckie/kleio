@@ -3,7 +3,11 @@ import { Text, Box } from "ink";
 import type { ThinkingLevel } from "@kleio/ai";
 import { useTheme } from "../theme/theme.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
-import { getContextWindow, type ContextWindowOptions } from "../../core/model-registry.js";
+import {
+  getContextWindow,
+  getModel,
+  type ContextWindowOptions,
+} from "../../core/model-registry.js";
 import { PARTIAL_BLOCKS, LIGHT_SHADE } from "../constants/figures.js";
 import { useFocusedAnimation, useReducedMotion } from "./AnimationContext.js";
 
@@ -43,20 +47,16 @@ interface FooterProps {
 // Model ID → short display name
 const MODEL_SHORT_NAMES: Record<string, string> = {
   "claude-fable-5-2": "Fable",
+  "claude-fable-5-2-fast": "Fable Fast",
   "claude-mythos-5": "Mythos",
   "claude-opus-5-5": "Opus",
   "claude-opus-5-5-fast": "Opus Fast",
   "claude-sonnet-5-5": "Sonnet",
   "claude-haiku-5-5": "Haiku",
-  "gpt-6-astra": "GPT-6 Astra",
-  "gpt-6-astra-fast": "GPT-6 Astra Fast",
-  "gpt-6.1-sol": "GPT-6.1 Sol",
-  "gpt-6.1-sol-fast": "GPT-6.1 Sol Fast",
-  "gpt-6-luna": "GPT-6 Luna",
-  "gpt-6-luna-fast": "GPT-6 Luna Fast",
 };
 
 function getShortModelName(model: string): string {
+  if (model.startsWith("gpt-")) return getModel(model)?.name ?? model;
   return MODEL_SHORT_NAMES[model] ?? model;
 }
 

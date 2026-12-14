@@ -1590,18 +1590,13 @@ export function toGlmReasoningEffort(
   return level === "ultra" ? "max" : level;
 }
 
-/**
- * Codex Ultra is a local delegation preset. Astra/Sol declare xhigh as their
- * multi_agent_reasoning_effort; older catalogs without that override use max.
- * Source: openai/codex 4c9f42f4, models-manager/models.json and
- * protocol/src/openai_models/reasoning_effort.rs.
- */
+// Ultra delegates locally; only models with a multi-agent effort override use xhigh.
 export function toCodexReasoningEffort(
   level: ThinkingLevel,
   model: string,
 ): Exclude<ThinkingLevel, "ultra"> {
   if (level !== "ultra") return level;
-  return model === "gpt-6-astra" || model === "gpt-6.1-sol" ? "xhigh" : "max";
+  return ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(model) ? "xhigh" : "max";
 }
 
 export function toOpenAIReasoningEffort(

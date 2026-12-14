@@ -184,7 +184,7 @@ function printHelp(): void {
       "--provider <name>",
       "AI provider (anthropic, xiaomi, openai, gemini, glm, moonshot, minimax, deepseek, openrouter, sakana, xai)",
     ],
-    ["--model <name>", "Model to use (e.g. claude-sonnet-5, gpt-6-astra)"],
+    ["--model <name>", "Model to use (e.g. claude-sonnet-5-5, gpt-6.3-astra)"],
     ["--max-turns <n>", "Maximum agent turns per prompt"],
     ["--system-prompt <text>", "Replace the system prompt entirely"],
     ["--agent-prompt <text>", "Sub-agent body composed with tools/context/environment"],
@@ -402,21 +402,8 @@ function main(): void {
 
   const provider: Provider = saved.provider ?? "anthropic";
 
-  function getHardcodedDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
-    if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
-    if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
-    if (p === "deepseek") return "deepseek-v4-pro";
-    if (p === "huggingface") return "Qwen/Qwen3-Coder-480B-A35B-Instruct";
-    if (p === "openrouter") return "qwen/qwen3.8-max";
-    if (p === "sakana") return "fugu";
-    if (p === "xai") return "grok-4.7";
-    return "claude-opus-5-5";
-  }
-
-  const model: string = saved.model ?? getHardcodedDefault(provider);
+  const model: string =
+    saved.model ?? (provider === "anthropic" ? "claude-opus-5-5" : getDefaultModel(provider).id);
   // No saved level → follow the active credential's endpoint (Kimi K3 OAuth
   // starts at its declared default, high). Sync read: main() is not async.
   const thinkingLevel: ThinkingLevel | undefined = saved.thinkingEnabled
@@ -1080,20 +1067,8 @@ async function runSessions(): Promise<void> {
 
   const provider: Provider = saved2.provider ?? "anthropic";
 
-  function getDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
-    if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
-    if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
-    if (p === "deepseek") return "deepseek-v4-pro";
-    if (p === "huggingface") return "Qwen/Qwen3-Coder-480B-A35B-Instruct";
-    if (p === "sakana") return "fugu";
-    if (p === "xai") return "grok-4.7";
-    return "claude-opus-5-5";
-  }
-
-  const model = saved2.model ?? getDefault(provider);
+  const model =
+    saved2.model ?? (provider === "anthropic" ? "claude-opus-5-5" : getDefaultModel(provider).id);
   const thinkingLevel: ThinkingLevel | undefined = saved2.thinkingEnabled
     ? (saved2.thinkingLevel ??
       getDefaultThinkingLevel(model, {

@@ -490,8 +490,8 @@ function toGeminiToolConfig(
   return { functionCallingConfig: { mode: "ANY", allowedFunctionNames: [choice.name] } };
 }
 
-function isGemini3Model(model: string): boolean {
-  return /^gemini-3(?:\.|-|$)/.test(model);
+function usesGeminiThinkingLevels(model: string): boolean {
+  return /^gemini-[34](?:\.|-|$)/.test(model);
 }
 
 function toGemini3ThinkingLevel(
@@ -529,7 +529,7 @@ function toThinkingConfig(
   level: StreamOptions["thinking"],
 ): GeminiGenerationConfig["thinkingConfig"] | undefined {
   if (!level) return undefined;
-  if (isGemini3Model(model)) {
+  if (usesGeminiThinkingLevels(model)) {
     return {
       includeThoughts: true,
       thinkingLevel: toGemini3ThinkingLevel(level),
