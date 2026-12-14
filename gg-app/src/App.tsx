@@ -66,6 +66,8 @@ import {
   notifyAskUser,
   selectWorkspace,
   getSettings,
+  authStatusWithError,
+  getLocalModels,
   openUrl,
 } from "./agent";
 import {
@@ -169,6 +171,7 @@ import { countPlanSteps, planTitle } from "./plan-steps";
 import { PlusIcon, QuestionIcon } from "@phosphor-icons/react";
 import type { UseDictation } from "./useDictation";
 import { toast } from "./toast";
+import { hasChatModel } from "./kleio/privateModels";
 import { isSessionLost, onSessionRenewed, whenSessionRenewed } from "./session-renewal";
 import { shortHost } from "./kleio/host-name";
 import { toWire, oversizedAttachmentsMessage } from "./attachments";
@@ -2511,16 +2514,24 @@ function App(): React.ReactElement {
   // the general agent, as "+ New chat" does (ChatPicker), and the effect below
   // sends the prompt once that chat has hydrated.
   const [introPending, setIntroPending] = useState(false);
-  async function introduceYourself(): Promise<void> {
+  async function openGeneralChat(introduce: boolean, signal?: AbortSignal): Promise<void> {
     const settings = await getSettings();
     if (!settings) throw new Error("Couldn't read your settings. Try again.");
     const root = settings.projectsRoot.trim();
     if (!root) throw new Error("Choose a projects folder in Settings first.");
+    if (!introduce) {
+      const [auth, local] = await Promise.all([authStatusWithError(), getLocalModels()]);
+      if (auth.error || local.error) throw new Error(auth.error || local.error);
+      if (!hasChatModel(auth.providers, local))
+        throw new Error("Connect AI before starting a chat.");
+    }
+    if (signal?.aborted) return;
     await selectWorkspace("chat", root, undefined, "general");
     withViewTransition(() => {
+      if (signal?.aborted) return;
       setWorkspaceMode("chat");
       resetForChosenProject();
-      setIntroPending(true);
+      setIntroPending(introduce);
     });
   }
   // Through the normal send path, once, into the new chat. Leaving before it
@@ -2763,7 +2774,8 @@ function App(): React.ReactElement {
           <SettingsScreen
             initialTab={settingsTab}
             {...(settingsProvider ? { openProvider: settingsProvider } : {})}
-            onIntroduce={introduceYourself}
+            onIntroduce={() => openGeneralChat(true)}
+            onStartChat={(signal) => openGeneralChat(false, signal)}
             onClose={() =>
               withViewTransition(() => {
                 setEntryView("home");
@@ -3214,6 +3226,14 @@ function App(): React.ReactElement {
                     <WakeScreen
                       chat={workspaceMode === "chat"}
                       motion={workspaceMode === "motion"}
+                      {...(workspaceMode === "chat" &&
+                      !introPending &&
+                      !running &&
+                      input === "" &&
+                      !attachments.length &&
+                      !mentionedPaths.length
+                        ? { onPick: fillComposer }
+                        : {})}
                     />
                   ) : emptyTranscriptStatus(status) ? (
                     <div className="line transcript-reveal" style={{ color: theme.textDim }}>

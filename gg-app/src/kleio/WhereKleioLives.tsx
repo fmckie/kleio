@@ -44,19 +44,19 @@ const STEPS: readonly { readonly step: SetupStep; readonly text: string }[] = [
 /** How long the app gets to reopen by itself before Open Kleio is offered. */
 export const REOPEN_WAIT_MS = 8000;
 
-const DESKTOP_LINE = "Your iPhone can reach Kleio whenever this Mac is on and awake.";
+const DESKTOP_LINE = "Other devices can reach Kleio while this Mac is on and awake.";
 
-/** The lines under "This Mac", once the kind of Mac is known: a laptop is told what that costs. */
+// Sleep only matters here for access from another device.
 export function thisMacLines(kind: MacKind | null): readonly string[] {
   if (kind === null) return [];
   if (kind === "laptop") {
     return [
-      "This Mac is a laptop. Kleio stops whenever it sleeps or its lid is closed, and your iPhone can't reach it until you open it again.",
+      "If you connect another device, it can't reach Kleio while this laptop is asleep or the lid is closed.",
     ];
   }
   return kind === "desktop"
     ? [DESKTOP_LINE]
-    : [DESKTOP_LINE, "If this is a laptop, Kleio stops when it sleeps."];
+    : [DESKTOP_LINE, "If this is a laptop, keep the lid open to use Kleio from another device."];
 }
 
 /** What a failed install or pairing threw, in the words and with the kind the picker shows. */
@@ -73,7 +73,7 @@ function shownError(e: unknown): SetupError {
 export function WhereKleioLives({
   onAlreadyHaveHost,
 }: {
-  /** "A host I already have": pair with it, as before. */
+  /** "Kleio on another computer": pair with it, as before. */
   onAlreadyHaveHost: () => void;
 }): React.ReactElement {
   const [kind, setKind] = useState<MacKind | null>(null);
@@ -274,7 +274,7 @@ export function WhereKleioLives({
         Where should Kleio live?
       </h1>
       <p className="kleio-gate-text">
-        Kleio runs on a Mac, and your iPhone reaches it there. It can be this one.
+        You can use Kleio on this Mac alone. Connecting the iPhone app is optional.
       </p>
       <fieldset className="kleio-where-options" aria-labelledby={titleId}>
         <label className="kleio-where-option">
@@ -303,9 +303,9 @@ export function WhereKleioLives({
             onChange={() => setChoice("elsewhere")}
           />
           <span className="kleio-where-option-text">
-            <span className="kleio-where-option-title">A host I already have</span>
+            <span className="kleio-where-option-title">Kleio on another computer</span>
             <span className="kleio-where-option-line">
-              Pair with Kleio on another computer, such as a Mac mini.
+              Connect to Kleio already running there, for example on a Mac mini.
             </span>
           </span>
         </label>
@@ -317,7 +317,7 @@ export function WhereKleioLives({
           </button>
         ) : (
           <button type="button" className="btn btn-primary" onClick={onAlreadyHaveHost}>
-            Pair with your host
+            Connect to another computer
           </button>
         )}
       </div>

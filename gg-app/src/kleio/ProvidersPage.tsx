@@ -7,7 +7,7 @@
 // always did. LoginScreen is still upstream's screen, so its loading is
 // repeated here.
 
-import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ShieldCheckIcon } from "@phosphor-icons/react";
 import {
   authStatusWithError,
@@ -34,7 +34,12 @@ import { SettingsHeaderStatus } from "../settings-header";
 import { theme } from "../theme";
 import { shortHost } from "./host-name";
 import { KleioMark } from "./KleioMark";
-import { privateServers, type PrivateServerState } from "./privateModels";
+import {
+  hasChatModel,
+  usableEndpoint,
+  privateServers,
+  type PrivateServerState,
+} from "./privateModels";
 import { useKleioRemote } from "./useKleioRemote";
 import { isSessionLost, reconnectingWords, useSessionRenewals } from "../session-renewal";
 
@@ -85,11 +90,13 @@ interface PrivateNode {
 }
 
 export function ProvidersPage({
+  onStartChat,
   openProvider,
   onProviderOpened,
 }: {
   /** Open this provider's window as soon as the list is read (a chat's "Fix in AI Providers"). */
   openProvider?: string;
+  onStartChat?: () => void;
   onProviderOpened?: () => void;
 } = {}): React.ReactElement {
   const [providers, setProviders] = useState<AuthProvider[]>([]);
@@ -119,43 +126,32 @@ export function ProvidersPage({
     setHfOpen(true);
   }, []);
 
-  const load = useCallback(async (): Promise<AuthProvider[]> => {
-    const status = await authStatusWithError();
+  const generation = useRef(0);
+  const [checking, setChecking] = useState(true);
+  const refresh = useCallback(async () => {
+    const request = ++generation.current;
+    setChecking(true);
+    const [status, state] = await Promise.all([
+      authStatusWithError().catch((e: unknown) => ({ providers: [], error: String(e) })),
+      getLocalModels().catch((e: unknown) => ({ endpoints: [], error: String(e) })),
+    ]);
+    if (request !== generation.current) return;
     setProviders(status.providers);
-    setError(status.error);
+    setLocal(state);
+    setError(
+      status.error ||
+        (state.error &&
+          (isSessionLost(state.error) ? state.error : "Couldn't check local models.")) ||
+        null,
+    );
+    setActive((cur) => (cur ? (status.providers.find((p) => p.value === cur.value) ?? cur) : cur));
     setLoading(false);
-    return status.providers;
-  }, []);
-
-  const refresh = useCallback(async (): Promise<void> => {
-    const list = await load();
-    // Keep the open dialog's provider current (its connected state).
-    setActive((cur) => (cur ? (list.find((p) => p.value === cur.value) ?? cur) : cur));
-  }, [load]);
-
-  const refreshLocal = useCallback(async (): Promise<void> => {
-    setLocal(await getLocalModels());
+    setChecking(false);
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void authStatusWithError()
-      .then((status) => {
-        if (cancelled) return;
-        setProviders(status.providers);
-        setError(status.error);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
-    void getLocalModels().then((state) => {
-      if (!cancelled) setLocal(state);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [renewals]);
+    void refresh();
+  }, [refresh, renewals]);
 
   useEffect(() => {
     if (!openProvider) return;
@@ -168,14 +164,13 @@ export function ProvidersPage({
   // Signing in or out in any window, or a rescan on the host, changes what this shows.
   useEffect(() => {
     const unsub = subscribe((e: SidecarEvent) => {
-      if (e.type === "auth_change") void refresh();
-      if (e.type === "models_change") void refreshLocal();
+      if (e.type === "auth_change" || e.type === "models_change") void refresh();
     });
     return () => unsub();
-  }, [refresh, refreshLocal]);
+  }, [refresh]);
 
   const servers = privateServers(local);
-  const privateReady = [servers.tinfoil, servers.ollama].filter((s) => s.reachable).length;
+  const privateReady = local.endpoints.filter(usableEndpoint).length;
   // A provider whose key was refused stays with the connected ones, marked: it
   // is the user's own provider, and it needs them.
   const connected = providers.filter((p) => p.connected || keyRefused(p));
@@ -183,7 +178,7 @@ export function ProvidersPage({
   // A key nobody has confirmed is on the page but not in the count.
   const connectedCount = connected.filter(connectedForSure).length + privateReady;
   // Whether the cloud list was read: until it is, nothing is said about where messages go.
-  const known = !loading && !(error && providers.length === 0);
+  const known = !loading && !error;
 
   // Tinfoil is set up by hand on the host (its own tool, a Tinfoil key, a
   // background job). The app can't do that, so the tile appears only once the
@@ -194,7 +189,7 @@ export function ProvidersPage({
     key: "tinfoil",
     name: "Tinfoil",
     words: serverWords(servers.tinfoil),
-    on: servers.tinfoil.reachable,
+    on: servers.tinfoil.reachable && servers.tinfoil.usableModels > 0,
     title: "Tinfoil — private AI in secure hardware, set up on your host",
     logo: <ShieldCheckIcon size={22} weight="light" aria-hidden="true" />,
     open: () => setLocalOpen(true),
@@ -205,7 +200,7 @@ export function ProvidersPage({
       key: "ollama",
       name: "Ollama",
       words: ollamaTileWords(local),
-      on: servers.ollama.reachable,
+      on: servers.ollama.reachable && servers.ollama.usableModels > 0,
       title: "Ollama — models running on your host",
       logo: <img className="pv-logo" src={providerLogo("ollama")} alt="" />,
       open: () => setLocalOpen(true),
@@ -228,9 +223,7 @@ export function ProvidersPage({
     },
   ];
 
-  // Nothing connected yet: lead with what can be finished in a minute (a
-  // sign-in, then a key), and leave the private models, which need Ollama set
-  // up on the host, for last. Once anything is connected the ring leads again.
+  // A refused key stays visible on the management page.
   const firstRun = known && connected.length === 0 && privateReady === 0;
   const signIns = providers.filter((p) => p.methods.includes("oauth"));
   const keyed = providers.filter((p) => p.methods.includes("apikey"));
@@ -353,7 +346,7 @@ export function ProvidersPage({
       <h2 className="st-label" id={addId}>
         Add a provider
       </h2>
-      {error && providers.length === 0 ? (
+      {error ? (
         // A fault, marked as one: the words say why. A host restart isn't one.
         <p className={isSessionLost(error) ? "pv-add-line" : "pv-add-line is-fault"} role="status">
           {isSessionLost(error) ? reconnectingWords(hostLabel) : error}
@@ -386,82 +379,132 @@ export function ProvidersPage({
     </section>
   );
 
-  const firstSteps = (
-    <>
-      <section className="pv-add pv-first" aria-labelledby={quickId}>
-        <h2 className="st-label" id={quickId}>
-          Quickest: sign in with an account you have
-        </h2>
-        <p className="pv-add-line">Your browser opens, and Kleio finishes by itself.</p>
-        <ul className="pv-add-list">
-          {signIns.map((p) => (
+  const preferred = signIns.filter((p) => p.value === "openai" || p.value === "anthropic");
+  const other = preferred.length ? signIns.filter((p) => !preferred.includes(p)) : [];
+  function accounts(options: AuthProvider[]) {
+    return (
+      <ul className="pv-add-list">
+        {options.map((p) => {
+          const name =
+            p.value === "openai" ? "ChatGPT" : p.value === "anthropic" ? "Claude" : p.label;
+          return (
             <li key={p.value}>
               <button
                 type="button"
                 className="pv-add-row"
-                aria-label={`Sign in to ${p.label}`}
+                aria-label={`Sign in to ${name}`}
                 onClick={() => openOn(p, "oauth")}
               >
                 <span className="pv-add-logo">
                   <Logo provider={p} />
                 </span>
-                <span className="pv-add-name">{p.label}</span>
+                <span className="pv-add-name">{name}</span>
                 <span className="pv-add-how">Sign in</span>
               </button>
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
+    );
+  }
+  const firstSteps = (
+    <>
+      {signIns.length > 0 && (
+        <section className="pv-add pv-first" aria-labelledby={quickId}>
+          <h2 className="st-label" id={quickId}>
+            Sign in with an account
+          </h2>
+          <p className="pv-add-line">
+            Continue in your browser. Your provider may require a paid plan or charge for usage.
+          </p>
+          {accounts(preferred.length ? preferred : signIns)}
+        </section>
+      )}
+      <section className="pv-add pv-after-rows">
+        <h2 className="st-label">No account?</h2>
+        <p className="pv-add-line">
+          Run a model on {hostLabel}. You may need to install Ollama and download a model that
+          supports tools.
+        </p>
+        <button type="button" className="btn btn-ghost pv-local" onClick={() => setLocalOpen(true)}>
+          Set up a local model
+        </button>
       </section>
-
-      <section className="pv-add pv-after-rows" aria-labelledby={keysId}>
-        <h2 className="st-label" id={keysId}>
-          Or paste an API key
-        </h2>
-        <ul className="pv-add-list">
-          {keyed.map((p) => {
-            const name = p.apiKeyLabel ?? p.label;
-            const keyPage = p.apiKeyUrl?.startsWith("https://") ? p.apiKeyUrl : undefined;
-            return (
-              <li key={p.value} className="pv-key-item">
-                <button
-                  type="button"
-                  className="pv-add-row"
-                  aria-label={`Paste a ${name} API key`}
-                  onClick={() => openOn(p, "apikey")}
-                >
-                  <span className="pv-add-logo">
-                    <Logo provider={p} />
-                  </span>
-                  <span className="pv-add-name">{p.label}</span>
-                </button>
-                {keyPage && (
-                  <button
-                    type="button"
-                    className="pv-key-link"
-                    aria-label={`Get a key from ${name}`}
-                    onClick={() => void openUrl(keyPage)}
-                  >
-                    Get a key
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {other.length > 0 && (
+        <details className="pv-options">
+          <summary>Other sign-ins</summary>
+          {accounts(other)}
+        </details>
+      )}
+      {keyed.length > 0 && (
+        <details className="pv-options">
+          <summary id={keysId}>API keys</summary>
+          <section aria-labelledby={keysId}>
+            <p className="pv-add-line">Your provider may charge for each message.</p>
+            <ul className="pv-add-list">
+              {keyed.map((p) => {
+                const name = p.apiKeyLabel ?? p.label;
+                const keyPage = p.apiKeyUrl?.startsWith("https://") ? p.apiKeyUrl : undefined;
+                return (
+                  <li key={p.value} className="pv-key-item">
+                    <button
+                      type="button"
+                      className="pv-add-row"
+                      aria-label={`Paste a ${name} API key`}
+                      onClick={() => openOn(p, "apikey")}
+                    >
+                      <span className="pv-add-logo">
+                        <Logo provider={p} />
+                      </span>
+                      <span className="pv-add-name">{p.label}</span>
+                    </button>
+                    {keyPage && (
+                      <button
+                        type="button"
+                        className="pv-key-link"
+                        aria-label={`Get a key from ${name}`}
+                        onClick={() => void openUrl(keyPage)}
+                      >
+                        Get a key
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </details>
+      )}
     </>
   );
 
   return (
     <div className="pv-page">
       <SettingsHeaderStatus>
-        {loading ? null : (
+        {!known ? null : (
           <Badge color={connectedCount > 0 ? theme.success : undefined}>
             {`${connectedCount} connected`}
           </Badge>
         )}
       </SettingsHeaderStatus>
 
+      {error && !isSessionLost(error) && (
+        <button type="button" className="st-text-btn" onClick={() => void refresh()}>
+          Try again
+        </button>
+      )}
+      {known && !checking && onStartChat && hasChatModel(providers, local) && (
+        <div className="pv-ready">
+          <p role="status">
+            {connectedCount
+              ? "You can start a chat now."
+              : "Key saved, not checked yet. Send a message to try it."}
+          </p>
+          <button type="button" className="btn btn-primary" onClick={onStartChat}>
+            Start chatting
+          </button>
+        </div>
+      )}
       {loading ? (
         // Nothing is drawn until the list is read: which layout it is (a first
         // run, or the ring first) depends on it, and a page that rearranges
@@ -490,6 +533,7 @@ export function ProvidersPage({
           onClose={() => {
             setActive(null);
             setActiveMethod(null);
+            void refresh();
           }}
           onChanged={() => void refresh()}
           hostLabel={hostLabel}
@@ -504,11 +548,19 @@ export function ProvidersPage({
             onFindModel={openHfPull}
             onClose={() => {
               setLocalOpen(false);
-              void refreshLocal();
+              void refresh();
             }}
           />
         )}
-        {hfOpen && <HfPullModal hostLabel={hostLabel} onClose={() => setHfOpen(false)} />}
+        {hfOpen && (
+          <HfPullModal
+            hostLabel={hostLabel}
+            onClose={() => {
+              setHfOpen(false);
+              void refresh();
+            }}
+          />
+        )}
       </Suspense>
     </div>
   );

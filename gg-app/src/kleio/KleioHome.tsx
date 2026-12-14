@@ -15,7 +15,7 @@ import { callKleio, refreshVoiceReady, useVoiceReady } from "./VoiceMode";
 import { ConfirmModal } from "../ConfirmModal";
 import { useCallOpen } from "./voiceCall";
 import { KleioMark } from "./KleioMark";
-import { hasUsableLocalModel } from "./privateModels";
+import { hasChatModel } from "./privateModels";
 import { refusedProvider } from "../provider-state";
 import { useKleioRemote } from "./useKleioRemote";
 import { diagnosisText } from "./connectionDiagnosis";
@@ -88,13 +88,12 @@ export function KleioHome({
     ]);
     // A list that couldn't be read (e.g. the Mac mini restarted and is still
     // replacing this phone's session) is unknown, not "nobody signed in".
-    const signedIn = auth && !auth.error ? auth.providers.some((p) => p.connected) : null;
-    const localReady = local ? hasUsableLocalModel(local) : null;
     const lost = auth && !auth.error ? refusedProvider(auth.providers) : undefined;
     setRefused(lost ? (lost.apiKeyLabel ?? lost.label) : null);
     setReady({
       folder: settings ? (settings.configured ?? Boolean(settings.projectsRoot)) : true,
-      model: signedIn !== false || localReady === true,
+      model:
+        !auth || !!auth.error || !local || !!local.error || hasChatModel(auth.providers, local),
     });
   }
 

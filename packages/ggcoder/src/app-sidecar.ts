@@ -136,6 +136,7 @@ import { daemonJson, daemonReadBody, json } from "./app-sidecar/http.js";
 import {
   ModelUnavailableError,
   requireStartModel,
+  firstLocalChatModel,
   discoverLocalModelForPin,
   probeLocalModelBlocker,
 } from "./app-sidecar/start-model.js";
@@ -830,12 +831,18 @@ async function createSession(
   // fallback instead of throwing, so the sidecar still listens and the login
   // endpoints are reachable for a fresh user (throwing here used to kill the
   // sidecar before server.listen, making first-time login impossible).
-  const { provider, model, loggedIn } = await resolveStartOrFallback(
-    auth,
-    ALL_PROVIDERS,
-    preferred,
-    savedModel,
-  );
+  let start = await resolveStartOrFallback(auth, ALL_PROVIDERS, preferred, savedModel);
+  if (
+    !start.loggedIn &&
+    !opts.model &&
+    !opts.sessionPath &&
+    opts.mode === "chat" &&
+    preferred !== "local"
+  ) {
+    const local = await firstLocalChatModel(auth);
+    if (local) start = { provider: "local", model: local, loggedIn: true };
+  }
+  const { provider, model, loggedIn } = start;
   if (opts.model && (!loggedIn || model !== opts.model)) {
     throw new ModelUnavailableError(opts.model, `resolved to ${provider}/${model} instead`);
   }

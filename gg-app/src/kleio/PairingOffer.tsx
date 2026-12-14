@@ -295,7 +295,8 @@ function ShownOffer({ offer, baseUrl, onDone }: OfferProps): React.ReactElement 
             <ul className="conn-pair-how">
               <li>
                 <strong>iPhone:</strong> open Kleio, tap <strong>Pair with your host</strong>, then{" "}
-                <strong>Scan QR code</strong>.
+                <strong>Scan QR code</strong>. Tap Pair, then choose Allow only if the device codes
+                match.
               </li>
               <li>
                 <strong>Mac:</strong> copy the pairing text, then paste it into Kleio under{" "}

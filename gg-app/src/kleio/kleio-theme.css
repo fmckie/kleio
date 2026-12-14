@@ -3006,6 +3006,21 @@ html:root .app.app-session .wake-rain {
 html:root .app.app-session :is(.wake-cursor, .wake-cursor-rest) {
   color: #ed7380;
 }
+html:root .app.app-session .wake-prompts {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+html:root .app.app-session .wake-prompts .btn {
+  white-space: normal;
+  color: var(--text);
+  background: var(--bg);
+}
+html:root .app.app-session .wake-prompts .btn:focus-visible {
+  outline: 2px solid var(--kleio-lapis);
+}
 html:root .app.app-session .wake-sub {
   position: relative;
   z-index: 1;

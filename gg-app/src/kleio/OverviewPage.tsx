@@ -14,6 +14,7 @@ import {
   BrainIcon,
   CaretRightIcon,
   CpuIcon,
+  DeviceMobileIcon,
   HardDrivesIcon,
   MicrophoneIcon,
   PuzzlePieceIcon,
@@ -24,6 +25,7 @@ import {
 import {
   authStatusWithError,
   getLocalModels,
+  subscribe,
   listMcpServers,
   listMemories,
   waitForReady,
@@ -31,9 +33,10 @@ import {
 } from "../agent";
 import { localStorageOrNull, markSetupSeen } from "../app-entry-view";
 import type { SettingsTabId } from "../SettingsScreen";
+import { isPhone } from "../platform";
 import { hostRowWords } from "./AlwaysOn";
 import { connectionState } from "./connectionState";
-import { atStart, shortHost } from "./host-name";
+import { atStart, isThisMac, shortHost } from "./host-name";
 import { askHostKind, rememberedHostKind, useHostReach, useHostReachWords } from "./hostReach";
 import {
   errorText,
@@ -58,7 +61,8 @@ import {
   useOverviewMoments,
 } from "./OverviewMoments";
 import { keyNotChecked, refusedProvider } from "../provider-state";
-import { privateServers } from "./privateModels";
+import { usableEndpoint } from "./privateModels";
+import { CHAT_STEPS as REQUIRED } from "./overviewSeen";
 import { leaveSettingsIntent } from "./settingsIntent";
 import { useKleioRemote } from "./useKleioRemote";
 import { VOICE_LABELS } from "./VoiceCard";
@@ -69,7 +73,7 @@ import { VOICE_LABELS } from "./VoiceCard";
  * are quiet.
  */
 type Mark = "ok" | "fault" | "signin" | "unset" | "optional" | "waiting" | "unknown" | "checking";
-type RowId = "host" | "models" | "voice" | "apps" | "tools" | "dictation" | "brain";
+type RowId = "host" | "models" | "voice" | "apps" | "tools" | "dictation" | "brain" | "iphone";
 
 interface RowState {
   mark: Mark;
@@ -92,7 +96,6 @@ interface Row extends RowState {
   extra?: string;
 }
 
-const REQUIRED: readonly RowId[] = ["host", "models", "voice", "apps"];
 /** Coming back to the window re-reads everything, at most this often. */
 export const REREAD_MS = 5_000;
 /** How long a blank page waits for slow answers before showing the rows anyway. */
@@ -148,22 +151,16 @@ function couldnt(e: Error, oldStatuses: readonly number[] = [404]): RowState {
 /** The hero's one-line benefit and its action, for the next needed step. */
 const HERO: Partial<Record<RowId, { line: string; cta: string }>> = {
   models: {
-    line: "Sign in to Claude or ChatGPT, or paste an API key. It takes a minute.",
-    cta: "Connect a model",
-  },
-  voice: {
-    line: "Add an OpenAI key, then just talk. Kleio answers in a natural voice.",
-    cta: "Add OpenAI key",
-  },
-  apps: {
-    line: "Add a Composio key, and Kleio can handle Gmail, Calendar, Notion and more.",
-    cta: "Add Composio key",
+    line: "Use an account, an API key or a local model.",
+    cta: "Connect AI",
   },
 };
 
 export function OverviewPage({
   onOpenTab,
+  onStartChat,
 }: {
+  onStartChat?: () => void;
   onOpenTab: (tab: SettingsTabId) => void;
 }): React.ReactElement {
   const reach = useHostReach();
@@ -201,6 +198,13 @@ export function OverviewPage({
     };
   }, [again]);
 
+  useEffect(
+    () =>
+      subscribe((e) => {
+        if (e.type === "models_change" || e.type === "auth_change") setTick((t) => t + 1);
+      }),
+    [],
+  );
   const auth = useAsk<AuthStatusResult>(providersOnceReady, tick);
   const local = useAsk(getLocalModels, tick);
   const voice = useAsk<VoiceStatus>(getVoiceStatus, tick);
@@ -229,21 +233,30 @@ export function OverviewPage({
   const offline = reach === "disconnected";
   const admin = setup instanceof Error || setup === undefined ? true : setup.admin;
   const waiting: RowState = { mark: "waiting", status: `Waiting for ${hostName}` };
-  /** A key this device can't add: say whose job it is, and offer nothing. */
+  // ui-design: keep middot-join — matches the optional Tools, Dictation and Brain rows.
   const needsKey = (key: string): RowState =>
     admin
-      ? { mark: "unset", status: `Needs ${key}` }
-      : { mark: "unset", status: `Needs ${key}, from your admin device`, adminOnly: true };
+      ? { mark: "optional", status: `Optional · needs ${key}` }
+      : {
+          mark: "optional",
+          status: `Optional · needs ${key}, from your admin device`,
+          adminOnly: true,
+        };
 
+  const here = isThisMac(host);
   const stays = hostRowWords(hostKind, hostName);
   const host_: Row = {
     id: "host",
-    area: "Host",
+    area: here ? "This Mac" : "Host",
     glyph: HardDrivesIcon,
-    benefit: reach === "connected" ? stays.benefit : `Lives on ${hostName}`,
+    benefit: here ? "This Mac" : reach === "connected" ? stays.benefit : `Lives on ${hostName}`,
     tab: "connection",
     ...(reach === "connected"
-      ? { mark: "ok", status: stays.status, ...(stays.keepOn ? { extra: "Keep it on" } : {}) }
+      ? {
+          mark: "ok",
+          status: here ? "Kleio runs here" : stays.status,
+          ...(!here && stays.keepOn ? { extra: "Keep it on" } : {}),
+        }
       : reach === "checking"
         ? CHECKING
         : {
@@ -262,13 +275,12 @@ export function OverviewPage({
   const privateNames =
     local instanceof Error || local === undefined
       ? []
-      : (["tinfoil", "ollama"] as const)
-          .map((k) => privateServers(local)[k])
-          .filter((s) => s.reachable && s.usableModels > 0)
-          .map((s) => s.endpoint?.label ?? "");
+      : local.endpoints.filter(usableEndpoint).map((e) => e.label);
   const models = [...signedIn, ...privateNames];
   const lostKey =
     auth instanceof Error || auth === undefined ? undefined : refusedProvider(auth.providers);
+  const readError =
+    (auth instanceof Error ? auth : auth?.error) || (local instanceof Error ? local : local?.error);
   const models_: Row = {
     id: "models",
     area: "Models",
@@ -277,20 +289,18 @@ export function OverviewPage({
     tab: "providers",
     ...(auth === undefined || local === undefined
       ? CHECKING
-      : models.length > 0
-        ? { mark: "ok", status: list(models) }
-        : isSessionLost(auth instanceof Error ? auth : auth.error)
-          ? { mark: "waiting", status: reconnectingWords(hostName) }
-          : auth instanceof Error
-            ? couldnt(auth, [])
-            : auth.error
-              ? { mark: "fault", status: "Couldn't read your AI providers" }
-              : lostKey
-                ? {
-                    mark: "fault",
-                    status: `${lostKey.apiKeyLabel ?? lostKey.label} refused your key`,
-                  }
-                : { mark: "unset", status: "Needs an AI provider" }),
+      : isSessionLost(readError)
+        ? { mark: "waiting", status: reconnectingWords(hostName) }
+        : readError
+          ? { mark: "fault", status: "Couldn't read your AI providers", failed: true }
+          : models.length > 0
+            ? { mark: "ok", status: list(models) }
+            : lostKey
+              ? {
+                  mark: "fault",
+                  status: `${lostKey.apiKeyLabel ?? lostKey.label} refused your key`,
+                }
+              : { mark: "unset", status: "Needs an AI provider" }),
   };
 
   const voice_: Row = {
@@ -422,10 +432,22 @@ export function OverviewPage({
             }),
   };
 
-  const rows = [host_, models_, voice_, apps_, tools_, dictation_, brain_];
-  const required = rows.filter((r) => REQUIRED.includes(r.id));
+  const rows = [host_];
+  if (!isPhone() && remote?.active?.admin && !offline) {
+    rows.push({
+      id: "iphone",
+      area: "iPhone",
+      glyph: DeviceMobileIcon,
+      benefit: "Connect the iPhone app",
+      mark: "optional",
+      status: "Optional · scan a QR code to pair",
+      tab: "connection",
+    });
+  }
+  rows.push(models_, voice_, apps_, tools_, dictation_, brain_);
+  const required = [host_, models_];
   const done = required.filter((r) => r.mark === "ok").length;
-  const settled = remote !== null && rows.every((r) => !r.pending);
+  const settled = remote !== null && required.every((r) => !r.pending);
   const needs = rows.find((r) => r.mark === "fault" || r.mark === "signin");
 
   const moments = useOverviewMoments({
@@ -442,11 +464,10 @@ export function OverviewPage({
 
   // ── what to say ────────────────────────────────────────────────────────────
   // The next needed step this device can take; a key only the admin can add isn't one.
-  const next =
-    settled && !offline && !needs
-      ? required.find((r) => r.mark === "unset" && !r.adminOnly)
-      : undefined;
-  const left = settled && !offline && !needs && required.some((r) => r.mark === "unset");
+  const next = settled && host_.mark === "ok" && models_.mark === "unset" ? models_ : undefined;
+  const left = Boolean(next);
+  const canChat = settled && done === REQUIRED.length && onStartChat;
+
   const quoted = mems ? quotableMemories(mems)[0] : undefined;
   // The finish keeps the headline for the visit, unless something needs a look.
   const finishing = moments.finish && settled && !needs && done === REQUIRED.length;
@@ -459,6 +480,9 @@ export function OverviewPage({
   if (offline) {
     headline = `${atStart(hostName)} isn't answering.`;
     sub = "I'll keep trying in the background. Fix shows what to check.";
+  } else if (models_.mark === "waiting") {
+    headline = models_.status;
+    sub = null;
   } else if (needs) {
     headline =
       needs.id === "tools"
@@ -466,7 +490,7 @@ export function OverviewPage({
           ? "One of your tools needs a look."
           : `${down.length} of your tools need a look.`
         : `${needs.area} needs a look.`;
-    sub = `Everything else is running on ${hostName}.`;
+    sub = `Use Fix to check ${needs.area} on ${hostName}.`;
   } else if (left) {
     headline = "Let's get Kleio ready.";
     sub = null;
@@ -547,6 +571,14 @@ export function OverviewPage({
         </a>
       )}
 
+      {canChat && (
+        <div>
+          <button type="button" className="btn btn-primary" onClick={onStartChat}>
+            Start chatting
+          </button>
+        </div>
+      )}
+
       {next && hero && HeroGlyph && (
         <section className="ov-hero" aria-labelledby="ov-hero-title">
           <span className="ov-hero-glyph" aria-hidden="true">
@@ -576,8 +608,11 @@ export function OverviewPage({
             row={row}
             quiet={Boolean(next)}
             fresh={fresh(row)}
-            primary={row.id === firstFix}
-            onOpen={() => onOpenTab(row.tab)}
+            primary={!canChat && !next && row.id === firstFix}
+            onOpen={() => {
+              if (row.id === "iphone") leaveSettingsIntent("connection-pair");
+              onOpenTab(row.tab);
+            }}
             onAct={() => {
               // Connection opens on what was asked for: its steps, or Always on.
               if (row.id === "host")
@@ -682,7 +717,11 @@ function OverviewRow({
         <a
           className="ov-row-main ov-row-link"
           href={`#${row.tab}`}
-          aria-label={`${row.area}: ${row.benefit}. ${row.status}. Open ${row.area}.`}
+          aria-label={
+            row.area === row.benefit
+              ? `${row.benefit}. ${row.status}. Open Connection.`
+              : `${row.area}: ${row.benefit}. ${row.status}. Open ${row.area}.`
+          }
           onClick={(e) => {
             e.preventDefault();
             onOpen();

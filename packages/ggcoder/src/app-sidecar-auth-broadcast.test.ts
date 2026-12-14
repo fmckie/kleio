@@ -961,6 +961,10 @@ describe("saved local model across restarts", () => {
       });
       expect(added.status).toBe(200);
       const saved = `local/${(added.json.endpoint as { id: string }).id}/free-model`;
+      const chat = await request("POST", "/session", { body: { mode: "chat", cwd: tmpProject } });
+      expect(
+        (await request("GET", "/state", { session: String(chat.json.sessionId) })).json.model,
+      ).toBe(saved);
       expect((await request("POST", "/model", { session, body: { model: saved } })).status).toBe(
         200,
       );

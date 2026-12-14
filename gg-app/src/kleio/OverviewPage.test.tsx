@@ -32,6 +32,7 @@ import { useKleioRemote } from "./useKleioRemote";
 
 vi.mock("../agent", () => ({
   authStatusWithError: vi.fn(),
+  subscribe: () => () => {},
   getLocalModels: vi.fn(),
   listMcpServers: vi.fn(),
   listMemories: vi.fn(),
@@ -150,6 +151,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  document.documentElement.classList.remove("platform-ios");
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -191,7 +193,8 @@ describe("OverviewPage", () => {
     expect(localStorage.getItem("kleio-setup-seen")).toBe("1");
   });
 
-  it("greets you when everything runs: every row a link, the memory, and no buttons", async () => {
+  it("greets a ready iPhone with every row a link, the memory, and no buttons", async () => {
+    document.documentElement.classList.add("platform-ios");
     const onOpenTab = await renderPage();
     expect(headline()).toBe("Good evening.");
     expect(sub()).toBe("I'm on mac-mini, and everything's running.");
@@ -323,7 +326,7 @@ describe("OverviewPage's first run", () => {
     await act(async () => ready());
     expect(authStatusWithError).toHaveBeenCalledTimes(1);
     expect(headline()).toBe("Let's get Kleio ready.");
-    expect(screen.getByRole("button", { name: "Connect a model" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect AI" })).toBeTruthy();
   });
 
   it("still asks when the session never came up, and says what the host said", async () => {
@@ -333,53 +336,42 @@ describe("OverviewPage's first run", () => {
     expect(headline()).toBe("Models needs a look.");
   });
 
-  it("counts the four needed steps, without the optional ones", async () => {
+  it("counts the two needed steps, without the optional ones", async () => {
     await renderPage();
     const bar = screen.getByRole("progressbar", { name: "Setup" });
-    // The host is connected; a model, the voice and Apps are not set up.
+    // The host is connected; a model is missing.
     expect(bar.getAttribute("aria-valuenow")).toBe("1");
-    expect(bar.getAttribute("aria-valuemax")).toBe("4");
-    expect(bar.getAttribute("aria-valuetext")).toBe("1 of 4 ready");
-    expect(bar.querySelectorAll(".ov-seg")).toHaveLength(4);
+    expect(bar.getAttribute("aria-valuemax")).toBe("2");
+    expect(bar.getAttribute("aria-valuetext")).toBe("1 of 2 ready");
+    expect(bar.querySelectorAll(".ov-seg")).toHaveLength(2);
     expect(bar.querySelectorAll(".ov-seg.is-done")).toHaveLength(1);
     // In words for a screen reader only; the bar says it to the eye.
-    expect(screen.queryByText(/of 4/)).toBeNull();
+    expect(screen.queryByText(/of 2/)).toBeNull();
     expect(sub()).toBeNull();
   });
 
   it("counts on as steps are done, and drops the bar after the last", async () => {
-    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(true)], error: null });
-    vi.mocked(getVoiceStatus).mockResolvedValue(voice(true));
     await renderPage();
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("3 of 4 ready");
-    expect(screen.getByRole("button", { name: "Add Composio key" })).toBeTruthy();
     cleanup();
-
-    // Dictation, Brain and Tools are still not set up: they don't count.
-    vi.mocked(getSetupStatus).mockResolvedValue(setup());
-    vi.mocked(listConnections).mockResolvedValue({ configured: true, connections: [] });
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(true)], error: null });
     await renderPage();
     // The last step, seen done for the first time: the finish, under a full bar.
     expect(headline()).toBe("Kleio's ready.");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("4 of 4 ready");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 2 ready");
     cleanup();
 
     await renderPage();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(headline()).toBe("Good evening.");
-    expect(status("apps")).toBe("Ready, no apps added yet");
+    expect(mark("apps")).toBe("is-optional");
     expect(mark("dictation")).toBe("is-optional");
   });
 
   it("makes the next step a hero with the page's one filled button, not repeated below", async () => {
     const onOpenTab = await renderPage();
     const hero = screen.getByRole("region", { name: "Thinks with the models you choose" });
-    expect(
-      within(hero).getByText(
-        "Sign in to Claude or ChatGPT, or paste an API key. It takes a minute.",
-      ),
-    ).toBeTruthy();
-    const cta = within(hero).getByRole("button", { name: "Connect a model" });
+    expect(within(hero).getByText("Use an account, an API key or a local model.")).toBeTruthy();
+    const cta = within(hero).getByRole("button", { name: "Connect AI" });
     expect(filled()).toEqual([cta]);
     expect(document.querySelector('.ov-row[data-row="models"]')).toBeNull();
 
@@ -389,9 +381,9 @@ describe("OverviewPage's first run", () => {
 
   it("offers the other steps as quiet Set up links to their tabs", async () => {
     const onOpenTab = await renderPage();
-    expect(status("voice")).toBe("Needs an OpenAI key");
-    expect(status("apps")).toBe("Needs a Composio key");
-    expect(mark("voice")).toBe("is-unset");
+    expect(status("voice")).toBe("Optional · needs an OpenAI key");
+    expect(status("apps")).toBe("Optional · needs a Composio key");
+    expect(mark("voice")).toBe("is-optional");
     expect(status("tools")).toBe("Optional · add your own MCP servers");
     expect(status("dictation")).toBe("Optional · runs privately on mac-mini");
     expect(status("brain")).toBe("Optional · introduce yourself");
@@ -408,17 +400,18 @@ describe("OverviewPage's first run", () => {
     expect(within(row("host")).queryByRole("button")).toBeNull();
   });
 
-  it("moves the hero to the voice, then Apps, as each step is done", async () => {
+  it("offers chat before optional checks finish and alongside optional repairs", async () => {
     vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(true)], error: null });
-    const onOpenTab = await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Add OpenAI key" }));
-    expect(onOpenTab).toHaveBeenLastCalledWith("kleio");
-    cleanup();
-
-    vi.mocked(getVoiceStatus).mockResolvedValue(voice(true));
-    const again = await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Add Composio key" }));
-    expect(again).toHaveBeenLastCalledWith("apps");
+    vi.mocked(getVoiceStatus).mockReturnValue(new Promise(() => {}));
+    vi.mocked(listMcpServers).mockResolvedValue([server("linear", { ok: false })]);
+    const start = vi.fn();
+    await act(async () => {
+      render(<OverviewPage onOpenTab={vi.fn()} onStartChat={start} />);
+    });
+    expect(screen.getByRole("button", { name: "Fix Tools" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start chatting" }));
+    expect(start).toHaveBeenCalledOnce();
+    expect(status("voice")).toBe("Checking…");
   });
 
   it("counts a private model that's running as a model", async () => {
@@ -447,7 +440,7 @@ describe("OverviewPage's first run", () => {
     });
     await renderPage();
     expect(status("models")).toBe("Ollama");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("2");
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("counts a key nobody has confirmed as a model, and says it isn't checked yet", async () => {
@@ -491,10 +484,10 @@ describe("OverviewPage's first run", () => {
     expect(screen.getByRole("note").textContent).toBe(
       "This device shows what's done. Only your admin device can add or change keys.",
     );
-    expect(headline()).toBe("Let's get Kleio ready.");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 4 ready");
-    expect(status("voice")).toBe("Needs an OpenAI key, from your admin device");
-    expect(status("apps")).toBe("Needs a Composio key, from your admin device");
+    expect(headline()).toBe("Good evening.");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(status("voice")).toBe("Optional · needs an OpenAI key, from your admin device");
+    expect(status("apps")).toBe("Optional · needs a Composio key, from your admin device");
     // No hero and no Set up for a key this device can't add.
     expect(screen.queryByRole("button", { name: /key/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Set up Voice" })).toBeNull();
@@ -509,7 +502,7 @@ describe("OverviewPage's first run", () => {
       setup({ openai: "missing", composio: "missing" }, false),
     );
     await renderPage();
-    expect(filled()).toEqual([screen.getByRole("button", { name: "Connect a model" })]);
+    expect(filled()).toEqual([screen.getByRole("button", { name: "Connect AI" })]);
   });
 
   it("has no note on the admin device", async () => {
@@ -571,18 +564,50 @@ describe("OverviewPage's host", () => {
       });
       vi.mocked(getDictationSetup).mockResolvedValue({ state: "absent", bytes: 138_853_314 });
       await renderPage();
-      expect(benefit("host")).toBe("Lives on this Mac");
-      expect(status("host")).toBe("Connected \u00b7 works while this Mac is open and awake");
+      expect(benefit("host")).toBe("This Mac");
+      expect(status("host")).toBe("Kleio runs here");
       expect(status("dictation")).toBe("Optional \u00b7 runs privately on this Mac");
       expect(sub()).toBe("I'm on this Mac, and everything's running.");
       expect(document.body.textContent).not.toContain("kleio-0742");
+    });
+
+    it("offers iPhone pairing as an extra before AI is connected", async () => {
+      firstRun();
+      const open = await renderPage();
+      expect(document.body.textContent).not.toMatch(/\bhost\b/i);
+      expect(filled()).toEqual([screen.getByRole("button", { name: "Connect AI" })]);
+      expect(benefit("iphone")).toBe("Connect the iPhone app");
+      expect(mark("iphone")).toBe("is-optional");
+      expect(status("iphone")).toMatch(/^Optional/);
+      fireEvent.click(within(row("iphone")).getByRole("button", { name: "Set up iPhone" }));
+      expect(open).toHaveBeenCalledWith("connection");
+      expect(takeSettingsIntent()).toBe("connection-pair");
+    });
+
+    it("starts chat on this Mac with only AI set up, without pairing a phone", async () => {
+      firstRun();
+      vi.mocked(authStatusWithError).mockResolvedValue({
+        providers: [provider(true)],
+        error: null,
+      });
+      const start = vi.fn();
+      const open = vi.fn();
+      await act(async () => {
+        render(<OverviewPage onOpenTab={open} onStartChat={start} />);
+      });
+      expect(mark("iphone")).toBe("is-optional");
+      const chat = screen.getByRole("button", { name: "Start chatting" });
+      expect(filled()).toEqual([chat]);
+      fireEvent.click(chat);
+      expect(start).toHaveBeenCalledOnce();
+      expect(open).not.toHaveBeenCalled();
     });
 
     it("opens the headline with This Mac when it isn't answering", async () => {
       vi.mocked(useHostReach).mockReturnValue("disconnected");
       await renderPage();
       expect(headline()).toBe("This Mac isn't answering.");
-      expect(benefit("host")).toBe("Lives on this Mac");
+      expect(benefit("host")).toBe("This Mac");
     });
   });
 
@@ -735,14 +760,17 @@ describe("OverviewPage when something needs a look", () => {
     ]);
     const onOpenTab = await renderPage();
     expect(headline()).toBe("One of your tools needs a look.");
-    expect(sub()).toBe("Everything else is running on mac-mini.");
+    expect(sub()).toBe("Use Fix to check Tools on mac-mini.");
     expect(document.body.textContent).not.toContain("everything's running");
     expect(status("tools")).toBe("linear isn't working");
     expect(mark("tools")).toBe("is-fault");
     expect(document.querySelector(".ov-memory")).toBeNull();
 
     const fix = screen.getByRole("button", { name: "Fix Tools" });
-    expect(screen.getAllByRole("button")).toEqual([fix]);
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Set up iPhone" }),
+      fix,
+    ]);
     expect(filled()).toEqual([fix]);
     fireEvent.click(fix);
     expect(onOpenTab).toHaveBeenCalledWith("mcp");
@@ -843,7 +871,7 @@ describe("OverviewPage when something needs a look", () => {
     vi.mocked(listMcpServers).mockResolvedValue([server("linear", { ok: false })]);
     await renderPage();
     const setUp = screen.getByRole("button", { name: "Set up Voice" });
-    expect(setUp.classList.contains("btn-ghost")).toBe(true);
+    expect(setUp.classList.contains("ov-text-action")).toBe(true);
     expect(filled()).toEqual([screen.getByRole("button", { name: "Fix Tools" })]);
     // The fault comes first: no hero and no progress bar.
     expect(screen.queryByRole("progressbar")).toBeNull();

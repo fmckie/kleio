@@ -29,6 +29,27 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+// No cloud credentials or saved selection: choose a reachable tool-capable model before hydration.
+export async function firstLocalChatModel(auth: AuthStorage): Promise<string | undefined> {
+  try {
+    const { probes } = await withTimeout(
+      discoverLocalModels(await listAllEndpoints(), { force: false }),
+      LOCAL_PIN_DISCOVERY_TIMEOUT_MS,
+    );
+    for (const { endpoint, reachable, models } of probes) {
+      const candidate = reachable && models.find((m) => m.supportsTools);
+      if (!candidate) continue;
+      const model = localModelInfo(candidate, endpoint);
+      await syncEndpointCredentials([endpoint], { auth });
+      registerRuntimeModels([model]);
+      return model.id;
+    }
+  } catch {
+    // Discovery never prevents a logged-out session from opening.
+  }
+  return undefined;
+}
+
 /** POST /session asked for a model that can't be started; the daemon answers 409. */
 export class ModelUnavailableError extends Error {
   constructor(

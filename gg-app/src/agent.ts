@@ -2184,6 +2184,7 @@ export interface LocalEndpointRow {
 }
 
 export interface LocalModelsState {
+  error?: string;
   endpoints: LocalEndpointRow[];
   /** Whether the host found Ollama installed. Absent from an older host: unknown. */
   ollama?: { installed: boolean };
@@ -2212,7 +2213,7 @@ export async function getLocalModels(): Promise<LocalModelsState> {
     return unwrapLocalState(res);
   } catch (e) {
     await logError(`agent_local failed: ${String(e)}`);
-    return { endpoints: [] };
+    return { endpoints: [], error: String(e) };
   }
 }
 

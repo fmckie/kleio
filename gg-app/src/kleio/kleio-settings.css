@@ -1354,6 +1354,27 @@ html:root .settings-screen .pv-page {
   margin: 0 auto;
   letter-spacing: 0;
 }
+html:root .settings-screen .pv-options {
+  margin-top: 16px;
+  border-top: 1px solid var(--kleio-rule);
+}
+html:root .settings-screen .pv-options summary {
+  padding: 14px 0;
+  cursor: pointer;
+}
+html:root .settings-screen .pv-options summary:focus-visible {
+  outline: 2px solid var(--kleio-lapis);
+}
+html:root .settings-screen .pv-local {
+  margin-top: 14px;
+}
+html:root .settings-screen .pv-ready {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
 html:root .settings-screen .pv-boundary {
   --pv-d: 360px;
   display: grid;

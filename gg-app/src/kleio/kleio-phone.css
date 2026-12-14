@@ -529,6 +529,10 @@ html.platform-ios .app.app-session .wake-text {
     0 1px 4px rgb(0 0 0 / 0.9),
     0 0 18px rgb(12 9 10 / 0.95);
 }
+html.platform-ios .app.app-session .wake-prompts .btn {
+  min-height: 44px;
+  height: auto;
+}
 html.platform-ios .app.app-session .wake-sub {
   color: var(--text);
   text-shadow:
@@ -2130,8 +2134,7 @@ html.platform-ios .file-viewer-action-label {
   white-space: nowrap;
 }
 
-/* Connection prototype: scanning the pairing QR code (LinkPairing.tsx). Scan
-   QR code sits under the typed form, full width so a thumb finds it. */
+/* Scan QR code stays full width so a thumb finds it. */
 html.platform-ios .kleio-ticket-scan {
   margin-top: 18px;
 }
