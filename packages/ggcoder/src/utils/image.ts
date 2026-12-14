@@ -11,12 +11,8 @@ const execFileAsync = promisify(execFile);
 
 /**
  * Lazy `sharp` resolver — sharp is a hefty native module (libvips). Loading
- * it at module init pulls it into every consumer's bundle, which forces
- * downstream packages that don't actually need image manipulation (@kleio/manager)
- * to either ship it or break their bundlers. By gating the require behind
- * a function called only by the image-handling helpers, we let unused code
- * paths skip the import entirely — which lets @kleio/manager tsup-bundle cleanly
- * without `sharp` in its dependency tree.
+ * it only inside image helpers lets consumers that don't use images
+ * bundle the rest of the package without shipping `sharp`.
  *
  * Cached after first call so repeated image operations don't re-hit the
  * dynamic import resolver.

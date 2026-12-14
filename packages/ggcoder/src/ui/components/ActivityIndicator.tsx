@@ -264,14 +264,12 @@ interface ActivityIndicatorProps {
   planTotal?: number;
   /**
    * Override the default phrase library per phase. Missing phases fall back to
-   * @kleio/coder's contextual selectPhrases. @kleio/manager swaps in
-   * orchestration-themed phrases so the activity bar reads as Manager, not Coder.
+   * @kleio/coder's contextual selectPhrases.
    */
   phrases?: Partial<Record<ActivityPhase, string[]>>;
   /**
    * Override the spinner pulse-color cycle. Kleio Coder defaults to cool
-   * blue/violet; Kleio Manager passes crimson→fuchsia so the spinner reads as
-   * Manager rather than Coder.
+   * blue/violet.
    */
   pulseColors?: readonly string[];
   /** Disable decorative per-tick animation so terminal scrollback remains usable. */

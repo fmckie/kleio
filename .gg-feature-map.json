@@ -739,30 +739,6 @@
       ]
     },
     {
-      "id": "manager",
-      "name": "Kleio Manager",
-      "area": "Developer tools",
-      "say": "Link multiple projects and coordinate their coding workers from one terminal or Telegram conversation.",
-      "files": [
-        "packages/gg-boss/src/cli.ts",
-        "packages/gg-boss/src/link-command.tsx",
-        "packages/gg-boss/src/links.ts",
-        "packages/gg-boss/src/orchestrator.ts",
-        "packages/gg-boss/src/orchestrator-app.tsx",
-        "packages/gg-boss/src/boss-chat-screen.tsx",
-        "packages/gg-boss/src/boss-tasks-overlay.tsx",
-        "packages/gg-boss/src/worker.ts",
-        "packages/gg-boss/src/task-tools.ts",
-        "packages/gg-boss/src/serve-mode.ts",
-        "packages/gg-boss/src/telegram-setup.ts",
-        "packages/gg-voice/src/bridges/ggboss.ts"
-      ],
-      "links": [
-        "coder",
-        "projects"
-      ]
-    },
-    {
       "id": "editor",
       "name": "Video Editor",
       "area": "Developer tools",
@@ -866,7 +842,6 @@
     "packages/ggcoder/src/modes/__fixtures__/",
     "packages/gg-agent/dist/",
     "packages/gg-ai/dist/",
-    "packages/gg-boss/dist/",
     "packages/gg-core/dist/",
     "packages/gg-editor-premiere-panel/dist/",
     "packages/gg-editor/dist/",

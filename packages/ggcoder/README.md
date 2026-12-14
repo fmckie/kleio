@@ -10,7 +10,7 @@
   <a href="https://github.com/fmckie/kleio/tree/main/packages/ggcoder"><img src="https://img.shields.io/badge/Source-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="Source on GitHub"></a>
 </p>
 
-Kleio Coder ships only what the model needs to work: a tiny system prompt, one carefully chosen MCP, and a focused tool set. Switch between Anthropic, OpenAI, GLM, Moonshot, MiniMax, Xiaomi, DeepSeek, and OpenRouter mid-conversation. Run it on its own, or let [`@kleio/manager`](../gg-boss/README.md) drive a fleet of Kleio Coder workers across many projects from a single chat.
+Kleio Coder ships only what the model needs to work: a tiny system prompt, one carefully chosen MCP, and a focused tool set. Switch between Anthropic, OpenAI, GLM, Moonshot, MiniMax, Xiaomi, DeepSeek, and OpenRouter mid-conversation.
 
 Built on [`@kleio/ai`](../gg-ai/README.md) and [`@kleio/agent`](../gg-agent/README.md). Part of the [Kleio Framework](../../README.md) monorepo.
 
@@ -25,13 +25,13 @@ kleio-coder login    # Pick provider, authenticate
 kleio-coder          # Start coding
 ```
 
-OAuth for Anthropic and OpenAI (log in once, auto-refresh, no key to leak). API keys for the rest. Up and running in seconds either way. Auth lives in `~/.gg/auth.json` and is shared with Kleio Manager.
+OAuth for Anthropic and OpenAI (log in once, auto-refresh, no key to leak). API keys for the rest. Up and running in seconds either way. Auth lives in `~/.gg/auth.json`.
 
 ---
 
 ## Command compatibility
 
-`ggcoder` remains a compatibility alias for `kleio-coder`, and `ggboss` remains a compatibility alias for `kleio-manager`. Existing scripts can continue to use the legacy executables; new documentation and automation should use the Kleio commands. Both names use the same `.gg` credentials, settings, and sessions.
+`ggcoder` remains a compatibility alias for `kleio-coder`. Both names use the same `.gg` credentials, settings, and sessions.
 
 ---
 
@@ -86,24 +86,6 @@ Switch mid-conversation with `/model`. Not locked to anyone.
 The same conversation, the same tools, the same project context — only the model changes. Use a strong reasoning model when you need it, swap to a fast cheap one for grunt work, never restart your session.
 
 **Attachments.** Drag, paste, or type a path to attach images and video in the chat input. Video is sent natively to models that support it (Gemini 3.x, Kimi K3/K2.8 Preview/K2.7 Code, MiniMax M3, MiMo-V2.6, Qwen3.8 Max); for other models the video is saved to a temp file and the model is told to inspect it with ffmpeg or its own tools.
-
----
-
-## 🤝 Pair it with Kleio Manager
-
-Kleio Coder is the unit of work. [Kleio Manager](../gg-boss/README.md) is the orchestrator that drives many of them at once.
-
-```bash
-npm i -g @kleio/manager
-kleio-manager link    # Pick which projects to drive
-kleio-manager         # One chat, N parallel Kleio Coder workers
-```
-
-Inside Kleio Manager, every project gets its own Kleio Coder `AgentSession` running in that project's directory. The manager dispatches work—`prompt_worker(project, "...")`—and each worker uses the **same** focused tool set (read, write, edit, bash, grep, find, ls, web fetch, sub-agents) you'd get when running Kleio Coder solo. Workers reply with a tight `Changed / Skipped / Verified / Notes / Status` summary that the manager reads, cross-checks, and routes.
-
-Kleio Coder's lean prompt and tight tool set keep each worker cheap and predictable, so the manager can run six or more in parallel without context blow-up. Anything you can do in a single Kleio Coder session—slash commands, skills, MCPs, custom commands, project `CLAUDE.md` rules—works inside Kleio Manager too.
-
-Run `kleio-coder` directly when you're heads-down on one project. Switch to `kleio-manager` when you want a coordinator on top.
 
 ---
 

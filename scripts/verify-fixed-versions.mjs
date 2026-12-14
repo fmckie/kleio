@@ -10,7 +10,6 @@ const FIXED_PACKAGES = new Map([
   ["@kleio/agent", "packages/gg-agent/package.json"],
   ["@kleio/core", "packages/gg-core/package.json"],
   ["@kleio/coder", "packages/ggcoder/package.json"],
-  ["@kleio/manager", "packages/gg-boss/package.json"],
 ]);
 
 async function readJson(relativePath) {
@@ -83,5 +82,5 @@ if (errors.length > 0) {
   for (const error of errors) console.error(`- ${error}`);
   process.exitCode = 1;
 } else {
-  console.log(`Fixed-version invariant passed: 5 packages at ${expectedVersion}`);
+  console.log(`Fixed-version invariant passed: ${FIXED_PACKAGES.size} packages at ${expectedVersion}`);
 }

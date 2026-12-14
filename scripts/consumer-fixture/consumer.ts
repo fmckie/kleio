@@ -10,7 +10,6 @@ import { AuthStorage as LegacyAuthStorage } from "@kenkaiiii/ggcoder/auth";
 import { KLEIO_PRODUCT_PROFILE, resolveEnvironmentAlias } from "@kleio/core";
 import type { Message } from "@kleio/ai";
 import * as agent from "@kleio/agent";
-import * as manager from "@kleio/manager";
 
 const firstPrompt = (session: SessionInfo): string | undefined => session.firstPrompt;
 const legacyPrompt = (session: LegacySessionInfo): string | undefined => session.firstPrompt;
@@ -34,5 +33,4 @@ void [
   getDefaultModel,
   getModelsForProvider,
   agent,
-  manager,
 ];

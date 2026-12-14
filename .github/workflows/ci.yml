@@ -33,7 +33,7 @@ concurrency:
 # before a PR merges. The macOS verify job was dropped: its gates don't depend
 # on the OS and run on Linux and Windows. Revisit when capacity returns.
 #
-# The fork release group contains all five Kleio packages. Retired upstream
+# The fork release group contains four Kleio packages. Retired upstream
 # projects remain active workspace members and are checked, not excluded.
 defaults:
   run:
@@ -92,7 +92,7 @@ jobs:
       # On Windows the default shell is PowerShell, which does not abort a
       # multi-line script when an intermediate command exits non-zero — only the
       # LAST line decides the step's outcome. So `ggcoder test` failing was
-      # silently swallowed by `gg-boss test` succeeding right after it, and the
+      # silently swallowed by the following package succeeding, and the
       # Windows leg reported SUCCESS while 72 ggcoder tests were failing. Every
       # Windows bug this suite was supposed to catch shipped through that gap.
       # The wrapper's explicit -e and pipefail make each failure fail the step.
@@ -148,8 +148,6 @@ jobs:
         run: |
           node packages/ggcoder/dist/cli.js --help
           node packages/ggcoder/dist/cli.js --version
-          node packages/gg-boss/dist/cli.js --help
-          node packages/gg-boss/dist/cli.js --version
 
   verify:
     name: verify · ${{ matrix.os }} · node ${{ matrix.node }}

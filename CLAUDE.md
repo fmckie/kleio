@@ -19,7 +19,7 @@ restart, or deployment is authorized without the owner's request.
 
 Use the newer engine's async tool factory, process teardown, write guards,
 redaction, streaming session storage and checkpoint selection. Preserve
-`SessionInfo.firstPrompt` alongside `preview`, the five-package release group,
+`SessionInfo.firstPrompt` alongside `preview`, the four-package release group,
 Kleio product-profile exports/environment precedence, legacy command aliases,
 and existing `.gg` state/protocol/OAuth identities. The layout descriptions
 below include retained projects; newer shared-engine modules and `gg-app`
@@ -33,13 +33,12 @@ are additional to that historical baseline.
 | `packages/gg-agent`        | `@kleio/agent`                | Agent loop with tool execution                                                                                                                                                        |
 | `packages/gg-core`         | `@kleio/core`                 | Provider-agnostic, UI-free shared foundation: model registry, thinking levels, app paths, OAuth + auth storage, file-writer logger core, telegram + voice transcription, self-updater |
 | `packages/ggcoder`         | `@kleio/coder`                | Kleio Coder CLI                                                                                                                                                                       |
-| `packages/gg-boss`         | `@kleio/manager`              | Kleio Manager orchestrator                                                                                                                                                            |
 | `packages/gg-pixel`        | `@kenkaiiii/gg-pixel`         | Universal error tracking SDK (Node + Browser + Deno + Workers)                                                                                                                        |
 | `packages/gg-pixel-server` | (private — Cloudflare Worker) | Ingest backend (Workers + D1)                                                                                                                                                         |
 
-**Install:** `npm i -g @kleio/coder` or `npm i -g @kleio/manager`
+**Install:** `npm i -g @kleio/coder`
 
-**Preferred CLIs:** `kleio-coder` and `kleio-manager`
+**Preferred CLI:** `kleio-coder`
 
 ## Models & Multimodal
 
@@ -95,20 +94,20 @@ packages/
 ## Package Dependencies
 
 ```
-@kleio/ai → @kleio/agent → @kleio/core → { @kleio/coder, @kleio/manager, @kenkaiiii/gg-editor, @kenkaiiii/gg-voice }
+@kleio/ai → @kleio/agent → @kleio/core → { @kleio/coder, @kenkaiiii/gg-editor, @kenkaiiii/gg-voice }
 ```
 
 - `@kleio/ai` — standalone unified streaming API. Owns raw provider wording (`formatError`, `isHardBillingMessage`, `classifyProviderError`).
 - `@kleio/agent` — agent loop; depends on `@kleio/ai`.
 - `@kleio/core` — provider-agnostic, **UI-free** shared foundation; depends only on `@kleio/ai` (for `Provider` / `ThinkingLevel` types). It must not import `@kleio/agent` or React/Ink—it sits below every app. (The logger's `attachToEventBus` bridge, which needs the `@kleio/agent` `EventBus` type, stays in the apps; only the pure file-writer logger core lives in `@kleio/core`.)
-- Apps (Kleio Coder, Kleio Manager, `gg-editor`, and `gg-voice`) keep only **UI + orchestration** and depend on `@kleio/core`.
+- Apps (Kleio Coder, `gg-editor`, and `gg-voice`) keep only **UI + orchestration** and depend on `@kleio/core`.
 
 ### One home for provider-coupled code
 
 Anything coupled to provider behavior — model registry, context windows, thinking
 levels, app paths, auth/OAuth — has exactly **one home in gg-core**. Raw provider
 error _wording_ lives in **gg-ai** (`classifyProviderError`, `isHardBillingMessage`).
-Fix a model entry or an error string once and Kleio Coder, Kleio Manager,
+Fix a model entry or an error string once and Kleio Coder,
 `gg-editor`, and `gg-voice` all inherit it on their next build. Do not re-add
 per-app copies; import from `@kleio/core` (or `@kleio/ai`) instead.
 
@@ -152,7 +151,7 @@ Versioning + publishing is managed by [Changesets](https://github.com/changesets
 Manual multi-package version bumping is gone — do **not** hand-edit `version` fields.
 
 The framework spine — `@kleio/ai`, `@kleio/agent`, `@kleio/core`,
-`@kleio/coder`, `@kleio/manager` — is a **fixed group** in
+and `@kleio/coder` — is a **fixed group** in
 `.changeset/config.json`: a changeset touching any one bumps them all to the same
 version together (this is what kept drifting before). Dependents like gg-editor /
 gg-voice get an automatic patch bump.
@@ -186,8 +185,8 @@ If `npm i` gets ETARGET after publishing, clear cache: `npm cache clean --force`
 
 ## Compatibility
 
-- `kleio-coder` and `kleio-manager` are the preferred executable names. The legacy `ggcoder` and `ggboss` bins remain aliases for existing scripts and installations.
-- The repository directories remain `packages/ggcoder` and `packages/gg-boss`; do not rename them outside a coordinated path migration.
+- `kleio-coder` is the preferred executable. Keep `ggcoder` as a compatibility alias and `packages/ggcoder` as its repository path.
+- The standalone Manager is retired. Preserve its shared Core profile and Voice bridge exports for existing consumers.
 - Global and project state remains under `.gg`, including Manager state under `~/.gg/boss/`; do not migrate or rewrite existing user state.
 - MCP add-command parsing accepts both the preferred `kleio-coder mcp add` prefix and the legacy `ggcoder mcp add` prefix.
 

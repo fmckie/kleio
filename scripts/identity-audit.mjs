@@ -17,7 +17,6 @@ export const CANONICAL_PACKAGES = Object.freeze({
   "packages/gg-agent": "@kleio/agent",
   "packages/gg-core": "@kleio/core",
   "packages/ggcoder": "@kleio/coder",
-  "packages/gg-boss": "@kleio/manager",
 });
 const PACKAGE_DIRS = Object.keys(CANONICAL_PACKAGES);
 
