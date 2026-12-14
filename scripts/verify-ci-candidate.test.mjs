@@ -106,7 +106,7 @@ function workflowInvariants(source) {
         "ffprobe -version",
       ].join("\n"),
       "pnpm -r --workspace-concurrency=1 test",
-      "node packages/ggcoder/dist/cli.js --help\nnode packages/ggcoder/dist/cli.js --version\nnode packages/gg-boss/dist/cli.js --help\nnode packages/gg-boss/dist/cli.js --version",
+      "node packages/ggcoder/dist/cli.js --help\nnode packages/ggcoder/dist/cli.js --version",
     ],
     [
       ...setup,

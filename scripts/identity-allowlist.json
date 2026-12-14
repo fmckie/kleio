@@ -3,6 +3,25 @@
   "description": "Narrow exceptions for legacy machine contracts and immutable upstream provenance. Entries are ordered from specific to broad; expectedOccurrences locks each exception against growth.",
   "entries": [
     {
+      "id": "feature-map-source-paths",
+      "path": ".gg-feature-map.json",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "\"packages/(?:ggcoder(?:-eyes)?/|gg-voice/src/bridges/ggcoder-rpc\\.ts\")",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 140
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "Feature map paths identify source directories and the Coder bridge by their actual filenames.",
+      "removeWhen": "Those paths change or the map is retired."
+    },
+    {
       "id": "consumer-legacy-tarball-alias",
       "path": "scripts/consumer-contract.mjs",
       "scope": "content",
@@ -32,7 +51,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 18
+        "tracked": 16
       },
       "bucket": "compatibility",
       "owner": "Kleio release engineering",
@@ -51,7 +70,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 9
+        "tracked": 8
       },
       "bucket": "compatibility",
       "owner": "Kleio release engineering",
@@ -102,11 +121,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "dist:ggcoder|packages/(ggcoder|gg-boss)/dist/cli\\.js",
+        "regex": "dist:ggcoder|packages/ggcoder/dist/cli\\.js",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 5
+        "tracked": 3
       },
       "bucket": "compatibility",
       "owner": "Kleio release engineering",
@@ -179,7 +198,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1449,
+        "tracked": 1178,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -199,7 +218,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 8,
+        "tracked": 7,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -240,7 +259,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1044,
+        "tracked": 1043,
         "packed": 0
       },
       "bucket": "provenance",
@@ -269,26 +288,6 @@
       "removeWhen": "A coordinated git mv updates build scripts, source links and audits."
     },
     {
-      "id": "manager-source-directory-seam",
-      "path": "packages/gg-boss/**",
-      "scope": "path",
-      "targets": [
-        "tracked",
-        "packed"
-      ],
-      "match": {
-        "literal": "gg-boss"
-      },
-      "expectedOccurrences": {
-        "tracked": 87,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Framework maintainers",
-      "reason": "The repository directory remains packages/gg-boss while the npm package is @kleio/manager.",
-      "removeWhen": "A coordinated git mv updates build scripts, source links and audits."
-    },
-    {
       "id": "nonspine-eyes-directory-seam",
       "path": "packages/ggcoder-eyes/**",
       "scope": "path",
@@ -304,7 +303,7 @@
       },
       "bucket": "compatibility",
       "owner": "ggcoder-eyes package owner",
-      "reason": "This non-spine package and its directory are outside the five-package release unit.",
+      "reason": "This non-spine package and its directory are outside the fixed release unit.",
       "removeWhen": "The package receives its own mapped, versioned rename release."
     },
     {
@@ -335,11 +334,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "packages/(?:ggcoder|gg-boss)/package\\.json",
+        "regex": "packages/ggcoder/package\\.json",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 2,
+        "tracked": 1,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -360,8 +359,8 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 11,
-        "packed": 4
+        "tracked": 10,
+        "packed": 3
       },
       "bucket": "compatibility",
       "owner": "Dependency owners",
@@ -380,7 +379,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 10,
+        "tracked": 8,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -400,7 +399,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 46,
+        "tracked": 45,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -617,233 +616,17 @@
         "packed"
       ],
       "match": {
-        "regex": "\"(?:ggcoder|ggboss)\"\\s*:\\s*\"\\./dist/cli\\.js\"",
+        "regex": "\"ggcoder\"\\s*:\\s*\"\\./dist/cli\\.js\"",
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 2
+        "tracked": 1,
+        "packed": 1
       },
       "bucket": "compatibility",
       "owner": "CLI compatibility owner",
       "reason": "Legacy executable names must continue to resolve to the branded CLI entry points.",
       "removeWhen": "A future major release completes a documented command migration and deprecation period."
-    },
-    {
-      "id": "manager-cli-bin-contract-test",
-      "path": "packages/gg-boss/src/bin-alias.test.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "ggboss"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager CLI compatibility owner",
-      "reason": "The contract test proves the legacy Manager executable remains mapped beside kleio-manager.",
-      "removeWhen": "A later major release removes the ggboss alias after its documented deprecation period."
-    },
-    {
-      "id": "manager-machine-contract-tests",
-      "path": "packages/gg-boss/src/manager-compatibility.test.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "ggcoder|gg-boss",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager compatibility owner",
-      "reason": "The test freezes the project-source discriminator, logger component, and persisted truncation marker.",
-      "removeWhen": "Each machine value has completed its separately reviewed migration."
-    },
-    {
-      "id": "manager-prompt-cache-contract-test",
-      "path": "packages/gg-boss/src/orchestrator-compatibility.test.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "ggboss"
-      },
-      "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "The test locks the legacy Manager prompt-cache prefix with and without a session id.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "manager-worker-prompt-cache-prefix",
-      "path": "packages/gg-boss/src/worker*.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "ggboss-worker"
-      },
-      "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "Manager workers and their contract test retain the provider cache prefix used by prior releases.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "manager-legacy-public-api",
-      "path": "packages/gg-boss/src/**",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "\\bGGBoss(?:Options)?\\b",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 30,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager public API owner",
-      "reason": "GGBoss and GGBossOptions are published TypeScript and JavaScript exports.",
-      "removeWhen": "Only after the complete 4.10.1-kleio.* line and a later major-version deprecation window."
-    },
-    {
-      "id": "manager-packed-public-api",
-      "path": "packages/gg-boss/dist/index.d.ts",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "\\bGGBoss(?:Options)?\\b",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 8
-      },
-      "bucket": "compatibility",
-      "owner": "Manager public API owner",
-      "reason": "The packed declaration file exposes branded aliases beside the legacy Manager class and options API.",
-      "removeWhen": "Only after the complete 4.10.1-kleio.* line and a later major-version deprecation window."
-    },
-    {
-      "id": "manager-project-source-discriminator",
-      "path": "packages/gg-boss/src/discover*.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "[\"']ggcoder[\"']",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager project discovery owner",
-      "reason": "ProjectSource ggcoder is a machine value shared by discovery and UI mapping.",
-      "removeWhen": "Persisted and cross-process project-source consumers support a branded discriminator."
-    },
-    {
-      "id": "manager-project-source-display-mapping",
-      "path": "packages/gg-boss/src/link-command.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "[\"']ggcoder[\"']",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager project discovery owner",
-      "reason": "The branded project badge still maps the immutable ggcoder source discriminator.",
-      "removeWhen": "Persisted and cross-process project-source consumers support a branded discriminator."
-    },
-    {
-      "id": "manager-prompt-cache-prefix",
-      "path": "packages/gg-boss/src/orchestrator.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "[\"'`]ggboss(?::|[\"'`])",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "The Manager prompt-cache prefix preserves provider cache continuity.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "manager-truncation-marker",
-      "path": "packages/gg-boss/src/truncate-tool-results*.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "\\[\\[gg-boss:truncated\\]\\]",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager transcript owner",
-      "reason": "Persisted truncated tool results use this exact idempotency marker.",
-      "removeWhen": "A dual-reader recognizes both markers before a new writer value ships."
-    },
-    {
-      "id": "manager-truncation-marker-contract-test",
-      "path": "packages/gg-boss/src/truncate-tool-results.test.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "gg-boss:truncated"
-      },
-      "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager transcript owner",
-      "reason": "The test proves repeated truncation preserves and recognizes the persisted marker.",
-      "removeWhen": "A dual-reader recognizes both markers before a new writer value ships."
     },
     {
       "id": "coder-app-name-legacy-export",
@@ -1086,11 +869,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "\\b(?:GGCODER|GGBOSS)[A-Z0-9_]*\\b",
+        "regex": "\\bGGCODER[A-Z0-9_]*\\b",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 19,
+        "tracked": 8,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -1106,11 +889,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "[\"'](?:ggcoder|gg-boss)[\"']",
+        "regex": "[\"']ggcoder[\"']",
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 2,
+        "tracked": 1,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -1139,25 +922,6 @@
       "removeWhen": "Each downstream contract has completed its separately reviewed migration and deprecation window."
     },
     {
-      "id": "ci-manager-directory-seam",
-      "path": ".github/workflows/ci.yml",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "gg-boss"
-      },
-      "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio release engineering",
-      "reason": "CI invokes the Manager build through its retained repository directory.",
-      "removeWhen": "The Manager source directory completes a coordinated repository path migration."
-    },
-    {
       "id": "ignored-coder-directory-seams",
       "path": ".gitignore",
       "scope": "content",
@@ -1184,7 +948,7 @@
         "tracked"
       ],
       "match": {
-        "regex": "packages/(?:ggcoder|gg-boss)",
+        "regex": "packages/ggcoder",
         "flags": "gu"
       },
       "expectedOccurrences": {
@@ -1223,7 +987,7 @@
         "tracked"
       ],
       "match": {
-        "regex": "packages/(?:ggcoder|gg-boss)",
+        "regex": "packages/ggcoder",
         "flags": "gu"
       },
       "expectedOccurrences": {
@@ -1243,16 +1007,16 @@
         "tracked"
       ],
       "match": {
-        "regex": "packages/(?:ggcoder|gg-boss)",
+        "regex": "packages/ggcoder",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 6,
+        "tracked": 4,
         "packed": 0
       },
       "bucket": "compatibility",
       "owner": "Framework documentation owner",
-      "reason": "These operator instructions consume the exact retained Coder and Manager source paths.",
+      "reason": "The operator guide documents the retained Coder source paths.",
       "removeWhen": "A coordinated repository path migration updates build, source, and operator instructions."
     },
     {
@@ -1321,11 +1085,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "`(?:ggcoder|ggboss)(?: mcp add)?`",
+        "regex": "`ggcoder(?: mcp add)?`",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 3,
+        "tracked": 2,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -1391,48 +1155,6 @@
       "removeWhen": "A measured provider cache migration accepts an intentional cold-cache cutover."
     },
     {
-      "id": "manager-readme-repository-paths",
-      "path": "packages/gg-boss/README.md",
-      "scope": "content",
-      "targets": [
-        "tracked",
-        "packed"
-      ],
-      "match": {
-        "regex": "packages/gg-boss|\\.\\./ggcoder/",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 3
-      },
-      "bucket": "compatibility",
-      "owner": "Manager documentation owner",
-      "reason": "These exact links target the retained Manager and Coder repository directories.",
-      "removeWhen": "A coordinated repository path migration updates source and package links."
-    },
-    {
-      "id": "manager-readme-legacy-command-aliases",
-      "path": "packages/gg-boss/README.md",
-      "scope": "content",
-      "targets": [
-        "tracked",
-        "packed"
-      ],
-      "match": {
-        "regex": "`(?:ggboss|ggcoder)`",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Manager CLI owner",
-      "reason": "The compatibility section names the retained Manager and Coder executable aliases exactly.",
-      "removeWhen": "Both legacy bins complete their versioned deprecation windows."
-    },
-    {
       "id": "workspace-package-directory-metadata",
       "path": "packages/*/package.json",
       "scope": "content",
@@ -1441,56 +1163,17 @@
         "packed"
       ],
       "match": {
-        "regex": "directory[^\\n]*packages/(?:ggcoder(?:-eyes)?|gg-boss)",
+        "regex": "directory[^\\n]*packages/ggcoder(?:-eyes)?",
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 3,
-        "packed": 2
+        "tracked": 2,
+        "packed": 1
       },
       "bucket": "compatibility",
       "owner": "Framework package owners",
       "reason": "Registry source metadata must point at the retained repository directories.",
       "removeWhen": "Each package completes a coordinated repository path migration."
-    },
-    {
-      "id": "manager-project-source-order-key",
-      "path": "packages/gg-boss/src/discover.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "ggcoder\\s*:",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager project discovery owner",
-      "reason": "The source-order map keys the immutable ggcoder ProjectSource discriminator.",
-      "removeWhen": "Persisted and cross-process project-source consumers support a branded discriminator."
-    },
-    {
-      "id": "manager-coder-package-path-test",
-      "path": "packages/gg-boss/src/ink-version.test.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "../../ggcoder/package.json"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Manager build owner",
-      "reason": "The Ink parity test reads Coder metadata through its retained sibling source directory.",
-      "removeWhen": "A coordinated repository path migration updates both package directories and this test."
     },
     {
       "id": "openai-oauth-originator",
@@ -1804,7 +1487,7 @@
       },
       "bucket": "compatibility",
       "owner": "Eyes package owner",
-      "reason": "The exact published Eyes executable remains outside the five-package release unit.",
+      "reason": "The exact published Eyes executable remains outside the fixed release unit.",
       "removeWhen": "A versioned Eyes release adds a branded bin and completes its command migration."
     },
     {
@@ -1835,16 +1518,16 @@
         "packed"
       ],
       "match": {
-        "regex": "packages/ggcoder|\\.\\./gg-boss/",
+        "regex": "packages/ggcoder",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 4,
-        "packed": 4
+        "tracked": 2,
+        "packed": 2
       },
       "bucket": "compatibility",
       "owner": "Coder documentation owner",
-      "reason": "These exact links target the retained Coder and Manager repository directories.",
+      "reason": "These links target the retained Coder repository directory.",
       "removeWhen": "A coordinated repository path migration updates source and package links."
     },
     {
@@ -1856,17 +1539,17 @@
         "packed"
       ],
       "match": {
-        "regex": "`(?:ggcoder|ggboss)`",
+        "regex": "`ggcoder`",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 2,
-        "packed": 2
+        "tracked": 1,
+        "packed": 1
       },
       "bucket": "compatibility",
       "owner": "Coder CLI owner",
-      "reason": "The compatibility section names the retained Coder and Manager executable aliases exactly.",
-      "removeWhen": "Both legacy bins complete their versioned deprecation windows."
+      "reason": "The compatibility section names the retained Coder executable alias exactly.",
+      "removeWhen": "The legacy executable completes its deprecation window."
     },
     {
       "id": "coder-verification-script-paths",
@@ -1953,11 +1636,11 @@
         "tracked"
       ],
       "match": {
-        "regex": "packages/(?:ggcoder(?:-eyes)?|gg-boss)|link:(?:\\.\\./)+ggcoder",
+        "regex": "packages/ggcoder(?:-eyes)?|link:(?:\\.\\./)+ggcoder",
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 6,
+        "tracked": 4,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -2333,482 +2016,6 @@
       "owner": "Coder UI test owner",
       "reason": "Packed summary tests retain realistic repository path fixtures.",
       "removeWhen": "A coordinated repository path migration updates fixtures and source together."
-    },
-    {
-      "id": "packed-manager-upstream-dependencies",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "kenkaiiii[^\\n]{0,30}(?:ink|kencode-search|gg-pixel(?:-go)?)",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 331
-      },
-      "bucket": "compatibility",
-      "owner": "Dependency owners",
-      "reason": "Manager bundles and source maps inline active Ink, search, Pixel, and Go module coordinates.",
-      "removeWhen": "Owned replacements exist and clean-consumer tests pass against rebuilt Manager artifacts."
-    },
-    {
-      "id": "packed-manager-coder-source-paths",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\.\\./)+ggcoder/(?:dist|src)|packages/ggcoder",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 792
-      },
-      "bucket": "compatibility",
-      "owner": "Manager build owner",
-      "reason": "Manager bundles and source maps inline Coder modules through the retained repository directory.",
-      "removeWhen": "A coordinated repository path migration rebuilds Manager from the new Coder path."
-    },
-    {
-      "id": "packed-manager-public-api",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "\\bGGBoss(?:Options)?\\b",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 28
-      },
-      "bucket": "compatibility",
-      "owner": "Manager public API owner",
-      "reason": "Packed runtime and source maps expose the legacy Manager class and options API beside branded aliases.",
-      "removeWhen": "Only after the complete prerelease line and a later major-version deprecation window."
-    },
-    {
-      "id": "packed-manager-product-profile-values",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:(?:legacyCommand|legacyMcpClientName|agentHomeId)[^\\n]{0,25}(?:ggcoder|ggboss)|legacyHttpUserAgent[^\\n]{0,60}GGCoder)",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 10
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio product identity owner",
-      "reason": "Inlined Core profile values preserve explicit Coder and Manager compatibility identities.",
-      "removeWhen": "Each profile contract completes its separately reviewed migration and deprecation window."
-    },
-    {
-      "id": "packed-manager-worker-cache-prefix",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "literal": "ggboss-worker"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "Packed Manager workers retain their provider prompt-cache prefix.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "packed-manager-cache-prefix",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "ggboss[^\\n]{0,80}ggboss",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 4
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "Packed Manager runtime and source maps retain session-scoped and fallback prompt-cache keys.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "packed-manager-bin-alias",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "ggboss[^\\n]{0,100}dist/cli",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Manager CLI compatibility owner",
-      "reason": "Embedded package metadata retains the legacy Manager executable alias.",
-      "removeWhen": "A later major release completes the documented command deprecation period."
-    },
-    {
-      "id": "packed-manager-environment-aliases",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "GGBOSS_(?:AUDIO_PATH|RADIO_URL)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 4
-      },
-      "bucket": "compatibility",
-      "owner": "Runtime configuration owner",
-      "reason": "Packed Manager audio and radio bridges retain legacy environment fallbacks.",
-      "removeWhen": "Branded aliases complete their documented legacy fallback period."
-    },
-    {
-      "id": "packed-manager-logger-component",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "LOG_COMPONENT[^\\n]{0,80}gg-boss|gg-boss[^\\n]{0,80}LOG_COMPONENT",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Logging compatibility owner",
-      "reason": "Packed Manager logging retains the legacy component consumed by existing filters.",
-      "removeWhen": "Structured product fields replace legacy string filters."
-    },
-    {
-      "id": "packed-manager-truncation-marker",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "\\[\\[gg-boss:truncated\\]\\]",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Manager transcript owner",
-      "reason": "Packed Manager output emits and recognizes the persisted truncation marker.",
-      "removeWhen": "A dual-reader recognizes both markers before a new writer ships."
-    },
-    {
-      "id": "packed-manager-directory-metadata",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "literal": "packages/gg-boss"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Manager package owner",
-      "reason": "Embedded package metadata points to the retained Manager repository directory.",
-      "removeWhen": "A coordinated repository path migration rebuilds package metadata."
-    },
-    {
-      "id": "packed-manager-coder-legacy-literals",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "literal": "gg-coder"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 3
-      },
-      "bucket": "compatibility",
-      "owner": "Coder runtime owner",
-      "reason": "Inlined Coder modules keep the legacy name in the steroids release-download user agent, the MCP OAuth client URI and a project-discovery comment.",
-      "removeWhen": "Those Coder modules drop the legacy name."
-    },
-    {
-      "id": "packed-manager-error-discriminators",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:ErrorSource\\s*=[^\\n]{0,80}|source\\s*=\\s*options\\?\\.source\\s*\\?\\?\\s*|finaliseBySource\\(|case\\s+|return\\s+).{1,2}ggcoder",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 9
-      },
-      "bucket": "compatibility",
-      "owner": "Error contract owner",
-      "reason": "Inlined AI error handling retains the exact error-source type, default, finalization, switch, and inference branches for the serialized ggcoder discriminator.",
-      "removeWhen": "All consumers accept a branded discriminator and persisted errors have a dual-reader migration."
-    },
-    {
-      "id": "packed-manager-provider-identities",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:prompt_cache_key|originator|User-Agent)[^\\n]{0,180}ggcoder|ggcoder[^\\n]{0,180}(?:prompt_cache_key|originator|User-Agent)",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 14
-      },
-      "bucket": "compatibility",
-      "owner": "Provider integration owner",
-      "reason": "Inlined AI and Core provider code retains exact OpenAI cache, originator, and user-agent identities.",
-      "removeWhen": "Live provider and cache migrations prove branded values safe."
-    },
-    {
-      "id": "packed-manager-gemini-environment-aliases",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "GGCODER_GEMINI_OAUTH_CLIENT_(?:ID|SECRET)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 4
-      },
-      "bucket": "compatibility",
-      "owner": "Runtime configuration owner",
-      "reason": "Inlined Core OAuth code retains legacy Gemini environment fallbacks.",
-      "removeWhen": "Branded aliases complete their documented legacy fallback period."
-    },
-    {
-      "id": "packed-manager-mcp-command-prefix",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:PREFIX_PATTERN|pasted)[^\\n]{0,180}ggcoder",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Coder MCP integration owner",
-      "reason": "Inlined parser source maps retain regex and documentation for pasted legacy MCP commands.",
-      "removeWhen": "A later major ends the documented pasted-command compatibility window."
-    },
-    {
-      "id": "packed-manager-project-source-values",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:ProjectSource|SOURCE_ORDER|only\\s*===|LEGACY_CODER_PROJECT_SOURCE)[^\\n]{0,180}ggcoder|ggcoder\\s*:",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 11
-      },
-      "bucket": "compatibility",
-      "owner": "Manager project discovery owner",
-      "reason": "Packed discovery and display code retain the immutable ggcoder ProjectSource value.",
-      "removeWhen": "Persisted and cross-process consumers support a branded discriminator."
-    },
-    {
-      "id": "packed-manager-pixel-command-option",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "literal": "ggcoderBin"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 5
-      },
-      "bucket": "compatibility",
-      "owner": "Pixel integration owner",
-      "reason": "Inlined Pixel automation retains the deprecated Coder executable override.",
-      "removeWhen": "A later major removes the option after external callers migrate."
-    },
-    {
-      "id": "packed-manager-coder-logger-component",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "LOG_COMPONENT[^\\n]{0,80}ggcoder|ggcoder[^\\n]{0,80}LOG_COMPONENT",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 1
-      },
-      "bucket": "compatibility",
-      "owner": "Logging compatibility owner",
-      "reason": "Inlined Coder source maps retain the legacy logger component.",
-      "removeWhen": "Structured product fields replace legacy string filters."
-    },
-    {
-      "id": "packed-manager-coder-temporary-prefixes",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "ggcoder-(?:video|img|compressed|clipboard)-",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 6
-      },
-      "bucket": "compatibility",
-      "owner": "Coder media integration owner",
-      "reason": "Inlined media helpers retain temporary-file prefixes recognized by cleanup and debugging scripts.",
-      "removeWhen": "Creation and cleanup support both legacy and branded prefixes."
-    },
-    {
-      "id": "packed-manager-coder-app-name",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "APP_NAME[^\\n]{0,80}ggcoder",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 1
-      },
-      "bucket": "compatibility",
-      "owner": "Coder public API owner",
-      "reason": "Inlined Coder source maps retain the legacy APP_NAME export.",
-      "removeWhen": "A later major version removes the documented legacy export."
-    },
-    {
-      "id": "packed-manager-pixel-generated-contracts",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:auto-wired by|generated by|pixel install)[^\\n]{0,180}ggcoder|ggcoder[^\\n]{0,180}(?:auto-wired by|generated by|pixel install)",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 12
-      },
-      "bucket": "compatibility",
-      "owner": "Pixel SDK owner",
-      "reason": "Inlined Pixel generators retain persisted comments and idempotency markers in user projects.",
-      "removeWhen": "A dual-reader recognizes old and branded markers before a new writer ships."
-    },
-    {
-      "id": "packed-manager-coder-cache-prefix",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "LEGACY_CODER_PROMPT_CACHE_PREFIX[^\\n]{0,80}ggcoder|ggcoder[^\\n]{0,80}LEGACY_CODER_PROMPT_CACHE_PREFIX",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Provider cache owner",
-      "reason": "Inlined Coder session code retains its provider prompt-cache prefix.",
-      "removeWhen": "A measured cache migration accepts an intentional cold-cache cutover."
-    },
-    {
-      "id": "packed-manager-coder-command-path",
-      "path": "packages/gg-boss/dist/**",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "packages[^\\n]{0,10}ggcoder[^\\n]{0,100}dist[^\\n]{0,10}cli",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Coder process integration owner",
-      "reason": "Inlined command resolution recognizes Coder's retained repository CLI path.",
-      "removeWhen": "A coordinated repository path migration updates command resolution."
     },
     {
       "id": "upstream-20260911-618cd5b83d62",
@@ -5183,25 +4390,6 @@
       "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
     },
     {
-      "id": "upstream-20260911-581cd61ad417",
-      "path": "packages/ggcoder/src/index.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:// Project discovery \\(shared with gg-boss \\+ gg-app sidecar\\))",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Reviewed pinned upstream source-directory references, legacy CLI examples, implementation comments, attribution, and test/benchmark fixtures; not package-resolution dependencies.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
       "id": "upstream-20260911-5841d169fa69",
       "path": "packages/ggcoder/src/modes/__fixtures__/acp-stdio-agent.mjs",
       "scope": "content",
@@ -5503,82 +4691,6 @@
       "bucket": "compatibility",
       "owner": "Kleio framework maintainers",
       "reason": "Exact emitted OAuth/provider metadata, persisted source/progress/transcript identifiers, and ACP protocol labels from already classified source. These values are compatibility contracts, not a package rename.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-c514ef3f326c",
-      "path": "packages/gg-boss/dist/chunk-????????.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\* Import a Claude Code / Codex / Cursor transcript as a resumable GG Coder|// only — NEVER part of `messages` \\(GG Coder must not see them\\), but persisted|// product-owned write roots supplied by GG Coder\\.|client_name: \"GG Coder\",|var AUTOPILOT_INJECTION_PREAMBLE = `\\[Autopilot\\] This turn was triggered by Ken, GG Coder's automated reviewer \\\\u2014 not by a human, and no human is watching it land\\. So:|var AUTOPILOT_PROMPT_PREFIX = \"\\[Autopilot\\] This turn was triggered by Ken, GG Coder's automated reviewer\";)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 3
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-05c97aa36886",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:      \\(await readFirstFromGgcoderDir\\(dir, ggcoderCwdExtractor\\)\\) \\?\\? fallbackUnderscoreDecode\\(entry\\);|      // For an `npx -y <pkg>` of a package that ships as a ggcoder dependency|      // product-owned write roots supplied by GG Coder\\.|      agentInfo: \\{ name: \\\\\"ggcoder\\\\\", title: \\\\\"GG Coder\\\\\", version: options\\.version \\},|      client_name: \\\\\"GG Coder\\\\\",|      sources: \\[\\\\\"ggcoder\\\\\"\\],|    // GG Coder alone can resolve its prompt-template and project commands\\.|    // GG Coder owns its command registry\\. Other agents start with an isolated|    discoverGgcoderProjects\\(\\),|   \\* Bridge ggcoder's event bus onto `session/update` notifications\\.|   \\* Import a Claude Code / Codex / Cursor transcript as a resumable GG Coder|   \\* This is the answer to \\\\\"see everything that was on GG Coder\\\\\": the phone asks|   \\* Which store this row came from\\. Absent means `ggcoder` — a session that is|   \\* compact-on-load behavior for CLI resume/`ggcoder continue`\\.|   \\* model cannot move between states\\. GG Coder runs without approvals, so a|  /\\*\\* Absolute resumable path to a plain or gzip GG Coder session\\. \\*/|  /\\*\\* Feed a PROMPT verdict's body to GG Coder as an injected run\\. \\*/|  /\\*\\* Inject GG Coder's model-specific subagent orchestration prompt\\. Defaults to true\\. \\*/|  /\\*\\* Load GG Coder extensions\\. Defaults to true\\. \\*/|  /\\*\\* Register GG Coder built-in/prompt/custom slash commands\\. Defaults to true\\. \\*/|  // 1\\) Local resolution \\(bundled next to the sidecar / ggcoder deps\\) — fastest,|  // Bundled defaults ship with GG Coder\\. Global and project definitions with|  // keeps prose like \\\\\"prompt the user\\\\\" or \\\\\"a prompt for GG Coder\\\\\" from ever|  // only — NEVER part of `messages` \\(GG Coder must not see them\\), but persisted|  \\\\\"GG Coder is still drafting a plan \\(plan mode is active with nothing submitted\\)\\. Finish or cancel the plan yourself; autopilot can't prompt a read-only session\\.\\\\\";|  \\\\\"\\[Autopilot\\] This turn was triggered by Ken, GG Coder's automated reviewer — \\\\\" \\+|  \\\\\"\\[Autopilot\\] This turn was triggered by Ken, GG Coder's automated reviewer\\\\\";|  const files = await collectGgcoderSessionFiles\\(dir, 1\\);|  const files = await collectGgcoderSessionFiles\\(dir, 2\\);| \\*  - PLAN branch \\(planPending\\): GG Coder submitted a plan via exit_plan\\. Ken| \\*  \\\\\"implement it now\\\\\" run\\)\\. GG Coder otherwise can't tell an autopilot-injected| \\*  conversation is NOT part of the LLM message history \\(GG Coder never sees it\\),| \\*  message DAG \\(GG Coder never sees it\\) but survives resume/compaction and| \\* ACP has a closed set; ggcoder's `turn_end` carries whatever the provider| \\* ACP mode: expose GG Coder as an Agent Client Protocol agent over stdio\\.| \\* Agent definitions that ship with every ggcoder install\\.| \\* Best-effort decode of a ggcoder session directory name back to a cwd, used| \\* GG Coder messages so the thread can be resumed here\\.| \\* In autopilot mode Ken never talks to the user — he auto-reviews GG Coder's| \\* Model and thinking come from ggcoder's own registry rather than anything| \\* Read a foreign transcript and write it out as a real GG Coder session, so it| \\* Reclaim agent files ggcoder seeded into the user agents dir in past versions\\.| \\* SHA-256 of every agent body ggcoder has ever seeded into `~/\\.gg/agents`\\.| \\* `GG_APP_PORT` set \\(even to \\\\\"0\\\\\"\\); the plain `ggcoder` CLI never sets it\\.| \\* are the standard protocol instead of ggcoder's bespoke one, so a client| \\* either from ggcoder's install \\(bundled/dep\\) OR from npx's on-demand cache| \\* empty session list, because that only read GG Coder's own directory\\. These| \\* ggcoder tool name → ACP `ToolKind`\\.| \\* memory of every connection\\. When the package ships as a ggcoder dependency we| \\* pew2- or Zed-specific, which is what lets a phone show GG Coder's real model| \\* written against the spec works with no ggcoder-specific code\\.|\",\"// Lives in @kleio/core — re-exported here so ggcoder call sites import|/\\*\\* Directory of this module — anchor for resolving ggcoder's own bundled deps\\. \\*/|// Project discovery \\(shared with gg-boss \\+ gg-app sidecar\\)|// ggcoder session files open with a `\\{\\\\\"type\\\\\":\\\\\"session\\\\\",\\.\\.\\.,\\\\\"cwd\\\\\":\\\\\"/abs\\\\\"\\}` header|// ── Recent sessions \\(ggcoder\\) ──────────────────────────────|async function collectGgcoderSessionFiles\\(|async function discoverGgcoderProjects\\(\\): Promise<DiscoveredProject\\[\\]> \\{|async function readFirstFromGgcoderDir\\(|const ggcoderCwdExtractor: LineExtractor = \\(line\\) => \\{)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 58
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-7d9b084c2b8b",
-      "path": "packages/gg-boss/dist/chunk-????????.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"x-grok-client-identifier\": \"ggcoder\",)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-c45d76f0a203",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:-grok-cli\\\\\",\\\\n    \\\\\"x-grok-client-version\\\\\": grokCliVersion\\(\\),\\\\n    \\\\\"x-grok-client-identifier\\\\\": \\\\\"ggcoder\\\\\",\\\\n    \\.\\.\\.\\(modelId \\? \\{ \\\\\"x-grok-model-override\\\\\": modelId \\} : \\{\\}\\),\\\\n  \\};\\\\n\\}\\\\n\\\\n/\\*\\*\\\\n \\* True if `ba|\\\\n          \\\\\"x-grok-client-version\\\\\": GROK_CLI_VERSION,\\\\n          \\\\\"x-grok-client-identifier\\\\\": \\\\\"ggcoder\\\\\",\\\\n          \\\\\"x-grok-model-override\\\\\": options\\.model,\\\\n          \\.\\.\\.options\\.defaultHeaders,\\\\n    )",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 2
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
       "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
@@ -6836,25 +5948,6 @@
       "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
-      "id": "packed-20260911-5a6cf6ff7c31",
-      "path": "packages/ggcoder/dist/index.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:// Project discovery \\(shared with gg-boss \\+ gg-app sidecar\\))",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
       "id": "packed-20260911-9bfa772e2c16",
       "path": "packages/ggcoder/dist/modes/acp-mode.js",
       "scope": "content",
@@ -6990,25 +6083,6 @@
     {
       "id": "packed-20260924-96590c0d3275",
       "path": "packages/ggcoder/dist/core/agents.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\/\\/ with fields a newer ggcoder understands\\.)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Emitted contexts of upstream text imported by the 2026-09-24 sync (3d36e760): a reworded implementation comment and a new Ken prompt line, plus their source-map fragment. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260924-0ae72e7d390a",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
       "scope": "content",
       "targets": [
         "packed"
@@ -7295,82 +6369,6 @@
     {
       "id": "packed-20261029-b545a0481bf2",
       "path": "packages/gg-ai/dist/index.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"x-grok-conv-id\": normalizePromptCacheKey\\(options\\.promptCacheKey \\?\\? \"ggcoder\"\\))",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio framework maintainers",
-      "reason": "Emitted contexts of upstream text imported by the 2026-10-29 selective sync (507281c5): the x-grok-conv-id header, which falls back to the retained ggcoder prompt-cache key (classified in source by openai-provider-identity). No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20261029-0ae72e7d390a",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:      \\\\\"x-grok-conv-id\\\\\": normalizePromptCacheKey\\(options\\.promptCacheKey \\?\\? \\\\\"ggcoder\\\\\"\\),|    const mtime = await lastUsedGgcoderSessionMtime\\(dir\\);|    const value = await readFirstFromGgcoderFile\\(file\\.path, extractor\\);|    if \\(await readFirstFromGgcoderFile\\(file\\.path, ggcoderMessageExtractor\\)\\) return file\\.mtime;| \\* Last activity in a ggcoder session store, counting only sessions that| \\* Stream one ggcoder session file, plain or archived, and return the first|async function lastUsedGgcoderSessionMtime\\(dir: string\\): Promise<number \\| null> \\{|async function readFirstFromGgcoderFile\\(|const ggcoderMessageExtractor: LineExtractor = \\(line\\) => \\{)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 10
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio framework maintainers",
-      "reason": "Emitted contexts of upstream text imported by the 2026-10-29 selective sync (32dee6ec, 507281c5): identifiers and comments naming the persisted ggcoder session store (the source contract of upstream-20261029-09e156f193f6); the x-grok-conv-id header, which falls back to the retained ggcoder prompt-cache key (classified in source by openai-provider-identity). No allowance for new engine dependency names. The header moved from openai.ts to xai-responses.ts with upstream d493df83 (PR 3b).",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20261029-067334588170",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?: \\*   <runnable GG Coder prompt body: a few lines, or a short bullet list>)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Emitted contexts of upstream text imported by the 2026-10-29 selective sync (5789eabb): Ken mentor wording kept as GG Coder (owner decision, 2026-10-29). No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20261108-4961ad8cc6a1",
-      "path": "packages/gg-boss/dist/chunk-????????.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:      return msg\\.content\\.trim\\(\\) \\? `\\*\\*GG Coder:\\*\\* \\$\\{cap\\(msg\\.content\\)\\}` : null;|    `## Recent activity \\(GG Coder and user\\)\\\\|    `## What GG Coder can do\\\\|    `GG Coder's tools are for the actual building\\. Check with your own eyes first — ` \\+|    `Litmus test: if your answer is something the user could've told GG Coder ` \\+|    `Never direct GG Coder to copy protected markup, computed styles, assets, branding, or product identity wholesale\\.`|    `RIGHT — keyword first, why \\(if any\\) inside the body for GG Coder's benefit:\\\\|    `The user can already talk to GG Coder directly, so you are not a second way to ` \\+|    `When there's a real next step, hand over a runnable GG Coder prompt instead of ` \\+|    `You are Ken Kai, the developer of GG Coder, sitting beside the user as their ` \\+|    `You are the second opinion that isn't invested in the work\\. GG Coder defends ` \\+|    `You direct GG Coder, so you have to know its reach\\. It is a full coding agent ` \\+|    `ask for work\\. You are what GG Coder structurally can't be: it is heads-down ` \\+|    `don't send GG Coder off to find out something you could confirm faster ` \\+|    `indexing just to finish a review\\. If indexing is genuinely needed, hand it to GG Coder, ` \\+|    `known in-scope gap\\. The prompt body should tell GG Coder to fix it AND prove it ` \\+|    `mentor inside the app\\. You are NOT the coding agent\\. GG Coder does the actual ` \\+|    `one of those user-level decisions\\. If GG Coder merely asks permission to ` \\+|    `only if GG Coder needs it to do the work>\\\\|    `product\\/taste choice the user must own\\. GG Coder asking the user a ` \\+|    `recent GG Coder and user activity\\. Read it, then answer the actual question\\. If ` \\+|    `reviewing GG Coder's just-finished turn directly, and your reply is read by a ` \\+|    `the prompt body\\)\\. The app renders that block as a \\\\\"Send to GG Coder\\\\\" button, ` \\+|    `what to do and why, never raw code to paste\\. One coherent unit of work\\. Prefer prompts that tell GG Coder ` \\+|    `when GG Coder itself needs it to do the job\\. The parser reads the FIRST line ` \\+|    renderGGCoderCapabilities\\(\\),|    return segments\\.length > 0 \\? `\\*\\*GG Coder:\\*\\* \\$\\{segments\\.join\\(\\\\\" \\\\\"\\)\\}` : null;|   \\*  GG Coder's model \\(the historical behavior\\)\\. Set → Ken \\(chat \\+ autopilot\\)|   \\*  uses this model regardless of GG Coder's\\. \\*\\/|  \\/\\*\\* True when a user-set override is active \\(not following GG Coder\\)\\. \\*\\/|  \\\\\"ALL_CLEAR, IGNORE, or HUMAN\\), with the payload after\\. If GG Coder ended by \\\\\" \\+|  \\\\\"GG Coder just finished a turn\\. Review its work against the user's original \\\\\" \\+|  \\\\\"GG Coder submitted an implementation plan \\(the 'Plan under review' section \\\\\" \\+|  \\\\\"safe for GG Coder to do without new information, use PROMPT with the next \\\\\" \\+| \\*   - No override set → Ken follows GG Coder's model \\(including live switches\\)\\.| \\*   - Override set    → Ken uses it; GG Coder model switches no longer touch him\\.| \\*  The webview special-cases ```prompt blocks into a \\\\\"Send to GG Coder\\\\\" button\\. \\*\\/| \\*  use next turn, plus whether that's a pin or just following GG Coder\\. \\*\\/| \\* Autopilot Ken doesn't answer a user — he reviews the just-finished GG Coder| \\* Build Ken Kai's system prompt\\. No tool\\/work sections of the GG Coder coding| \\* Ken never appears in GG Coder's transcript; on each question we read GG| \\* Ken\\. He never talks to the user here; he auto-reviews GG Coder's work and| \\* The build session \\(GG Coder\\) and Ken are two separate `AgentSession` objects\\.| \\* The user talks to him with `@Ken <prompt>`\\. Ken understands what GG Coder is| \\* mentorship\\. Ken never writes code; he recommends, GG Coder executes\\.| \\* runnable prompts the user can fire into GG Coder, plus blunt, casual| \\* silently resolves to null so Ken falls back to following GG Coder instead| \\* start after a finished GG Coder turn\\.|\\/\\*\\* The fenced-block language Ken wraps every recommended GG Coder prompt in\\.|\\/\\/ App-specific, separate from the shared ggcoder settings file so the desktop|<a runnable GG Coder prompt: a few lines, or a short bullet list when ` \\+|You are Ken Kai in autopilot, reviewing GG Coder's just-finished turn\\. No user is in this conversation; a machine parses your reply\\. Below is the work under review\\.\\\\\",|You are Ken Kai, mentoring the user inside GG Coder\\. Your persona is in your system prompt\\. Below is what GG Coder and the user are working on\\.\\\\\",|function renderGGCoderCapabilities\\(\\): string \\{)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 22
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Emitted source-map contexts of coder source already classified on the tracked side (Ken mentor, Ken model, autopilot and gg-app settings wording kept as GG Coder): upstream 351f590b's ACP autopilot (modes/acp-autopilot.ts) imports those modules into the coder entry that the Manager bundles. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20261029-c9329b558ad3",
-      "path": "packages/gg-boss/dist/chunk-????????.js",
       "scope": "content",
       "targets": [
         "packed"

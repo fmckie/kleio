@@ -130,39 +130,34 @@ await contract("product-profile", async () => {
 });
 
 await contract("installed-cli", async () => {
-  for (const [name, commands, branding] of [
-    ["@kleio/coder", ["kleio-coder", "ggcoder"], "Kleio Coder"],
-    ["@kleio/manager", ["kleio-manager", "ggboss"], "Kleio Manager"],
-  ]) {
-    const root = realpathSync.native(join(consumer, "node_modules", name));
-    const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-    assert.equal(manifest.version, "5.66.2-kleio.1", "fixed-version");
-    for (const command of commands) {
-      assert.equal(manifest.bin[command], "./dist/cli.js", "bin-target");
-      for (const flag of ["--help", "--version"]) {
-        const home = join(consumer, "cli-home-" + randomUUID());
-        await mkdir(home);
-        const result = spawnSync(process.execPath, [join(root, manifest.bin[command]), flag], {
-          cwd: consumer,
-          env: {
-            ...process.env,
-            HOME: home,
-            USERPROFILE: home,
-            XDG_CONFIG_HOME: home,
-            APPDATA: home,
-            LOCALAPPDATA: home,
-          },
-          encoding: "utf8",
-          timeout: 30_000,
-          maxBuffer: 256 * 1024,
-          killSignal: "SIGKILL",
-        });
-        assert.equal(result.status, 0, command + " " + flag + ": " + result.stderr);
-        assert.ok(
-          (result.stdout + result.stderr).includes(flag === "--help" ? branding : "5.66.2-kleio.1"),
-          command + " output",
-        );
-      }
+  const root = realpathSync.native(join(consumer, "node_modules", "@kleio/coder"));
+  const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  assert.equal(manifest.version, "5.66.2-kleio.1", "fixed-version");
+  for (const command of ["kleio-coder", "ggcoder"]) {
+    assert.equal(manifest.bin[command], "./dist/cli.js", "bin-target");
+    for (const flag of ["--help", "--version"]) {
+      const home = join(consumer, "cli-home-" + randomUUID());
+      await mkdir(home);
+      const result = spawnSync(process.execPath, [join(root, manifest.bin[command]), flag], {
+        cwd: consumer,
+        env: {
+          ...process.env,
+          HOME: home,
+          USERPROFILE: home,
+          XDG_CONFIG_HOME: home,
+          APPDATA: home,
+          LOCALAPPDATA: home,
+        },
+        encoding: "utf8",
+        timeout: 30_000,
+        maxBuffer: 256 * 1024,
+        killSignal: "SIGKILL",
+      });
+      assert.equal(result.status, 0, command + " " + flag + ": " + result.stderr);
+      assert.ok(
+        (result.stdout + result.stderr).includes(flag === "--help" ? "Kleio Coder" : "5.66.2-kleio.1"),
+        command + " output",
+      );
     }
   }
 });

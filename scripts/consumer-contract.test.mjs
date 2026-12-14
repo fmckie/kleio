@@ -551,7 +551,7 @@ test("production report leaves later stages explicitly not run after an offline 
       assert.match(error.message, /ERR_PNPM_NO_OFFLINE_META/);
       assert.equal(error.report.status, "blocked");
       assert.equal(error.report.candidateSha, sha);
-      assert.equal(error.report.tarballs.length, 6);
+      assert.equal(error.report.tarballs.length, f.closure.size);
       assert.deepEqual(error.report.stages, {
         pack: "passed",
         population: "not-run",
@@ -647,13 +647,10 @@ export function buildSystemPrompt() {}
     }
     if (name === "@kleio/ai")
       files["dist/index.d.ts"] = "export interface Message {role:'user';content:string;}";
-    if (name === "@kleio/coder" || name === "@kleio/manager") {
-      const coder = name === "@kleio/coder";
-      manifest.bin = coder
-        ? { "kleio-coder": "./dist/cli.js", ggcoder: "./dist/cli.js" }
-        : { "kleio-manager": "./dist/cli.js", ggboss: "./dist/cli.js" };
+    if (name === "@kleio/coder") {
+      manifest.bin = { "kleio-coder": "./dist/cli.js", ggcoder: "./dist/cli.js" };
       files["dist/cli.js"] =
-        `console.log(process.argv.includes('--help') ? ${JSON.stringify(coder ? "Kleio Coder" : "Kleio Manager")} : '5.66.2-kleio.1');`;
+        `console.log(process.argv.includes('--help') ? 'Kleio Coder' : '5.66.2-kleio.1');`;
     }
     mutation(name, manifest, files);
     writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
@@ -1028,7 +1025,6 @@ test("real installed bytes reuse trusted audit policy and reject extra/unknown i
   const entries = [
     [paths["@kleio/core"] + "/dist/index.js", "ggcoder|ggboss", 5],
     [paths["@kleio/coder"] + "/package.json", "kenkaiiii|ggcoder", 2],
-    [paths["@kleio/manager"] + "/package.json", "ggboss", 1],
   ].map(([path, regex, count], index) => ({
     id: "fixture-" + index,
     path,

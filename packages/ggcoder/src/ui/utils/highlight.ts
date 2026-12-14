@@ -51,8 +51,7 @@ function ensureLoaded(): HighlightModule | undefined {
   // Kick off async load for next call
   import("cli-highlight").then(
     (m) => {
-      // Bundler interop: when tsup bundles cli-highlight as CJS into a chunk
-      // (@kleio/manager does this), dynamic ESM `import()` returns
+      // When tsup bundles cli-highlight as CJS, dynamic ESM `import()` returns
       // `{ default: { supportsLanguage, highlight, ... } }` with no named
       // exports at the top level. Native Node ESM loader DOES mirror named
       // exports up, so probing for the actual method works in both modes.
