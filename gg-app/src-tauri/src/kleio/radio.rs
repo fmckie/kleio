@@ -7,6 +7,7 @@
 //! mirroring Kleio's sidecar player (`src/core/radio.ts` in `@kleio/coder`).
 //! Players are spawned with argument arrays only — never through a shell.
 
+use crate::daemon::SendForSession as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -244,7 +245,7 @@ pub async fn host_radio(
     let res = client
         .get(format!("{base}/radio"))
         .header("x-gg-session", gg_sid)
-        .send()
+        .send_for(gg_sid)
         .await
         .map_err(|e| fail(e.to_string()))?;
     let status = res.status();

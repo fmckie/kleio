@@ -412,6 +412,138 @@ pub(crate) async fn fetch_session_state(
     }
 }
 
+/// kleio: one session check at a time per window. A host restart fails every
+/// call the window makes at once; they share one `/state` and one restart.
+#[derive(Default)]
+pub(crate) struct SessionChecks(Mutex<HashSet<String>>);
+
+/// Held while a window's check runs; dropping it lets the next one start.
+pub(crate) struct SessionCheck<'a> {
+    checks: &'a SessionChecks,
+    label: String,
+}
+
+impl SessionChecks {
+    pub(crate) fn begin(&self, label: &str) -> Option<SessionCheck<'_>> {
+        let fresh = self.0.lock().unwrap().insert(label.to_string());
+        fresh.then(|| SessionCheck {
+            checks: self,
+            label: label.to_string(),
+        })
+    }
+}
+
+impl Drop for SessionCheck<'_> {
+    fn drop(&mut self) {
+        self.checks.0.lock().unwrap().remove(&self.label);
+    }
+}
+
+fn session_checks() -> &'static SessionChecks {
+    static CHECKS: std::sync::OnceLock<SessionChecks> = std::sync::OnceLock::new();
+    CHECKS.get_or_init(SessionChecks::default)
+}
+
+/// The app, for requests that name a session from code that has no handle
+/// (the kleio host helpers). Set once at startup.
+static SESSION_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+pub(crate) fn watch_forgotten_sessions(app: &tauri::AppHandle) {
+    let _ = SESSION_APP.set(app.clone());
+}
+
+/// The window that shows this session now, if any.
+pub(crate) fn window_for_session(
+    map: &HashMap<String, WindowSession>,
+    session_id: &str,
+) -> Option<String> {
+    map.iter()
+        .find(|(_, w)| w.session_id.as_deref() == Some(session_id))
+        .map(|(label, _)| label.clone())
+}
+
+/// What a window's check found: start the session again only when the host
+/// forgot it and the window still shows it (a newer one may have replaced it).
+pub(crate) fn restart_after_check(state: &SessionState, still_shown: bool) -> bool {
+    matches!(state, SessionState::Gone) && still_shown
+}
+
+/// kleio: ask the host about a window's session and start it again from its
+/// conversation if the host forgot it (its engine restarted). One check per
+/// window at a time; a check already running answers `Unknown` here.
+pub(crate) async fn renew_if_forgotten(
+    app: &tauri::AppHandle,
+    label: &str,
+    port: u16,
+    session_id: &str,
+) -> SessionState {
+    let Some(_check) = session_checks().begin(label) else {
+        return SessionState::Unknown;
+    };
+    let client = app.state::<reqwest::Client>().inner().clone();
+    let state = fetch_session_state(&client, port, session_id).await;
+    let windows: State<Windows> = app.state();
+    let mut map = windows.map.lock().unwrap();
+    let shown = map.get(label).and_then(|w| w.session_id.as_deref()) == Some(session_id);
+    if restart_after_check(&state, shown) {
+        drop(map);
+        log::warn!("kleio: the host forgot session {session_id} of {label}; starting it again");
+        recreate_window_session(app, label);
+    } else if let SessionState::Found(found) = &state {
+        remember_session_path(&mut map, label, session_id, found);
+    }
+    state
+}
+
+/// kleio: a call naming this session answered 404. If a window shows it,
+/// check whether the host forgot it, in the background.
+pub(crate) fn session_maybe_forgotten(session_id: &str) {
+    if kleio::remote().is_none() {
+        return;
+    }
+    let Some(app) = SESSION_APP.get() else {
+        return;
+    };
+    let label = {
+        let windows: State<Windows> = app.state();
+        let map = windows.map.lock().unwrap();
+        window_for_session(&map, session_id)
+    };
+    let (Some(label), Some(port)) = (label, *app.state::<Daemon>().port.lock().unwrap()) else {
+        return;
+    };
+    let app = app.clone();
+    let session_id = session_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        renew_if_forgotten(&app, &label, port, &session_id).await;
+    });
+}
+
+/// A request that names a window's session: on a 404 the host may have
+/// forgotten it, so check (`session_maybe_forgotten`).
+pub(crate) trait SendForSession {
+    fn send_for(
+        self,
+        session_id: &str,
+    ) -> impl std::future::Future<Output = reqwest::Result<reqwest::Response>> + Send;
+}
+
+impl SendForSession for reqwest::RequestBuilder {
+    fn send_for(
+        self,
+        session_id: &str,
+    ) -> impl std::future::Future<Output = reqwest::Result<reqwest::Response>> + Send {
+        let session_id = session_id.to_string();
+        async move {
+            let res = self.send().await?;
+            if res.status() == reqwest::StatusCode::NOT_FOUND {
+                session_maybe_forgotten(&session_id);
+            }
+            Ok(res)
+        }
+    }
+}
+
 /// kleio: what the host says about one session (`GET /state`).
 pub(crate) async fn session_run(app: &tauri::AppHandle, port: u16, id: &str) -> kleio::parked::Run {
     use kleio::parked::Run;
@@ -781,14 +913,31 @@ pub(crate) fn recreate_window_session(app: &tauri::AppHandle, label: &str) {
         })
     };
     if let Some((mode, chat_agent, cwd, session_path)) = target {
-        start_window_session(
-            app.clone(),
-            label.to_string(),
-            mode,
-            chat_agent,
-            cwd,
-            session_path,
-        );
+        let generation =
+            prepare_window_session(app, label, mode, chat_agent, &cwd, session_path.as_deref());
+        let app = app.clone();
+        let label = label.to_string();
+        tauri::async_runtime::spawn(async move {
+            let started = finish_window_session(
+                app.clone(),
+                label.clone(),
+                mode,
+                chat_agent,
+                cwd,
+                session_path,
+                generation,
+            )
+            .await;
+            // The window catches up: history again (with the engine's note
+            // of a run cut off), its run state, and every page's reads.
+            if started.is_ok() {
+                let _ = app.emit_to(
+                    EventTarget::webview_window(label),
+                    "window-session-renewed",
+                    (),
+                );
+            }
+        });
     }
 }
 
@@ -1301,5 +1450,53 @@ mod tests {
             json_session_path(&serde_json::json!({ "sessionId": "x", "sessionPath": "" })),
             None
         );
+    }
+
+    #[test]
+    fn one_session_check_per_window_at_a_time() {
+        // A host restart fails every call a window makes at once: they share
+        // one check, while another window checks its own session.
+        let checks = SessionChecks::default();
+        let first = checks.begin("main").expect("the first check runs");
+        assert!(checks.begin("main").is_none());
+        let other = checks
+            .begin("project-2")
+            .expect("another window checks too");
+        drop(first);
+        assert!(checks.begin("main").is_some());
+        drop(other);
+    }
+
+    #[test]
+    fn a_forgotten_session_restarts_only_while_its_window_shows_it() {
+        assert!(restart_after_check(&SessionState::Gone, true));
+        // The window already moved on (or was started again): leave it.
+        assert!(!restart_after_check(&SessionState::Gone, false));
+        assert!(!restart_after_check(
+            &SessionState::Found(serde_json::json!({})),
+            true
+        ));
+        // The host could not be asked: a 404 alone never restarts a chat.
+        assert!(!restart_after_check(&SessionState::Unknown, true));
+    }
+
+    #[test]
+    fn finds_the_window_that_shows_a_session() {
+        let mut map: HashMap<String, WindowSession> = HashMap::new();
+        for (label, sid) in [("main", "s-1"), ("project-2", "s-2")] {
+            map.insert(
+                label.into(),
+                WindowSession {
+                    session_id: Some(sid.into()),
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(
+            window_for_session(&map, "s-2").as_deref(),
+            Some("project-2")
+        );
+        assert_eq!(window_for_session(&map, "s-1").as_deref(), Some("main"));
+        assert_eq!(window_for_session(&map, "old"), None);
     }
 }

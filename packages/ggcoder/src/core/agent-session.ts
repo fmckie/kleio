@@ -53,7 +53,7 @@ import { loadWorkspaceCustomCommands, type CustomCommand } from "./custom-comman
 import { expandPromptCommand } from "./prompt-command-expansion.js";
 import { SettingsManager } from "./settings-manager.js";
 import { AuthStorage } from "./auth-storage.js";
-import { dualAuthProvider } from "@kleio/core";
+import { dualAuthProvider, NotLoggedInError } from "@kleio/core";
 import { getClaudeCliUserAgent } from "./claude-code-version.js";
 import {
   runSideWebSearch,
@@ -4840,16 +4840,23 @@ export class AgentSession {
     }
     // Auto-compact on load if the restored session exceeds the context window.
     // Without this, huge sessions (1M+ tokens) get loaded into memory and OOM.
-    const creds = await this.authStorage.resolveCredentials(this.provider, {
-      storageKeys: this.currentAuthStorageKeys(),
-    });
+    // Logged out (a host with no provider yet, its engine just restarted): the
+    // conversation still opens, and compaction waits for the first prompt.
+    const creds = await this.authStorage
+      .resolveCredentials(this.provider, {
+        storageKeys: this.currentAuthStorageKeys(),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof NotLoggedInError) return null;
+        throw error;
+      });
     // Cache for sync callers (see field doc) so the app-sidecar's footer shows
     // the right context window immediately on resume, before any prompt runs
     // runLoop() and would otherwise be the first to set this.
-    this.lastAccountId = creds.accountId;
+    this.lastAccountId = creds?.accountId;
     const contextWindow = getContextWindow(this.model, {
       provider: this.provider,
-      accountId: creds.accountId,
+      accountId: creds?.accountId,
     });
     this.sessionId = loaded.header.id;
     this.setSessionPath(loaded.path);
@@ -4860,13 +4867,13 @@ export class AgentSession {
       model: this.model,
       contextWindow,
       threshold: this.settingsManager.get("compactThreshold"),
-      accountId: creds.accountId,
+      accountId: creds?.accountId,
       approvedPlanPath: this.approvedPlanPath,
     });
     log("INFO", "compaction", "Restore compaction decision", {
       provider: this.provider,
       model: this.model,
-      transport: this.provider === "openai" && creds.accountId ? "codex_oauth" : "public_api",
+      transport: this.provider === "openai" && creds?.accountId ? "codex_oauth" : "public_api",
       contextWindow: String(contextWindow),
       activeTokens: "estimated",
       triggerLimit: String(loadPolicy.targetTokens),
@@ -4880,7 +4887,7 @@ export class AgentSession {
         undefined,
         loadPolicy.targetTokens,
       );
-    if (needsLoadCompaction && this.opts.deferLoadCompaction) {
+    if (needsLoadCompaction && (this.opts.deferLoadCompaction || !creds)) {
       // Canonicalize again immediately before the first prompt is persisted:
       // another process may create the shared checkpoint after this load.
       this.deferredCompactionPending = true;
@@ -4889,7 +4896,7 @@ export class AgentSession {
         "session",
         "Restored session exceeds context — deferring compaction to first prompt",
       );
-    } else if (needsLoadCompaction) {
+    } else if (needsLoadCompaction && creds) {
       await this.subAgentManager?.hydrate(loaded.header.id);
       log("INFO", "session", `Restored session exceeds context — auto-compacting`);
       await this.compact(creds, "automatic");

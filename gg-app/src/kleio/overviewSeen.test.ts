@@ -101,11 +101,11 @@ describe("welcomeOwed", () => {
 describe("sightOf", () => {
   it("sees a step that's fine as done, and one that's not set up as waiting", () => {
     expect(sightOf("voice", "ok", false)).toBe("done");
-    expect(sightOf("voice", "unset", false)).toBe("todo");
+    expect(sightOf("voice", "optional", false)).toBe("todo");
   });
 
   it("sees nothing in a step that waits on the host, is being checked, couldn't be, or needs a look", () => {
-    for (const mark of ["waiting", "checking", "unknown", "fault", "signin", "optional"])
+    for (const mark of ["waiting", "checking", "unknown", "fault", "signin"])
       for (const step of ["models", "voice", "apps"] as const)
         expect(sightOf(step, mark, true)).toBeNull();
   });
@@ -139,7 +139,7 @@ describe("noteSteps", () => {
     noteSteps(s, sights("done", "todo", "todo", "todo"), false);
     expect(noteSteps(s, sights("done", "done", "todo", "todo"), false)).toEqual({
       said: ["models"],
-      finish: false,
+      finish: true,
     });
     expect(record(s)).toEqual({ host: "done", models: "said", voice: "todo", apps: "todo" });
     expect(noteSteps(s, sights("done", "done", "todo", "todo"), false).said).toEqual([]);
@@ -189,9 +189,9 @@ describe("noteSteps", () => {
 
   it("lets the second of two windows find it already said", () => {
     const s = store({
-      [STEPS_KEY]: JSON.stringify({ host: "done", models: "done", voice: "done", apps: "todo" }),
+      [STEPS_KEY]: JSON.stringify({ host: "done", models: "todo", voice: "done", apps: "done" }),
     });
-    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["apps"], finish: true });
+    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["models"], finish: true });
     expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: [], finish: false });
   });
 });
@@ -199,9 +199,9 @@ describe("noteSteps", () => {
 describe("the finish", () => {
   it("comes with the last step, once", () => {
     const s = store({
-      [STEPS_KEY]: JSON.stringify({ host: "done", models: "said", voice: "said", apps: "todo" }),
+      [STEPS_KEY]: JSON.stringify({ host: "done", models: "todo", voice: "said", apps: "done" }),
     });
-    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["apps"], finish: true });
+    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["models"], finish: true });
     expect(s.data.get(FINISHED_KEY)).toBe("1");
     expect(noteSteps(s, ALL_DONE, false).finish).toBe(false);
   });
@@ -212,20 +212,20 @@ describe("the finish", () => {
     expect(s.data.get(FINISHED_KEY)).toBe("1");
   });
 
-  it("needs every step done", () => {
+  it("needs both host and model but no extras", () => {
     const s = store({
       [STEPS_KEY]: JSON.stringify({ host: "done", models: "todo", voice: "todo", apps: "todo" }),
     });
-    expect(noteSteps(s, sights("done", "done", "done", "todo"), false).finish).toBe(false);
+    expect(noteSteps(s, sights("done", "todo", "done", "done"), false).finish).toBe(false);
     expect(noteSteps(s, sights(null, "done", "done", "done"), false).finish).toBe(false);
     expect(s.data.has(FINISHED_KEY)).toBe(false);
   });
 
   it("waits, unspent, while something needs a look", () => {
     const s = store({
-      [STEPS_KEY]: JSON.stringify({ host: "done", models: "done", voice: "done", apps: "todo" }),
+      [STEPS_KEY]: JSON.stringify({ host: "done", models: "todo", voice: "done", apps: "done" }),
     });
-    expect(noteSteps(s, ALL_DONE, true)).toEqual({ said: ["apps"], finish: false });
+    expect(noteSteps(s, ALL_DONE, true)).toEqual({ said: ["models"], finish: false });
     expect(s.data.has(FINISHED_KEY)).toBe(false);
     expect(noteSteps(s, ALL_DONE, true).finish).toBe(false);
     expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: [], finish: true });
@@ -264,13 +264,13 @@ describe("where nothing can be stored", () => {
     ["won't write", fullStore()],
     ["is absent", null],
   ])("keeps the record in memory when the store %s: each moment once a visit", (_name, s) => {
-    expect(noteSteps(s, sights("done", "done", "done", "todo"), false).said).toEqual([]);
-    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["apps"], finish: true });
+    expect(noteSteps(s, sights("done", "todo", "done", "done"), false).said).toEqual([]);
+    expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: ["models"], finish: true });
     expect(noteSteps(s, ALL_DONE, false)).toEqual({ said: [], finish: false });
   });
 
   it("forgets on a restart", () => {
-    noteSteps(UNREADABLE, sights("done", "done", "done", "todo"), false);
+    noteSteps(UNREADABLE, sights("done", "todo", "done", "done"), false);
     forgetSeen();
     expect(noteSteps(UNREADABLE, ALL_DONE, false)).toEqual({ said: [], finish: false });
   });

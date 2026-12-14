@@ -220,6 +220,21 @@ async function printSidecarLogTail(): Promise<void> {
   console.error(`--- ${logFile} (last 200 lines) ---\n${text.split("\n").slice(-200).join("\n")}`);
 }
 
+describe("resuming a conversation while logged out", () => {
+  it("opens it again, as after the engine restarts on a host with no provider yet", async () => {
+    const created = await request("POST", "/session", { body: { mode: "code", cwd: tmpProject } });
+    expect(created.status).toBe(200);
+    const sessionPath = (created.json as { sessionPath?: string }).sessionPath;
+    expect(sessionPath).toBeTruthy();
+
+    const resumed = await request("POST", "/session", {
+      body: { mode: "code", cwd: tmpProject, sessionPath },
+    });
+    expect(resumed.status).toBe(200);
+    expect((resumed.json as { sessionPath?: string }).sessionPath).toBe(sessionPath);
+  });
+});
+
 describe("loopback daemon auth", () => {
   it("rejects requests without the per-launch token", async () => {
     const res = await request("POST", "/session", {
@@ -946,6 +961,10 @@ describe("saved local model across restarts", () => {
       });
       expect(added.status).toBe(200);
       const saved = `local/${(added.json.endpoint as { id: string }).id}/free-model`;
+      const chat = await request("POST", "/session", { body: { mode: "chat", cwd: tmpProject } });
+      expect(
+        (await request("GET", "/state", { session: String(chat.json.sessionId) })).json.model,
+      ).toBe(saved);
       expect((await request("POST", "/model", { session, body: { model: saved } })).status).toBe(
         200,
       );

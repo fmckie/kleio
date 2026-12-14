@@ -2493,7 +2493,15 @@ describe("ConnectionPage — what it folds", () => {
   });
 });
 
-describe("ConnectionPage — Always on, from Overview", () => {
+describe("ConnectionPage — from Overview", () => {
+  it("focuses Pair a device without issuing a code when iPhone setup opened the page", async () => {
+    leaveSettingsIntent("connection-pair");
+    await renderPage();
+    const card = await screen.findByRole("region", { name: "Pair a device" });
+    expect(document.activeElement).toBe(within(card).getByRole("heading"));
+    expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+  });
+
   it("comes into view, with focus on its heading, when Keep it on opened the page, and only then", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;

@@ -66,6 +66,8 @@ import {
   notifyAskUser,
   selectWorkspace,
   getSettings,
+  authStatusWithError,
+  getLocalModels,
   openUrl,
 } from "./agent";
 import {
@@ -169,6 +171,9 @@ import { countPlanSteps, planTitle } from "./plan-steps";
 import { PlusIcon, QuestionIcon } from "@phosphor-icons/react";
 import type { UseDictation } from "./useDictation";
 import { toast } from "./toast";
+import { hasChatModel } from "./kleio/privateModels";
+import { isSessionLost, onSessionRenewed, whenSessionRenewed } from "./session-renewal";
+import { shortHost } from "./kleio/host-name";
 import { toWire, oversizedAttachmentsMessage } from "./attachments";
 import "./App.css";
 // Liquid glass trial layer (from veditor-app). Delete this line to revert.
@@ -376,6 +381,9 @@ function App(): React.ReactElement {
   // once its slide-out animation finishes.
   const [kenPowerBanner, setKenPowerBanner] = useState<"on" | "off" | null>(null);
   const [running, setRunning] = useState(false);
+  // Set below, once the transcript helpers exist: a send or Stop that met the
+  // session the host's restarted engine forgot (`draft`: the unsent message).
+  const restartedRef = useRef<((draft: string) => void) | null>(null);
   // Whether a run has completed in this window. Drives the ambient glow's
   // "done" state, which PERSISTS until the next run starts — the window really
   // is finished until you ask for something else (see window-glow.ts).
@@ -403,7 +411,12 @@ function App(): React.ReactElement {
   const cancelling = state?.runState === "cancelling";
   const requestCancel = useCallback(() => {
     if (cancelling) return;
-    void cancel().catch(() => {
+    void cancel().catch((error: unknown) => {
+      // The host restarted and the run went with it: nothing is left to stop.
+      if (isSessionLost(error)) {
+        restartedRef.current?.("");
+        return;
+      }
       // Native/sidecar transport failures may prevent the SSE cancel_failed
       // frame; restore the owned-running affordance so retry remains possible.
       setState((previous) =>
@@ -1168,6 +1181,53 @@ function App(): React.ReactElement {
     liveText,
   });
 
+  // kleio: the host's engine restarted and this window's session was started
+  // again from its conversation (Rust: window-session-renewed). The reply that
+  // was running is gone: clear the run, read the transcript again (the engine
+  // adds its own "A run was interrupted" row), and let every page read again.
+  const restartNoteRef = useRef<{ words: string; draft: string } | null>(null);
+  const hostLabelRef = useRef("your host");
+  hostLabelRef.current = kleioRemote.status?.active?.host
+    ? shortHost(kleioRemote.status.active.host)
+    : "your host";
+  useEffect(
+    () =>
+      onSessionRenewed(() => {
+        setRunning(false);
+        setState((previous) =>
+          previous ? { ...previous, running: false, runState: "idle" } : previous,
+        );
+        setIsThinking(false);
+        setLiveToolFeed([]);
+        endStreamingText();
+        setHydrateNonce((n) => n + 1);
+        setHomeRefreshSignal((n) => n + 1);
+      }),
+    [endStreamingText, setHomeRefreshSignal],
+  );
+  // A send or Stop that met the forgotten session: say so once the transcript
+  // is back (it replaces what is shown), and put the message back to send again.
+  const showRestartNote = useCallback((): void => {
+    const note = restartNoteRef.current;
+    if (!note) return;
+    restartNoteRef.current = null;
+    pushItem({ kind: "info", id: nextId(), text: note.words });
+    if (note.draft) setInput((current) => (current.trim() ? current : note.draft));
+  }, [pushItem]);
+  restartedRef.current = (draft: string): void => {
+    const pending = restartNoteRef.current;
+    restartNoteRef.current = {
+      words: `Kleio restarted on ${hostLabelRef.current}. Send it again.`,
+      draft: draft || (pending?.draft ?? ""),
+    };
+    setRunning(false);
+    setStatus("ready");
+    // No renewal after a while (the host is still starting): say it anyway.
+    void whenSessionRenewed(30_000).then((renewed) => {
+      if (!renewed) showRestartNote();
+    });
+  };
+
   // Run the connect/ready flow against the current sidecar and hydrate state,
   // models, and commands. Re-invoked after a project switch respawns the
   // sidecar (its port changes, so we re-wait for readiness).
@@ -1458,6 +1518,10 @@ function App(): React.ReactElement {
     // connected window (needsProject stays false there).
     if (!needsProject) void hydrate();
   }, [needsProject, hydrate, hydrateNonce]);
+  // After the renewal's hydrate: the restart note lands below the transcript.
+  useEffect(() => {
+    if (hydrated) showRestartNote();
+  }, [hydrated, showRestartNote]);
 
   // Open the Tasks modal, refreshing the list from the sidecar first so it
   // reflects any tasks the agent just added.
@@ -2119,7 +2183,11 @@ function App(): React.ReactElement {
   // A prompt the agent refused or never got (too large, mid-cancel, the daemon
   // restarting) must not pass for sent: its bubble stays, with the reason in the
   // error's details. A reason keeps this headline instead of the generic one.
-  function reportUnsent(e: unknown): void {
+  function reportUnsent(e: unknown, draft = ""): void {
+    if (isSessionLost(e)) {
+      restartedRef.current?.(draft);
+      return;
+    }
     pushItem({
       kind: "error",
       id: nextId(),
@@ -2265,7 +2333,7 @@ function App(): React.ReactElement {
         prompt,
         queuedWire,
         sentEnhancements ? { enhancements: sentEnhancements } : undefined,
-      ).catch(reportUnsent);
+      ).catch((e: unknown) => reportUnsent(e, trimmed));
       return;
     }
     const wire = attachments.map(toWire);
@@ -2300,7 +2368,7 @@ function App(): React.ReactElement {
       prompt,
       wire,
       sentEnhancements ? { enhancements: sentEnhancements } : undefined,
-    ).catch(reportUnsent);
+    ).catch((e: unknown) => reportUnsent(e, trimmed));
   }
 
   // ── Plan review actions (mirror the ggcoder CLI plan overlay) ──
@@ -2446,16 +2514,24 @@ function App(): React.ReactElement {
   // the general agent, as "+ New chat" does (ChatPicker), and the effect below
   // sends the prompt once that chat has hydrated.
   const [introPending, setIntroPending] = useState(false);
-  async function introduceYourself(): Promise<void> {
+  async function openGeneralChat(introduce: boolean, signal?: AbortSignal): Promise<void> {
     const settings = await getSettings();
     if (!settings) throw new Error("Couldn't read your settings. Try again.");
     const root = settings.projectsRoot.trim();
     if (!root) throw new Error("Choose a projects folder in Settings first.");
+    if (!introduce) {
+      const [auth, local] = await Promise.all([authStatusWithError(), getLocalModels()]);
+      if (auth.error || local.error) throw new Error(auth.error || local.error);
+      if (!hasChatModel(auth.providers, local))
+        throw new Error("Connect AI before starting a chat.");
+    }
+    if (signal?.aborted) return;
     await selectWorkspace("chat", root, undefined, "general");
     withViewTransition(() => {
+      if (signal?.aborted) return;
       setWorkspaceMode("chat");
       resetForChosenProject();
-      setIntroPending(true);
+      setIntroPending(introduce);
     });
   }
   // Through the normal send path, once, into the new chat. Leaving before it
@@ -2698,7 +2774,8 @@ function App(): React.ReactElement {
           <SettingsScreen
             initialTab={settingsTab}
             {...(settingsProvider ? { openProvider: settingsProvider } : {})}
-            onIntroduce={introduceYourself}
+            onIntroduce={() => openGeneralChat(true)}
+            onStartChat={(signal) => openGeneralChat(false, signal)}
             onClose={() =>
               withViewTransition(() => {
                 setEntryView("home");
@@ -3149,6 +3226,14 @@ function App(): React.ReactElement {
                     <WakeScreen
                       chat={workspaceMode === "chat"}
                       motion={workspaceMode === "motion"}
+                      {...(workspaceMode === "chat" &&
+                      !introPending &&
+                      !running &&
+                      input === "" &&
+                      !attachments.length &&
+                      !mentionedPaths.length
+                        ? { onPick: fillComposer }
+                        : {})}
                     />
                   ) : emptyTranscriptStatus(status) ? (
                     <div className="line transcript-reveal" style={{ color: theme.textDim }}>

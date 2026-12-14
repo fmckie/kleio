@@ -13,7 +13,7 @@ pub(crate) async fn agent_state(
     let res = client
         .get(format!("{}/state", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -30,7 +30,7 @@ pub(crate) async fn agent_memories(
     let res = client
         .get(format!("{}/memories", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -64,7 +64,7 @@ pub(crate) async fn agent_delete_memory(
             urlencoding(&id)
         ))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -93,7 +93,7 @@ pub(crate) async fn agent_jiwa(
     let res = client
         .get(format!("{}/jiwa", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -123,7 +123,7 @@ pub(crate) async fn agent_delete_jiwa(
     let res = client
         .delete(format!("{}/jiwa/{}", sidecar_base(port), urlencoding(&id)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -170,7 +170,7 @@ pub(crate) async fn brain_save(
         .request(method, format!("{}{}", sidecar_base(port), path))
         .header("x-gg-session", &gg_sid)
         .json(&entry)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -282,7 +282,7 @@ pub(crate) async fn agent_prompt(
             "attachments": attachments.unwrap_or(serde_json::Value::Array(vec![])),
             "meta": meta.unwrap_or(serde_json::Value::Null),
         }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     // A refusal (413 too large, 409 mid-cancel) means the agent never got the
@@ -327,7 +327,7 @@ pub(crate) async fn sidecar_get_json(
         // Local reads (history, export): bounded so a wedged daemon surfaces
         // an error instead of an endless spinner.
         .timeout(std::time::Duration::from_secs(60))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -447,7 +447,7 @@ pub(crate) async fn agent_new_session(
     let res = client
         .post(format!("{}/new-session", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let body = sidecar_json(res).await?;
@@ -479,7 +479,7 @@ pub(crate) async fn agent_auth_oauth_start(
         .post(format!("{}/auth/oauth/start", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "provider": provider }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -498,7 +498,7 @@ pub(crate) async fn agent_auth_oauth_code(
         .post(format!("{}/auth/oauth/code", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "code": code }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -518,7 +518,7 @@ pub(crate) async fn agent_auth_oauth_cancel(
         .post(format!("{}/auth/oauth/cancel", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "provider": provider }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -545,7 +545,7 @@ pub(crate) async fn agent_auth_key_refused(
         .post(format!("{}/auth/key/{route}", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "provider": provider, "variant": variant }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -573,7 +573,7 @@ pub(crate) async fn agent_mcp_elicit(
         ))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "action": action, "content": content }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -598,7 +598,7 @@ pub(crate) async fn agent_ask_user(
         .post(format!("{}/ask/{}", sidecar_base(port), urlencoding(&id)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "action": action, "answers": answers }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -619,7 +619,7 @@ pub(crate) async fn agent_cancel_queued(
         .post(format!("{}/queued/cancel", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "id": id }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -638,7 +638,7 @@ pub(crate) async fn agent_kill_task(
         .post(format!("{}/kill", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "id": id }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -660,7 +660,7 @@ pub(crate) async fn agent_import_transcript(
         .post(format!("{}/import-transcript", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "path": path, "cwd": cwd }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -694,7 +694,7 @@ pub(crate) async fn agent_radio_state(
     let res = client
         .get(format!("{}/radio", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -726,7 +726,7 @@ pub(crate) async fn agent_radio_set(
         .post(format!("{}/radio", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "station": station }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -765,7 +765,7 @@ pub(crate) async fn agent_radio_volume(
         .post(format!("{}/radio/volume", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "volume": volume }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -794,7 +794,7 @@ pub(crate) async fn agent_tasks(
     let res = client
         .get(format!("{}/tasks", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -812,7 +812,7 @@ pub(crate) async fn agent_checklist(
     let res = client
         .get(format!("{}/checklist", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -846,7 +846,7 @@ pub(crate) async fn agent_run_tasks(
         .post(format!("{}/tasks/run", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "id": id, "all": all }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -865,7 +865,7 @@ pub(crate) async fn agent_delete_task(
         .post(format!("{}/tasks/delete", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "id": id }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -886,7 +886,7 @@ pub(crate) async fn agent_accept_plan(
         .post(format!("{}/plan/accept", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "planPath": plan_path }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     // A refused accept (409 while a run is still finishing, 500 when the plan
@@ -938,7 +938,7 @@ pub(crate) async fn agent_cancel(
     let response = client
         .post(format!("{}/cancel", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = response.status();
@@ -963,7 +963,7 @@ pub(crate) async fn agent_ken_prompt(
         .post(format!("{}/ken/prompt", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "text": text }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -980,7 +980,7 @@ pub(crate) async fn agent_ken_cancel(
     client
         .post(format!("{}/ken/cancel", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -1000,7 +1000,7 @@ pub(crate) async fn agent_autopilot_set(
         .post(format!("{}/autopilot", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "enabled": enabled }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1017,7 +1017,7 @@ pub(crate) async fn agent_commands(
     let res = client
         .get(format!("{}/commands", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1034,7 +1034,7 @@ pub(crate) async fn agent_models(
     let res = client
         .get(format!("{}/models", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1059,7 +1059,7 @@ pub(crate) async fn agent_switch_model(
             "model": model,
             "confirmPaid": confirm_paid.unwrap_or(false),
         }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1080,7 +1080,7 @@ pub(crate) async fn agent_switch_ken_model(
         .post(format!("{}/ken/model", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "model": model }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1100,7 +1100,7 @@ pub(crate) async fn agent_enhance_prompt(
         .post(format!("{}/enhance", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "text": text }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
@@ -1129,7 +1129,7 @@ pub(crate) async fn agent_prewarm(
     client
         .post(format!("{}/prewarm", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -1152,7 +1152,7 @@ pub(crate) async fn agent_transcribe(
         // The first clip also downloads the speech model (~140 MB) where the
         // sidecar runs: the host once paired.
         .timeout(std::time::Duration::from_secs(300))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| {
             if e.is_timeout() {
@@ -1188,7 +1188,7 @@ pub(crate) async fn agent_cycle_thinking(
     let res = client
         .post(format!("{}/thinking", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     sidecar_json(res).await
@@ -1204,7 +1204,7 @@ pub(crate) async fn agent_plugins(
     let res = client
         .get(format!("{}/plugins", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     res.error_for_status()
@@ -1226,7 +1226,7 @@ pub(crate) async fn agent_install_plugin(
         .post(format!("{}/plugins/install", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
         .json(&serde_json::json!({ "bundlePath": bundle_path }))
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     res.error_for_status()
@@ -1253,7 +1253,7 @@ pub(crate) async fn agent_remove_plugin(
     let res = client
         .delete(endpoint)
         .header("x-gg-session", &gg_sid)
-        .send()
+        .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;
     res.error_for_status()

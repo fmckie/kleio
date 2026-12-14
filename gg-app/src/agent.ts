@@ -5,6 +5,7 @@
 //   - listen("agent-event")  ← forwarded SSE frames
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatErrorData } from "./chat-error";
+import { isSessionLost } from "./session-renewal";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
 
@@ -1571,11 +1572,33 @@ export interface AppSettings {
  * a fresh install used to leave "Your Projects" dimmed and saves timing out.
  */
 export async function getSettings(): Promise<AppSettings | null> {
+  const read = await readSettings();
+  return read.ok ? read.settings : null;
+}
+
+/**
+ * The settings, or why they couldn't be read: a failed read is not "no
+ * projects folder". `reconnecting`: the host forgot this window's session and
+ * it is being started again (see session-renewal.ts).
+ */
+export type SettingsRead =
+  { ok: true; settings: AppSettings } | { ok: false; reconnecting: boolean; error: string };
+
+export async function readSettings(): Promise<SettingsRead> {
+  const read = (): Promise<AppSettings> => invoke<AppSettings>("app_settings_get");
   try {
-    return await invoke<AppSettings>("app_settings_get");
+    try {
+      return { ok: true, settings: await read() };
+    } catch (e) {
+      // The window's session is still starting: wait for it, then ask once more.
+      if (!/not ready|still connecting/i.test(errorText(e))) throw e;
+      await waitForReady();
+      return { ok: true, settings: await read() };
+    }
   } catch (e) {
-    await logError(`app_settings_get failed: ${String(e)}`);
-    return null;
+    const error = errorText(e);
+    await logError(`app_settings_get failed: ${error}`);
+    return { ok: false, reconnecting: isSessionLost(error), error };
   }
 }
 
@@ -1684,13 +1707,18 @@ export async function createProject(name: string): Promise<string> {
 /** Discover known projects (ggcoder + Claude Code + Codex), most recent first. */
 export async function listProjects(): Promise<DiscoveredProject[]> {
   try {
-    await waitForReady();
-    const res = await invoke<{ projects: DiscoveredProject[] }>("agent_projects");
-    return res.projects ?? [];
+    return await readProjects();
   } catch (e) {
     await logError(`agent_projects failed: ${String(e)}`);
     return [];
   }
+}
+
+/** Like listProjects, but a failure throws: a list that couldn't be read isn't empty. */
+export async function readProjects(): Promise<DiscoveredProject[]> {
+  await waitForReady();
+  const res = await invoke<{ projects: DiscoveredProject[] }>("agent_projects");
+  return res.projects ?? [];
 }
 
 /** The goal a window is coordinating, as reported by the sidecar's /state. */
@@ -1883,15 +1911,23 @@ export async function listSessions(
   chatAgent?: ChatAgentId | "all" | "motion",
 ): Promise<RecentSession[]> {
   try {
-    const res = await invoke<{ sessions: RecentSession[] }>("agent_sessions", {
-      cwd,
-      chatAgent: chatAgent ?? null,
-    });
-    return res.sessions ?? [];
+    return await readSessions(cwd, chatAgent);
   } catch (e) {
     await logError(`agent_sessions failed: ${String(e)}`);
     return [];
   }
+}
+
+/** Like listSessions, but a failure throws: a list that couldn't be read isn't empty. */
+export async function readSessions(
+  cwd: string,
+  chatAgent?: ChatAgentId | "all" | "motion",
+): Promise<RecentSession[]> {
+  const res = await invoke<{ sessions: RecentSession[] }>("agent_sessions", {
+    cwd,
+    chatAgent: chatAgent ?? null,
+  });
+  return res.sessions ?? [];
 }
 
 export type DeleteChatResult = { ok: true } | { ok: false; error: string };
@@ -2148,6 +2184,7 @@ export interface LocalEndpointRow {
 }
 
 export interface LocalModelsState {
+  error?: string;
   endpoints: LocalEndpointRow[];
   /** Whether the host found Ollama installed. Absent from an older host: unknown. */
   ollama?: { installed: boolean };
@@ -2176,7 +2213,7 @@ export async function getLocalModels(): Promise<LocalModelsState> {
     return unwrapLocalState(res);
   } catch (e) {
     await logError(`agent_local failed: ${String(e)}`);
-    return { endpoints: [] };
+    return { endpoints: [], error: String(e) };
   }
 }
 

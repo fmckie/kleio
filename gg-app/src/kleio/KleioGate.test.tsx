@@ -15,15 +15,7 @@ vi.mock("./LazyRemoteHostModal", () => ({
     </div>
   ),
 }));
-vi.mock("./LazyWhereKleioLives", () => ({
-  WhereKleioLives: ({ onAlreadyHaveHost }: { onAlreadyHaveHost: () => void }) => (
-    <section aria-label="Where Kleio lives">
-      <button type="button" onClick={onAlreadyHaveHost}>
-        I already have a host
-      </button>
-    </section>
-  ),
-}));
+vi.mock("./LazyWhereKleioLives", () => import("./WhereKleioLives"));
 const invokeMock = vi.mocked(invoke);
 
 const ACTIVE = {
@@ -220,6 +212,7 @@ describe("KleioGate on a Mac", () => {
       if (cmd === "kleio_remote_status") return status;
       if (cmd === "kleio_api") return health();
       if (cmd === "kleio_host_update") return "upToDate";
+      if (cmd === "kleio_this_mac_kind") return "laptop";
       throw new Error(`unexpected ${cmd}`);
     });
   }
@@ -234,10 +227,17 @@ describe("KleioGate on a Mac", () => {
         <p>the app</p>
       </KleioGate>,
     );
-    expect(await screen.findByRole("region", { name: "Where Kleio lives" })).toBeDefined();
+    expect(await screen.findByRole("radio", { name: /This Mac/ })).toHaveProperty("checked", true);
+    expect(
+      screen.getByText(
+        "You can use Kleio on this Mac alone. Connecting the iPhone app is optional.",
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Set up Kleio on this Mac" })).toBeDefined();
     expect(screen.queryByText("Connect to your host")).toBeNull();
     expect(screen.queryByText("the app")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "I already have a host" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Kleio on another computer/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to another computer" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
     expect(updates()).toBe(0);
   });
@@ -251,7 +251,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Connect to your host")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Where Kleio lives" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     // Its card as it was, and nothing opens until it's tapped.
     expect(
       screen.getByText(
@@ -273,7 +273,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("the app")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Where Kleio lives" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     cleanup();
     answerMac({ active: ACTIVE, paired: null }, async () => {
@@ -285,7 +285,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Can't reach your host")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Where Kleio lives" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(invokeMock).not.toHaveBeenCalledWith("kleio_this_mac_kind");
   });
@@ -301,7 +301,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Connect to your host")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Where Kleio lives" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Finish connecting" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
   });
@@ -370,7 +370,7 @@ describe("KleioGate on Windows and Linux", () => {
       expect(screen.queryByText(/this Mac/)).toBeNull();
       expect(screen.queryByText("the app")).toBeNull();
       // Nothing to choose, and nothing asked about the kind of computer.
-      expect(screen.queryByRole("region", { name: "Where Kleio lives" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
       expect(invokeMock.mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_this_mac_kind");
       expect(invokeMock.mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_host_update");
 

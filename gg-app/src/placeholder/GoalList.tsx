@@ -5,6 +5,12 @@ import { BackButton } from "../BackButton";
 import { RadioButton } from "../RadioButton";
 import { WindowLayoutButton } from "../WindowLayoutButton";
 import { GoalForm } from "./GoalForm";
+import {
+  isSessionLost,
+  reconnectingWords,
+  useHostLabel,
+  useSessionRenewals,
+} from "../session-renewal";
 import "./placeholder.css";
 
 /** How often the open goal list refreshes each goal's status. */
@@ -53,7 +59,11 @@ export function GoalList({
   const [goals, setGoals] = useState<GoalSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // The host restarted and this window's session is being started again.
+  const [reconnecting, setReconnecting] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const renewals = useSessionRenewals();
+  const hostLabel = useHostLabel();
   const [busy, setBusy] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
@@ -70,6 +80,7 @@ export function GoalList({
     let cancelled = false;
     setLoading(true);
     setLoadError(false);
+    setReconnecting(false);
     void waitForReady()
       .then(() => listGoals())
       .then((g) => {
@@ -77,15 +88,17 @@ export function GoalList({
         setGoals(g);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((reason: unknown) => {
         if (cancelled) return;
-        setLoadError(true);
+        // Read again by itself once the session is back; Try again can't help.
+        if (isSessionLost(reason)) setReconnecting(true);
+        else setLoadError(true);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, renewals]);
 
   // Goals keep working while the list is open: refresh their status quietly
   // (no loading state), so "Running now" and "Paused" stay true.
@@ -148,7 +161,9 @@ export function GoalList({
       <div className="chat-browser-heading">
         <h1 className="chat-browser-title">
           Goals{" "}
-          {!loading && !loadError && <span className="chat-browser-count">{goals.length}</span>}
+          {!loading && !loadError && !reconnecting && (
+            <span className="chat-browser-count">{goals.length}</span>
+          )}
         </h1>
         <div className="chat-browser-controls">
           {!loading && goals.length > 0 && (
@@ -188,6 +203,11 @@ export function GoalList({
             Loading goals{"…"}
           </p>
         )}
+        {!loading && reconnecting && (
+          <p className="chat-browser-none" role="status">
+            {reconnectingWords(hostLabel)}
+          </p>
+        )}
         {!loading && loadError && (
           <div className="goal-browser-empty" role="alert">
             <span>Couldn't load your goals.</span>
@@ -200,7 +220,7 @@ export function GoalList({
             </button>
           </div>
         )}
-        {!loading && !loadError && goals.length === 0 && (
+        {!loading && !loadError && !reconnecting && goals.length === 0 && (
           <div className="goal-browser-empty">
             <span>No goals yet. Give Kleio something bigger than one session.</span>
             <button

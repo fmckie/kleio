@@ -75,7 +75,7 @@ export interface OverviewMoments {
 }
 
 /**
- * `marks` are the four needed rows' marks; `settled` is a complete read;
+ * `marks` are the four tracked rows' marks; `settled` is a complete read;
  * `fault` is something leading the headline; `hostName` is null when the host
  * can't be named, and `hostKnown` says whether that is final.
  */

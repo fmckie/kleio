@@ -9,6 +9,7 @@ export const WELCOMED_KEY = "kleio.overview.welcomed";
 export const STEPS_KEY = "kleio.overview.steps";
 export const FINISHED_KEY = "kleio.overview.finished";
 
+export const CHAT_STEPS = ["host", "models"] as const;
 export const STEP_IDS = ["host", "models", "voice", "apps"] as const;
 export type StepId = (typeof STEP_IDS)[number];
 /** What a read shows of a step: done, not set up, or nothing it can go by. */
@@ -72,7 +73,7 @@ export function markWelcomed(storage: Store): void {
  */
 export function sightOf(step: StepId, mark: string, newDevice: boolean): Sight {
   if (mark === "ok") return "done";
-  if (mark === "unset") return "todo";
+  if (mark === "unset" || mark === "optional") return "todo";
   if (step === "host" && mark === "fault" && newDevice) return "todo";
   return null;
 }
@@ -123,8 +124,8 @@ export function noteSteps(
   if (changed) write(storage, STEPS_KEY, JSON.stringify(record));
 
   let finish = false;
-  if (STEP_IDS.every((s) => sights[s] === "done") && read(storage, FINISHED_KEY) !== "1") {
-    const earned = STEP_IDS.some((s) => record[s] === "said");
+  if (CHAT_STEPS.every((s) => sights[s] === "done") && read(storage, FINISHED_KEY) !== "1") {
+    const earned = CHAT_STEPS.some((s) => record[s] === "said");
     // Someone first seen all set up earned nothing: spent without a word.
     if (!earned) write(storage, FINISHED_KEY, "1");
     else if (!fault) {

@@ -103,10 +103,10 @@ describe("sign-in words", () => {
       "The sign-in stopped because Kleio restarted on this Mac. Try again.",
     );
     expect(sessionLostWords("mac-mini")).toBe(
-      "The sign-in stopped because Kleio restarted on mac-mini. Quit Kleio and open it again, then sign in.",
+      "The sign-in stopped because Kleio restarted on mac-mini. Reconnecting…",
     );
     expect(requestFailedWords("Error: unknown session", "mac-mini")).toBe(
-      "Kleio restarted on mac-mini. Quit Kleio and open it again, then sign in.",
+      "The sign-in stopped because Kleio restarted on mac-mini. Reconnecting…",
     );
     expect(requestFailedWords(new Error("no login is awaiting a code"), "mac-mini")).toBe(
       ENDED_WORDS,

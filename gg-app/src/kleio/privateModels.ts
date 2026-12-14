@@ -5,7 +5,7 @@
 // A private model counts as "an AI provider" for the home screen's Code
 // button: someone who only uses Tinfoil or Ollama is ready to code.
 
-import type { LocalEndpointRow, LocalModelsState } from "../agent";
+import type { AuthProvider, LocalEndpointRow, LocalModelsState } from "../agent";
 
 /** The host's Tinfoil proxy (packages/kleio-host/src/blobs.ts DEFAULT_BLOB_MODEL). */
 export const TINFOIL_PORT = "3301";
@@ -63,9 +63,14 @@ export function privateServers(
   return { tinfoil: stateOf(found.tinfoil), ollama: stateOf(found.ollama) };
 }
 
-/** Any local server that answered with at least one model able to run the agent. */
+export function usableEndpoint(endpoint: LocalEndpointRow): boolean {
+  return endpoint.reachable && endpoint.models.some((m) => m.supportsTools);
+}
+
 export function hasUsableLocalModel(state: LocalModelsState): boolean {
-  return state.endpoints.some(
-    (endpoint) => endpoint.reachable && endpoint.models.some((m) => m.supportsTools),
-  );
+  return state.endpoints.some(usableEndpoint);
+}
+
+export function hasChatModel(providers: readonly AuthProvider[], local: LocalModelsState): boolean {
+  return providers.some((p) => p.connected) || hasUsableLocalModel(local);
 }

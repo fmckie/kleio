@@ -28,7 +28,11 @@ vi.mock("./kleio/KleioPage", async () => {
 });
 
 // Overview, which Settings opens on: covered by its own tests.
-vi.mock("./kleio/OverviewPage", () => ({ OverviewPage: () => <p>overview page</p> }));
+vi.mock("./kleio/OverviewPage", () => ({
+  OverviewPage: ({ onStartChat }: { onStartChat: () => void }) => (
+    <button onClick={onStartChat}>Start chatting</button>
+  ),
+}));
 
 // Install native mocks before importing the real app. Keep its module loading in
 // collection, outside the hook timeout: cold Windows imports can exceed 10s.
@@ -79,10 +83,14 @@ function setup({
   restore = null,
   history = [],
   projectsRoot = ROOT,
+  fail = false,
+  pending,
 }: {
   restore?: RestoreTarget | null;
   history?: HistoryEntry[];
   projectsRoot?: string;
+  fail?: boolean;
+  pending?: Promise<void>;
 } = {}): { selects: ReturnType<typeof vi.fn>; sends: ReturnType<typeof vi.fn> } {
   const selects = vi.fn();
   const sends = vi.fn();
@@ -92,9 +100,17 @@ function setup({
       case "window_restore_target":
         return restore;
       case "app_settings_get":
-        return { projectsRoot, configured: projectsRoot !== "" };
+        return Promise.resolve(pending).then(() => ({
+          projectsRoot,
+          configured: projectsRoot !== "",
+        }));
+      case "app_auth_status":
+        return { providers: [{ connected: true, value: "anthropic" }] };
+      case "agent_local":
+        return { endpoints: [] };
       case "select_project":
         selects(payload);
+        if (fail) throw new Error("unknown session");
         return null;
       case "sidecar_port":
         return 12345;
@@ -179,6 +195,51 @@ describe("Introduce yourself", () => {
     const reason = await screen.findByText("Choose a projects folder in Settings first.");
     expect(reason.getAttribute("role")).toBe("alert");
     expect(selects).not.toHaveBeenCalled();
+    expect(sends).not.toHaveBeenCalled();
+  });
+});
+
+describe("Start chatting from Setup", () => {
+  it("opens one editable general chat, never sends or overwrites a draft", async () => {
+    const { selects, sends } = setup();
+    const button = await screen.findByRole("button", { name: "Start chatting" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const prompt = await screen.findByRole("button", { name: "Help me plan my week" });
+    expect(selects).toHaveBeenCalledExactlyOnceWith({
+      mode: "chat",
+      chatAgent: "general",
+      cwd: ROOT,
+      sessionPath: null,
+    });
+    fireEvent.click(prompt);
+    const field = await screen.findByDisplayValue("Help me plan my week");
+    fireEvent.change(field, { target: { value: "My draft" } });
+    expect(screen.queryByRole("button", { name: "Help me plan my week" })).toBeNull();
+    expect(screen.getByDisplayValue("My draft")).toBeTruthy();
+    expect(sends).not.toHaveBeenCalled();
+  });
+  it("discards a pending start on leaving Setup", async () => {
+    let release = (): void => {};
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    const { selects, sends } = setup({ pending });
+    fireEvent.click(await screen.findByRole("button", { name: "Start chatting" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Kleio" }));
+    await act(async () => release());
+    expect(selects).not.toHaveBeenCalled();
+    expect(sends).not.toHaveBeenCalled();
+  });
+  it("links to General without selecting an empty path", async () => {
+    const { selects, sends } = setup({ projectsRoot: "" });
+    fireEvent.click(await screen.findByRole("button", { name: "Start chatting" }));
+    expect(await screen.findByRole("button", { name: "Open General" })).toBeTruthy();
+    expect(selects).not.toHaveBeenCalled();
+    expect(sends).not.toHaveBeenCalled();
+  });
+  it("offers another attempt when the session is lost", async () => {
+    const { sends } = setup({ fail: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Start chatting" }));
+    expect((await screen.findByText(/Your host restarted/)).getAttribute("role")).toBe("alert");
     expect(sends).not.toHaveBeenCalled();
   });
 });

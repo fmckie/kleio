@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import {
   arrangeAllWindows,
@@ -8,7 +8,7 @@ import {
   getSettings,
   importTranscript,
   listHostProjectFolders,
-  listProjects,
+  readProjects,
   listSessions,
   selectProject,
   setProjectHidden,
@@ -19,6 +19,7 @@ import {
 import { folderPlace } from "./HostFoldersModal";
 import { useKleioRemote } from "./kleio/useKleioRemote";
 import { ProjectPicker } from "./ProjectPicker";
+import { announceSessionRenewed } from "./session-renewal";
 import themeCss from "./kleio/kleio-theme.css?raw";
 
 vi.mock("./agent", () => ({
@@ -27,7 +28,7 @@ vi.mock("./agent", () => ({
   getSettings: vi.fn(),
   importTranscript: vi.fn(),
   listHostProjectFolders: vi.fn(),
-  listProjects: vi.fn(),
+  readProjects: vi.fn(),
   listSessions: vi.fn(),
   selectProject: vi.fn(),
   setProjectHidden: vi.fn(),
@@ -57,7 +58,7 @@ function setPaired(host: string | null): void {
     refresh: vi.fn(),
   });
 }
-const listProjectsMock = vi.mocked(listProjects);
+const readProjectsMock = vi.mocked(readProjects);
 const listSessionsMock = vi.mocked(listSessions);
 const selectProjectMock = vi.mocked(selectProject);
 const setProjectHiddenMock = vi.mocked(setProjectHidden);
@@ -91,7 +92,7 @@ const FOREIGN_SESSION: RecentSession = {
 async function renderSessionList(sessions: RecentSession[]): Promise<void> {
   getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
   waitForReadyMock.mockResolvedValue();
-  listProjectsMock.mockResolvedValue([PROJECT]);
+  readProjectsMock.mockResolvedValue([PROJECT]);
   listSessionsMock.mockResolvedValue(sessions);
   selectProjectMock.mockResolvedValue();
 
@@ -118,7 +119,7 @@ const OTHER_PROJECT: DiscoveredProject = {
 async function renderProjectList(projects: DiscoveredProject[]): Promise<void> {
   getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
   waitForReadyMock.mockResolvedValue();
-  listProjectsMock.mockResolvedValue(projects);
+  readProjectsMock.mockResolvedValue(projects);
 
   render(<ProjectPicker onChosen={vi.fn()} />);
   await screen.findByText(projects[0]!.name);
@@ -431,5 +432,36 @@ describe("ProjectPicker flat list", () => {
       `html:not(.platform-ios) .project-picker .picker-item-wrap:hover > .picker-item:not(:disabled) ${lit}`,
     );
     expect(css).toContain(`${scope} .picker-name {\n  color: inherit;\n`);
+  });
+});
+
+describe("ProjectPicker after the host restarts", () => {
+  it("says it is reconnecting, never No projects yet, then lists them once the session is back", async () => {
+    setPaired("mac-mini-1.tail.ts.net");
+    getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
+    waitForReadyMock.mockResolvedValue();
+    readProjectsMock.mockRejectedValue("agent_projects failed: unknown session");
+
+    render(<ProjectPicker onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Reconnecting to mac-mini-1…")).toBeDefined();
+    expect(screen.queryByText("No projects yet.")).toBeNull();
+
+    readProjectsMock.mockResolvedValue([PROJECT]);
+    act(() => announceSessionRenewed());
+
+    expect(await screen.findByText(PROJECT.name)).toBeDefined();
+    expect(screen.queryByText("Reconnecting to mac-mini-1…")).toBeNull();
+  });
+
+  it("says the list couldn't be read when it fails another way", async () => {
+    getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
+    waitForReadyMock.mockResolvedValue();
+    readProjectsMock.mockRejectedValue(new Error("boom"));
+
+    render(<ProjectPicker onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Projects could not be loaded.")).toBeDefined();
+    expect(screen.queryByText("No projects yet.")).toBeNull();
   });
 });

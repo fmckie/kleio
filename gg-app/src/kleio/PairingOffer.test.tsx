@@ -179,6 +179,7 @@ describe("PairingOffer", () => {
     expect(screen.getByLabelText("Pairing text, for a Mac")).toHaveProperty("value", TICKET);
     // In the iPhone's and the Mac's own words for where to go.
     expect(screen.getByText("Scan QR code")).toBeTruthy();
+    expect(screen.getByText(/choose Allow only if the device codes match/)).toBeTruthy();
     expect(screen.getByText("Paste pairing text")).toBeTruthy();
     // The code the device's confirm step shows; the address is no part of it.
     expect(screen.getByText("ABC-DEF")).toBeTruthy();

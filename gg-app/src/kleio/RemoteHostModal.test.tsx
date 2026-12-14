@@ -492,6 +492,10 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
         },
       });
       await openPane();
+      expect(
+        screen.getByText(/Settings → Connection → Pair a device → Show pairing QR/),
+      ).toBeTruthy();
+      expect(screen.getByLabelText(/Host URL/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Scan QR code" }));
       await screen.findByText("ab12cd34ef…");
       expect(scanner.scan).toHaveBeenCalledWith({ formats: ["QR_CODE"], windowed: true });

@@ -11,6 +11,7 @@ import type {
 } from "../agent";
 import { SettingsHeaderProvider } from "../settings-header";
 import { ProvidersPage } from "./ProvidersPage";
+import { announceSessionRenewed } from "../session-renewal";
 
 const listeners = vi.hoisted(() => new Set<(e: SidecarEvent) => void>());
 const native = vi.hoisted(() => ({
@@ -147,7 +148,46 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("ProvidersPage after the host restarts", () => {
+  it("says it is reconnecting, never the raw words, then shows the providers", async () => {
+    native.authStatusWithError.mockResolvedValue({ providers: [], error: "unknown session" });
+    await renderPage();
+
+    expect(within(addSection()).getByText("Reconnecting to mac-mini-1…")).toBeDefined();
+    expect(screen.queryByText(/unknown session/)).toBeNull();
+
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    await act(async () => announceSessionRenewed());
+
+    await waitFor(() => expect(connectedList()).not.toBeNull());
+    expect(screen.queryByText("Reconnecting to mac-mini-1…")).toBeNull();
+  });
+});
+
 describe("ProvidersPage across windows", () => {
+  it("offers an explicit test message for an unchecked key, never automatically opening a chat", async () => {
+    const start = vi.fn();
+    native.authStatusWithError.mockResolvedValue(status());
+    await act(async () => {
+      render(<ProvidersPage onStartChat={start} />);
+    });
+    expect(screen.queryByText("Start chatting")).toBeNull();
+    native.authStatusWithError.mockResolvedValue({
+      providers: providers({ glm: ["apikey"] }).map((p) =>
+        p.value === "glm" ? { ...p, keyState: "unchecked" } : p,
+      ),
+      error: null,
+    });
+    await emit("auth_change");
+    expect(screen.getByText(/Send a message to try it/)).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start chatting" }));
+    expect(start).toHaveBeenCalledOnce();
+    native.authStatusWithError.mockResolvedValue({ providers: [], error: "unknown session" });
+    await emit("auth_change");
+    expect(screen.queryByText("Start chatting")).toBeNull();
+  });
+
   it("follows a sign-in in another window", async () => {
     native.authStatusWithError.mockResolvedValue(status());
     await renderPage();
@@ -312,6 +352,8 @@ describe("ProvidersPage", () => {
     });
     await renderPage();
     expect(tile("Ollama")).toBe("Ollama: Running, no models");
+    expect(screen.getByText("0 connected")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set up a local model" })).toBeTruthy();
   });
 
   it("tells a missing Ollama from a stopped one, as the host found it", async () => {
@@ -582,25 +624,31 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
         : p,
     );
   const section = (name: string): HTMLElement => screen.getByRole("region", { name });
-  const QUICK = "Quickest: sign in with an account you have";
-  const KEYS = "Or paste an API key";
+  const QUICK = "Sign in with an account";
+  const KEYS = "API keys";
 
-  it("leads with sign-in, then keys, and puts the Private ring last", async () => {
+  it("leads with supported accounts and a local path before advanced choices", async () => {
     native.authStatusWithError.mockResolvedValue({ providers: withKeyPages(), error: null });
     await renderPage();
 
     const caption = screen.getByText(
       "Private models run on mac-mini-1 with Ollama. Set it up when you want to.",
     );
-    const order = [section(QUICK), section(KEYS), privateList(), caption];
+    const local = screen.getByRole("button", { name: "Set up a local model" });
+    expect(screen.getByText("Other sign-ins").closest("details")?.open).toBe(false);
+    expect(screen.getByText(KEYS).closest("details")?.open).toBe(false);
+    fireEvent.click(screen.getByText("Other sign-ins"));
+    fireEvent.click(screen.getByText(KEYS));
+    const order = [section(QUICK), local, section(KEYS), privateList(), caption];
     for (const [i, el] of order.entries()) {
       const next = order[i + 1];
       if (next)
         expect(el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     // Every provider with a sign-in, then every provider that takes a key.
-    expect(names(section(QUICK))).toEqual(["Sign in to Anthropic", "Sign in to xAI (Grok)"]);
-    expect(within(section(QUICK)).getByText(/Your browser opens, and Kleio finishes/)).toBeTruthy();
+    expect(names(section(QUICK))).toEqual(["Sign in to Claude"]);
+    expect(screen.getByRole("button", { name: "Sign in to xAI (Grok)" })).toBeTruthy();
+    expect(within(section(QUICK)).getByText(/browser/)).toBeTruthy();
     expect(names(section(KEYS))).toEqual([
       "Paste a xAI (Grok) API key",
       "Paste a Z.AI API key",
@@ -623,11 +671,13 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
     await renderPage();
 
     // xAI takes both: each row goes straight to its own way in, not the comparison.
+    fireEvent.click(screen.getByText("Other sign-ins"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in to xAI (Grok)" }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
     expect(screen.queryByPlaceholderText("Paste your API key")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
 
+    fireEvent.click(screen.getByText(KEYS));
     fireEvent.click(screen.getByRole("button", { name: "Paste a xAI (Grok) API key" }));
     expect(screen.getByPlaceholderText("Paste your API key")).toBeTruthy();
     // Back still reaches the comparison.
@@ -638,10 +688,30 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
   it("opens the provider's key page in the browser from Get a key", async () => {
     native.authStatusWithError.mockResolvedValue({ providers: withKeyPages(), error: null });
     await renderPage();
+    fireEvent.click(screen.getByText(KEYS));
     fireEvent.click(screen.getByRole("button", { name: "Get a key from Z.AI" }));
     expect(native.openUrl.mock.calls).toEqual([["https://z.ai/manage-apikey/apikey-list"]]);
     // The link is not the row: no window opened.
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leads with other supported accounts if neither preferred one is available", async () => {
+    native.authStatusWithError.mockResolvedValue({
+      providers: providers({}).slice(1),
+      error: null,
+    });
+    await renderPage();
+    expect(names(section(QUICK))).toEqual(["Sign in to xAI (Grok)"]);
+    expect(screen.queryByText("Other sign-ins")).toBeNull();
+  });
+
+  it("offers no chat on failed reads and retries", async () => {
+    native.authStatusWithError.mockResolvedValue(status());
+    native.getLocalModels.mockRejectedValueOnce(new Error("offline"));
+    await renderPage();
+    expect(screen.queryByText(QUICK)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(section(QUICK)).toBeTruthy());
   });
 
   it("goes back to the ring-first page once anything is connected", async () => {

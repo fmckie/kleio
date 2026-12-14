@@ -404,6 +404,7 @@ export function ConnectionPage(): React.ReactElement {
 
       <div className="settings-col">
         <PairDeviceCard
+          arrive={intent === "connection-pair"}
           baseUrl={active?.base ?? null}
           admin={active?.admin ?? false}
           onDone={(how) => {
@@ -1720,10 +1721,12 @@ function biometricName(): string {
 }
 
 function PairDeviceCard({
+  arrive,
   baseUrl,
   admin,
   onDone,
 }: {
+  arrive: boolean;
   /** The address this device reaches the host at, for a Tailscale QR code
    *  when the host gives no link ticket. */
   baseUrl: string | null;
@@ -1731,6 +1734,12 @@ function PairDeviceCard({
   /** Once the code on show closes, with why (PairingOffer's `onDone`). */
   onDone: (how: OfferEnd) => void;
 }): React.ReactElement {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!arrive) return;
+    heading.current?.scrollIntoView?.({ block: "start" });
+    heading.current?.focus({ preventScroll: true });
+  }, [arrive]);
   const [offer, setOffer] = useState<PairOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1761,6 +1770,7 @@ function PairDeviceCard({
   return (
     <Section
       title="Pair a device"
+      titleRef={heading}
       lead="Pair another iPhone or Mac with your host."
       more="An iPhone scans the QR code, and a Mac pastes its pairing text."
     >

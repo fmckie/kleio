@@ -209,10 +209,21 @@ function PairPanel({
         void submit();
       }}
     >
-      <p className="modal-hint">
-        Run <code>kleio-host pair</code> on the host to get a 6-character code. Sessions will run
-        there instead of on this {thisDevice()}.
-      </p>
+      {link && isPhone() ? (
+        <>
+          <p className="modal-hint">
+            On your admin Mac, open Kleio → Settings → Connection → Pair a device → Show pairing QR.
+            Scan it here, then approve on the Mac only if the device codes match.
+          </p>
+          <TicketScan busy={busy} onTicket={(text) => void openTicket(text)} />
+          <p className="modal-hint">Or enter the host address and pair code below.</p>
+        </>
+      ) : (
+        <p className="modal-hint">
+          Run <code>kleio-host pair</code> on the host to get a 6-character code. Sessions will run
+          there instead of on this {thisDevice()}.
+        </p>
+      )}
       <UrlPairFields
         baseUrl={baseUrl}
         code={code}
@@ -221,9 +232,8 @@ function PairPanel({
         onCode={setCode}
         onLabel={setLabel}
         busy={busy}
-        initialFocus
+        initialFocus={!link || !isPhone()}
       />
-      {link && isPhone() && <TicketScan busy={busy} onTicket={(text) => void openTicket(text)} />}
       {link && takesPairingText(link) && (
         <TicketPaste busy={busy} onTicket={(text) => void openTicket(text)} />
       )}

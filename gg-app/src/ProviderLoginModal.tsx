@@ -31,6 +31,7 @@ import {
   statusWords,
   type CodePrompt,
 } from "./sign-in-words";
+import { onSessionRenewed } from "./session-renewal";
 
 /** How often a waiting sign-in asks the host whether it still has it. */
 const SIGN_IN_WATCH_MS = 5_000;
@@ -117,8 +118,9 @@ export function ProviderLoginModal({
   const [codePrompt, setCodePrompt] = useState<CodePrompt | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The host restarted and forgot this window: Try again can't work until Kleio reopens.
-  const [mustReopen, setMustReopen] = useState(false);
+  // The host restarted and forgot this window: Try again can't work until the
+  // app has started the window's session again (session-renewal.ts).
+  const [reconnecting, setReconnecting] = useState(false);
   const [busy, setBusy] = useState(false);
   // A sign-in the host is running for this window. A ref as well as state: the
   // cleanup that cancels it runs after the last render, and must see the truth.
@@ -130,6 +132,15 @@ export function ProviderLoginModal({
     waitingRef.current = value;
     setWaiting(value);
   }, []);
+
+  // The window's session is back: a new sign-in can start.
+  useEffect(() => {
+    if (!reconnecting) return;
+    return onSessionRenewed(() => {
+      setReconnecting(false);
+      setError(restartedWords(hostLabel));
+    });
+  }, [reconnecting, hostLabel]);
 
   /** The sign-in is over without connecting: back to where Continue can be pressed. */
   const endSignIn = useCallback(
@@ -208,7 +219,7 @@ export function ProviderLoginModal({
       // No answer (the host may be mid-restart) or an older host: keep waiting.
       if (stopped || !waitingRef.current) return;
       if (result.error && isSessionLost(result.error)) {
-        setMustReopen(true);
+        setReconnecting(true);
         endSignIn(sessionLostWords(hostLabel));
         return;
       }
@@ -321,7 +332,7 @@ export function ProviderLoginModal({
     try {
       await authOAuthStart(provider.value);
     } catch (e) {
-      if (isSessionLost(e)) setMustReopen(true);
+      if (isSessionLost(e)) setReconnecting(true);
       endSignIn(requestFailedWords(e, hostLabel));
     }
   }
@@ -655,7 +666,7 @@ export function ProviderLoginModal({
             Submit
           </button>
         )}
-        {method === "oauth" && !needCode && !mustReopen && (
+        {method === "oauth" && !needCode && !reconnecting && (
           <button className="modal-btn primary" disabled={busy} onClick={() => void startOAuth()}>
             {busy ? "Waiting…" : error ? "Try again" : "Continue"}
           </button>

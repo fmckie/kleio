@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   GearSixIcon,
   InfoIcon,
@@ -16,6 +16,7 @@ import { KleioSettingsPage, kleioSettingsTabs } from "./kleio/settingsLayout";
 import { SettingsTabBar, type SettingsTab } from "./SettingsTabBar";
 import { SettingsHeaderProvider } from "./settings-header";
 import { waitForReady, getSteroidsStatus, onSteroidsChange, type SteroidsStatus } from "./agent";
+import { isSessionLost, onSessionRenewed } from "./session-renewal";
 import { isPhone } from "./platform";
 
 // kleio: "kleio" is the desktop's ninth tab (kleio/settingsLayout.tsx).
@@ -38,6 +39,7 @@ interface Props {
   openProvider?: string;
   /** kleio: Setup's Brain card starts the Introduce-yourself chat with this. */
   onIntroduce: () => Promise<void>;
+  onStartChat?: (signal: AbortSignal) => Promise<void>;
 }
 
 const PANEL_ID = "settings-panel";
@@ -53,6 +55,7 @@ export function SettingsScreen({
   initialTab = "general",
   openProvider,
   onIntroduce,
+  onStartChat,
 }: Props): React.ReactElement {
   const [tab, setTab] = useState<SettingsTabId>(initialTab);
   // Once: coming back to the tab later must not reopen the window.
@@ -101,7 +104,44 @@ export function SettingsScreen({
   const tabs = kleioSettingsTabs(allTabs, steroids);
   const current = tabs.find((t) => t.id === tab);
 
+  const pending = "Opening chat…";
+  const opening = useRef<AbortController | null>(null);
+  const [chatNotice, setChatNotice] = useState("");
+  const cancelStart = useCallback(() => {
+    opening.current?.abort();
+    opening.current = null;
+  }, []);
+  useEffect(() => {
+    const stop = onSessionRenewed(() => {
+      if (!opening.current) return;
+      cancelStart();
+      setChatNotice("Your host restarted. Try starting the chat again.");
+    });
+    return () => {
+      stop();
+      cancelStart();
+    };
+  }, [cancelStart]);
+  function startChat(): void {
+    if (!onStartChat || opening.current) return;
+    const attempt = new AbortController();
+    opening.current = attempt;
+    setChatNotice(pending);
+    void onStartChat(attempt.signal).catch((error: unknown) => {
+      if (attempt.signal.aborted) return;
+      opening.current = null;
+      setChatNotice(
+        isSessionLost(error)
+          ? "Your host restarted. Try starting the chat again."
+          : error instanceof Error && /projects folder|Connect AI/.test(error.message)
+            ? error.message
+            : "Couldn't open a chat. Try again.",
+      );
+    });
+  }
   function selectTab(id: SettingsTabId): void {
+    cancelStart();
+    setChatNotice("");
     setSwitched(true);
     setTab(id);
   }
@@ -109,7 +149,13 @@ export function SettingsScreen({
   return (
     <div className="picker settings-screen">
       <div className="picker-head" data-tauri-drag-region>
-        <BackButton label="Back" onClick={onClose} />
+        <BackButton
+          label="Back"
+          onClick={() => {
+            cancelStart();
+            onClose();
+          }}
+        />
         {/* Names the open page; each page's own heading is hidden to match. */}
         <h1 className="picker-title">{current?.label ?? "Settings"}</h1>
         <span className="settings-head-status" ref={setStatusSlot} />
@@ -127,12 +173,27 @@ export function SettingsScreen({
       >
         <SettingsHeaderProvider slots={{ status: statusSlot, actions: actionsSlot }}>
           <div className={`settings-page ${switched ? "is-switching" : "is-entering"}`}>
+            {chatNotice && (
+              <p role={chatNotice === pending ? "status" : "alert"}>
+                {chatNotice}
+                {chatNotice.includes("projects folder") && (
+                  <button
+                    type="button"
+                    className="st-text-btn"
+                    onClick={() => selectTab("general")}
+                  >
+                    Open General
+                  </button>
+                )}
+              </p>
+            )}
             {/* kleio: every page but these two is picked per device (settingsLayout.tsx). */}
             {tab !== "connection" && tab !== "apps" && (
               <KleioSettingsPage
                 tab={tab}
                 onOpenTab={selectTab}
                 onIntroduce={onIntroduce}
+                {...(onStartChat ? { onStartChat: startChat } : {})}
                 steroids={steroids}
                 onSteroids={setSteroids}
                 {...(providerToOpen

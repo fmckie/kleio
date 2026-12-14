@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { AuthProvider, AuthStatusResult, SidecarEvent } from "./agent";
 import { ProviderLoginModal } from "./ProviderLoginModal";
+import { announceSessionRenewed } from "./session-renewal";
 
 const listeners = vi.hoisted(() => new Set<(e: SidecarEvent) => void>());
 const native = vi.hoisted(() => ({
@@ -234,18 +235,28 @@ describe("ProviderLoginModal: the host restarting mid sign-in", () => {
     ).toBeTruthy();
   });
 
-  it("says to reopen Kleio when the host forgot this window, and offers no Try again", async () => {
+  it("says it is reconnecting when the host forgot this window, then offers Try again once it is back", async () => {
     open(provider(), "mac-mini-1");
     await startSignIn();
     hostSays({ providers: [], error: "unknown session" });
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(
-      screen.getByText(
-        "The sign-in stopped because Kleio restarted on mac-mini-1. Quit Kleio and open it again, then sign in.",
-      ),
+      screen.getByText("The sign-in stopped because Kleio restarted on mac-mini-1. Reconnecting…"),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Waiting…" })).toBeNull();
+
+    // The app started the window's session again: no need to reopen Kleio.
+    act(() => announceSessionRenewed());
+    expect(
+      screen.getByText("The sign-in stopped because Kleio restarted on mac-mini-1. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Quit Kleio/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(native.authOAuthStart).toHaveBeenCalledTimes(2);
   });
 
   it("keeps waiting while the host can't be reached, and on a host too old to say", async () => {

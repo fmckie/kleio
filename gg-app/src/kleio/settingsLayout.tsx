@@ -58,6 +58,7 @@ export function KleioSettingsPage({
   tab,
   onOpenTab,
   onIntroduce,
+  onStartChat,
   steroids,
   onSteroids,
   openProvider,
@@ -70,6 +71,7 @@ export function KleioSettingsPage({
   onOpenTab: (tab: SettingsTabId) => void;
   /** Starts the Introduce-yourself chat. */
   onIntroduce: () => Promise<void>;
+  onStartChat?: () => void;
   /** Steroids' status, held by the screen for the tab's dot. */
   steroids: SteroidsStatus | null;
   onSteroids: (status: SteroidsStatus) => void;
@@ -78,6 +80,7 @@ export function KleioSettingsPage({
   if (tab === "providers") {
     return (
       <ProvidersPage
+        {...(onStartChat ? { onStartChat } : {})}
         {...(openProvider ? { openProvider } : {})}
         {...(onProviderOpened ? { onProviderOpened } : {})}
       />
@@ -89,6 +92,6 @@ export function KleioSettingsPage({
   return tab === "kleio" ? (
     <KleioPage onOpenTab={onOpenTab} onIntroduce={onIntroduce} />
   ) : (
-    <OverviewPage onOpenTab={onOpenTab} />
+    <OverviewPage {...(onStartChat ? { onStartChat } : {})} onOpenTab={onOpenTab} />
   );
 }

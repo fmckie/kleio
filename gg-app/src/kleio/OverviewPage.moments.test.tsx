@@ -27,6 +27,7 @@ import { useKleioRemote } from "./useKleioRemote";
 
 vi.mock("../agent", () => ({
   authStatusWithError: vi.fn(),
+  subscribe: () => () => {},
   getLocalModels: vi.fn(),
   listMcpServers: vi.fn(),
   listMemories: vi.fn(),
@@ -94,8 +95,9 @@ function host(done: Done): void {
   vi.mocked(listConnections).mockResolvedValue({ configured: done.apps ?? false, connections: [] });
 }
 const ALL: Done = { models: true, voice: true, apps: true };
-/** Tools, Dictation and Brain all in use: nothing left optional. */
+// On iPhone with Tools, Dictation and Brain in use, nothing is left optional.
 function noExtras(): void {
+  document.documentElement.classList.add("platform-ios");
   vi.mocked(getDictationSetup).mockResolvedValue({ state: "ready", bytes: 138_853_314 });
   vi.mocked(listMemories).mockResolvedValue({
     softLimit: 60,
@@ -187,6 +189,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  document.documentElement.classList.remove("platform-ios");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -358,7 +361,7 @@ describe("Overview when a step is done", () => {
       apps: "todo",
       [step]: "said",
     });
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe(step === "models" ? "Kleio's ready." : "Let's get Kleio ready.");
   });
 
   it("says the host's line when a new device's host first answers, with its name or without", async () => {
@@ -379,7 +382,7 @@ describe("Overview when a step is done", () => {
     expect(lines()).toEqual(["Kleio is home."]);
   });
 
-  it("fills the dot and the bar's segment once, only when motion is welcome", async () => {
+  it("fills only the dot for an optional feature", async () => {
     seen({ host: "done", models: "done", voice: "todo", apps: "todo" });
     host({ models: true, voice: true });
     motion(true);
@@ -388,13 +391,7 @@ describe("Overview when a step is done", () => {
       document.querySelector('.ov-row[data-row="voice"] .ov-dot.is-ok.is-fresh'),
     ).not.toBeNull();
     expect(document.querySelectorAll(".ov-dot.is-fresh")).toHaveLength(1);
-    const segments = [...document.querySelectorAll(".ov-seg")];
-    expect(segments.map((s) => s.classList.contains("is-fresh"))).toEqual([
-      false,
-      false,
-      true,
-      false,
-    ]);
+    expect(screen.queryByRole("progressbar")).toBeNull();
     leave();
 
     seen({ host: "done", models: "done", voice: "todo", apps: "todo" });
@@ -484,7 +481,7 @@ describe("Overview when a step is done", () => {
       window.dispatchEvent(new Event("focus"));
     });
     expect(lines()).toEqual(["Kleio can hear you now."]);
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 4 ready");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("1 of 2 ready");
   });
 
   it("says two at once in setup order, and keeps them longer", async () => {
@@ -494,7 +491,7 @@ describe("Overview when a step is done", () => {
     await open();
     expect(lines()).toEqual(["Kleio can think with you now.", "Kleio can hear you now."]);
     expect(document.querySelectorAll(".ov-dot.is-fresh")).toHaveLength(2);
-    expect(document.querySelectorAll(".ov-seg.is-fresh")).toHaveLength(2);
+    expect(document.querySelectorAll(".ov-seg.is-fresh")).toHaveLength(1);
     await pass(LINE_MS + LINE_MORE_MS - 100);
     expect(region().classList.contains("is-leaving")).toBe(false);
     await pass(100);
@@ -547,28 +544,28 @@ describe("Overview when a step is done", () => {
 });
 
 describe("Overview's finish", () => {
-  const ALL_BUT_APPS = { host: "done", models: "done", voice: "done", apps: "todo" };
+  const ALL_BUT_MODELS = { host: "done", models: "todo", voice: "done", apps: "done" };
 
   it("says Kleio's ready with the last step: the full bar, no hero, no filled button", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     await open();
     expect(headline()).toBe("Kleio's ready.");
     expect(sub()).toBe("Ask me anything. The extras below can wait.");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("4 of 4 ready");
-    expect(document.querySelectorAll(".ov-seg.is-done")).toHaveLength(4);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 2 ready");
+    expect(document.querySelectorAll(".ov-seg.is-done")).toHaveLength(2);
     expect(document.querySelector(".ov-hero")).toBeNull();
     expect(document.querySelector(".btn-primary")).toBeNull();
-    expect(lines()).toEqual(["Kleio can work in your apps now."]);
+    expect(lines()).toEqual(["Kleio can think with you now."]);
     expect(overviewKeys()).toEqual({
       [FINISHED_KEY]: "1",
-      [STEPS_KEY]: JSON.stringify({ ...ALL_BUT_APPS, apps: "said" }),
+      [STEPS_KEY]: JSON.stringify({ ...ALL_BUT_MODELS, models: "said" }),
       [WELCOMED_KEY]: "1",
     });
   });
 
   it("says the headline to a screen reader too, once, in the line's region", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     await open();
     const said = region().querySelector(".sr-only");
@@ -581,7 +578,7 @@ describe("Overview's finish", () => {
   });
 
   it("asks nothing to wait when no extra is left, and holds the memory back", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     noExtras();
     await open();
@@ -591,7 +588,7 @@ describe("Overview's finish", () => {
   });
 
   it("moves nothing of its own: only the last step's dot and segment are fresh", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     motion(true);
     await open();
@@ -601,7 +598,7 @@ describe("Overview's finish", () => {
   });
 
   it("gives way to the greeting on the next open", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     noExtras();
     await open();
@@ -629,14 +626,14 @@ describe("Overview's finish", () => {
   });
 
   it("waits, unspent, while something needs a look, and is shown once that clears", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     vi.mocked(listMcpServers).mockResolvedValue([
       { name: "github", scope: "global", ok: false, toolCount: 0, kind: "stdio", summary: "npx x" },
     ]);
     await open();
     expect(headline()).toBe("One of your tools needs a look.");
-    expect(lines()).toEqual(["Kleio can work in your apps now."]);
+    expect(lines()).toEqual(["Kleio can think with you now."]);
     expect(localStorage.getItem(FINISHED_KEY)).toBeNull();
     leave();
 
@@ -645,12 +642,12 @@ describe("Overview's finish", () => {
     expect(headline()).toBe("Kleio's ready.");
     expect(lines()).toEqual([]);
     expect(region().querySelector(".sr-only")?.textContent).toBe("Kleio's ready.");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("4 of 4 ready");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 2 ready");
     expect(localStorage.getItem(FINISHED_KEY)).toBe("1");
   });
 
   it("gives the headline back to a fault that arrives during the visit", async () => {
-    seen(ALL_BUT_APPS);
+    seen(ALL_BUT_MODELS);
     host(ALL);
     await open();
     expect(headline()).toBe("Kleio's ready.");
@@ -666,7 +663,7 @@ describe("Overview's finish", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
-  it("is earned by someone half-way: a line for each step from now on, then the finish", async () => {
+  it("does not replay the finish when optional features are added", async () => {
     // Set up before 8f: Setup seen, nothing of Overview's kept.
     localStorage.setItem(SEEN, "1");
     host({ models: true });
@@ -678,13 +675,13 @@ describe("Overview's finish", () => {
     host({ models: true, voice: true });
     await open();
     expect(lines()).toEqual(["Kleio can hear you now."]);
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe("Good evening.");
     leave();
 
     host(ALL);
     await open();
     expect(lines()).toEqual(["Kleio can work in your apps now."]);
-    expect(headline()).toBe("Kleio's ready.");
+    expect(headline()).toBe("Good evening.");
   });
 });
 

@@ -1004,7 +1004,12 @@ export function createHost(options: HostOptions): Host {
           log(`[sse] upstream ${sessionId} -> ${res.statusCode}`);
           res.resume();
           s.upstream = null;
-          if (res.statusCode === 404) void untrack(sessionId);
+          if (res.statusCode === 404) {
+            // The engine forgot the session (it restarted). End the devices'
+            // streams so their next connect learns that and starts it again.
+            endDeviceStreams(s);
+            void untrack(sessionId);
+          }
           return;
         }
         let buf = "";
@@ -1071,6 +1076,14 @@ export function createHost(options: HostOptions): Host {
     s.upstream = req;
   }
 
+  /** One last frame to every device on the session, then each stream ends. */
+  function endDeviceStreams(s: LiveSession): void {
+    if (!s.subs.size) return;
+    const last = s.ring.push(`data: ${JSON.stringify({ type: "kleio_session_gone" })}`);
+    for (const sub of [...s.subs]) sub.end(last.frame);
+    s.subs.clear();
+  }
+
   /** Open SSE responses by device, so a revoke can cut them at once. */
   const streamsByDevice = new Map<string, Set<ServerResponse>>();
 
@@ -1135,13 +1148,16 @@ export function createHost(options: HostOptions): Host {
     let mine = streamsByDevice.get(deviceId);
     if (!mine) streamsByDevice.set(deviceId, (mine = new Set()));
     mine.add(res);
-    req.on("close", () => {
+    const done = (): void => {
       clearInterval(ping);
       s.subs.delete(res);
       mine.delete(res);
       // The upstream stays attached: the ring must keep filling while no client
       // is connected, or a restart/outage loses exactly the frames that matter.
-    });
+    };
+    req.on("close", done);
+    // Ended by the host (the engine forgot the session) on a kept-alive socket.
+    res.on("finish", done);
   }
 
   /**

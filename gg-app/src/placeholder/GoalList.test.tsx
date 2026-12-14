@@ -11,6 +11,7 @@ import {
   type GoalSummary,
 } from "../agent";
 import { GoalList, contextSummary } from "./GoalList";
+import { announceSessionRenewed } from "../session-renewal";
 import themeCss from "../kleio/kleio-theme.css?raw";
 
 vi.mock("../agent", () => ({
@@ -358,5 +359,24 @@ describe("contextSummary", () => {
   it("is null with no context and pluralises counts", () => {
     expect(contextSummary({ ...GOAL, context: [] })).toBeNull();
     expect(contextSummary({ ...GOAL, context: [{ path: "/a", kind: "file" }] })).toBe("1 file");
+  });
+});
+
+describe("GoalList after the host restarts", () => {
+  it("says it is reconnecting instead of a Try again that can't work, then lists the goals", async () => {
+    vi.mocked(waitForReady).mockResolvedValue();
+    listGoalsMock.mockRejectedValue("unknown session");
+
+    render(<GoalList onChosen={vi.fn()} />);
+
+    expect(await screen.findByText("Reconnecting to your host…")).toBeDefined();
+    expect(screen.queryByText("Couldn't load your goals.")).toBeNull();
+    expect(screen.queryByText("Try again")).toBeNull();
+
+    listGoalsMock.mockResolvedValue([]);
+    act(() => announceSessionRenewed());
+
+    expect(await screen.findByText(/No goals yet/)).toBeDefined();
+    expect(screen.queryByText("Reconnecting to your host…")).toBeNull();
   });
 });
