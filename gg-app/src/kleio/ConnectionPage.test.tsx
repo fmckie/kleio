@@ -9,6 +9,7 @@ import vectors from "../../../packages/kleio-link/tests/fixtures/tickets.json";
 import { SettingsHeaderProvider } from "../settings-header";
 import { toast } from "../toast";
 import { ConnectionPage, formatLatency, N0_RELAY_LINE, switchWords } from "./ConnectionPage";
+import { HostNotifications } from "./HostNotifications";
 import { forgetHint } from "./ForgetHost";
 import { rememberThisMacHost } from "./host-name";
 import { RESTART_HOST, RESTART_LINK, START_HOST } from "./connectionDiagnosis";
@@ -207,19 +208,17 @@ afterEach(() => {
   takeSettingsIntent();
 });
 
-/** The verdict under the map, once the first check is in, and its checklist rows as "label: text". */
 async function verdict(): Promise<{ box: HTMLElement; checks: string[] }> {
   const box = screen.getByRole("region", { name: "Connection check" });
-  const list = await within(box).findByRole("list", { name: "What was checked" });
-  const checks = within(list)
-    .getAllByRole("listitem")
-    .map((li) => [...li.querySelectorAll("span")].map((s) => s.textContent).join(": "));
+  await waitFor(() => expect(box.classList.contains("is-checking")).toBe(false));
+  const list = screen.queryByLabelText("What was checked");
+  const checks = list ? [...list.querySelectorAll("li")].map((li) => li.textContent ?? "") : [];
   return { box, checks };
 }
 
-/** On the desktop the steps wait behind Fix, on the path: presses it, and gives the steps it opens. */
+// Open the repair steps the user requested.
 function pressFix(box: HTMLElement): HTMLElement {
-  const fix = within(box).getByRole("button", { name: "Fix" });
+  const fix = within(box).getByRole("button", { name: "Troubleshoot" });
   expect(fix.getAttribute("aria-expanded")).toBe("false");
   expect(within(box).queryByRole("heading", { name: "How to fix it" })).toBeNull();
   fireEvent.click(fix);
@@ -234,24 +233,23 @@ function pressFix(box: HTMLElement): HTMLElement {
 /** The desktop's Remove group, at the end of the page. */
 const removeGroup = (): HTMLElement => screen.getByRole("region", { name: "Remove" });
 
-/** The desktop's path, as each node's name and second line. */
-const pathNodes = (): (string | null | undefined)[][] =>
-  [...document.querySelectorAll(".cx-node")].map((n) => [
-    n.querySelector(".cx-node-name")?.textContent,
-    n.querySelector(".cx-node-detail")?.textContent,
-  ]);
-
-/** Each node's mark on the desktop's path: fine, a fault, waiting, or not known. */
-const pathMarks = (): string[] =>
-  [...document.querySelectorAll(".cx-node")].map(
-    (n) => [...n.classList].find((c) => /^is-(up|down|wait|unknown)$/.test(c)) ?? "",
-  );
-
-/** The path's two hops: whole, not known, or where it is cut. */
-const pathLegs = (): string[] =>
-  [...document.querySelectorAll(".cx-leg")].map(
-    (l) => [...l.classList].find((c) => c.startsWith("is-")) ?? "",
-  );
+function openPair(): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: "Pair a device" }));
+  return screen.getByRole("region", { name: "Pair a device" });
+}
+async function renderAdvanced(): Promise<void> {
+  await renderFramed();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Advanced connection settings" }));
+  });
+}
+async function renderNotifications(): Promise<void> {
+  const active = remote.status?.active;
+  if (!active) throw new Error("No active device");
+  await act(async () => {
+    render(<HostNotifications active={active} />);
+  });
+}
 
 /** The page under a Settings header's two slots, as the screen gives them. */
 function Framed(): React.ReactElement {
@@ -262,7 +260,9 @@ function Framed(): React.ReactElement {
       <span data-testid="head-status" ref={setStatus} />
       <span data-testid="head-actions" ref={setActions} />
       <SettingsHeaderProvider slots={{ status, actions }}>
-        <ConnectionPage />
+        <div className="settings-scroll">
+          <ConnectionPage />
+        </div>
       </SettingsHeaderProvider>
     </>
   );
@@ -276,7 +276,7 @@ async function renderFramed(): Promise<void> {
 
 describe("ConnectionPage", () => {
   it("says it's connected, what it checked, and how quick the Mac mini is", async () => {
-    await renderPage();
+    await renderAdvanced();
     const { box, checks } = await verdict();
     expect(within(box).getByRole("heading", { name: "Connected to mac-mini-1" })).toBeTruthy();
     expect(checks).toEqual([
@@ -309,7 +309,7 @@ describe("ConnectionPage", () => {
         error: "Tailscale is turned off on this Mac.",
       }),
     );
-    await renderPage();
+    await renderAdvanced();
     const { box, checks } = await verdict();
     expect(
       within(box).getByRole("heading", { name: "Tailscale is turned off on this Mac" }),
@@ -350,7 +350,7 @@ describe("ConnectionPage", () => {
   it("on the iPhone, doesn't read Tailscale and says what to check in the Tailscale app", async () => {
     document.documentElement.classList.add("platform-ios");
     vi.mocked(hostHealth).mockRejectedValue(new Error("dns error: failed to lookup address"));
-    await renderPage();
+    await renderAdvanced();
     const { box, checks } = await verdict();
     expect(
       within(box).getByRole("heading", { name: "This iPhone can't find mac-mini-1" }),
@@ -371,7 +371,7 @@ describe("ConnectionPage", () => {
       ticketError: null,
     });
     await renderPage();
-    const card = screen.getByRole("region", { name: "Pair a device" });
+    const card = openPair();
     fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
     const qr = await within(card).findByRole("img", {
       name: "Pairing QR code for pair code ABC-DEF",
@@ -410,7 +410,7 @@ describe("ConnectionPage", () => {
     vi.mocked(kleio.offer).mockResolvedValue(shown);
     vi.mocked(kleio.pairState).mockResolvedValue(live);
     await renderPage();
-    const card = screen.getByRole("region", { name: "Pair a device" });
+    const card = openPair();
     fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
     await within(card).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     // Leaving the page unmounts it.
@@ -419,7 +419,7 @@ describe("ConnectionPage", () => {
 
     vi.mocked(kleio.cancelOffer).mockClear();
     await renderPage();
-    const card2 = screen.getByRole("region", { name: "Pair a device" });
+    const card2 = openPair();
     fireEvent.click(within(card2).getByRole("button", { name: "Show pairing QR" }));
     await within(card2).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     await act(async () => {
@@ -434,6 +434,31 @@ describe("ConnectionPage", () => {
     expect(kleio.cancelOffer).toHaveBeenCalledTimes(1);
   });
 
+  it("withdraws an offer if pairing is closed during biometric confirmation", async () => {
+    const expiresAt = Date.now() + 60_000;
+    let finish!: (offer: KleioRemote.PairOffer) => void;
+    vi.mocked(kleio.offer).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    vi.mocked(kleio.pairState).mockResolvedValue({
+      active: true,
+      expiresAt,
+      redeemed: false,
+      admin: false,
+      claim: null,
+    });
+    await renderPage();
+    fireEvent.click(within(openPair()).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair a device" }));
+    await act(async () =>
+      finish({ display: "ABC-DEF", expiresAt, admin: false, ticket: TICKET, ticketError: null }),
+    );
+    expect(kleio.cancelOffer).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("region", { name: "Pair a device" })).toBeNull();
+  });
+
   it("with no link ticket, Pair a device says why, and draws today's Tailscale QR code to go with the address", async () => {
     vi.mocked(kleio.offer).mockResolvedValue({
       display: "ABC-DEF",
@@ -443,7 +468,7 @@ describe("ConnectionPage", () => {
       ticketError: "no_link",
     });
     await renderPage();
-    const card = screen.getByRole("region", { name: "Pair a device" });
+    const card = openPair();
     fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
     const qr = await within(card).findByRole("img", {
       name: "Pairing QR code for pair code ABC-DEF",
@@ -464,7 +489,7 @@ describe("ConnectionPage", () => {
     if (active === null) throw new Error("BY_ADDRESS has a pairing");
     remote.status = { ...BY_ADDRESS, active: { ...active, admin: false } };
     await renderPage();
-    const card = screen.getByRole("region", { name: "Pair a device" });
+    const card = openPair();
     expect(within(card).getByText(/^Only an admin device can pair another device\./)).toBeTruthy();
     expect(within(card).getByText("kleio-host pair")).toBeTruthy();
     expect(within(card).queryByRole("button")).toBeNull();
@@ -501,7 +526,7 @@ describe("ConnectionPage", () => {
     ]);
     vi.mocked(kleio.revoke).mockResolvedValue([]);
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Show devices" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
     const devices = screen.getByRole("region", { name: "Devices" });
     const row = async (label: string): Promise<HTMLElement> => {
       const li = (await within(devices).findByText(label)).closest("li");
@@ -515,9 +540,9 @@ describe("ConnectionPage", () => {
     // This Mac, new as it is, and last month's device aren't.
     expect(within(await row("Laptop")).queryByText("New")).toBeNull();
     expect(within(await row("Old iPad")).queryByText("New")).toBeNull();
-    // On the desktop a device's Revoke waits under Remove, not on its row.
     expect(within(devices).queryByRole("button", { name: /Revoke/ })).toBeNull();
-    const remove = removeGroup();
+    fireEvent.click(within(sam).getByRole("button"));
+    const remove = sam;
     // This Mac can't revoke itself.
     expect(screen.queryByRole("button", { name: "Revoke this device: Laptop" })).toBeNull();
     fireEvent.click(
@@ -586,7 +611,7 @@ describe("ConnectionPage", () => {
       );
       return {
         pair: async () => {
-          const card = screen.getByRole("region", { name: "Pair a device" });
+          const card = openPair();
           fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
           await within(card).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
           paired = true;
@@ -602,7 +627,7 @@ describe("ConnectionPage", () => {
     it("joins the Devices list on show at once", async () => {
       const { pair } = pairing();
       await renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Show devices" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
       const devices = screen.getByRole("region", { name: "Devices" });
       await within(devices).findByText("Laptop");
       expect(within(devices).queryByText("Sam's iPhone")).toBeNull();
@@ -616,15 +641,26 @@ describe("ConnectionPage", () => {
       await renderPage();
       await pair();
       expect(kleio.devices).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Show devices" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Show other devices" })).toBeTruthy();
     });
   });
 });
 
-describe("ConnectionPage — Forget host", () => {
-  /** Forget host, confirmed, with the host answering `onHost`: the page as it
+describe("ConnectionPage — Forget this connection", () => {
+  function expectForgotten(): void {
+    const heading = screen.getByRole("heading", { name: "You forgot mac-mini-1" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /^Your other devices stay paired\. Restart Kleio to apply/,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Forget this connection|Check connection speed/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/Connected to/)).toBeNull();
+  }
+  /** Forget this connection, confirmed, with the host answering `onHost`: the page as it
    *  reads after, with the pairing gone from disk and this launch still on it. */
-  async function forgetWith(onHost: Forgot): Promise<HTMLElement> {
+  async function forgetWith(onHost: Forgot): Promise<void> {
     vi.mocked(kleio.forget).mockImplementation(async () => {
       remote.status = { ...BY_ADDRESS, paired: null };
       return onHost;
@@ -633,23 +669,18 @@ describe("ConnectionPage — Forget host", () => {
     await act(async () => {
       view = render(<ConnectionPage />);
     });
-    // The desktop's Forget host waits under Remove, at the end of the page.
+    // The desktop's Forget this connection waits under Remove, at the end of the page.
     const remove = removeGroup();
     expect(within(remove).getByText("This Mac's pairing with mac-mini-1")).toBeTruthy();
-    fireEvent.click(within(remove).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
     await act(async () => {
-      fireEvent.click(within(remove).getByRole("button", { name: "Forget host" }));
+      fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection" }));
     });
     expect(kleio.forget).toHaveBeenCalledTimes(1);
     await act(async () => {
       view?.rerender(<ConnectionPage />);
     });
-    const after = screen.getByRole("region", { name: "Host" });
-    expect(screen.queryByRole("button", { name: /Forget host/ })).toBeNull();
-    expect(within(after).getByRole("status").textContent).toMatch(
-      /^You just forgot the host\. Restart Kleio to apply/,
-    );
-    return after;
+    expectForgotten();
   }
 
   it("asks first, then forgets the host, and says it applies at the next launch", async () => {
@@ -663,12 +694,12 @@ describe("ConnectionPage — Forget host", () => {
     });
     // Not in the Host section on the desktop: under Remove.
     expect(
-      within(screen.getByRole("region", { name: "Host" })).queryByRole("button", {
-        name: /Forget host/,
+      within(screen.getByRole("region", { name: "Devices" })).queryByRole("button", {
+        name: /Forget this connection/,
       }),
     ).toBeNull();
     const host = removeGroup();
-    fireEvent.click(within(host).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
     expect(within(host).getByText(forgetHint())).toBeTruthy();
     expect(forgetHint()).toBe(
       "Kleio asks the host to remove this Mac, then forgets the host here. Sessions go back to running on this Mac after a restart. If the host can't be reached, it's forgotten here only, and the host lists this Mac until an admin revokes it.",
@@ -678,9 +709,9 @@ describe("ConnectionPage — Forget host", () => {
     expect(within(host).queryByText(forgetHint())).toBeNull();
     expect(kleio.forget).not.toHaveBeenCalled();
 
-    fireEvent.click(within(host).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
     await act(async () => {
-      fireEvent.click(within(host).getByRole("button", { name: "Forget host" }));
+      fireEvent.click(within(host).getByRole("button", { name: "Forget this connection" }));
     });
     expect(kleio.forget).toHaveBeenCalledTimes(1);
     // A host on another computer: the app stays, and Restart now is the person's to press.
@@ -689,29 +720,37 @@ describe("ConnectionPage — Forget host", () => {
     await act(async () => {
       view?.rerender(<ConnectionPage />);
     });
-    const after = screen.getByRole("region", { name: "Host" });
-    expect(screen.queryByRole("button", { name: /Forget host/ })).toBeNull();
-    expect(within(after).getByRole("status").textContent).toMatch(
-      /^You just forgot the host\. Restart Kleio to apply/,
-    );
+    expectForgotten();
   });
 
-  it("on the iPhone, Forget host waits under Remove too, and says the host is asked to remove it", async () => {
+  it("on the iPhone, Forget this connection waits under Remove too, and says the host is asked to remove it", async () => {
     document.documentElement.classList.add("platform-ios");
     await renderPage();
     expect(
-      within(screen.getByRole("region", { name: "Host" })).queryByRole("button", {
-        name: /Forget host/,
+      within(screen.getByRole("region", { name: "Devices" })).queryByRole("button", {
+        name: /Forget this connection/,
       }),
     ).toBeNull();
     const host = removeGroup();
     expect(within(host).getByText("This iPhone's pairing with mac-mini-1")).toBeTruthy();
-    fireEvent.click(within(host).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
     expect(
       within(host).getByText(
         "Kleio asks the host to remove this iPhone, then forgets the host here. If the host can't be reached, it's forgotten here only, and the host lists this iPhone until an admin revokes it.",
       ),
     ).toBeTruthy();
+  });
+
+  it("keeps a restart failure actionable after forgetting", async () => {
+    await forgetWith({ onHost: "removed" });
+    vi.mocked(relaunch).mockRejectedValueOnce(new Error("failed"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Restart now" }));
+    });
+    expect(screen.getByRole("alert").textContent).toContain("open it again");
+    expect(screen.getByRole("button", { name: "Restart now" }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("host reached: says the host removed this Mac", async () => {
@@ -740,7 +779,7 @@ describe("ConnectionPage — Forget host", () => {
     );
   });
 
-  it("keeps Keep and Forget host disabled while the host is asked", async () => {
+  it("keeps Keep and Forget this connection disabled while the host is asked", async () => {
     let answer: (f: Forgot) => void = () => {};
     vi.mocked(kleio.forget).mockImplementation(
       () =>
@@ -750,9 +789,9 @@ describe("ConnectionPage — Forget host", () => {
     );
     await renderPage();
     const host = removeGroup();
-    fireEvent.click(within(host).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
     await act(async () => {
-      fireEvent.click(within(host).getByRole("button", { name: "Forget host" }));
+      fireEvent.click(within(host).getByRole("button", { name: "Forget this connection" }));
     });
     const forgetting = within(host).getByRole<HTMLButtonElement>("button", { name: "Forgetting…" });
     const keep = within(host).getByRole<HTMLButtonElement>("button", { name: "Keep" });
@@ -766,28 +805,67 @@ describe("ConnectionPage — Forget host", () => {
     vi.mocked(kleio.forget).mockRejectedValue(new Error("couldn't remove remote.json"));
     await renderPage();
     const remove = removeGroup();
-    fireEvent.click(within(remove).getByRole("button", { name: "Forget host…" }));
+    fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
     await act(async () => {
-      fireEvent.click(within(remove).getByRole("button", { name: "Forget host" }));
+      fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection" }));
     });
     expect(within(remove).getByRole("alert").textContent).toMatch(/remote\.json/);
     // The pairing is kept: still there to forget, and no restart is asked for.
-    expect(within(remove).getByRole("button", { name: "Forget host" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Host" })).queryByRole("status")).toBeNull();
+    expect(within(remove).getByRole("button", { name: "Forget this connection" })).toBeTruthy();
+    expect(screen.queryByText(/You just forgot/)).toBeNull();
+  });
+
+  it.each([false, true])(
+    "does not label a pending replacement with the active host (phone: %s)",
+    async (phone) => {
+      if (phone) document.documentElement.classList.add("platform-ios");
+      if (!BY_ADDRESS.paired) throw new Error("missing pairing");
+      remote.status = {
+        ...BY_ADDRESS,
+        paired: { ...BY_ADDRESS.paired, host: "office.example", deviceId: "new" },
+      };
+      await renderFramed();
+      expect(screen.getByRole("heading", { name: "Ready to connect to office" })).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toContain(
+        phone ? "Close Kleio" : "Restart Kleio",
+      );
+      expect(screen.queryByRole("button", { name: /Forget|speed|Pair a device/ })).toBeNull();
+      expect(screen.queryByText(/mac-mini-1/)).toBeNull();
+      expect(hostHealth).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the pairing the user confirmed and drops the old success state on iPhone", async () => {
+    document.documentElement.classList.add("platform-ios");
+    vi.mocked(kleio.forget).mockImplementation(async () => {
+      remote.status = { ...BY_ADDRESS, paired: null };
+      return { onHost: "removed" };
+    });
+    const view = render(<ConnectionPage />);
+    await screen.findByRole("button", { name: /Check connection speed/ });
+    fireEvent.click(screen.getByRole("button", { name: "Forget this connection…" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Forget this connection" }));
+    });
+    expect(kleio.forget).toHaveBeenCalledWith(BY_ADDRESS.paired);
+    view.rerender(<ConnectionPage />);
+    expect(screen.getByRole("status").textContent).toContain("Close Kleio and open it again");
+    expect(screen.queryByText(/Connected to|connection speed/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Devices" })).toBeNull();
   });
 
   it("isn't offered with no pairing at all", async () => {
     remote.status = { active: null, paired: null };
     await renderPage();
-    const host = screen.getByRole("region", { name: "Host" });
-    expect(screen.queryByRole("button", { name: /Forget host/ })).toBeNull();
-    expect(within(host).queryByRole("status")).toBeNull();
+    expect(screen.getByText("Not connected to a host.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Forget this connection/ })).toBeNull();
+    expect(screen.queryByText(/You just forgot/)).toBeNull();
     // With nothing to remove, the desktop has no Remove group at all.
     expect(screen.queryByRole("region", { name: "Remove" })).toBeNull();
   });
 });
 
-describe("ConnectionPage — Notifications", () => {
+describe("General — host notifications", () => {
   const QUOTE = { name: "Quote what was said" };
   const ON =
     "They quote the start of a reply, question or error, and some questions can be answered from the lock screen.";
@@ -796,7 +874,7 @@ describe("ConnectionPage — Notifications", () => {
 
   /** The card and its switch, once the host's setting is in. */
   async function notifications(): Promise<{ box: HTMLElement; quote: HTMLInputElement }> {
-    await renderPage();
+    await renderNotifications();
     const box = screen.getByRole("region", { name: "Notifications" });
     const quote = within(box).getByRole("checkbox", QUOTE);
     if (!(quote instanceof HTMLInputElement)) throw new Error("not a checkbox");
@@ -845,7 +923,7 @@ describe("ConnectionPage — Notifications", () => {
 
   it("a host from before the setting: says to update it, with no switch", async () => {
     vi.mocked(notificationSettings).mockRejectedValue(new KleioApiError(404, "not found"));
-    await renderPage();
+    await renderNotifications();
     const box = screen.getByRole("region", { name: "Notifications" });
     expect(
       await within(box).findByText(
@@ -870,7 +948,8 @@ describe("ConnectionPage — a laptop host", () => {
   it("says Kleio keeps it awake during a run, and that it sends no notifications asleep", async () => {
     for (const keepAwake of ["holding", "idle"] as const) {
       vi.mocked(getHostInfo).mockResolvedValue(laptop(keepAwake));
-      await renderPage();
+      await renderAdvanced();
+      await renderNotifications();
       expect(await within(host()).findByText(AWAKE)).toBeTruthy();
       expect(within(notices()).getByText(NO_NOTICES)).toBeTruthy();
       cleanup();
@@ -880,7 +959,8 @@ describe("ConnectionPage — a laptop host", () => {
   it("with the hold off, or an engine that can't say, doesn't claim it", async () => {
     for (const keepAwake of ["off", "unavailable"] as const) {
       vi.mocked(getHostInfo).mockResolvedValue(laptop(keepAwake));
-      await renderPage();
+      await renderAdvanced();
+      await renderNotifications();
       expect(await within(notices()).findByText(NO_NOTICES)).toBeTruthy();
       expect(within(host()).queryByText(AWAKE)).toBeNull();
       cleanup();
@@ -888,7 +968,8 @@ describe("ConnectionPage — a laptop host", () => {
   });
 
   it("a host that isn't a laptop gets neither line", async () => {
-    await renderPage();
+    await renderAdvanced();
+    await renderNotifications();
     await waitFor(() => expect(getHostInfo).toHaveBeenCalled());
     await act(async () => {});
     expect(within(host()).queryByText(AWAKE)).toBeNull();
@@ -898,14 +979,16 @@ describe("ConnectionPage — a laptop host", () => {
   it("can't ask the host: goes by what it last said it is, and claims no hold", async () => {
     vi.mocked(getHostInfo).mockRejectedValue(new KleioApiError(404, "not found"));
     localStorage.setItem("kleio.hostKind", JSON.stringify({ os: "darwin", laptop: true }));
-    await renderPage();
+    await renderAdvanced();
+    await renderNotifications();
     expect(await within(notices()).findByText(NO_NOTICES)).toBeTruthy();
     expect(within(host()).queryByText(AWAKE)).toBeNull();
     cleanup();
 
     // And with nothing kept, says nothing about it.
     localStorage.clear();
-    await renderPage();
+    await renderAdvanced();
+    await renderNotifications();
     await act(async () => {});
     expect(within(notices()).queryByText(NO_NOTICES)).toBeNull();
   });
@@ -977,16 +1060,12 @@ describe("ConnectionPage — Kleio's link", () => {
       const box = await card();
       const said = await verdict();
       expect(within(said.box).getByRole("heading", { name: "Connected to this Mac" })).toBeTruthy();
-      expect(said.box.textContent).toContain(
-        "Kleio's host is on this Mac too, so nothing goes through a relay. Chats, specialists and code run here, so they stop while this Mac sleeps.",
-      );
+      expect(
+        within(screen.getByRole("region", { name: "Devices" })).getByText("This Mac (host)"),
+      ).toBeTruthy();
       expect(said.checks).toContain("Kleio on this Mac: Running");
-      // Both ends of the path are this Mac; the detail says which is which.
-      expect(pathNodes()).toEqual([
-        ["This Mac", "Kleio Desktop"],
-        ["Direct", "No relay needed"],
-        ["This Mac", "Kleio's host \u00b7 38 ms"],
-      ]);
+      expect(document.querySelector(".cx-route")).toBeNull();
+      expect(within(said.box).getByRole("button", { name: /Check connection speed/ })).toBeTruthy();
       expect(fact(screen.getByRole("region", { name: "Host" }), "Name")).toBe("This Mac");
       expect(
         within(box).getByText(
@@ -995,6 +1074,15 @@ describe("ConnectionPage — Kleio's link", () => {
       ).toBeTruthy();
       expect(within(removeGroup()).getByText("This Mac's pairing with its own host")).toBeTruthy();
       expect(document.body.textContent).not.toContain("kleio-0742");
+    });
+
+    it("keeps local repairs available without the remote diagram", async () => {
+      onThisMac({ connected: false, path: null });
+      noAnswer();
+      await card();
+      const { box } = await verdict();
+      expect(document.querySelector(".cx-route")).toBeNull();
+      expect(pressFix(box).querySelectorAll("li").length).toBeGreaterThan(0);
     });
 
     it("calls it your host from another device, never by its key's name", async () => {
@@ -1007,7 +1095,7 @@ describe("ConnectionPage — Kleio's link", () => {
       expect(document.body.textContent).not.toContain("kleio-0742");
     });
 
-    it("Forget host says the app reopens, says it forgot, and reopens by itself", async () => {
+    it("Forget this connection says the app reopens, says it forgot, and reopens by itself", async () => {
       onThisMac();
       vi.mocked(kleio.forget).mockImplementation(async () => {
         remote.status = { ...(remote.status as RemoteStatus), paired: null };
@@ -1015,14 +1103,14 @@ describe("ConnectionPage — Kleio's link", () => {
       });
       await card();
       const remove = removeGroup();
-      fireEvent.click(within(remove).getByRole("button", { name: "Forget host…" }));
+      fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
       expect(
         within(remove).getByText(
           "Kleio forgets its host on this Mac, then reopens so you can choose where it lives. The host stays on this Mac, with everything on it.",
         ),
       ).toBeTruthy();
       await act(async () => {
-        fireEvent.click(within(remove).getByRole("button", { name: "Forget host" }));
+        fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection" }));
       });
       expect(kleio.forget).toHaveBeenCalledTimes(1);
       expect(toast).toHaveBeenCalledWith("Forgot Kleio's host on this Mac.", "success");
@@ -1037,9 +1125,9 @@ describe("ConnectionPage — Kleio's link", () => {
       });
       await card();
       const remove = removeGroup();
-      fireEvent.click(within(remove).getByRole("button", { name: "Forget host…" }));
+      fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
       await act(async () => {
-        fireEvent.click(within(remove).getByRole("button", { name: "Forget host" }));
+        fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection" }));
       });
       expect(relaunch).not.toHaveBeenCalled();
       expect(vi.mocked(toast).mock.calls[0]?.[0]).toMatch(/^Forgot the host here only: no reply\./);
@@ -1050,15 +1138,16 @@ describe("ConnectionPage — Kleio's link", () => {
       onThisMac({ paired: false, connected: false, path: null, refusal: "revoked" });
       remote.status = { ...(remote.status as RemoteStatus), paired: null };
       noAnswer();
-      await card();
+      await renderFramed();
       const said = await verdict();
+      expect(hostHealth).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Advanced connection settings" })).toBeNull();
       expect(
         within(said.box).getByRole("heading", { name: "You forgot Kleio's host on this Mac" }),
       ).toBeTruthy();
       expect(said.box.textContent).not.toContain("removed this Mac");
-      expect(within(said.box).queryByRole("button", { name: "Fix" })).toBeNull();
-      const host = screen.getByRole("region", { name: "Host" });
-      expect(within(host).getByRole("button", { name: "Restart now" })).toBeTruthy();
+      expect(within(said.box).queryByRole("button", { name: "Troubleshoot" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Restart now" })).toBeTruthy();
     });
   });
 
@@ -1069,7 +1158,7 @@ describe("ConnectionPage — Kleio's link", () => {
 
   /** The card, once the page has read the link. */
   async function card(): Promise<HTMLElement> {
-    await renderPage();
+    await renderAdvanced();
     return screen.findByRole("region", { name: "Kleio's link" });
   }
 
@@ -1079,17 +1168,10 @@ describe("ConnectionPage — Kleio's link", () => {
     return dt.nextElementSibling?.textContent ?? "";
   }
 
-  /**
-   * The switch's words on the desktop: the first sentence in view, the rest
-   * behind the card's More. Read together, they are what the phone shows whole.
-   */
   function switchSaid(box: HTMLElement): string {
-    const now = within(box).getByText("This Mac reaches mac-mini-1 over Tailscale.");
-    const fold = within(box).getByText("More", { selector: "summary" }).closest("details");
-    if (!fold) throw new Error("no More in the link card");
-    expect(fold.open).toBe(false);
-    expect(fold.contains(now)).toBe(false);
-    return `${now.textContent} ${fold.querySelector("p")?.textContent}`;
+    const notice = within(box).getByText(/^This Mac reaches mac-mini-1 over Tailscale/);
+    expect(notice.closest("details")).toBeNull();
+    return notice.textContent ?? "";
   }
 
   /** Opens one of the card's disclosures, as a click on its summary does. */
@@ -1103,27 +1185,27 @@ describe("ConnectionPage — Kleio's link", () => {
     return details;
   }
 
-  it("on the desktop's path, the way through is the link's relay by name, or direct", async () => {
+  it("keeps relay and direct details off the main page", async () => {
     onTheLink();
     await renderPage();
     await verdict();
-    expect(pathNodes()[1]).toEqual(["Relay", "n0's public relay"]);
+    expect(screen.queryByText("Public relay limits")).toBeNull();
     cleanup();
 
     const own = "https://relay.example.com./";
     onTheLink({ relay: own, relayN0: false, pathAddr: own, pathN0: false });
     await renderPage();
     await verdict();
-    expect(pathNodes()[1]).toEqual(["Relay", "relay.example.com"]);
+    expect(screen.queryByText("relay.example.com")).toBeNull();
     cleanup();
 
     onTheLink({ path: "direct", pathAddr: "192.168.4.68:52617", pathN0: false });
     await renderPage();
     await verdict();
-    expect(pathNodes()[1]).toEqual(["Direct", "No relay needed"]);
+    expect(document.querySelector(".cx-route")).toBeNull();
   });
 
-  it("over the link, a host that is silent breaks the path at the host's door", async () => {
+  it("offers troubleshooting rather than a speed test for an unreachable host", async () => {
     noAnswer();
     onTheLink({
       connected: false,
@@ -1134,9 +1216,8 @@ describe("ConnectionPage — Kleio's link", () => {
     });
     await renderPage();
     const { box } = await verdict();
-    expect(pathLegs()).toEqual(["is-up", "is-break-end"]);
-    expect(pathMarks()).toEqual(["is-up", "is-up", "is-down"]);
-    expect(box.querySelector(".cx-leg.is-break-end .cx-gap button")?.textContent).toBe("Fix");
+    expect(within(box).getByRole("button", { name: "Troubleshoot" })).toBeTruthy();
+    expect(within(box).queryByRole("button", { name: /Check connection speed/ })).toBeNull();
   });
 
   it("over the link, slowed is still connected: the way is whole, in words, with nothing to fix", async () => {
@@ -1149,9 +1230,8 @@ describe("ConnectionPage — Kleio's link", () => {
     // Not all is well, so what it means stays in view.
     const detail = within(box).getByText(/^Slowed by the shared relay, to about 1 MB\/s\./);
     expect(detail.classList.contains("sr-only")).toBe(false);
-    expect(pathLegs()).toEqual(["is-up", "is-up"]);
-    expect(pathMarks()).toEqual(["is-up", "is-wait", "is-up"]);
-    expect(within(box).queryByRole("button", { name: "Fix" })).toBeNull();
+    expect(within(box).getByRole("button", { name: /Check connection speed/ })).toBeTruthy();
+    expect(within(box).queryByRole("button", { name: "Troubleshoot" })).toBeNull();
   });
 
   it("keeps what is and isn't encrypted in view, and folds n0's figures", async () => {
@@ -1164,24 +1244,20 @@ describe("ConnectionPage — Kleio's link", () => {
       expect(within(box).getByText(text).closest("details")).toBeNull();
     const fold = within(box).getByText(N0_RELAY_LINE).closest("details");
     expect(fold?.open).toBe(false);
-    expect(fold?.querySelector("summary")?.getAttribute("aria-label")).toBe(
-      "More about Kleio's link",
-    );
+    expect(fold?.querySelector("summary")?.textContent).toBe("Public relay limits");
   });
 
-  it("on the iPhone, folds n0's figures behind the same More", async () => {
+  it("on the iPhone, folds n0's figures under Public relay limits", async () => {
     document.documentElement.classList.add("platform-ios");
     onTheLink();
     const box = await card();
     const fold = within(box).getByText(N0_RELAY_LINE).closest("details");
     expect(fold?.open).toBe(false);
-    expect(fold?.querySelector("summary")?.getAttribute("aria-label")).toBe(
-      "More about Kleio's link",
-    );
+    expect(fold?.querySelector("summary")?.textContent).toBe("Public relay limits");
   });
 
   it("isn't there in a build without the link", async () => {
-    await renderPage();
+    await renderAdvanced();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("kleio_link_status"));
     await act(async () => {});
     expect(screen.queryByRole("region", { name: "Kleio's link" })).toBeNull();
@@ -1191,10 +1267,10 @@ describe("ConnectionPage — Kleio's link", () => {
 
   it("over the link, gives the link's own verdict, and never asks Tailscale", async () => {
     onTheLink();
-    await renderPage();
+    await renderAdvanced();
     const { box, checks } = await verdict();
     expect(within(box).getByRole("heading", { name: "Connected to mac-mini-1" })).toBeTruthy();
-    expect(box.textContent).toContain(
+    expect(box.textContent).not.toContain(
       "Through the relay. n0's public relay is shared and rate-limited, so big files are slower.",
     );
     expect(checks).toEqual([
@@ -1208,12 +1284,7 @@ describe("ConnectionPage — Kleio's link", () => {
     const host = screen.getByRole("region", { name: "Host" });
     expect(fact(host, "Name")).toBe("mac-mini-1.tail0000.ts.net");
     expect(within(host).queryByText("http://link.kleio.invalid")).toBeNull();
-    // The way through is the link's relay, by name; nothing on the path says Tailscale.
-    expect(pathNodes()).toEqual([
-      ["This Mac", "Kleio Desktop"],
-      ["Relay", "n0's public relay"],
-      ["mac-mini-1", "Replies in 38 ms"],
-    ]);
+    expect(document.querySelector(".cx-route")).toBeNull();
   });
 
   it("over the link, a host that doesn't answer is asleep or offline, with the restart for its OS", async () => {
@@ -1334,7 +1405,7 @@ describe("ConnectionPage — Kleio's link", () => {
     expect(fact(box, "Path")).toBe("Direct 192.168.4.68:52617");
     expect(fact(box, "Round trip")).toBe("2 ms");
     expect(fact(box, "Relay")).toBe("n0's public relay euc1-1.relay.n0.iroh.link");
-    const details = open(box, "Details");
+    const details = open(box, "Link history and diagnostics");
     expect(fact(details, "Connected")).toMatch(/^Since /);
     expect(fact(details, "Redials")).toBe("3");
     expect(fact(details, "Last resume")).toBe("340 ms");
@@ -1357,7 +1428,7 @@ describe("ConnectionPage — Kleio's link", () => {
       text: `6ef5181507 +${i}.0s path event ${i + 1}`,
     }));
     onTheLink({ events });
-    const details = open(await card(), "Details");
+    const details = open(await card(), "Link history and diagnostics");
     const scroll = within(details).getByRole("region", { name: "Path events" });
     expect(scroll.getAttribute("tabindex")).toBe("0");
     const shown = within(scroll)
@@ -1368,7 +1439,7 @@ describe("ConnectionPage — Kleio's link", () => {
 
   it("has the events box before the first event, so it moves nothing", async () => {
     onTheLink({ events: [] });
-    const details = open(await card(), "Details");
+    const details = open(await card(), "Link history and diagnostics");
     const scroll = within(details).getByRole("region", { name: "Path events" });
     expect(within(scroll).getByText("None yet.")).toBeTruthy();
   });
@@ -1384,7 +1455,9 @@ describe("ConnectionPage — Kleio's link", () => {
     const box = await card();
     expect(within(box).getByText("Direct", { selector: ".badge" })).toBeTruthy();
     expect(within(box).queryByRole("alert")).toBeNull();
-    expect(within(open(box, "Details")).getByText(text).closest("li")?.className).toBe("");
+    expect(
+      within(open(box, "Link history and diagnostics")).getByText(text).closest("li")?.className,
+    ).toBe("");
   });
 
   it("has no mode switch: the link finds its own path", async () => {
@@ -1405,9 +1478,11 @@ describe("ConnectionPage — Kleio's link", () => {
       refused: "This device was removed from your host. Pair it again to use it.",
       refusal: "revoked",
     });
-    await renderPage();
+    await renderAdvanced();
     const { box } = await verdict();
     expect(within(box).getByRole("heading", { name: "mac-mini-1 removed this Mac" })).toBeTruthy();
+    expect(within(box).getByRole("button", { name: "Pair again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show other devices" })).toBeNull();
     expect(pressFix(box).querySelector(".conn-command code")?.textContent).toBe("kleio-host pair");
     const linkCard = screen.getByRole("region", { name: "Kleio's link" });
     expect(within(linkCard).getByText("Turned away", { selector: ".badge" })).toBeTruthy();
@@ -1791,8 +1866,11 @@ describe("ConnectionPage — relays", () => {
   const OWN = "https://relay.example.com/";
 
   async function relaysCard(): Promise<HTMLElement> {
-    await renderPage();
+    await renderAdvanced();
     const card = screen.getByRole("region", { name: "Relays" });
+    const edit = await within(card).findByText(/^View( and edit)? relays$/);
+    expect(edit.closest("details")?.open).toBe(false);
+    fireEvent.click(edit);
     await within(card).findByRole("list", { name: "Relays, in order" });
     return card;
   }
@@ -1956,7 +2034,7 @@ describe("ConnectionPage — relays", () => {
 
   it("says when the host is too old to change its relays", async () => {
     vi.mocked(relayList).mockRejectedValue(new KleioApiError(404, "not found"));
-    await renderPage();
+    await renderAdvanced();
     const card = screen.getByRole("region", { name: "Relays" });
     expect(
       await within(card).findByText(
@@ -1979,20 +2057,19 @@ describe("ConnectionPage — Always on", () => {
     keepAwake: "off",
   };
 
-  it("follows Host on the desktop, and says a host that stays on does", async () => {
+  it("omits sleep advice for an always-on host", async () => {
     await renderPage();
-    const card = await screen.findByRole("region", { name: "Always on" });
-    expect(
-      await within(card).findByText("Yes. mac-mini-1 stays on, so Kleio can answer any time."),
-    ).toBeTruthy();
-    expect(within(card).queryByRole("listitem")).toBeNull();
-    const regions = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
-    expect(regions.indexOf("Always on")).toBe(regions.indexOf("Host") + 1);
+    expect(getHostInfo).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
+    expect(screen.queryByText(/may sleep/)).toBeNull();
   });
 
   it("gives the steps for the host's OS when it may fall asleep", async () => {
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
+    const summary = screen.getByText("mac-mini-1 may sleep");
+    expect(summary.closest("details")?.open).toBe(false);
+    fireEvent.click(summary);
     expect(
       await within(alwaysOn()).findByText(
         "mac-mini-1 may fall asleep. To keep it on, do this on mac-mini-1 itself:",
@@ -2009,6 +2086,7 @@ describe("ConnectionPage — Always on", () => {
 
   it("says it's checking until the host answers", async () => {
     vi.mocked(getHostInfo).mockReturnValue(new Promise(() => {}));
+    leaveSettingsIntent("connection-always-on");
     await renderPage();
     expect(within(alwaysOn()).getByText("Checking whether mac-mini-1 stays on…")).toBeTruthy();
   });
@@ -2016,118 +2094,123 @@ describe("ConnectionPage — Always on", () => {
   it("can't ask the host: goes by what it last said, else says it couldn't check", async () => {
     vi.mocked(getHostInfo).mockRejectedValue(new KleioApiError(404, "not found"));
     localStorage.setItem("kleio.hostKind", JSON.stringify(SLEEPS.kind));
+    leaveSettingsIntent("connection-always-on");
     await renderPage();
     expect(await within(alwaysOn()).findByRole("img", { name: "May sleep" })).toBeTruthy();
     cleanup();
 
     localStorage.clear();
+    leaveSettingsIntent("connection-always-on");
     await renderPage();
     expect(
       await within(alwaysOn()).findByText("Couldn't check whether mac-mini-1 stays on."),
     ).toBeTruthy();
   });
 
-  it("is on the iPhone too, after Host", async () => {
+  it("offers sleep advice on the iPhone without opening it", async () => {
     document.documentElement.classList.add("platform-ios");
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
+    const summary = screen.getByText("mac-mini-1 may sleep");
+    expect(summary.closest("details")?.open).toBe(false);
+    fireEvent.click(summary);
     expect(await within(alwaysOn()).findByRole("img", { name: "May sleep" })).toBeTruthy();
-    const host = screen.getByRole("region", { name: "Host" });
-    expect(
-      host.compareDocumentPosition(alwaysOn()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it("is absent until this device is paired with a host", async () => {
     remote.status = { active: null, paired: null };
     await renderPage();
-    expect(screen.getByRole("region", { name: "Host" })).toBeTruthy();
+    expect(screen.getByText("Not connected to a host.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
   });
 });
 
-describe("ConnectionPage — the path", () => {
+describe("ConnectionPage — status and connectivity", () => {
   /** Kleio on the host doesn't answer, and nothing replies at all. */
   const silent = (): void => {
     vi.mocked(hostHealth).mockRejectedValue(new Error("request timed out"));
   };
 
-  it("says health once: nothing in the header, and Check again under the verdict line", async () => {
+  it("shows just the host, this device and the protected list at rest", async () => {
     await renderFramed();
     const { box } = await verdict();
     expect(screen.getByTestId("head-status").textContent).toBe("");
-    expect(screen.getByTestId("head-actions").textContent).toBe("");
-    // The phone's map and verdict card aren't drawn.
-    expect(document.querySelector(".conn-map, .conn-verdict")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
-    expect(hostHealth).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      fireEvent.click(within(box).getByRole("button", { name: "Check again" }));
-    });
+    expect(
+      screen
+        .getByRole("button", { name: "Advanced connection settings" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Troubleshoot" })).toBeNull();
+    expect(document.querySelector(".cx-route")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    expect(screen.queryByText("Show pairing QR")).toBeNull();
+    const devices = screen.getByRole("region", { name: "Devices" });
+    expect(within(devices).getByText("mac-mini-1")).toBeTruthy();
+    expect(within(devices).getByText("Laptop")).toBeTruthy();
+    expect(within(box).getByText(/38 ms/)).toBeTruthy();
+    expect(kleio.devices).not.toHaveBeenCalled();
+    expect(kleio.offer).not.toHaveBeenCalled();
+    expect(relayList).not.toHaveBeenCalled();
+    expect(notificationSettings).not.toHaveBeenCalled();
+  });
+
+  it("rechecks actual host latency on demand and ignores another press while busy", async () => {
+    await renderPage();
+    let finish!: (h: KleioApi.HostHealth) => void;
+    vi.mocked(hostHealth).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const speed = screen.getByRole("button", { name: /Check connection speed/ });
+    fireEvent.click(speed);
+    expect(screen.getByText("Testing…")).toBeTruthy();
+    fireEvent.click(speed);
     expect(hostHealth).toHaveBeenCalledTimes(2);
+    await act(async () => finish({ sidecar: "up", devices: 2, latencyMs: 124 }));
+    expect(screen.getByText(/124 ms/)).toBeTruthy();
+    expect(screen.queryByText(/MB\/s/)).toBeNull();
   });
 
-  it("is whole while connected: this Mac, the way through, the host, and one light", async () => {
+  it("quietly checks again when connectivity returns", async () => {
+    silent();
     await renderPage();
-    const { box } = await verdict();
-    expect(box.querySelector(".cx-path, .cx-route")).toBeTruthy();
-    expect(box.classList.contains("is-ok")).toBe(true);
-    expect(pathNodes()).toEqual([
-      ["This Mac", "laptop"],
-      ["Tailscale", "Direct link"],
-      ["mac-mini-1", "Replies in 38 ms"],
-    ]);
-    expect(pathMarks()).toEqual(["is-up", "is-up", "is-up"]);
-    expect(pathLegs()).toEqual(["is-up", "is-up"]);
-    expect(box.querySelectorAll(".cx-light")).toHaveLength(1);
-    expect(within(box).queryByRole("button", { name: "Fix" })).toBeNull();
-    // What all is well means is the path's to show; a screen reader still hears it, and
-    // what was checked, in words.
-    expect(
-      within(box)
-        .getByText(/^Everything's working\./)
-        .classList.contains("sr-only"),
-    ).toBe(true);
-    expect(
-      within(box).getByRole("list", { name: "What was checked" }).classList.contains("sr-only"),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Troubleshoot" })).toBeTruthy();
+    vi.mocked(hostHealth).mockResolvedValue({ sidecar: "up", devices: 2, latencyMs: 25 });
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(screen.getByRole("heading", { name: "Connected to mac-mini-1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
-
-  it("says Tailscale goes through a relay when it does", async () => {
-    vi.mocked(kleio.tailscale).mockResolvedValue(net({ host: { ...MINI, direct: false } }));
+  it("does not offer actions while determining the connection method", async () => {
+    linkRoutes({ kleio_link_status: () => new Promise(() => {}) });
     await renderPage();
-    await verdict();
-    expect(pathNodes()[1]).toEqual(["Tailscale", "Through a relay"]);
+    const box = screen.getByRole("region", { name: "Connection check" });
+    expect(within(box).getByRole("status").textContent).toContain("Checking the connection");
+    expect(within(box).queryByRole("button")).toBeNull();
+    expect(hostHealth).not.toHaveBeenCalled();
   });
 
-  it("marks nothing and moves nothing while it is still checking", async () => {
+  it("shows no old latency or repair actions while waiting on health", async () => {
     vi.mocked(hostHealth).mockReturnValue(new Promise(() => {}));
     await renderPage();
     const box = screen.getByRole("region", { name: "Connection check" });
     expect(within(box).getByText("Checking the connection to mac-mini-1…")).toBeTruthy();
-    expect(pathMarks()).toEqual(["is-unknown", "is-unknown", "is-unknown"]);
-    expect(pathLegs()).toEqual(["is-unknown", "is-unknown"]);
-    expect(box.querySelector(".cx-light")).toBeNull();
-    expect(within(box).getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(
-      true,
-    );
+    expect(within(box).queryByRole("button")).toBeNull();
+    expect(hostHealth).toHaveBeenCalledOnce();
   });
 
-  it("breaks at this Mac's door when Tailscale is off here, with Fix in the gap", async () => {
+  it("explains when Tailscale is off here and offers troubleshooting", async () => {
     silent();
     vi.mocked(kleio.tailscale).mockResolvedValue(
       net({ running: false, backendState: "Stopped", host: null, self: null }),
     );
     await renderPage();
     const { box } = await verdict();
-    expect(box.classList.contains("is-broken")).toBe(true);
-    expect(pathLegs()).toEqual(["is-break-start", "is-unknown"]);
-    expect(pathMarks()).toEqual(["is-down", "is-unknown", "is-unknown"]);
-    const fix = box.querySelector(".cx-leg.is-break-start .cx-gap button");
-    expect(fix).toBe(within(box).getByRole("button", { name: "Fix" }));
-    // The page's one filled button.
-    expect(fix?.classList.contains("btn-primary")).toBe(true);
-    expect(box.querySelector(".cx-light")).toBeNull();
+    expect(box.classList.contains("is-bad")).toBe(true);
+    expect(within(box).getByRole("button", { name: "Troubleshoot" })).toBeTruthy();
     // What is wrong stays in view, in words.
     expect(
       within(box)
@@ -2136,7 +2219,7 @@ describe("ConnectionPage — the path", () => {
     ).toBe(false);
   });
 
-  it("breaks mid-way when the host has dropped off the network", async () => {
+  it("identifies an offline host", async () => {
     silent();
     vi.mocked(kleio.tailscale).mockResolvedValue(
       net({ host: { ...MINI, online: false, direct: false } }),
@@ -2144,21 +2227,17 @@ describe("ConnectionPage — the path", () => {
     await renderPage();
     const { box } = await verdict();
     expect(within(box).getByRole("heading", { name: "mac-mini-1 is offline" })).toBeTruthy();
-    expect(pathLegs()).toEqual(["is-up", "is-break-middle"]);
-    expect(pathMarks()).toEqual(["is-up", "is-down", "is-unknown"]);
-    expect(box.querySelector(".cx-leg.is-break-middle .cx-gap button")?.textContent).toBe("Fix");
+    expect(within(box).getByRole("button", { name: "Troubleshoot" })).toBeTruthy();
+    expect(within(box).queryByRole("button", { name: /Check connection speed/ })).toBeNull();
   });
 
-  it("breaks at the host's door when the host is there and Kleio isn't answering", async () => {
+  it("keeps host restart instructions under troubleshooting", async () => {
     vi.mocked(hostHealth).mockRejectedValue(
       Object.assign(new Error("Bad gateway"), { status: 502 }),
     );
     await renderPage();
     const { box } = await verdict();
-    expect(pathLegs()).toEqual(["is-up", "is-break-end"]);
-    expect(pathMarks()).toEqual(["is-up", "is-up", "is-down"]);
-    expect(pathNodes()[2]).toEqual(["mac-mini-1", "Kleio host"]);
-    expect(box.querySelector(".cx-leg.is-break-end .cx-gap button")?.textContent).toBe("Fix");
+    expect(pressFix(box).querySelector("code")?.textContent).toBe(RESTART_HOST);
   });
 
   it("Fix opens the steps and closes them again, and says which", async () => {
@@ -2167,7 +2246,7 @@ describe("ConnectionPage — the path", () => {
     const { box } = await verdict();
     const steps = pressFix(box);
     expect(within(steps).getAllByRole("listitem").length).toBeGreaterThan(1);
-    const fix = within(box).getByRole("button", { name: "Fix" });
+    const fix = within(box).getByRole("button", { name: "Troubleshoot" });
     fireEvent.click(fix);
     expect(fix.getAttribute("aria-expanded")).toBe("false");
     expect(steps.hidden).toBe(true);
@@ -2178,7 +2257,7 @@ describe("ConnectionPage — the path", () => {
     expect(document.activeElement).toBe(fix);
   });
 
-  it("a restart is waiting, not a fault: its node waits, and Fix is a quiet button", async () => {
+  it("distinguishes restarting from failure and offers a quiet Troubleshoot button", async () => {
     vi.mocked(hostHealth).mockResolvedValue({ sidecar: "stale", devices: 2, latencyMs: 38 });
     await renderPage();
     const { box } = await verdict();
@@ -2186,9 +2265,8 @@ describe("ConnectionPage — the path", () => {
       within(box).getByRole("heading", { name: "Kleio is restarting on mac-mini-1" }),
     ).toBeTruthy();
     expect(box.classList.contains("is-warn")).toBe(true);
-    expect(pathLegs()).toEqual(["is-up", "is-break-end"]);
-    expect(pathMarks()).toEqual(["is-up", "is-up", "is-wait"]);
-    const fix = within(box).getByRole("button", { name: "Fix" });
+    expect(within(box).queryByRole("button", { name: /Check connection speed/ })).toBeNull();
+    const fix = within(box).getByRole("button", { name: "Troubleshoot" });
     expect([fix.classList.contains("btn-primary"), fix.classList.contains("btn-ghost")]).toEqual([
       false,
       true,
@@ -2202,7 +2280,7 @@ describe("ConnectionPage — the path", () => {
     leaveSettingsIntent("connection-fix");
     await renderPage();
     const { box } = await verdict();
-    const fix = within(box).getByRole("button", { name: "Fix" });
+    const fix = within(box).getByRole("button", { name: "Troubleshoot" });
     expect(fix.getAttribute("aria-expanded")).toBe("true");
     const title = within(box).getByRole("heading", { name: "How to fix it" });
     expect(document.activeElement).toBe(title);
@@ -2211,9 +2289,9 @@ describe("ConnectionPage — the path", () => {
     // Opened any other way (the note is read once): closed, and focus isn't moved.
     await renderPage();
     const again = (await verdict()).box;
-    expect(within(again).getByRole("button", { name: "Fix" }).getAttribute("aria-expanded")).toBe(
-      "false",
-    );
+    expect(
+      within(again).getByRole("button", { name: "Troubleshoot" }).getAttribute("aria-expanded"),
+    ).toBe("false");
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -2226,28 +2304,25 @@ describe("ConnectionPage — the path", () => {
     await act(async () => {
       fireEvent.click(within(box).getByRole("button", { name: "Check again" }));
     });
-    expect(within(box).queryByRole("button", { name: "Fix" })).toBeNull();
+    expect(within(box).queryByRole("button", { name: "Troubleshoot" })).toBeNull();
     // Broken again later: the steps wait behind Fix, as on a first visit.
     silent();
     await act(async () => {
-      fireEvent.click(within(box).getByRole("button", { name: "Check again" }));
+      fireEvent.click(within(box).getByRole("button", { name: /Check connection speed/ }));
     });
-    expect(within(box).getByRole("button", { name: "Fix" }).getAttribute("aria-expanded")).toBe(
-      "false",
-    );
+    expect(
+      within(box).getByRole("button", { name: "Troubleshoot" }).getAttribute("aria-expanded"),
+    ).toBe("false");
   });
 
-  it("on the iPhone draws the same path: its own names, nothing in the header, the steps behind Fix", async () => {
+  it("also keeps iPhone repair instructions behind Troubleshoot", async () => {
     document.documentElement.classList.add("platform-ios");
     silent();
     await renderFramed();
     const { box } = await verdict();
-    expect(document.querySelector(".cx-page .cx-path .cx-route")).not.toBeNull();
-    expect(document.querySelector(".conn-map, .conn-verdict")).toBeNull();
-    // The way through is the middle node; the first is this device, by its own name.
-    expect(pathNodes().map(([name]) => name)).toEqual(["This iPhone", "Tailscale", "mac-mini-1"]);
+    expect(document.querySelector(".cx-route")).toBeNull();
+    expect(screen.getByText("This iPhone")).toBeTruthy();
     expect(screen.getByTestId("head-status").textContent).toBe("");
-    expect(screen.getByTestId("head-actions").textContent).toBe("");
     expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
     const steps = pressFix(box);
     expect(within(steps).getByText("Then tap Check again.")).toBeTruthy();
@@ -2276,14 +2351,14 @@ describe("ConnectionPage — Remove", () => {
     vi.mocked(kleio.devices).mockResolvedValue(DEVICES);
     await renderPage();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Show devices" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
     });
     return { remove: removeGroup(), devices: screen.getByRole("region", { name: "Devices" }) };
   }
   const whats = (remove: HTMLElement): (string | null)[] =>
     [...remove.querySelectorAll(".st-danger-what")].map((w) => w.textContent);
 
-  it("is last, and holds Forget host alone until devices are shown", async () => {
+  it("is last, and holds Forget this connection alone until devices are shown", async () => {
     await renderPage();
     const remove = removeGroup();
     expect(whats(remove)).toEqual(["This Mac's pairing with mac-mini-1"]);
@@ -2291,205 +2366,239 @@ describe("ConnectionPage — Remove", () => {
       within(remove)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Forget host…"]);
+    ).toEqual(["Forget this connection…"]);
     expect(document.querySelector(".cx-page")?.lastElementChild).toBe(remove);
   });
 
-  it("holds one Revoke per other device, each with its row's second line", async () => {
-    const { remove, devices } = await shown();
-    const subs = [...devices.querySelectorAll(".conn-device-sub")].map((el) => el.textContent);
-    expect(subs[1]).toBe("Paired 2 h ago");
-    // Two devices of one name are told apart by when they paired or were last active.
-    expect(whats(remove)).toEqual([
-      "This Mac's pairing with mac-mini-1",
-      `iPhone · ${subs[1]}`,
-      `iPhone · ${subs[2]}`,
-    ]);
-    expect(subs[1]).not.toBe(subs[2]);
-    expect(
-      within(remove)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
-    ).toEqual(["Forget host…", "Revoke this device: iPhone", "Revoke this device: iPhone"]);
-    // The rows themselves hold no Revoke, and say where it is.
-    expect(within(devices).queryByRole("button", { name: /Revoke/ })).toBeNull();
-    expect(
-      within(devices).getByText("Revoke a device under Remove, at the end of this page."),
-    ).toBeTruthy();
+  it("refreshes on request, then quietly tracks other admins' changes while unlocked", async () => {
+    vi.useFakeTimers();
+    const { devices } = await shown();
+    const extra = { ...device("extra", "Family Mac", DAY, DAY), online: true };
+    vi.mocked(kleio.devices).mockResolvedValue([...DEVICES, extra]);
+    const refresh = within(devices).getByRole("button", { name: "Refresh devices" });
+    refresh.focus();
+    await act(async () => {
+      fireEvent.click(refresh);
+    });
+    expect(kleio.devices).toHaveBeenLastCalledWith(false);
+    expect(within(devices).getByRole("button", { name: /Family Mac Online/ })).toBeTruthy();
+    expect(document.activeElement).toBe(refresh);
+    vi.mocked(kleio.devices).mockResolvedValue([...DEVICES, { ...extra, online: false }]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(kleio.devices).toHaveBeenLastCalledWith(true);
+    expect(within(devices).getByRole("button", { name: /Family Mac Active 1 d ago/ })).toBeTruthy();
+    expect(within(devices).queryByText("Online")).toBeNull();
+    vi.mocked(kleio.devices).mockRejectedValueOnce({ kind: "locked" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(within(devices).getByRole("button", { name: "Show other devices" })).toBeTruthy();
+    expect(within(devices).queryByText("Family Mac")).toBeNull();
+    const reads = vi.mocked(kleio.devices).mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(kleio.devices).toHaveBeenCalledTimes(reads);
   });
 
-  it("asking moves focus to Keep, for Forget host and for Revoke, and removes nothing", async () => {
-    const { remove } = await shown();
-    fireEvent.click(within(remove).getByRole("button", { name: "Forget host…" }));
+  it("does not resurrect a revoked device when a refresh finishes late", async () => {
+    const { devices } = await shown();
+    let finish!: (list: typeof DEVICES) => void;
+    vi.mocked(kleio.devices).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    vi.mocked(kleio.revoke).mockResolvedValue(DEVICES.filter((d) => d.deviceId !== "p1"));
+    askRevoke(devices);
+    await act(async () => {
+      fireEvent.click(within(devices).getByRole("button", { name: "Revoke" }));
+    });
+    await act(async () => finish(DEVICES));
+    expect(within(devices).getAllByText("iPhone")).toHaveLength(1);
+  });
+
+  it("moves keyboard focus to the first unlocked device, not Forget", async () => {
+    vi.mocked(kleio.devices).mockResolvedValue(DEVICES);
+    await renderPage();
+    const show = screen.getByRole("button", { name: "Show other devices" });
+    show.focus();
+    await act(async () => {
+      fireEvent.click(show);
+    });
+    expect(document.activeElement).toBe(screen.getAllByRole("button", { name: /iPhone/ })[0]);
+  });
+
+  it("keeps the retry focused after a failed unlock and respects focus changes during a retry", async () => {
+    vi.mocked(kleio.devices)
+      .mockRejectedValueOnce(new Error("Cancelled"))
+      .mockResolvedValueOnce(DEVICES);
+    await renderPage();
+    const show = screen.getByRole("button", { name: "Show other devices" });
+    show.focus();
+    await act(async () => {
+      fireEvent.click(show);
+    });
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(document.activeElement).toBe(retry);
+    const pair = screen.getByRole("button", { name: "Pair a device" });
+    await act(async () => {
+      fireEvent.click(retry);
+      pair.focus();
+    });
+    expect(screen.getAllByRole("button", { name: /iPhone/ })).toHaveLength(2);
+    expect(document.activeElement).toBe(pair);
+  });
+
+  it("keeps revocation with the device and tells duplicate names apart", async () => {
+    const { devices, remove } = await shown();
+    const [a, b] = within(devices).getAllByRole("button", { name: /iPhone/ });
+    expect(a?.textContent).toContain("Paired 2 h ago");
+    expect(b?.textContent).toContain("Active 1 d ago");
+    expect(whats(remove)).toEqual(["This Mac's pairing with mac-mini-1"]);
+    expect(within(devices).queryByRole("button", { name: /Revoke/ })).toBeNull();
+    fireEvent.click(b!);
+    fireEvent.click(within(devices).getByRole("button", { name: /Revoke this/ }));
+    expect(document.activeElement?.textContent).toBe("Keep");
+    fireEvent.click(within(devices).getByRole("button", { name: "Keep" }));
+    expect(kleio.revoke).not.toHaveBeenCalled();
+  });
+  function askRevoke(devices: HTMLElement): void {
+    const [first] = within(devices).getAllByRole("button", { name: /iPhone/ });
+    if (!first) throw new Error("No iPhone");
+    fireEvent.click(first);
+    fireEvent.click(within(devices).getByRole("button", { name: "Revoke this device: iPhone" }));
+  }
+  it("asking moves focus to Keep, for Forget this connection and for Revoke, and removes nothing", async () => {
+    const { remove, devices } = await shown();
+    fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
     const keepHost = within(remove).getByRole("button", { name: "Keep" });
     expect(document.activeElement).toBe(keepHost);
     fireEvent.click(keepHost);
 
-    const [first] = within(remove).getAllByRole("button", { name: "Revoke this device: iPhone" });
-    if (!first) throw new Error("no Revoke");
-    fireEvent.click(first);
-    expect(document.activeElement).toBe(within(remove).getByRole("button", { name: "Keep" }));
-    expect(within(remove).getByText("It's cut off straight away.")).toBeTruthy();
+    askRevoke(devices);
+    expect(document.activeElement).toBe(within(devices).getByRole("button", { name: "Keep" }));
+    expect(within(devices).getByText("It's cut off straight away.")).toBeTruthy();
     expect(kleio.forget).not.toHaveBeenCalled();
     expect(kleio.revoke).not.toHaveBeenCalled();
   });
 
-  it("after a revoke, focus goes to the next device's item, and to Devices after the last", async () => {
-    const { remove } = await shown();
-    const revokeFirst = async (): Promise<void> => {
-      const [first] = within(remove).getAllByRole("button", { name: "Revoke this device: iPhone" });
-      if (!first) throw new Error("no Revoke");
-      fireEvent.click(first);
+  it("after a revoke focuses the next device, then Devices", async () => {
+    const { devices } = await shown();
+    const revokeFirst = async () => {
+      askRevoke(devices);
       await act(async () => {
-        fireEvent.click(within(remove).getByRole("button", { name: "Revoke" }));
+        fireEvent.click(within(devices).getByRole("button", { name: "Revoke" }));
       });
     };
     vi.mocked(kleio.revoke).mockResolvedValue([DEVICES[0], DEVICES[2]] as typeof DEVICES);
     await revokeFirst();
     expect(kleio.revoke).toHaveBeenLastCalledWith("p1");
-    expect(whats(remove)).toHaveLength(2);
-    expect(document.activeElement).toBe(
-      within(remove).getByRole("button", { name: "Revoke this device: iPhone" }),
-    );
-
+    expect(document.activeElement).toBe(within(devices).getByRole("button", { name: /iPhone/ }));
     vi.mocked(kleio.revoke).mockResolvedValue([DEVICES[0]] as typeof DEVICES);
     await revokeFirst();
     expect(kleio.revoke).toHaveBeenLastCalledWith("p2");
-    expect(whats(remove)).toEqual(["This Mac's pairing with mac-mini-1"]);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Devices" }));
   });
-
-  it("says why under Remove when the host won't revoke, and keeps the device", async () => {
-    const { remove } = await shown();
+  it("keeps a failed revocation by the selected device", async () => {
+    const { devices } = await shown();
     vi.mocked(kleio.revoke).mockRejectedValue(new Error("the host turned it away"));
-    const [first] = within(remove).getAllByRole("button", { name: "Revoke this device: iPhone" });
-    if (!first) throw new Error("no Revoke");
-    fireEvent.click(first);
+    askRevoke(devices);
     await act(async () => {
-      fireEvent.click(within(remove).getByRole("button", { name: "Revoke" }));
+      fireEvent.click(within(devices).getByRole("button", { name: "Revoke" }));
     });
-    expect(within(remove).getByRole("alert").textContent).toMatch(/the host turned it away/);
-    expect(whats(remove)).toHaveLength(3);
+    expect(within(devices).getByRole("alert").textContent).toContain("the host turned it away");
+    expect(within(devices).getAllByText("iPhone")).toHaveLength(2);
     expect(toast).not.toHaveBeenCalled();
   });
-
   it("offers a device that isn't an admin no Revoke", async () => {
     const active = BY_ADDRESS.active;
     if (active === null) throw new Error("BY_ADDRESS has a pairing");
     remote.status = { ...BY_ADDRESS, active: { ...active, admin: false } };
     await renderPage();
     expect(whats(removeGroup())).toEqual(["This Mac's pairing with mac-mini-1"]);
-    expect(screen.queryByRole("button", { name: "Show devices" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show other devices" })).toBeNull();
   });
 
-  it("on the iPhone, Forget host and each Revoke wait under Remove, and its own row says This iPhone", async () => {
+  it("on iPhone the local device can only forget its own pairing", async () => {
     document.documentElement.classList.add("platform-ios");
-    const { remove, devices } = await shown();
-    expect(whats(remove)).toHaveLength(3);
-    expect(whats(remove)[0]).toBe("This iPhone's pairing with mac-mini-1");
-    expect(
-      within(remove)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
-    ).toEqual(["Forget host…", "Revoke this device: iPhone", "Revoke this device: iPhone"]);
-    expect(within(devices).queryByRole("button", { name: /Revoke/ })).toBeNull();
-    expect(
-      within(devices).getByText("Revoke a device under Remove, at the end of this page."),
-    ).toBeTruthy();
+    const { devices, remove } = await shown();
+    expect(whats(remove)).toEqual(["This iPhone's pairing with mac-mini-1"]);
+    expect(within(devices).queryByRole("button", { name: /Laptop|Revoke/ })).toBeNull();
+    expect(within(remove).getByRole("button", { name: "Forget this connection…" })).toBeTruthy();
     expect(within(devices).getByText("This iPhone")).toBeTruthy();
     expect(within(devices).queryByText("This Mac")).toBeNull();
   });
 });
 
 describe("ConnectionPage — what it folds", () => {
-  /** A section's fold: its More, named for it. */
-  function more(name: string): HTMLDetailsElement {
-    const region = screen.getByRole("region", { name });
-    const summary = within(region).getByText("More", { selector: "summary" });
-    expect(summary.getAttribute("aria-label")).toBe(`More about ${name}`);
-    const fold = summary.closest("details");
-    if (!fold) throw new Error(`no fold in ${name}`);
-    expect(fold.open).toBe(false);
-    return fold;
-  }
-
-  it("keeps every sentence about encryption, Apple and the open internet outside every fold", async () => {
+  it("opens pairing only on request and leaves the list locked", async () => {
     await renderPage();
-    await verdict();
-    for (const text of [
-      "The private network between your devices. Nothing is open to the internet.",
-      "iPhone notifications and Live Activities come through Apple, so they aren't end-to-end encrypted like your chats.",
-      // What the switch does.
-      "They quote the start of a reply, question or error, and some questions can be answered from the lock screen.",
-      "You'll get a one-time code that works for a few minutes. It pairs the device; it never shares a password.",
-    ])
-      expect((await screen.findByText(text)).closest("details")).toBeNull();
+    const card = openPair();
+    expect(within(card).getByText(/choose Copy pairing text/)).toBeTruthy();
+    expect(within(card).getByText(/one-time code/)).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+    expect(kleio.offer).not.toHaveBeenCalled();
+    expect(kleio.devices).not.toHaveBeenCalled();
   });
-
-  it("folds each section's later sentences behind a More named for it, with no sentence reworded", async () => {
-    await renderPage();
-    await verdict();
-    for (const [name, lead, rest] of [
-      [
-        "Host",
-        "Kleio's brain lives here.",
-        "Chats, specialists and code all run on it, so they keep going when this device sleeps.",
-      ],
-      [
-        "Relays",
-        "Your devices find this host through these, in order.",
-        "n0's are free and shared, and slow big downloads to about 1 MB/s. A relay of your own is faster.",
-      ],
-      [
-        "Pair a device",
-        "Pair another iPhone or Mac with your host.",
-        "An iPhone scans the QR code, and a Mac pastes its pairing text.",
-      ],
-      [
-        "Devices",
-        "Everything paired with your host.",
-        "New marks a device paired this week. Revoke one and it's cut off straight away.",
-      ],
-    ] as const) {
-      const region = await screen.findByRole("region", { name });
-      const fold = more(name);
-      expect(within(region).getByText(lead).closest("details")).toBeNull();
-      expect(fold.querySelector("p")?.textContent).toBe(rest);
+  it("scrolls advanced settings inside the pane without scrolling away the header", async () => {
+    await renderFramed();
+    const pane = screen
+      .getByRole("region", { name: "Devices" })
+      .closest<HTMLElement>(".settings-scroll");
+    if (!pane) throw new Error("No settings pane");
+    pane.scrollTop = 30;
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 80, 660, 600));
+    const rect = vi
+      .spyOn(HTMLHeadingElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 500, 300, 20));
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Advanced connection settings" }));
+      });
+      expect(pane.scrollTop).toBeGreaterThan(400);
+      expect(pane.scrollTop).toBeLessThan(450);
+    } finally {
+      rect.mockRestore();
     }
   });
 
+  it("returns focus to the header and hides diagnostics on Done", async () => {
+    await renderAdvanced();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Advanced connection settings" }),
+    );
+    expect(screen.getByText(/Nothing is open to the internet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Advanced connection settings" }),
+    );
+    expect(screen.queryByRole("region", { name: "Tailscale" })).toBeNull();
+  });
   it("puts Tailscale's facts under Details, and leaves what Tailscale says in view", async () => {
     vi.mocked(kleio.tailscale).mockResolvedValue(net({ health: ["Key expires in 5 days."] }));
-    await renderPage();
+    await renderAdvanced();
     await verdict();
     const ts = screen.getByRole("region", { name: "Tailscale" });
-    const details = within(ts).getByText("Details", { selector: "summary" }).closest("details");
+    const details = within(ts)
+      .getByText("Tailscale account and addresses", { selector: "summary" })
+      .closest("details");
     expect(details?.open).toBe(false);
     expect(details?.contains(within(ts).getByText("me@example.com"))).toBe(true);
     expect(within(ts).getByText("Key expires in 5 days.").closest("details")).toBeNull();
   });
 
-  it("on the iPhone, folds the same sentences behind More", async () => {
+  it("also keeps host addresses folded on iPhone", async () => {
     document.documentElement.classList.add("platform-ios");
-    await renderPage();
+    await renderAdvanced();
     await verdict();
-    for (const [name, lead, rest] of [
-      [
-        "Host",
-        "Kleio's brain lives here.",
-        "Chats, specialists and code all run on it, so they keep going when this device sleeps.",
-      ],
-      [
-        "Devices",
-        "Everything paired with your host.",
-        "New marks a device paired this week. Revoke one and it's cut off straight away.",
-      ],
-    ] as const) {
-      const region = await screen.findByRole("region", { name });
-      const fold = more(name);
-      expect(within(region).getByText(lead).closest("details")).toBeNull();
-      expect(fold.querySelector("p")?.textContent).toBe(rest);
-    }
+    expect(screen.getByText("Address", { selector: "dt" }).closest("details")?.open).toBe(false);
+    expect(screen.queryByText(/scan the QR code. For a Mac/)).toBeNull();
   });
 });
 
@@ -2519,7 +2628,7 @@ describe("ConnectionPage — from Overview", () => {
     scrollIntoView.mockClear();
 
     await renderPage();
-    await screen.findByRole("region", { name: "Always on" });
+    expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(document.body);
   });

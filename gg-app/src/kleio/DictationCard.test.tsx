@@ -389,6 +389,9 @@ describe("DictationCard as a section", () => {
     await wait();
     const bar = screen.getByRole("progressbar", { name: "Downloading the speech model…" });
     expect(bar.getAttribute("aria-valuetext")).toBe("37 of 139 MB");
+    expect(within(card()).getByText("26%").closest("[role=status]")).toBeNull();
+    expect(bar.getAttribute("aria-valuenow")).toBe("26");
+    expect(announced()).toBe("Downloading the speech model.");
     expect(
       within(card()).getByText("You can leave this page; your host keeps downloading."),
     ).toBeTruthy();

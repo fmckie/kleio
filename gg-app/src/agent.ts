@@ -2397,11 +2397,15 @@ export interface SteroidsStatus {
   error?: string;
 }
 
+export async function readSteroidsStatus(): Promise<SteroidsStatus> {
+  await waitForReady();
+  return invoke<SteroidsStatus>("agent_steroids_status");
+}
+
 /** Probe the `steroids` CLI. Never throws — an unreachable sidecar reads as "not installed". */
 export async function getSteroidsStatus(): Promise<SteroidsStatus> {
   try {
-    await waitForReady();
-    return await invoke<SteroidsStatus>("agent_steroids_status");
+    return await readSteroidsStatus();
   } catch (e) {
     await logError(`agent_steroids_status failed: ${String(e)}`);
     return { installed: false, connected: false };
@@ -2455,13 +2459,17 @@ export interface AddMcpResult {
 /** List configured MCP servers with live connection status + tool counts.
  *  `cwd` scopes the project servers to a specific project path (global servers
  *  always show); omit for the window's current project. */
+export async function readMcpServers(cwd?: string): Promise<McpServerRow[]> {
+  await waitForReady();
+  const res = await invoke<{ servers: McpServerRow[] }>("agent_mcp_list", {
+    cwd: cwd ?? null,
+  });
+  return res.servers ?? [];
+}
+
 export async function listMcpServers(cwd?: string): Promise<McpServerRow[]> {
   try {
-    await waitForReady();
-    const res = await invoke<{ servers: McpServerRow[] }>("agent_mcp_list", {
-      cwd: cwd ?? null,
-    });
-    return res.servers ?? [];
+    return await readMcpServers(cwd);
   } catch (e) {
     await logError(`agent_mcp_list failed: ${String(e)}`);
     return [];

@@ -5,7 +5,7 @@ import type { AddMcpResult, McpServerRow, SidecarEvent } from "../agent";
 
 const listeners = vi.hoisted(() => new Set<(e: SidecarEvent) => void>());
 vi.mock("../agent", () => ({
-  listMcpServers: vi.fn(),
+  readMcpServers: vi.fn(),
   addMcpServer: vi.fn(),
   removeMcpServer: vi.fn(),
   loginMcpServer: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("../toast", () => ({ toast: vi.fn() }));
 
 import {
   addMcpServer,
-  listMcpServers,
+  readMcpServers,
   listProjects,
   loginMcpServer,
   openUrl,
@@ -28,7 +28,7 @@ import {
 } from "../agent";
 import { toast } from "../toast";
 import { leaveSettingsIntent, takeSettingsIntent } from "./settingsIntent";
-import { MAX_TICKS, ToolsPage, heldBack, serverShortForm } from "./ToolsPage";
+import { ToolsPage, heldBack, serverShortForm } from "./ToolsPage";
 
 function server(name: string, over: Partial<McpServerRow> = {}): McpServerRow {
   return {
@@ -92,7 +92,7 @@ function emit(type: string, data: Record<string, unknown>): void {
 
 beforeEach(() => {
   takeSettingsIntent();
-  vi.mocked(listMcpServers).mockResolvedValue([SEARCH, FILES]);
+  vi.mocked(readMcpServers).mockResolvedValue([SEARCH, FILES]);
   vi.mocked(listProjects).mockResolvedValue([
     { name: "example-app", path: "/work/example-app", lastActiveDisplay: "", sources: [] },
   ]);
@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 async function renderPage(servers?: McpServerRow[]): Promise<void> {
-  if (servers) vi.mocked(listMcpServers).mockResolvedValue(servers);
+  if (servers) vi.mocked(readMcpServers).mockResolvedValue(servers);
   await act(async () => {
     render(<ToolsPage />);
   });
@@ -112,7 +112,6 @@ async function renderPage(servers?: McpServerRow[]): Promise<void> {
 
 const row = (name: string): HTMLElement =>
   document.querySelector<HTMLElement>(`.tl-row[data-server="${name}"]`) as HTMLElement;
-const ticks = (name: string): number => row(name).querySelectorAll(".tl-tick").length;
 const field = (): HTMLInputElement =>
   screen.getByLabelText<HTMLInputElement>("Server's add command");
 const addButton = (): HTMLButtonElement =>
@@ -120,20 +119,25 @@ const addButton = (): HTMLButtonElement =>
 const removeGroup = (): HTMLElement => screen.getByRole("region", { name: "Remove" });
 
 async function chooseProject(path: string): Promise<void> {
-  fireEvent.click(screen.getByRole("button", { name: "Project" }));
+  fireEvent.click(screen.getByRole("button", { name: "One project" }));
   await act(async () => {
     fireEvent.change(screen.getByLabelText("Project path"), { target: { value: path } });
+    fireEvent.click(screen.getByRole("button", { name: "Use folder" }));
   });
 }
 
 describe("ToolsPage's words", () => {
   it("says what a server is and what to paste, and never names a modal", async () => {
     await renderPage();
-    expect(screen.getByRole("heading", { name: "Servers" })).toBeTruthy();
-    expect(screen.getByText("An MCP server gives your agents extra tools.")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: "Add a server" })).toHaveLength(1);
     expect(
       screen.getByText(
-        "Paste the server's add command. It's saved to every session, and loads after Kleio restarts.",
+        "Tool servers give Kleio extra actions. To connect an account like Gmail, use Apps.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Paste the MCP add command from a server you trust. Its tools load after Kleio restarts.",
       ),
     ).toBeTruthy();
     expect(field().placeholder).toBe(
@@ -144,13 +148,11 @@ describe("ToolsPage's words", () => {
 
   it("says so while it reads, and when there are none", async () => {
     let done: (rows: McpServerRow[]) => void = () => {};
-    vi.mocked(listMcpServers).mockReturnValue(new Promise((r) => (done = r)));
+    vi.mocked(readMcpServers).mockReturnValue(new Promise((r) => (done = r)));
     await renderPage();
-    expect(screen.getByText("Reading your MCP config…")).toBeTruthy();
+    expect(screen.getByText("Checking tool servers…")).toBeTruthy();
     await act(async () => done([]));
-    expect(
-      screen.getByText("No servers yet. Add one below, and its tools appear here."),
-    ).toBeTruthy();
+    expect(screen.getByText("No servers yet.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Remove" })).toBeNull();
   });
 });
@@ -160,28 +162,26 @@ describe("ToolsPage's scope", () => {
     await renderPage([SEARCH, REPO]);
     expect(row("search")).not.toBeNull();
     expect(row("repo-docs")).toBeNull();
-    expect(screen.getByRole("button", { name: "Global" }).getAttribute("aria-pressed")).toBe(
+    expect(screen.getByRole("button", { name: "All projects" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
     expect(screen.queryByLabelText("Project path")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Project" }));
-    expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe(
+    fireEvent.click(screen.getByRole("button", { name: "One project" }));
+    expect(screen.getByRole("button", { name: "One project" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
     expect(row("search")).toBeNull();
     expect(row("repo-docs")).not.toBeNull();
-    expect(within(removeGroup()).queryByText("search")).toBeNull();
-    expect(
-      screen.getByText(/It's saved to this project, and loads after Kleio restarts\./),
-    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Remove" })).toBeNull();
+    expect(screen.getByText(/also trusts every other server in this project/)).toBeTruthy();
   });
 
   it("offers the project's path under Project, and reads the list again with it", async () => {
     await renderPage();
-    expect(listMcpServers).toHaveBeenLastCalledWith(undefined);
+    expect(readMcpServers).toHaveBeenLastCalledWith(undefined);
     await chooseProject("/work/example-app");
-    expect(listMcpServers).toHaveBeenLastCalledWith("/work/example-app");
+    expect(readMcpServers).toHaveBeenLastCalledWith("/work/example-app");
     const options = [...document.querySelectorAll("datalist option")];
     expect(options.map((o) => o.getAttribute("value"))).toEqual(["/work/example-app"]);
     expect(screen.getByLabelText("Project path").getAttribute("list")).toBe(
@@ -192,12 +192,12 @@ describe("ToolsPage's scope", () => {
   it("checks again with the folder the list was read with, keeping the rows meanwhile", async () => {
     await renderPage([SEARCH, REPO]);
     await chooseProject("/work/example-app");
-    const calls = vi.mocked(listMcpServers).mock.calls.length;
+    const calls = vi.mocked(readMcpServers).mock.calls.length;
     let done: (rows: McpServerRow[]) => void = () => {};
-    vi.mocked(listMcpServers).mockReturnValue(new Promise((r) => (done = r)));
+    vi.mocked(readMcpServers).mockReturnValue(new Promise((r) => (done = r)));
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-    expect(vi.mocked(listMcpServers).mock.calls.length).toBe(calls + 1);
-    expect(listMcpServers).toHaveBeenLastCalledWith("/work/example-app");
+    expect(vi.mocked(readMcpServers).mock.calls.length).toBe(calls + 1);
+    expect(readMcpServers).toHaveBeenLastCalledWith("/work/example-app");
     // Still there while it reads.
     expect(row("repo-docs")).not.toBeNull();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(
@@ -209,45 +209,25 @@ describe("ToolsPage's scope", () => {
 });
 
 describe("ToolsPage's rows", () => {
-  it("draws a tick for each tool, and counts those past the most it draws", async () => {
+  it("gives exact counts even for a very large set", async () => {
     await renderPage([
       server("one", { toolCount: 1 }),
       FILES,
       server("everything", { toolCount: 412 }),
     ]);
-    expect(ticks("one")).toBe(1);
-    expect(ticks("files")).toBe(11);
-    expect(ticks("everything")).toBe(MAX_TICKS);
-    expect(row("everything").querySelector(".tl-more")?.textContent).toBe("+292");
-    expect(row("files").querySelector(".tl-more")).toBeNull();
-    // The count beside them is always the true number.
-    expect(row("everything").querySelector(".tl-count")?.textContent).toBe("412");
-    expect(within(row("everything")).getByRole("img", { name: "412 tools" })).toBeTruthy();
-    expect(within(row("one")).getByRole("img", { name: "1 tool" })).toBeTruthy();
-    expect(
-      screen.getByText("Each tick is a tool your agents can call: 424 tools in all."),
-    ).toBeTruthy();
+    expect(within(row("one")).getByText("1 tool")).toBeTruthy();
+    expect(within(row("files")).getByText("11 tools")).toBeTruthy();
+    expect(within(row("everything")).getByText("412 tools")).toBeTruthy();
+    expect(screen.getByText("424 tools in all.")).toBeTruthy();
   });
-
-  it("gives a server that didn't load a stub and says which kind in words", async () => {
+  it("explains unloaded servers without suggesting zero tools loaded successfully", async () => {
     await renderPage([NOTION, AIRTABLE, PAD]);
-    for (const [name, words] of [
-      ["notion", "needs sign-in"],
-      ["airtable", "failed"],
-      ["left-pad-mcp", "held back"],
-    ] as const) {
-      expect(ticks(name)).toBe(4);
-      expect(row(name).querySelector(".tl-tick-run")).not.toBeNull();
-      expect(row(name).querySelector(".tl-count")?.textContent).toBe(words);
-      expect(
-        within(row(name)).getByRole("img", { name: `No tools loaded: ${words}` }),
-      ).toBeTruthy();
-    }
-    // No ticks to explain: the caption says what that means instead of "0 tools in all".
+    expect(within(row("notion")).getByText("needs sign-in")).toBeTruthy();
+    expect(within(row("airtable")).getByText("failed")).toBeTruthy();
+    expect(within(row("left-pad-mcp")).getByText("held back")).toBeTruthy();
     expect(
       screen.getByText("None of these servers has loaded, so your agents have no tools from them."),
     ).toBeTruthy();
-    expect(screen.queryByText(/Each tick is a tool/)).toBeNull();
     expect(row("notion").className).toContain("is-auth");
     expect(row("airtable").className).toContain("is-failed");
     expect(row("left-pad-mcp").className).toContain("is-held");
@@ -282,8 +262,9 @@ describe("ToolsPage's rows", () => {
     const shown = document.querySelector(".tl-page")?.textContent ?? "";
     for (const secret of ["made-up", "api_key", "--api-key", "/v1/", "server.js", "user:"])
       expect(shown).not.toContain(secret);
-    // The whole text is the name's tooltip, as it always was.
-    expect(within(row("down")).getByText("down").getAttribute("title")).toBe(KEYED_ADDRESS);
+    for (const value of [KEYED_COMMAND, KEYED_ADDRESS])
+      expect(document.body.innerHTML).not.toContain(value);
+    expect(row("down").querySelector("[title]")).toBeNull();
   });
 
   it("keeps the notes: why a server failed, and the tools the guard hid", async () => {
@@ -304,9 +285,8 @@ describe("ToolsPage's rows", () => {
       'MCP tool "t3" hidden: it tells the model to ignore rules.',
       "and 2 more hidden",
     ]);
-    // Still working: its mark and its ticks are a working server's.
     expect(row("search").className).toContain("is-ok");
-    expect(ticks("search")).toBe(3);
+    expect(within(row("search")).getByText("3 tools")).toBeTruthy();
     // Only the first line of a long error.
     const why = within(row("airtable")).getByRole("list", { name: "Notes for airtable" });
     expect(
@@ -339,14 +319,14 @@ describe("ToolsPage's sign-in", () => {
     expect(openUrl).toHaveBeenCalledWith("https://auth.example/start");
     expect(toast).toHaveBeenCalledWith('Opening your browser to sign in to "notion"…', "info");
 
-    const reads = vi.mocked(listMcpServers).mock.calls.length;
-    vi.mocked(listMcpServers).mockResolvedValue([SEARCH, server("notion", { toolCount: 9 })]);
+    const reads = vi.mocked(readMcpServers).mock.calls.length;
+    vi.mocked(readMcpServers).mockResolvedValue([SEARCH, server("notion", { toolCount: 9 })]);
     await act(async () => {
       emit("mcp_auth_done", { name: "notion", toolCount: 9 });
     });
     expect(toast).toHaveBeenCalledWith('Signed in to "notion" — 9 tools.', "success");
-    expect(vi.mocked(listMcpServers).mock.calls.length).toBe(reads + 1);
-    expect(ticks("notion")).toBe(9);
+    expect(vi.mocked(readMcpServers).mock.calls.length).toBe(reads + 1);
+    expect(within(row("notion")).getByText("9 tools")).toBeTruthy();
     expect(within(row("notion")).queryByRole("button")).toBeNull();
   });
 
@@ -358,6 +338,23 @@ describe("ToolsPage's sign-in", () => {
       fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     });
     expect(loginMcpServer).toHaveBeenCalledWith("notion", "project", "/work/example-app");
+  });
+
+  it("ignores an old login rejection after its event and a folder change", async () => {
+    let fail!: (e: Error) => void;
+    vi.mocked(loginMcpServer).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await renderPage([{ ...NOTION, scope: "project" }]);
+    await chooseProject("/old");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    emit("mcp_auth_error", { name: "notion", message: "cancelled" });
+    await chooseProject("/new");
+    await act(async () => fail(new Error("old response")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(readMcpServers).toHaveBeenLastCalledWith("/new");
   });
 
   it("says why a login failed or couldn't start, and offers Sign in again", async () => {
@@ -399,6 +396,8 @@ describe("ToolsPage's Fix", () => {
     const items = within(steps as HTMLElement).getAllByRole("listitem");
     expect(items).toHaveLength(3);
     expect(items[0]?.textContent).toContain("Run its command in Terminal to see why it stops.");
+    expect(document.body.innerHTML).not.toContain(KEYED_COMMAND);
+    fireEvent.click(within(row("airtable")).getByRole("button", { name: "Show command" }));
     // Only now is the whole command on the page.
     expect(items[0]?.querySelector("code")?.textContent).toBe(KEYED_COMMAND);
     expect(items[1]?.textContent).toBe("Fix what it reports there.");
@@ -419,6 +418,8 @@ describe("ToolsPage's Fix", () => {
     const steps = [...row("down").querySelectorAll(".tl-steps > li")];
     expect(steps).toHaveLength(3);
     expect(steps[0]?.textContent).toContain("Check this address opens and the server is up.");
+    expect(document.body.innerHTML).not.toContain(KEYED_ADDRESS);
+    fireEvent.click(within(row("down")).getByRole("button", { name: "Show address" }));
     expect(steps[0]?.querySelector("code")?.textContent).toBe(KEYED_ADDRESS);
     await act(async () => {
       fireEvent.click(within(row("down")).getByRole("button", { name: "Copy" }));
@@ -450,7 +451,7 @@ describe("ToolsPage's held-back servers", () => {
 
   it("offers a project that isn't trusted no Fix and no command, and says what to do", async () => {
     await renderPage([REPO]);
-    fireEvent.click(screen.getByRole("button", { name: "Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "One project" }));
     const r = row("repo-docs");
     expect(within(r).queryByRole("button")).toBeNull();
     expect(
@@ -458,7 +459,7 @@ describe("ToolsPage's held-back servers", () => {
     ).toBeTruthy();
     expect(
       within(r).getByText(
-        "If you trust this project, add one of its servers again below, with Project chosen.",
+        "If you trust this project, add one of its servers again below, with One project chosen.",
       ),
     ).toBeTruthy();
     expect(r.textContent).not.toMatch(/MCP modal|repo-controlled|docs\.js|made-up/);
@@ -506,15 +507,15 @@ describe("ToolsPage's Add", () => {
     expect(addButton().disabled).toBe(true);
     fireEvent.change(field(), { target: { value: `  ${LINE}  ` } });
     expect(addButton().disabled).toBe(false);
-    const reads = vi.mocked(listMcpServers).mock.calls.length;
+    const reads = vi.mocked(readMcpServers).mock.calls.length;
     await act(async () => {
       fireEvent.click(addButton());
     });
     expect(addMcpServer).toHaveBeenCalledExactlyOnceWith(LINE, "global", undefined);
     expect(toast).toHaveBeenCalledWith('Added "linear" — 14 tools.', "success");
     expect(field().value).toBe("");
-    expect(vi.mocked(listMcpServers).mock.calls.length).toBe(reads + 1);
-    expect(listMcpServers).toHaveBeenLastCalledWith(undefined);
+    expect(vi.mocked(readMcpServers).mock.calls.length).toBe(reads + 1);
+    expect(readMcpServers).toHaveBeenLastCalledWith(undefined);
   });
 
   it("adds on Enter, to the chosen project", async () => {
@@ -530,7 +531,7 @@ describe("ToolsPage's Add", () => {
     });
     expect(addMcpServer).toHaveBeenCalledExactlyOnceWith(LINE, "project", "/work/example-app");
     expect(toast).toHaveBeenCalledWith('Added "linear". Click "Sign in" to connect.', "info");
-    expect(listMcpServers).toHaveBeenLastCalledWith("/work/example-app");
+    expect(readMcpServers).toHaveBeenLastCalledWith("/work/example-app");
   });
 
   it("says when a server was saved but didn't connect, and why an add failed", async () => {
@@ -540,6 +541,7 @@ describe("ToolsPage's Add", () => {
     await act(async () => {
       fireEvent.click(addButton());
     });
+    expect(screen.getByRole("status").textContent).toContain("not connected: HTTP 503");
     expect(toast).toHaveBeenCalledWith('Saved "linear" (not connected: HTTP 503).', "warning");
 
     vi.mocked(addMcpServer).mockRejectedValue(new Error("Expected: claude mcp add …"));
@@ -554,7 +556,7 @@ describe("ToolsPage's Add", () => {
 
   it("warns under Project with no path, and adds nothing", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "One project" }));
     fireEvent.change(field(), { target: { value: LINE } });
     await act(async () => {
       fireEvent.click(addButton());
@@ -608,7 +610,7 @@ describe("ToolsPage's Remove", () => {
     expect(document.activeElement).toBe(ask("files"));
 
     fireEvent.click(ask("files"));
-    vi.mocked(listMcpServers).mockResolvedValue([SEARCH, NOTION]);
+    vi.mocked(readMcpServers).mockResolvedValue([SEARCH, NOTION]);
     await act(async () => {
       fireEvent.click(confirm());
     });
@@ -623,7 +625,7 @@ describe("ToolsPage's Remove", () => {
     vi.mocked(removeMcpServer).mockResolvedValue({ removed: true });
     await renderPage([SEARCH]);
     fireEvent.click(ask("search"));
-    vi.mocked(listMcpServers).mockResolvedValue([]);
+    vi.mocked(readMcpServers).mockResolvedValue([]);
     await act(async () => {
       fireEvent.click(confirm());
     });
@@ -650,7 +652,7 @@ describe("ToolsPage's Remove", () => {
       "project",
       "/work/example-app",
     );
-    expect(listMcpServers).toHaveBeenLastCalledWith("/work/example-app");
+    expect(readMcpServers).toHaveBeenLastCalledWith("/work/example-app");
   });
 
   it("says when nothing was removed, and keeps the server", async () => {
@@ -673,20 +675,20 @@ describe("ToolsPage's Remove", () => {
 });
 
 describe("ToolsPage, arriving from Overview's Fix", () => {
-  it("opens the first failed server's steps and puts focus on them, once", async () => {
+  it("focuses the first Fix once without disclosing its command", async () => {
     leaveSettingsIntent("tools-fix");
     await renderPage([SEARCH, NOTION, PAD, AIRTABLE, DOWN]);
     const button = within(row("airtable")).getByRole("button", { name: "Fix airtable" });
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(row("airtable")).getByRole("heading", { name: "How to fix it" }),
-      ),
-    );
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button);
+    expect(document.body.innerHTML).not.toContain(KEYED_COMMAND);
     expect(
       within(row("down")).getByRole("button", { name: "Fix down" }).getAttribute("aria-expanded"),
     ).toBe("false");
-    // The note is gone, and closing stays closed through the next read.
+    fireEvent.click(button);
+    expect(row("airtable").textContent).not.toContain(KEYED_COMMAND);
+    fireEvent.click(within(row("airtable")).getByRole("button", { name: "Show command" }));
+    expect(row("airtable").textContent).toContain(KEYED_COMMAND);
     expect(takeSettingsIntent()).toBeNull();
     fireEvent.click(button);
     await act(async () => {
@@ -725,7 +727,7 @@ describe("ToolsPage, arriving from Overview's Fix", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(row("repo-docs")?.querySelector(".tl-held")),
     );
-    expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe(
+    expect(screen.getByRole("button", { name: "One project" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
   });
@@ -739,4 +741,64 @@ describe("ToolsPage, arriving from Overview's Fix", () => {
     ).toBe("false");
     expect(document.activeElement).toBe(document.body);
   });
+});
+
+it("does not read on keystrokes or mix project replies and actions", async () => {
+  await renderPage([REPO]);
+  let first!: (rows: McpServerRow[]) => void;
+  let second!: (rows: McpServerRow[]) => void;
+  vi.mocked(readMcpServers)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        first = resolve;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        second = resolve;
+      }),
+    );
+  fireEvent.click(screen.getByRole("button", { name: "One project" }));
+  const input = screen.getByLabelText("Project path");
+  const apply = screen.getByRole("button", { name: "Use folder" });
+  fireEvent.change(input, { target: { value: " /first " } });
+  expect(readMcpServers).toHaveBeenLastCalledWith(undefined);
+  fireEvent.click(apply);
+  expect(readMcpServers).toHaveBeenLastCalledWith("/first");
+  expect(row("repo-docs")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+  fireEvent.change(input, { target: { value: "/second" } });
+  fireEvent.click(apply);
+  await act(async () => second([{ ...NOTION, scope: "project" }]));
+  await act(async () => first([REPO]));
+  expect(row("repo-docs")).toBeNull();
+  fireEvent.change(input, { target: { value: "/draft" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  });
+  expect(loginMcpServer).toHaveBeenCalledWith("notion", "project", "/second");
+});
+
+it("retries a failed folder read without offering to add or remove a server", async () => {
+  await renderPage([REPO]);
+  vi.mocked(readMcpServers).mockRejectedValueOnce(new Error("offline"));
+  await chooseProject("/folder");
+  expect(screen.getByRole("alert").textContent).toContain("offline");
+  expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Remove" })).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  });
+  expect(readMcpServers).toHaveBeenLastCalledWith("/folder");
+  expect(row("repo-docs")).toBeTruthy();
+});
+
+it("discards removal consent when applying another folder with the same name", async () => {
+  await renderPage([REPO]);
+  await chooseProject("/one");
+  fireEvent.click(within(removeGroup()).getByRole("button", { name: "Remove repo-docs" }));
+  expect(document.activeElement?.textContent).toBe("Keep");
+  await chooseProject("/two");
+  expect(within(removeGroup()).queryByRole("button", { name: "Keep" })).toBeNull();
+  expect(removeMcpServer).not.toHaveBeenCalled();
 });

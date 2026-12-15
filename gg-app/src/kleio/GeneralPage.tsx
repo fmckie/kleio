@@ -1,14 +1,10 @@
-// Settings → General: the project folder leads, with Save beside its field;
-// Permissions and Effects sit under it on a hairline. The tray keeps
-// SettingsModal as its dialog, so reading the folder, the permission's
-// re-check, Browse and Save are repeated here.
-
 import { useEffect, useId, useRef, useState } from "react";
 import { CheckCircleIcon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   getPermissionsStatus,
-  getSettings,
+  readSettings,
+  type SettingsRead,
   openPermissionsSettings,
   saveSettings,
   type PermissionsStatus,
@@ -17,6 +13,9 @@ import { HomeBackgroundButton } from "../HomeBackgroundButton";
 import { isPhone } from "../platform";
 import { SoundButton } from "../SoundButton";
 import { toast } from "../toast";
+import { isThisMac, shortHost } from "./host-name";
+import { HostNotifications } from "./HostNotifications";
+import { useKleioRemote } from "./useKleioRemote";
 
 interface Props {
   /** Called with the saved folder, so the screen can say so. */
@@ -25,6 +24,14 @@ interface Props {
 
 export function GeneralPage({ onSaved }: Props): React.ReactElement {
   const id = useId();
+  const { status } = useKleioRemote();
+  const host = status?.active?.host;
+  const local = !!status && !isPhone() && (!status.active || isThisMac(host));
+  const destination = local ? "this Mac" : host ? shortHost(host) : "your host";
+  const [attempt, setAttempt] = useState(0);
+  const [read, setRead] = useState<SettingsRead | null>(null);
+  const [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
   const [folder, setFolder] = useState("");
   // The folder as last saved. Null until one has been: the app then shows its
   // default, which Home doesn't count as set, so it can be saved as it stands.
@@ -39,18 +46,22 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
 
   useEffect(() => {
     let live = true;
-    // Read natively, so it needs no wait for the host.
-    void getSettings()
-      .then((s) => {
-        if (!live || !s) return;
+    void readSettings()
+      .then((result) => {
+        if (!live) return;
+        setRead(result);
+        if (!result.ok) return;
+        const s = result.settings;
         setFolder(s.projectsRoot);
         setSaved((s.configured ?? Boolean(s.projectsRoot)) ? s.projectsRoot : null);
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (live) setRead({ ok: false, reconnecting: false, error: String(e) });
+      });
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
   // Access is granted outside the app (System Settings), so it is read again
   // whenever the window regains focus.
@@ -81,12 +92,22 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
   const dirty = trimmed !== "" && (saved === null || trimmed !== saved.trim());
 
   async function browse(): Promise<void> {
-    const picked = await open({ directory: true, multiple: false, title: "Projects folder" });
-    if (typeof picked === "string") setFolder(picked);
+    if (!local || picking || busy) return;
+    setPicking(true);
+    setError("");
+    try {
+      const picked = await open({ directory: true, multiple: false, title: "Projects folder" });
+      if (typeof picked === "string") setFolder(picked);
+    } catch (e) {
+      setError(`Couldn't open the folder picker. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setPicking(false);
+    }
   }
 
   async function save(): Promise<void> {
-    if (!dirty || busy) return;
+    if (!dirty || busy || picking || !read?.ok || !status) return;
+    setError("");
     setBusy(true);
     try {
       await saveSettings(trimmed);
@@ -97,7 +118,9 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
       // Save goes off now, so focus would be lost with it.
       fieldRef.current?.focus();
     } catch (e) {
-      toast(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`, "error");
+      const message = `Couldn't save: ${e instanceof Error ? e.message : String(e)}`;
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -109,53 +132,101 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
         <h2 className="st-label" id={`${id}-folder`}>
           Project folder
         </h2>
-        <p className="kl-voice-line">Where new projects are created.</p>
-        <form
-          className="tl-add-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <input
-            ref={fieldRef}
-            className="tl-input"
-            value={folder}
-            placeholder="/Users/you/gg-projects"
-            aria-label="Project folder"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            onChange={(e) => setFolder(e.target.value)}
-          />
-          {/* The folder lives on the host; the iPhone's own file picker could
-              only hand back a path on the phone. */}
-          {!isPhone() && (
-            <button type="button" className="modal-btn" onClick={() => void browse()}>
-              {"Browse…"}
+        {!read || !status ? (
+          <p role="status">Checking the project folder…</p>
+        ) : !read.ok ? (
+          <div className="st-row">
+            <p role="alert">
+              {read.reconnecting
+                ? `Reconnecting to ${destination}. Try again once connected.`
+                : `Couldn't read the project folder. ${read.error}`}
+            </p>
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                setRead(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
             </button>
-          )}
-          <button
-            type="submit"
-            // The page's filled button only while there is something to save.
-            className={`modal-btn gn-save${dirty && !busy ? " primary" : ""}`}
-            disabled={!dirty}
-            // While it saves it keeps focus and ignores presses.
-            aria-disabled={busy || undefined}
-            title={!dirty && trimmed !== "" ? "No changes to save" : undefined}
-          >
-            {busy ? "Saving…" : "Save"}
-          </button>
-        </form>
+          </div>
+        ) : (
+          <>
+            <p className="kl-quiet-line" id={`${id}-destination`}>
+              New projects are created on {destination}.
+              {!local &&
+                ` Enter the full folder path on ${destination}, not on this ${isPhone() ? "iPhone" : "Mac"}.`}
+            </p>
+            <form
+              className="tl-add-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <input
+                ref={fieldRef}
+                className="tl-input"
+                value={folder}
+                placeholder="/Users/you/gg-projects"
+                aria-label="Project folder"
+                aria-describedby={`${id}-destination`}
+                readOnly={busy || picking}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                onChange={(e) => {
+                  setFolder(e.target.value);
+                  setError("");
+                }}
+              />
+              {/* The folder lives on the host; the iPhone's own file picker could
+              only hand back a path on the phone. */}
+              {local && (
+                <button
+                  type="button"
+                  className="modal-btn"
+                  disabled={busy || picking}
+                  onClick={() => void browse()}
+                >
+                  {"Browse…"}
+                </button>
+              )}
+              <button
+                type="submit"
+                // The page's filled button only while there is something to save.
+                className={`modal-btn gn-save${dirty && !busy ? " primary" : ""}`}
+                disabled={!dirty || picking}
+                // While it saves it keeps focus and ignores presses.
+                aria-disabled={busy || undefined}
+                title={!dirty && trimmed !== "" ? "No changes to save" : undefined}
+              >
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </form>
+            {error && (
+              <p role="alert" className="settings-desc is-error">
+                {error}
+              </p>
+            )}
+          </>
+        )}
       </section>
 
       <div className="kl-quiet-row">
+        {status?.active?.deviceId && (
+          <HostNotifications key={status.active.deviceId} active={status.active} />
+        )}
         {permissions?.applicable && (
           <section className="kl-quiet" aria-labelledby={`${id}-permissions`}>
             <h2 className="st-label" id={`${id}-permissions`}>
               Permissions
             </h2>
-            <p className="kl-quiet-line">Full Disk Access for Kleio.</p>
+            <p className="kl-quiet-line">
+              Full Disk Access lets Kleio read protected files on this Mac, including files outside
+              your projects.
+            </p>
             <div className="kl-quiet-body">
               {permissions.granted ? (
                 <p className="settings-status is-good" role="status" tabIndex={-1} ref={statusRef}>
@@ -181,17 +252,17 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
             </div>
           </section>
         )}
-        <section className="kl-quiet" aria-labelledby={`${id}-effects`}>
-          <h2 className="st-label" id={`${id}-effects`}>
-            Effects
+        <section className="kl-quiet st-row" aria-labelledby={`${id}-sound`}>
+          <h2 className="st-label" id={`${id}-sound`}>
+            Sound
           </h2>
-          <p className="kl-quiet-line">Sounds, and the home screen&apos;s moving background.</p>
-          <div className="kl-quiet-body">
-            <div className="modal-row">
-              <SoundButton variant="settings" />
-              <HomeBackgroundButton />
-            </div>
-          </div>
+          <SoundButton variant="settings" />
+        </section>
+        <section className="kl-quiet st-row" aria-labelledby={`${id}-background`}>
+          <h2 className="st-label" id={`${id}-background`}>
+            Home background
+          </h2>
+          <HomeBackgroundButton />
         </section>
       </div>
     </div>

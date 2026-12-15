@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SettingsHeaderProvider } from "../settings-header";
 import conf from "../../src-tauri/tauri.conf.json";
 import {
   AppsPage,
@@ -207,7 +208,7 @@ describe("AppsPage", () => {
   it("shows an app that needs no sign-in as ready, with nothing to connect", async () => {
     vi.mocked(listToolkits).mockResolvedValue({ toolkits: [GMAIL, HACKER_NEWS], nextCursor: null });
     await renderPage();
-    expect(screen.getByText("Ready · no sign-in")).toBeTruthy();
+    expect(screen.getByText("Ready without sign-in")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Connect Hacker News" })).toBeNull();
     expect(screen.getByRole("button", { name: "Connect Gmail" })).toBeTruthy();
   });
@@ -248,7 +249,7 @@ describe("AppsPage", () => {
     );
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Connect Hacker News" }));
-    await screen.findByText("Ready · no sign-in");
+    await screen.findByText("Ready without sign-in");
     expect(screen.queryByRole("alert")).toBeNull();
 
     expect(
@@ -447,7 +448,7 @@ describe("AppsPage's Composio key", () => {
   });
 });
 
-// The desktop's page: the shelf, the quiet list under Add an app, and Remove.
+// The desktop's page: the shelf, the quiet list under Available apps, and Remove.
 describe("AppsPage's shelf", () => {
   const NOW = Date.parse("2026-11-20T12:00:00Z");
   const D = 24 * 3600e3;
@@ -488,7 +489,7 @@ describe("AppsPage's shelf", () => {
   const shelf = (): HTMLElement => screen.getByRole("region", { name: "Your apps" });
   const items = (): HTMLElement[] => [...shelf().querySelectorAll<HTMLElement>(".ap-item")];
   const addSection = (): HTMLElement =>
-    screen.getByRole("heading", { name: "Add an app" }).closest("section") as HTMLElement;
+    screen.getByRole("heading", { name: "Available apps" }).closest("section") as HTMLElement;
   const removeGroup = (): HTMLElement => screen.getByRole("region", { name: "Remove" });
   const whats = (): (string | null)[] =>
     [...removeGroup().querySelectorAll(".st-danger-what")].map((el) => el.textContent);
@@ -501,6 +502,33 @@ describe("AppsPage's shelf", () => {
     await waitFor(() => expect(listToolkits).toHaveBeenCalled());
     await act(async () => {});
   }
+
+  it("counts connected accounts only and polls until the pending one completes", async () => {
+    vi.useFakeTimers();
+    const status = document.createElement("span");
+    vi.mocked(listConnections)
+      .mockResolvedValueOnce({ configured: true, connections: ALL })
+      .mockResolvedValue({
+        configured: true,
+        connections: [GMAIL_A, { ...SLACK_PENDING, status: "ACTIVE" }],
+      });
+    await act(async () => {
+      render(
+        <SettingsHeaderProvider slots={{ status, actions: null }}>
+          <AppsPage />
+        </SettingsHeaderProvider>,
+      );
+    });
+    expect(status.textContent).toBe("3 connected");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(status.textContent).toBe("2 connected");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(listConnections).toHaveBeenCalledTimes(2);
+  });
 
   it("says a connection's state and since when, in one line", () => {
     expect(connectionLine(GMAIL_A, NOW)).toBe("Connected 21 d ago");
@@ -532,11 +560,11 @@ describe("AppsPage's shelf", () => {
         li.querySelector(".ap-dot")?.className,
       ]),
     ).toEqual([
-      ["Gmail", "Connected 21 d ago", "ap-dot is-connected"],
-      ["Gmail", "Connected 2 d ago", "ap-dot is-connected"],
+      ["Gmail (1)", "Connected 21 d ago", "ap-dot is-connected"],
+      ["Gmail (2)", "Connected 2 d ago", "ap-dot is-connected"],
       ["Slack", "Finish signing in, in your browser", "ap-dot is-pending"],
-      ["Notion", "Sign-in expiredReconnect", "ap-dot is-expired"],
-      ["GitHub", "Didn't connectReconnect", "ap-dot is-failed"],
+      ["Notion", "Sign-in expired", "ap-dot is-expired"],
+      ["GitHub", "Didn't connect", "ap-dot is-failed"],
       ["Linear", "inactive", "ap-dot is-other"],
       ["Google Drive", "Connected", "ap-dot is-connected"],
     ]);
@@ -544,15 +572,15 @@ describe("AppsPage's shelf", () => {
     expect(shelf().textContent).not.toMatch(/Email by Google|Docs and wikis|Team chat/);
     expect(
       within(shelf()).getByText(
-        "Kleio and every specialist can use these now. You signed in once, in your browser.",
+        "Kleio and your specialists can use connected accounts. Sign-in happens in your browser.",
       ),
     ).toBeTruthy();
     // None of the phone's card or tiles.
-    expect(screen.queryByText("Your apps")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();
     expect(document.querySelector(".app-mine, .app-grid, .app-tile")).toBeNull();
   });
 
-  it("lists under Add an app only the apps with no connection of any state", async () => {
+  it("lists under Available apps only the apps with no connection of any state", async () => {
     vi.mocked(listToolkits).mockResolvedValue({
       toolkits: [GMAIL, NOTION, SLACK, HACKER_NEWS, X],
       nextCursor: null,
@@ -569,7 +597,7 @@ describe("AppsPage's shelf", () => {
     expect(connectX.title).toBe("Posts.");
     expect(addSection().textContent).not.toContain("Posts.");
     // An app that needs no sign-in is not a button.
-    const ready = within(addSection()).getByText("Ready · no sign-in").closest(".ap-add-row");
+    const ready = within(addSection()).getByText("Ready without sign-in").closest(".ap-add-row");
     expect(ready?.tagName).toBe("SPAN");
     expect(
       within(addSection()).getByText("Search hundreds of apps. Connecting opens your browser."),
@@ -580,12 +608,35 @@ describe("AppsPage's shelf", () => {
   it("says so when everything on the page is connected, and when a search finds nothing", async () => {
     vi.mocked(listToolkits).mockResolvedValue({ toolkits: [GMAIL], nextCursor: null });
     await renderWith([GMAIL_A]);
-    expect(within(addSection()).getByText("Every app here is connected.")).toBeTruthy();
+    expect(within(addSection()).getByText("These apps are already in Your apps.")).toBeTruthy();
     vi.mocked(listToolkits).mockResolvedValue({ toolkits: [], nextCursor: null });
     fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "zzz" } });
     expect(await within(addSection()).findByText("No apps match “zzz”.")).toBeTruthy();
     // The shelf is as it was.
     expect(items()).toHaveLength(1);
+  });
+
+  it("retries the same search without losing connections or spinning after a failure", async () => {
+    await renderWith([GMAIL_A]);
+    vi.mocked(listToolkits)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ toolkits: [NOTION], nextCursor: null });
+    fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: " notion " } });
+    const retry = await screen.findByRole("button", { name: "Retry search" });
+    expect(screen.queryByText("Loading apps…")).toBeNull();
+    expect(within(shelf()).getByText("Gmail")).toBeTruthy();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Connect Notion" })).toBeTruthy();
+    expect(listToolkits).toHaveBeenLastCalledWith({ search: "notion" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("distinguishes a match that's already added from no match", async () => {
+    vi.mocked(listToolkits).mockResolvedValue({ toolkits: [NOTION], nextCursor: null });
+    await renderWith([NOTION_EXPIRED]);
+    fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "notion" } });
+    expect(await screen.findByText("These apps are already in Your apps.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reconnect Notion" })).toBeTruthy();
   });
 
   it("shows a row as opening while its sign-in starts", async () => {
@@ -619,6 +670,19 @@ describe("AppsPage's shelf", () => {
     expect(icon.querySelector(".ap-icon-letter")).toBeNull();
   });
 
+  it("keeps a reconnect failure with the selected account", async () => {
+    vi.mocked(connectToolkit).mockRejectedValueOnce(new Error("Sign-in unavailable"));
+    await renderWith([
+      { ...GMAIL_A, status: "EXPIRED" },
+      { ...GMAIL_B, status: "EXPIRED" },
+    ]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reconnect Gmail (2)" }));
+    });
+    expect(screen.getByRole("alert").closest(".ap-item")).toBe(items()[1]);
+    expect(screen.getByRole("alert").textContent).toContain("Sign-in unavailable");
+  });
+
   it("reconnects an expired or failed app from the shelf", async () => {
     vi.mocked(connectToolkit).mockResolvedValue({
       redirectUrl: "https://connect.example/again",
@@ -640,8 +704,8 @@ describe("AppsPage's shelf", () => {
   it("holds one Disconnect per connection in Remove, told apart, with the key last", async () => {
     await renderWith(ALL);
     expect(whats()).toEqual([
-      "Gmail · Connected 21 d ago",
-      "Gmail · Connected 2 d ago",
+      "Gmail (1) · Connected 21 d ago",
+      "Gmail (2) · Connected 2 d ago",
       "Slack · Finish signing in, in your browser",
       "Notion · Sign-in expired",
       "GitHub · Didn't connect",
@@ -651,9 +715,9 @@ describe("AppsPage's shelf", () => {
     ]);
     // Destructive controls only there.
     expect(shelf().querySelector("[aria-label^='Disconnect'], .btn-destructive")).toBeNull();
-    expect(within(removeGroup()).getAllByRole("button", { name: "Disconnect Gmail" })).toHaveLength(
-      2,
-    );
+    expect(
+      within(removeGroup()).getAllByRole("button", { name: /^Disconnect Gmail \([12]\)$/ }),
+    ).toHaveLength(2);
     // No filled button once Composio is set up.
     expect(document.querySelectorAll(".ap-page .btn-primary")).toHaveLength(0);
   });
@@ -680,19 +744,19 @@ describe("AppsPage's shelf", () => {
       fireEvent.click(within(removeGroup()).getByRole("button", { name: "Disconnect" }));
     });
     expect(disconnect).toHaveBeenCalledExactlyOnceWith("g1");
-    // Gmail leaves the shelf and joins Add an app.
+    // Gmail leaves the shelf and joins Available apps.
     expect(items().map((li) => li.dataset.app)).toEqual(["notion"]);
     expect(within(addSection()).getByRole("button", { name: "Connect Gmail" })).toBeTruthy();
     expect(document.activeElement).toBe(ask("Notion"));
 
-    // With no app left, focus goes to Add an app, not to the key.
+    // With no app left, focus goes to Available apps, not to the key.
     fireEvent.click(ask("Notion"));
     vi.mocked(listConnections).mockResolvedValue({ configured: true, connections: [] });
     await act(async () => {
       fireEvent.click(within(removeGroup()).getByRole("button", { name: "Disconnect" }));
     });
     expect(disconnect).toHaveBeenLastCalledWith("n1");
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Add an app" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Available apps" }));
     expect(whats()).toEqual(["Composio key, saved on your host"]);
   });
 
@@ -709,10 +773,10 @@ describe("AppsPage's shelf", () => {
     expect(within(removeGroup()).getByRole("button", { name: "Keep" })).toBeTruthy();
   });
 
-  it("shows three empty places and what to do when nothing is connected", async () => {
+  it("shows what to do without empty places when nothing is connected", async () => {
     await renderWith([]);
-    expect(shelf().querySelectorAll(".ap-shelf.is-empty .ap-slot")).toHaveLength(3);
-    expect(shelf().querySelector(".ap-shelf")?.getAttribute("aria-hidden")).toBe("true");
+    expect(within(shelf()).queryByRole("listitem")).toBeNull();
+    expect(shelf().querySelector(".ap-slot")).toBeNull();
     expect(
       within(shelf()).getByText("Nothing connected yet. Pick an app below to start."),
     ).toBeTruthy();
@@ -724,7 +788,7 @@ describe("AppsPage's shelf", () => {
       render(<AppsPage />);
     });
     await screen.findByText("Your apps go here once Composio is set up.");
-    expect(shelf().querySelectorAll(".ap-shelf.is-empty .ap-slot")).toHaveLength(3);
+    expect(within(shelf()).queryByRole("listitem")).toBeNull();
     expect(
       screen.getByText(
         "Gmail, Calendar, Notion and hundreds more can then work for Kleio and every specialist, through Composio on your host.",
@@ -735,7 +799,7 @@ describe("AppsPage's shelf", () => {
       [...document.querySelectorAll(".ap-page .btn-primary")].map((b) => b.textContent),
     ).toEqual(["Save"]);
     expect(screen.queryByLabelText("Search apps")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Add an app" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Available apps" })).toBeNull();
   });
 
   it("says the host didn't answer, rests the search, and tries again when asked", async () => {
@@ -745,7 +809,7 @@ describe("AppsPage's shelf", () => {
     });
     const line = await within(shelf()).findByRole("status");
     expect(line.textContent).toBe("Couldn't reach your host to list your apps.Try again");
-    expect(shelf().querySelectorAll(".ap-shelf.is-empty .ap-slot")).toHaveLength(3);
+    expect(within(shelf()).queryByRole("listitem")).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>("Search apps").disabled).toBe(true);
     expect(within(addSection()).getByText("Apps load when your host answers.")).toBeTruthy();
     expect(listToolkits).not.toHaveBeenCalled();
@@ -818,7 +882,7 @@ describe("AppsPage on the iPhone", () => {
     expect(within(group).getByText("Composio key, saved on your host")).toBeTruthy();
   });
 
-  it("stands your apps on the shelf and lists the rest under Add an app, with no card or tiles", async () => {
+  it("stands your apps on the shelf and lists the rest under Available apps, with no card or tiles", async () => {
     vi.mocked(listConnections).mockResolvedValue({
       configured: true,
       connections: [
@@ -840,7 +904,7 @@ describe("AppsPage on the iPhone", () => {
     expect(document.querySelector(".ap-page .ap-shelf")).not.toBeNull();
     expect(document.querySelectorAll(".ap-add-list .ap-add-row")).toHaveLength(1);
     expect(document.querySelector(".app-mine-row, .app-grid, .app-tile")).toBeNull();
-    expect(screen.queryByText("Your apps")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();
   });
 
   it("tells a device that isn't the admin who can add the key, in place of the form", async () => {

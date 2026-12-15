@@ -95,6 +95,7 @@ export function UrlPairFields({
 /** A pairing or a forget that applies on the next launch, with a way to get there. */
 export function RestartNotice({ what }: { what: string }): React.ReactElement {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   // A phone app cannot relaunch itself; the person closes and reopens it.
   if (isPhone()) {
     return (
@@ -112,11 +113,16 @@ export function RestartNotice({ what }: { what: string }): React.ReactElement {
         disabled={busy}
         onClick={() => {
           setBusy(true);
-          void relaunch();
+          setFailed(false);
+          void relaunch().catch(() => {
+            setFailed(true);
+            setBusy(false);
+          });
         }}
       >
         {busy ? "Restarting…" : "Restart now"}
       </button>
+      {failed && <span role="alert">Kleio couldn't restart. Quit Kleio and open it again.</span>}
     </div>
   );
 }

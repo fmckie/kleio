@@ -1087,6 +1087,14 @@ export function createHost(options: HostOptions): Host {
   /** Open SSE responses by device, so a revoke can cut them at once. */
   const streamsByDevice = new Map<string, Set<ServerResponse>>();
 
+  function withPresence(devices: readonly PairedDevice[]) {
+    // An open event stream proves presence. Idle clients may only have a last-seen time.
+    return devices.map((d) => ({
+      ...d,
+      online: !d.revoked && (streamsByDevice.get(d.deviceId)?.size ?? 0) > 0,
+    }));
+  }
+
   function dropStreams(deviceId: string): number {
     const set = streamsByDevice.get(deviceId);
     if (!set) return 0;
@@ -3731,7 +3739,7 @@ export function createHost(options: HostOptions): Host {
     if (path.startsWith("/kleio/")) {
       if (!auth.admin) return json(res, 403, { error: "forbidden" });
       if (req.method === "GET" && path === "/kleio/devices")
-        return json(res, 200, { devices: registry.list() });
+        return json(res, 200, { devices: withPresence(registry.list()) });
       const revoke = path.match(/^\/kleio\/devices\/([A-Za-z0-9-]+)\/revoke$/);
       if (req.method === "POST" && revoke) {
         const r = await registry.revoke(revoke[1]!);
@@ -3740,7 +3748,7 @@ export function createHost(options: HostOptions): Host {
         const cut = dropStreams(revoke[1]!);
         liveActivities.dropDevice(revoke[1]!);
         log(`[admin] ${auth.device.label} revoked ${revoke[1]} (${cut} open stream(s) closed)`);
-        return json(res, 200, { devices: r.value });
+        return json(res, 200, { devices: withPresence(r.value) });
       }
       if (req.method === "POST" && path === "/kleio/pair/offer") {
         const body = await readBody(req, 1024);

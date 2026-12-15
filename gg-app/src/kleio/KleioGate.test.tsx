@@ -7,8 +7,8 @@ import type { LinkStatus } from "./kleioLink";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./LazyRemoteHostModal", () => ({
-  RemoteHostModal: ({ onClose }: { onClose: () => void }) => (
-    <div role="dialog" aria-label="Pair">
+  RemoteHostModal: ({ onClose, recovery }: { onClose: () => void; recovery?: string }) => (
+    <div role="dialog" aria-label="Pair" data-recovery={recovery}>
       <button type="button" onClick={onClose}>
         Close
       </button>
@@ -121,6 +121,25 @@ describe("KleioGate", () => {
     });
   });
 
+  it("keeps the restart step after closing a completed host change instead of retrying the old host", async () => {
+    let paired = { ...ACTIVE, deviceId: ACTIVE.deviceId };
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === "kleio_remote_status") return { active: ACTIVE, paired };
+      throw new Error("offline");
+    });
+    render(
+      <KleioGate>
+        <p>the app</p>
+      </KleioGate>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Connection settings" }));
+    paired = { ...ACTIVE, deviceId: "new" };
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Restart now" })).toBeTruthy();
+    expect(screen.queryByText("Can't reach your host")).toBeNull();
+    expect(probes()).toBe(1);
+  });
+
   it("says when the Mac mini can't be reached, and retries", async () => {
     let up = false;
     answer({ active: ACTIVE, paired: null }, async () => {
@@ -134,6 +153,8 @@ describe("KleioGate", () => {
     );
     expect(await screen.findByText("Can't reach your host")).toBeDefined();
     expect(screen.queryByText("the app")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connection settings" }));
+    expect(screen.getByRole("dialog", { name: "Pair" }).dataset.recovery).toBe("offline");
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("the app")).toBeDefined());
@@ -201,7 +222,7 @@ describe("KleioGate over Kleio's link", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_200));
     expect(probes()).toBe(before);
     fireEvent.click(screen.getByRole("button", { name: "Pair again" }));
-    expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Pair" }).dataset.recovery).toBe("revoked");
   });
 });
 

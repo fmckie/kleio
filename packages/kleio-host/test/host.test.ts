@@ -735,6 +735,34 @@ describe("host: listeners", () => {
 });
 
 describe("host: SSE replay", () => {
+  it("reports live device connections only while their stream is open", async () => {
+    const admin = await pairAdmin();
+    const phone = await registry.mint("Phone");
+    if (!phone.ok) throw new Error("mint");
+    const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const online = async () => {
+      const r = await call("GET", "/kleio/devices", { headers });
+      return r.body.devices.find(
+        (d: { deviceId: string }) => d.deviceId === phone.value.device.deviceId,
+      ).online;
+    };
+    expect(await online()).toBe(false);
+    const stream = sse(
+      "/events?session=presence",
+      { [DEVICE_TOKEN_HEADER]: phone.value.token },
+      () => {},
+    );
+    try {
+      await stream.opened;
+      expect(await online()).toBe(true);
+    } finally {
+      stream.close();
+      await stream;
+    }
+    await vi.waitFor(async () => expect(await online()).toBe(false), WAIT);
+    expect(registry.get(phone.value.device.deviceId)).not.toHaveProperty("online");
+  });
+
   it("numbers frames, fans out to two clients, and replays after Last-Event-ID", async () => {
     const admin = await pairAdmin();
     const H = { [DEVICE_TOKEN_HEADER]: admin.token };

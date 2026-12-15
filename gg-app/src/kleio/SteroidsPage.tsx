@@ -1,10 +1,3 @@
-// Settings → Steroids: one section that says its state in
-// words. A local corpus of real repos the agent reads before it writes; the
-// page shows the corpus and installs the `steroids` binary when it is missing.
-// SteroidsModal is still upstream's dialog, so the re-probe, following
-// installs, Install, the count's format and the README's address are repeated
-// here.
-
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUpRightIcon,
@@ -14,7 +7,7 @@ import {
   XCircleIcon,
 } from "@phosphor-icons/react";
 import {
-  getSteroidsStatus,
+  readSteroidsStatus,
   installSteroids,
   onSteroidsChange,
   openUrl,
@@ -41,19 +34,19 @@ function stateOf(status: SteroidsStatus): { kind: Kind; label: string; icon: Rea
   if (status.connected)
     return {
       kind: "good",
-      label: "Connected",
+      label: "Ready",
       icon: <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />,
     };
   if (status.installed && !status.error)
     return {
       kind: "next",
-      label: "Empty corpus",
+      label: "Installed, no examples yet",
       icon: <CircleIcon size={16} weight="bold" aria-hidden="true" />,
     };
-  if (status.installed)
+  if (status.error)
     return {
       kind: "bad",
-      label: "Broken",
+      label: "Unavailable",
       icon: <XCircleIcon size={16} weight="fill" aria-hidden="true" />,
     };
   return {
@@ -66,14 +59,33 @@ function stateOf(status: SteroidsStatus): { kind: Kind; label: string; icon: Rea
 function corpusOf(status: SteroidsStatus): string {
   return [
     status.version ? `v${status.version}` : "",
-    status.repos === undefined ? "" : `${status.repos} repos`,
-    status.documents === undefined ? "" : `${count(status.documents)} files`,
+    status.repos === undefined
+      ? ""
+      : `${status.repos} ${status.repos === 1 ? "project" : "projects"}`,
+    status.documents === undefined
+      ? ""
+      : `${count(status.documents)} ${status.documents === 1 ? "file" : "files"}`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
-export function SteroidsPage({ status, onStatus }: Props): React.ReactElement {
+function TechnicalDetails({ message }: { message: string }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Technical details</summary>
+      {open && <p className="kl-error sr-detail">{message}</p>}
+    </details>
+  );
+}
+
+export function SteroidsPage({ onStatus }: Props): React.ReactElement {
+  // The screen's background probe can return a fallback. Only a verified read may offer Install.
+  const [status, setStatus] = useState<SteroidsStatus | null>(null);
+  const [installError, setInstallError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const request = useRef(0);
   const id = useId();
   const [installing, setInstalling] = useState(false);
   const installRef = useRef<HTMLButtonElement>(null);
@@ -83,58 +95,90 @@ export function SteroidsPage({ status, onStatus }: Props): React.ReactElement {
 
   const take = useCallback(
     (next: SteroidsStatus): void => {
+      request.current++;
+      setStatus(next);
+      setInstallError("");
       const install = installRef.current;
-      if (next.installed && install && document.activeElement === install)
+      if ((next.installed || next.error) && install && document.activeElement === install)
         installHadFocus.current = true;
       onStatus(next);
     },
     [onStatus],
   );
 
+  const invalidate = useCallback(() => {
+    request.current++;
+  }, []);
+
   // Probed again on opening, so an install done in a terminal shows without a
   // restart; and installs finished in any other window are followed.
   useEffect(() => {
-    let live = true;
-    void getSteroidsStatus().then((next) => {
-      if (live) take(next);
-    });
+    const token = ++request.current;
+    void readSteroidsStatus()
+      .then((next) => {
+        if (request.current === token) take(next);
+      })
+      .catch((e: unknown) => {
+        if (token === request.current)
+          setStatus({
+            installed: false,
+            connected: false,
+            error: String(e) || "Status check failed",
+          });
+      });
     const stop = onSteroidsChange(take);
     return () => {
-      live = false;
+      invalidate();
       stop();
     };
-  }, [take]);
+  }, [take, attempt, invalidate]);
 
   useEffect(() => {
-    if (!status?.installed || !installHadFocus.current) return;
+    if (!status || !installHadFocus.current) return;
     installHadFocus.current = false;
     stateRef.current?.focus();
   }, [status]);
 
   async function install(): Promise<void> {
-    if (installing) return;
+    if (installing || !status || status.installed || status.error) return;
+    setInstallError("");
+    const token = ++request.current;
     setInstalling(true);
     try {
       const next = await installSteroids();
-      take(next);
-      toast(`Steroids ${next.version ?? ""} installed.`, "success");
+      if (token === request.current) take(next);
+      if (next.installed) toast(`Steroids ${next.version ?? ""} installed.`, "success");
     } catch (e) {
-      toast(`Install failed: ${e instanceof Error ? e.message : String(e)}`, "error");
+      if (token === request.current) {
+        setInstallError(String(e));
+        toast("Couldn’t install Steroids. See technical details.", "error");
+      }
     } finally {
       setInstalling(false);
     }
   }
 
-  const state = status ? stateOf(status) : null;
+  const state =
+    installing && !status?.installed
+      ? {
+          kind: "next",
+          label: "Installing…",
+          icon: <CircleDashedIcon size={16} aria-hidden="true" />,
+        }
+      : status
+        ? stateOf(status)
+        : null;
   const corpus = status ? corpusOf(status) : "";
 
   return (
     <div className="sr-page">
       <section className="sr-lead" aria-labelledby={`${id}-status`}>
+        <p className="kl-voice-line">
+          Optional. Kleio can look up examples from real code projects before it writes code.
+        </p>
         <h2 className="st-label" id={`${id}-status`}>
-          Status
+          Example library
         </h2>
-        <p className="kl-voice-line">Lets your agent read current code from real repos first.</p>
         {/* One line for every state, so a change of state is read out. */}
         <p
           className={`settings-status is-${state?.kind ?? "checking"}`}
@@ -152,16 +196,30 @@ export function SteroidsPage({ status, onStatus }: Props): React.ReactElement {
             "Checking…"
           )}
         </p>
-        {status?.installed &&
-          !status.connected &&
-          (status.error ? (
-            <p className="kl-error sr-detail">{status.error}</p>
-          ) : (
-            <p className="kl-quiet-note sr-detail">
-              No repos yet. Ask the agent: “curate a Steroids corpus for this project”.
+        {state?.kind === "bad" && (
+          <>
+            <p className="kl-quiet-note">
+              Kleio couldn’t check the example library. Make sure your host is running, then check
+              again.
             </p>
-          ))}
-        {status && !status.installed && (
+            <button
+              className="btn btn-ghost sr-install"
+              onClick={() => {
+                installHadFocus.current = true;
+                setStatus(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Check again
+            </button>
+          </>
+        )}
+        {status?.installed && state?.kind === "next" && (
+          <p className="kl-quiet-note sr-detail">
+            Ask Kleio: “Collect code examples for this project in Steroids.”
+          </p>
+        )}
+        {status && !status.installed && !status.error && (
           <button
             ref={installRef}
             type="button"
@@ -172,6 +230,14 @@ export function SteroidsPage({ status, onStatus }: Props): React.ReactElement {
           >
             {installing ? "Installing…" : "Install Steroids"}
           </button>
+        )}
+        {installError && (
+          <p className="kl-error" role="alert">
+            Steroids couldn’t be installed. Check your connection and try again.
+          </p>
+        )}
+        {(status?.error || installError) && (
+          <TechnicalDetails message={status?.error || installError} />
         )}
         <p className="kl-caption">It&apos;s free and works offline.</p>
         <p className="sr-readme">

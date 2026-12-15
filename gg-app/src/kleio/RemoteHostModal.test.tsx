@@ -70,6 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  document.documentElement.classList.remove("platform-ios");
   vi.useRealTimers();
 });
 
@@ -306,6 +307,47 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     fireEvent.change(screen.getByLabelText(/Paste pairing text/), { target: { value: text } });
     fireEvent.click(screen.getByRole("button", { name: "Use pairing text" }));
   }
+
+  it("after revocation can replace the pairing without first forgetting it or activating the old link", async () => {
+    let paired = LINK_REC;
+    const close = vi.fn();
+    routes({
+      kleio_remote_status: () => ({ active: ACTIVE, paired }),
+      kleio_link_status: () => ({ ...NO_LINK, paired: true, active: true, refusal: "revoked" }),
+      kleio_link_check_ticket: () => CHECKED,
+      kleio_link_pair: () => {
+        paired = { ...LINK_REC, deviceId: "replacement" };
+        return paired;
+      },
+    });
+    render(<RemoteHostModal recovery="revoked" onClose={close} />);
+    await screen.findByLabelText(/Paste pairing text/);
+    expect(screen.queryByText(/^Connected/)).toBeNull();
+    paste(TICKET);
+    await screen.findByText("ab12cd34ef…");
+    expect(screen.queryByRole("button", { name: "Review previous pairing" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pair" }));
+    expect(await screen.findByRole("button", { name: "Restart now" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Forget host/ })).toBeNull();
+    expect(screen.getByText("Not active until restart")).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "kleio_forget")).toBe(false);
+  });
+
+  it("offers QR scanning on a revoked phone, with access to the old pairing on request", async () => {
+    document.documentElement.classList.add("platform-ios");
+    routes({
+      kleio_remote_status: () => ({ active: ACTIVE, paired: REC }),
+      kleio_link_status: () => ({ ...NO_LINK, debugBuild: false }),
+    });
+    render(<RemoteHostModal recovery="revoked" onClose={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Scan QR code" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review previous pairing" }));
+    expect(screen.getByText("Pairing no longer accepted")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Forget host…" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pair again" }));
+    expect(await screen.findByRole("button", { name: "Scan QR code" })).toBeTruthy();
+  });
 
   it("without the link, the form is today's: no pairing text field", async () => {
     routes({ kleio_remote_status: () => ({ active: null, paired: null }) });
@@ -630,6 +672,13 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
 });
 
 describe("RemoteHostModal — paired", () => {
+  it("reports the offline host accurately and still allows forgetting it", async () => {
+    routes({ kleio_remote_status: () => ({ active: ACTIVE, paired: REC }) });
+    render(<RemoteHostModal recovery="offline" onClose={() => {}} />);
+    expect(await screen.findByText("Host unreachable")).toBeTruthy();
+    expect(screen.queryByText(/^Connected/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Forget host…" })).toBeTruthy();
+  });
   it("shows the host, no Devices tab for a non-admin, and forget needs a confirm", async () => {
     let paired: typeof REC | null = REC;
     routes({
@@ -643,9 +692,15 @@ describe("RemoteHostModal — paired", () => {
     await screen.findByText("Connected — sessions run on the host");
     expect(screen.queryByRole("tab", { name: "Devices" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Forget host…" }));
-    expect(invokeMock).not.toHaveBeenCalledWith("kleio_forget");
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "kleio_forget")).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
     fireEvent.click(screen.getByRole("button", { name: "Forget host" }));
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("kleio_forget"));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("kleio_forget", {
+        host: REC.host,
+        deviceId: REC.deviceId,
+      }),
+    );
     await screen.findByRole("status");
     expect(screen.getByRole("status").textContent).toMatch(/You just forgot the host/);
   });

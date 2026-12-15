@@ -29,7 +29,7 @@ import { theme } from "../theme";
 import { kleioLink, useKleioLink, type TicketCheck } from "./kleioLink";
 import { LinkConfirm, takesPairingText, TicketPaste, TicketScan } from "./LinkPairing";
 import { ForgetHost } from "./ForgetHost";
-import { isThisMac } from "./host-name";
+import { shortHost } from "./host-name";
 import { type OfferEnd, PairingOffer, useWithdrawOnClose, withdrawOffer } from "./PairingOffer";
 import { readTicket } from "./pairTicket";
 import { relTime } from "./relTime";
@@ -37,6 +37,7 @@ import { RestartNotice, UrlPairFields } from "./UrlPairing";
 import {
   explainError,
   isNewDevice,
+  pairingChanged,
   kleio,
   useKleioRemote,
   type ActiveRemote,
@@ -51,7 +52,9 @@ type Tab = "host" | "devices";
 export function RemoteHostModal({
   onClose,
   initialTab = "host",
+  recovery,
 }: {
+  recovery?: "revoked" | "offline";
   onClose: () => void;
   /** Where it opens. Devices shows only to an admin; anyone else gets Host. */
   initialTab?: Tab;
@@ -60,12 +63,10 @@ export function RemoteHostModal({
   const [tab, setTab] = useState<Tab>(initialTab);
   const paired = status?.paired ?? null;
   const active = status?.active ?? null;
-  const canAdmin = Boolean(active?.admin);
-  // A pending change is on disk but not what we booted with.
-  const pending =
-    status !== null &&
-    ((paired === null) !== (active === null) ||
-      (paired !== null && active !== null && paired.deviceId !== active.deviceId));
+  const pending = pairingChanged(active, paired);
+  const canAdmin = Boolean(active?.admin && !pending && !recovery);
+  const [review, setReview] = useState(false);
+  const repair = recovery === "revoked" && paired && !pending;
 
   return (
     <Modal
@@ -112,8 +113,30 @@ export function RemoteHostModal({
           <p className="modal-hint">Checking…</p>
         ) : tab === "devices" && canAdmin ? (
           <DevicesPanel selfId={active?.deviceId ?? ""} baseUrl={active?.base ?? null} />
+        ) : repair && !review ? (
+          <>
+            <p className="modal-hint">
+              Pair this {thisDevice()} again. A new pairing replaces the one{" "}
+              {shortHost(paired.host)} no longer accepts.
+            </p>
+            <PairPanel pending={false} onPaired={refresh} onReview={() => setReview(true)} />
+          </>
         ) : paired ? (
-          <PairedPanel paired={paired} active={active} pending={pending} onForgot={refresh} />
+          <>
+            <PairedPanel
+              key={paired.deviceId}
+              paired={paired}
+              active={active}
+              pending={pending}
+              recovery={recovery}
+              onForgot={refresh}
+            />
+            {repair && (
+              <button type="button" className="btn btn-primary" onClick={() => setReview(false)}>
+                Pair again
+              </button>
+            )}
+          </>
         ) : (
           <PairPanel pending={pending} onPaired={refresh} onActive={onClose} />
         )}
@@ -128,11 +151,13 @@ function PairPanel({
   pending,
   onPaired,
   onActive,
+  onReview,
 }: {
+  onReview?: () => void;
   pending: boolean;
   onPaired: () => Promise<void>;
   /** The pairing switched on in place (iPhone): leave the pane for the app. */
-  onActive: () => void;
+  onActive?: () => void;
 }): React.ReactElement {
   const [baseUrl, setBaseUrl] = useState("");
   const [code, setCode] = useState("");
@@ -179,7 +204,7 @@ function PairPanel({
       await kleio.pair(baseUrl, code, label);
       const activation = await kleio.activatePairing();
       await onPaired();
-      if (activation === "active") onActive();
+      if (activation === "active") onActive?.();
     } catch (e) {
       setError(explainError(e));
     } finally {
@@ -198,7 +223,7 @@ function PairPanel({
         onBack={() => setLinkTicket(null)}
         onPaired={async (now) => {
           await onPaired();
-          if (now?.active) onActive();
+          if (now?.active) onActive?.();
         }}
       />
     );
@@ -269,6 +294,11 @@ function PairPanel({
       ) : (
         byAddress
       )}
+      {onReview && (
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onReview}>
+          Review previous pairing
+        </button>
+      )}
       {error && (
         <p className="modal-error" role="alert">
           {error}
@@ -284,8 +314,10 @@ function PairedPanel({
   paired,
   active,
   pending,
+  recovery,
   onForgot,
 }: {
+  recovery?: "revoked" | "offline";
   paired: HostRecord;
   active: ActiveRemote | null;
   pending: boolean;
@@ -311,9 +343,17 @@ function PairedPanel({
         <dt>Paired</dt>
         <dd>{new Date(paired.pairedAt).toLocaleString()}</dd>
         <dt>Status</dt>
-        <dd>{active ? "Connected — sessions run on the host" : "Not active until restart"}</dd>
+        <dd>
+          {pending
+            ? "Not active until restart"
+            : recovery === "revoked"
+              ? "Pairing no longer accepted"
+              : recovery === "offline"
+                ? "Host unreachable"
+                : "Connected — sessions run on the host"}
+        </dd>
       </dl>
-      <ForgetHost onForgot={onForgot} onThisMac={isThisMac(paired.host)} />
+      {(!pending || !active) && <ForgetHost onForgot={onForgot} paired={paired} />}
     </>
   );
 }

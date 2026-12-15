@@ -104,13 +104,18 @@ export function AppsPage(): React.ReactElement {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  /** The last thing that went wrong. `list`: the host couldn't be asked for your apps. */
-  const [error, setError] = useState<{ text: string; list: boolean } | null>(null);
-  /** The last connect needs the user's own keys in Composio: offer the way there. */
-  const [setupFor, setSetupFor] = useState<string | null>(null);
+  const [listFailed, setListFailed] = useState(false);
+  const listRequest = useRef(0);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [connectError, setConnectError] = useState<{
+    target: string;
+    text: string;
+    needsKeys: boolean;
+  } | null>(null);
   /** Apps found to need no sign-in after a connect was refused (older hosts). */
   const [noSignIn, setNoSignIn] = useState<ReadonlySet<string>>(new Set());
-  const query = useRef("");
+  const query = useRef(0);
   // Who may change the Composio key, and where it is kept. Null until the host
   // says, and for an older host that can't: as before then.
   const [keys, setKeys] = useState<SetupStatus | null>(null);
@@ -124,13 +129,15 @@ export function AppsPage(): React.ReactElement {
   useEffect(() => void loadKeys(), [loadKeys]);
 
   const load = useCallback(async (): Promise<void> => {
+    const request = ++listRequest.current;
     try {
       const r = await listConnections();
+      if (request !== listRequest.current) return;
       setConfigured(r.configured);
       setConnections(r.connections);
-      setError(null);
-    } catch (e) {
-      setError({ text: errorText(e), list: true });
+      setListFailed(false);
+    } catch {
+      if (request === listRequest.current) setListFailed(true);
     }
   }, []);
 
@@ -157,50 +164,54 @@ export function AppsPage(): React.ReactElement {
   }, [waiting, load]);
 
   useEffect(() => {
+    const request = ++query.current;
+    setToolkits(null);
+    setCursor(null);
+    setLoadingMore(false);
+    setSearchError(null);
     if (!configured) return;
-    let live = true;
     const text = search.trim();
-    const t = window.setTimeout(() => {
-      query.current = text;
-      setToolkits(null);
+    const timer = window.setTimeout(() => {
       listToolkits(text ? { search: text } : {})
-        .then((p) => {
-          if (!live) return;
-          setToolkits(p.toolkits);
-          setCursor(p.nextCursor);
+        .then((page) => {
+          if (request !== query.current) return;
+          setToolkits(page.toolkits);
+          setCursor(page.nextCursor);
         })
-        .catch((e: unknown) => live && setError({ text: errorText(e), list: false }));
+        .catch((e: unknown) => {
+          if (request === query.current) setSearchError(errorText(e));
+        });
     }, SEARCH_DEBOUNCE_MS);
     return () => {
-      live = false;
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
-  }, [configured, search]);
+  }, [configured, search, attempt]);
 
   async function more(): Promise<void> {
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
-    const asked = query.current;
+    setSearchError(null);
+    const request = query.current;
+    const text = search.trim();
     try {
-      const p = await listToolkits({ ...(asked ? { search: asked } : {}), cursor });
-      // A new search started meanwhile: its results win.
-      if (asked !== query.current) return;
+      const p = await listToolkits({ ...(text ? { search: text } : {}), cursor });
+      if (request !== query.current) return;
       setToolkits((cur) => {
         const seen = new Set((cur ?? []).map((t) => t.slug));
         return [...(cur ?? []), ...p.toolkits.filter((t) => !seen.has(t.slug))];
       });
       setCursor(p.nextCursor);
     } catch (e) {
-      setError({ text: errorText(e), list: false });
+      if (request === query.current) setSearchError(errorText(e));
     } finally {
-      setLoadingMore(false);
+      if (request === query.current) setLoadingMore(false);
     }
   }
 
-  async function connect(slug: string): Promise<void> {
-    setPending(slug);
-    setError(null);
-    setSetupFor(null);
+  async function connect(slug: string, target: string): Promise<void> {
+    if (pending) return;
+    setPending(target);
+    setConnectError(null);
     try {
       const r = await connectToolkit(slug);
       await openUrl(r.redirectUrl);
@@ -210,8 +221,7 @@ export function AppsPage(): React.ReactElement {
         // Nothing to connect: show the app as ready instead of an error.
         setNoSignIn((s) => new Set(s).add(slug));
       } else {
-        setError({ text: appErrorText(e), list: false });
-        if (needsSetup(e)) setSetupFor(slug);
+        setConnectError({ target, text: appErrorText(e), needsKeys: needsSetup(e) });
       }
     } finally {
       setPending(null);
@@ -234,9 +244,13 @@ export function AppsPage(): React.ReactElement {
         words={{ logoUrl, categoryLabel, authConfigsUrl: COMPOSIO_AUTH_CONFIGS_URL }}
         configured={configured}
         connections={connections}
-        listFailed={error?.list === true}
-        error={error && !error.list ? error.text : null}
-        needsOwnKeys={setupFor !== null}
+        listFailed={listFailed}
+        connectError={connectError}
+        searchError={searchError}
+        onRetrySearch={() => {
+          if (cursor) void more();
+          else setAttempt((n) => n + 1);
+        }}
         search={search}
         onSearch={setSearch}
         toolkits={toolkits}
@@ -247,7 +261,7 @@ export function AppsPage(): React.ReactElement {
         noSignIn={noSignIn}
         keys={keys}
         focusReconnect={toReconnect}
-        onConnect={(slug) => void connect(slug)}
+        onConnect={(slug, target) => void connect(slug, target)}
         onRetry={() => void load()}
         onDisconnect={async (c) => {
           await disconnect(c.id);
