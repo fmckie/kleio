@@ -4,11 +4,14 @@ A modular TypeScript framework for building LLM-powered apps—from raw streamin
 
 ## Current downstream integration
 
-The local `sync/upstream-2026-09-11` branch integrates upstream engine 5.59.3 at
-`3a4eb7e83fe19eebc74aa539d5fa940822f8cdd1`, without a package release. All five
-Kleio packages remain `4.10.1-kleio.1`; published packages and Kleio Desktop pins
-have not changed. See `UPSTREAM.md` for the original
-fork point and the licence boundary.
+Kleio is a detached fork maintained independently at `fmckie/kleio` on `main`.
+See `UPSTREAM.md` for the original fork point and the licence boundary.
+
+The four packages in the fixed release group are `@kleio/ai`, `@kleio/agent`,
+`@kleio/core` and `@kleio/coder`. Their manifests all specify `5.66.2-kleio.1`.
+Kleio Manager has been removed from the workspace and the release group.
+Run `pnpm verify:versions` to check the manifests and `.changeset/config.json`
+against `scripts/fixed-version.json` and `scripts/verify-fixed-versions.mjs`.
 
 The repository is being cut down to what Kleio for Mac, Kleio for iPhone,
 kleio-host and kleio-link need, plus what they share. Removing a package,
@@ -186,8 +189,8 @@ If `npm i` gets ETARGET after publishing, clear cache: `npm cache clean --force`
 ## Compatibility
 
 - `kleio-coder` is the preferred executable. Keep `ggcoder` as a compatibility alias and `packages/ggcoder` as its repository path.
-- The standalone Manager is retired. Preserve its shared Core profile and Voice bridge exports for existing consumers.
-- Global and project state remains under `.gg`, including Manager state under `~/.gg/boss/`; do not migrate or rewrite existing user state.
+- Preserve the legacy Core product profile and Voice bridge exports for existing consumers.
+- Keep global and project state under `.gg`, including legacy data in `~/.gg/boss/`; do not migrate or rewrite existing user state.
 - MCP add-command parsing accepts both the preferred `kleio-coder mcp add` prefix and the legacy `ggcoder mcp add` prefix.
 
 ## Organization Rules
