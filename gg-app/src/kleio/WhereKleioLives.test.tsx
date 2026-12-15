@@ -241,8 +241,10 @@ describe("WhereKleioLives", () => {
     expect(runs("kleio_this_mac_pair")).toEqual(runs("kleio_host_install"));
     expect(runs("kleio_host_install")[0]).toBeGreaterThan(0);
 
+    expect(relaunch).not.toHaveBeenCalled();
     paired({ host: "this-mac", admin: true });
     expect(await finished()).toBeDefined();
+    await waitFor(() => expect(relaunch).toHaveBeenCalledOnce());
   });
 
   it("reopens by itself once this Mac is paired, with no button to press", async () => {
@@ -253,7 +255,7 @@ describe("WhereKleioLives", () => {
     setUp();
     expect(await finished()).toBeDefined();
     expect(screen.getByRole("status").textContent).toBe("Opening Kleio…");
-    expect(relaunch).toHaveBeenCalledOnce();
+    await waitFor(() => expect(relaunch).toHaveBeenCalledOnce());
     expect(screen.queryByRole("button")).toBeNull();
     expect(calls("kleio_this_mac_abandon")).toBe(0);
   });
@@ -503,7 +505,7 @@ describe("WhereKleioLives", () => {
     expect(calls("kleio_host_install")).toBe(2);
     expect(calls("kleio_this_mac_pair")).toBe(2);
     expect(calls("kleio_this_mac_abandon")).toBe(0);
-    expect(relaunch).toHaveBeenCalledOnce();
+    await waitFor(() => expect(relaunch).toHaveBeenCalledOnce());
   });
 
   it("with navigator.onLine stuck false, still sets up and connects this Mac", async () => {
