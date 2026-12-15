@@ -227,17 +227,11 @@ describe("KleioGate on a Mac", () => {
         <p>the app</p>
       </KleioGate>,
     );
-    expect(await screen.findByRole("radio", { name: /This Mac/ })).toHaveProperty("checked", true);
-    expect(
-      screen.getByText(
-        "You can use Kleio on this Mac alone. Connecting the iPhone app is optional.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Set up Kleio on this Mac" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Use Kleio on this Mac" })).toBeDefined();
+    expect(screen.getByText(/No other device needed/)).toBeDefined();
     expect(screen.queryByText("Connect to your host")).toBeNull();
     expect(screen.queryByText("the app")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /Kleio on another computer/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect to another computer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to a host" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
     expect(updates()).toBe(0);
   });

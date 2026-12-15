@@ -1,5 +1,5 @@
 // Remote host pane (⌘⇧K). Three faces:
-//   not paired  → enter host URL + pair code → "Restart to connect"
+//   not paired  → paste pairing text or enter host URL + pair code → "Restart to connect"
 //   paired      → where you are, forget host
 //   paired admin→ + Devices tab: list (New marks a device paired this week) /
 //                  Revoke this device / a pair code for another device, with its
@@ -140,6 +140,7 @@ function PairPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Kleio's link, when this build has it (macOS and iOS).
+  const [manual, setManual] = useState(false);
   const { link } = useKleioLink();
   const [linkTicket, setLinkTicket] = useState<{ ticket: string; check: TicketCheck } | null>(null);
 
@@ -152,6 +153,7 @@ function PairPanel({
       if (route.kind === "invalid") {
         setError(route.error);
       } else if (route.kind === "v2") {
+        setManual(true);
         setBaseUrl(route.baseUrl);
         setCode(route.code);
       } else if (!link) {
@@ -202,7 +204,8 @@ function PairPanel({
     );
   }
 
-  return (
+  if (link === undefined) return <p className="modal-hint">Checking…</p>;
+  const byAddress = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -232,15 +235,10 @@ function PairPanel({
         onCode={setCode}
         onLabel={setLabel}
         busy={busy}
-        initialFocus={!link || !isPhone()}
+        initialFocus={!link}
       />
-      {link && takesPairingText(link) && (
+      {link && isPhone() && takesPairingText(link) && (
         <TicketPaste busy={busy} onTicket={(text) => void openTicket(text)} />
-      )}
-      {error && (
-        <p className="modal-error" role="alert">
-          {error}
-        </p>
       )}
       <div className="modal-actions">
         <button type="submit" className="btn btn-primary" disabled={busy || !baseUrl || !code}>
@@ -248,6 +246,35 @@ function PairPanel({
         </button>
       </div>
     </form>
+  );
+  return (
+    <>
+      {link && !isPhone() ? (
+        <>
+          <p className="modal-hint">
+            On the Mac running Kleio, open Settings → Connection → Pair a device. Choose Show
+            pairing QR, then Copy pairing text.
+          </p>
+          <TicketPaste primary busy={busy} onTicket={(text) => void openTicket(text)} />
+          <button
+            type="button"
+            className="btn btn-ghost kleio-manual-pair"
+            aria-expanded={manual}
+            onClick={() => setManual(!manual)}
+          >
+            {manual ? "Hide address and code" : "Use a host address and code instead"}
+          </button>
+          {manual && byAddress}
+        </>
+      ) : (
+        byAddress
+      )}
+      {error && (
+        <p className="modal-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 

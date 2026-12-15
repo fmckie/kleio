@@ -128,11 +128,13 @@ export function takesPairingText(link: LinkStatus): boolean {
  * `takesPairingText` says.
  */
 export function TicketPaste({
+  primary = false,
   busy,
   onTicket,
 }: {
   busy: boolean;
   onTicket: (text: string) => void;
+  primary?: boolean;
 }): React.ReactElement {
   const [text, setText] = useState("");
   // On the iPhone, only a debug build has it.
@@ -147,7 +149,10 @@ export function TicketPaste({
         id="kleio-ticket"
         className="modal-input kleio-ticket"
         rows={3}
-        placeholder='{"v":5,"type":"kleio-pair",…}'
+        data-modal-initial-focus={primary ? "" : undefined}
+        placeholder={
+          primary ? "Paste the text from your host here" : '{"v":5,"type":"kleio-pair",…}'
+        }
         value={text}
         onChange={(e) => setText(e.target.value)}
         autoCapitalize="off"
@@ -157,7 +162,9 @@ export function TicketPaste({
       />
       <div className="modal-row">
         <span className="modal-hint kleio-inline-hint">
-          {phone ? (
+          {primary ? (
+            "Approve only if the device codes match."
+          ) : phone ? (
             <>
               The pairing text <code>kleio-host pair</code> prints, in place of scanning its QR
               code.
@@ -172,7 +179,7 @@ export function TicketPaste({
         </span>
         <button
           type="button"
-          className="btn btn-sm"
+          className={primary ? "btn btn-primary" : "btn btn-sm"}
           disabled={busy || text.trim() === ""}
           onClick={() => onTicket(text)}
         >

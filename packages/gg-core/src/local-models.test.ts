@@ -166,6 +166,12 @@ describe("probeEndpoint — Ollama", () => {
     expect(probe.models.map((m) => m.rawId)).toEqual(["hybrid"]);
   });
 
+  it("does not count an unverified Ollama model as tool-ready", async () => {
+    const endpoint = await endpointFor("ollama", { "/v1/models": { data: [{ id: "unknown" }] } });
+    const probe = await probeEndpoint(endpoint, { timeoutMs: 2000 });
+    expect(probe.models[0]?.supportsTools).toBe(false);
+  });
+
   it("reports no tool support when Ollama omits the tools capability", async () => {
     const endpoint = await endpointFor("ollama", {
       "/v1/models": { data: [{ id: "gemma3:4b" }] },

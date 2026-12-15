@@ -947,6 +947,13 @@ describe("dual-auth providers (OAuth + API key)", () => {
 
 describe("saved local model across restarts", () => {
   it("restores a local-only user's saved model once discovery finds it", async () => {
+    // The gateway must be the first usable model, even on a Mac running Ollama.
+    const fixture = new URL("./__fixtures__/unconfirmed-ollama.mjs", import.meta.url);
+    const env = {
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${fixture.href}`.trim(),
+    };
+    await stopDaemon();
+    await startDaemon(env);
     const gateway = http.createServer((req, res) => {
       res.writeHead(req.url === "/v1/models" ? 200 : 404, { "content-type": "application/json" });
       res.end(req.url === "/v1/models" ? JSON.stringify({ data: [{ id: "free-model" }] }) : "{}");
@@ -974,7 +981,7 @@ describe("saved local model across restarts", () => {
         running.once("close", () => resolve());
         running.kill("SIGKILL");
       });
-      await startDaemon();
+      await startDaemon(env);
       session = await createSession();
 
       // Boot picks a model before discovery; the saved one returns after the scan.

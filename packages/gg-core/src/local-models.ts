@@ -422,7 +422,7 @@ async function enrichOllama(
       contextWindowKnown: ctx !== undefined,
       // Ollama reports capabilities honestly, so trust it here rather than
       // using the optimistic generic default.
-      supportsTools: show ? caps.includes("tools") : true,
+      supportsTools: caps.includes("tools"),
       supportsImages: caps.includes("vision"),
       supportsThinking: caps.includes("thinking"),
     };
