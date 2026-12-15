@@ -297,7 +297,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
   /** Opens the not-paired pane and waits for its question about the link. */
   async function openPane(onClose: () => void = () => {}): Promise<void> {
     render(<RemoteHostModal onClose={onClose} />);
-    await screen.findByLabelText("Host URL");
+    await screen.findAllByLabelText(/Host URL|Paste pairing text/);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("kleio_link_status"));
     await act(async () => {});
   }
@@ -322,7 +322,10 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     await openPane();
     expect(screen.getByLabelText("Paste pairing text")).toBeTruthy();
     expect(screen.queryByText("debug build")).toBeNull();
-    expect(screen.getByText(/It pairs over Kleio's link, with no Tailscale needed/)).toBeTruthy();
+    expect(screen.getByText(/Show pairing QR, then Copy pairing text/)).toBeTruthy();
+    expect(screen.queryByLabelText("Host URL")).toBeNull();
+    fireEvent.click(screen.getByText("Use a host address and code instead"));
+    expect(screen.getByLabelText("Host URL")).toBeTruthy();
   });
 
   it("a pasted v2 ticket fills today's form, and pairs nothing by itself", async () => {
@@ -343,6 +346,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
       "https://mac-mini-1.example.ts.net:8443",
     );
     expect((screen.getByLabelText("Pair code") as HTMLInputElement).value).toBe("ABC-DEF");
+    expect(screen.getByLabelText("Host URL")).toBeTruthy();
     expect(invokeMock).not.toHaveBeenCalledWith("kleio_link_check_ticket", expect.anything());
     expect(invokeMock).not.toHaveBeenCalledWith("kleio_pair", expect.anything());
   });
@@ -355,6 +359,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     await openPane();
     paste("https://mac-mini-1.example.ts.net:8443 ABC-DEF");
     expect((await screen.findByRole("alert")).textContent).toBe(NOT_A_TICKET);
+    fireEvent.click(screen.getByText("Use a host address and code instead"));
     expect((screen.getByLabelText("Host URL") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Pair code") as HTMLInputElement).value).toBe("");
   });
@@ -431,7 +436,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     expect((await screen.findByRole("alert")).textContent).toBe(
       "This QR code's relay address isn't valid.",
     );
-    expect(screen.getByLabelText("Host URL")).toBeTruthy();
+    expect(screen.getByLabelText("Paste pairing text")).toBeTruthy();
   });
 
   describe("on the iPhone, Scan QR code", () => {
@@ -620,7 +625,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
       false,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByLabelText("Host URL")).toBeTruthy();
+    expect(screen.getByLabelText("Paste pairing text")).toBeTruthy();
   });
 });
 

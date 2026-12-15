@@ -1,13 +1,13 @@
 // Where Kleio lives, on a Mac that isn't paired (KleioGate): on this Mac,
-// chosen by default, or on a host the person already has, which opens the
+// the quick path, or on a host the person already has, which opens the
 // pairing window. "This Mac" installs the host the app carries, starts it and
 // pairs this Mac with it as admin (thisMac.ts), one row for each step, then
 // reopens the app by itself. Cancel stops it wherever it is, and backing out
 // leaves nothing behind. What a failure offers depends on its kind. A Mac to
 // buy for Kleio, or a server, aren't offered yet.
 
-import { useEffect, useId, useRef, useState } from "react";
-import { ArrowRightIcon, LaptopIcon, DesktopIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRightIcon, LaptopIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import mark from "./assets/kleio-mark.png";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { pairingNetworkFailure } from "./kleioLink";
@@ -22,7 +22,6 @@ import {
   type SetupStep,
 } from "./thisMac";
 
-type Choice = "this-mac" | "elsewhere";
 type Phase =
   | { readonly kind: "choose" }
   | { readonly kind: "working"; readonly step: SetupStep; readonly cancelling: boolean }
@@ -46,19 +45,14 @@ const STEPS: readonly { readonly step: SetupStep; readonly text: string }[] = [
 /** How long the app gets to reopen by itself before Open Kleio is offered. */
 export const REOPEN_WAIT_MS = 8000;
 
-const DESKTOP_LINE = "Other devices can reach Kleio while this Mac is on and awake.";
+const DESKTOP_LINE = "Keep this Mac awake while Kleio works.";
 
-// Sleep only matters here for access from another device.
 export function thisMacLines(kind: MacKind | null): readonly string[] {
   if (kind === null) return [];
   if (kind === "laptop") {
-    return [
-      "If you connect another device, it can't reach Kleio while this laptop is asleep or the lid is closed.",
-    ];
+    return ["Keep the lid open. Work pauses while this Mac sleeps."];
   }
-  return kind === "desktop"
-    ? [DESKTOP_LINE]
-    : [DESKTOP_LINE, "If this is a laptop, keep the lid open to use Kleio from another device."];
+  return kind === "desktop" ? [DESKTOP_LINE] : [DESKTOP_LINE, "On a laptop, keep the lid open."];
 }
 
 /** What a failed install or pairing threw, in the words and with the kind the picker shows. */
@@ -79,13 +73,10 @@ export function WhereKleioLives({
   onAlreadyHaveHost: () => void;
 }): React.ReactElement {
   const [kind, setKind] = useState<MacKind | null>(null);
-  const [choice, setChoice] = useState<Choice>("this-mac");
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
   // The run of setup under way, by the number Cancel names it with.
   const run = useRef(0);
   const cancelAsked = useRef(false);
-  const titleId = useId();
-  const name = useId();
 
   useEffect(() => {
     let alive = true;
@@ -313,69 +304,34 @@ export function WhereKleioLives({
     );
   }
 
-  const here = choice === "this-mac";
+  const lines = thisMacLines(kind);
   return (
-    <div className="fc-gate">
-      <h1 className="kleio-gate-title" id={titleId}>
-        Where should Kleio run?
-      </h1>
-      <fieldset className="kleio-where-options" aria-labelledby={titleId}>
-        <label className="kleio-where-option">
-          <LaptopIcon size={23} aria-hidden="true" />
-          <span className="kleio-where-option-text">
-            <span className="kleio-where-option-title">On this Mac</span>
-            <span className="kleio-where-option-line">
-              New to Kleio? Start here. This Mac runs your chats and tasks.
-            </span>
-          </span>
-          <input
-            type="radio"
-            name={name}
-            value="this-mac"
-            checked={here}
-            onChange={() => setChoice("this-mac")}
-          />
-        </label>
-        <label className="kleio-where-option">
-          <DesktopIcon size={23} aria-hidden="true" />
-          <span className="kleio-where-option-text">
-            <span className="kleio-where-option-title">On another computer</span>
-            <span className="kleio-where-option-line">
-              Connect to Kleio on a Mac that stays on. Work continues when this Mac sleeps.
-            </span>
-          </span>
-          <input
-            type="radio"
-            name={name}
-            value="elsewhere"
-            checked={!here}
-            onChange={() => setChoice("elsewhere")}
-          />
-        </label>
-      </fieldset>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={here ? () => void setUp() : onAlreadyHaveHost}
-      >
-        <span>{here ? "Set up this Mac" : "Connect to another computer"}</span>
-        <ArrowRightIcon aria-hidden="true" />
+    <>
+      <h1 className="kleio-gate-title">Where should Kleio live?</h1>
+      <p className="kleio-gate-text">
+        Start chatting here. No other device needed.
+        {lines.map((line) => (
+          <span key={line}> {line}</span>
+        ))}
+      </p>
+      <button type="button" className="btn btn-primary" onClick={() => void setUp()}>
+        Use Kleio on this Mac
       </button>
-      {here ? (
-        <details>
-          <summary>Kleio starts in the background when you log in.</summary>
-          <p>
-            Connecting the iPhone app is optional.{" "}
-            {thisMacLines(kind).map((line) => (
-              <span key={line}>{line} </span>
-            ))}
-          </p>
-        </details>
-      ) : (
+      <section className="kleio-where-host">
+        <h2>Set up a host</h2>
         <p className="kleio-gate-text">
-          Have your pairing details ready. Approve the connection on the other Mac.
+          {kind === "desktop"
+            ? "Want work to continue while this Mac sleeps?"
+            : "Want work to continue when you close your laptop?"}{" "}
+          Use another Mac that stays awake, like a Mac mini. That Mac is your host.
         </p>
-      )}
-    </div>
+        <p className="kleio-gate-text">
+          On that Mac, choose <strong>Use Kleio on this Mac</strong>. Then connect here.
+        </p>
+        <button type="button" className="btn" onClick={onAlreadyHaveHost}>
+          Connect to a host
+        </button>
+      </section>
+    </>
   );
 }

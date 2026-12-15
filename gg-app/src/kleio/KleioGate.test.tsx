@@ -227,15 +227,11 @@ describe("KleioGate on a Mac", () => {
         <p>the app</p>
       </KleioGate>,
     );
-    expect(await screen.findByRole("radio", { name: /This Mac/ })).toHaveProperty("checked", true);
-    expect(
-      screen.getByText("New to Kleio? Start here. This Mac runs your chats and tasks."),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Set up this Mac" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Use Kleio on this Mac" })).toBeDefined();
+    expect(screen.getByText(/No other device needed/)).toBeDefined();
     expect(screen.queryByText("Connect to your host")).toBeNull();
     expect(screen.queryByText("the app")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /On another computer/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect to another computer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to a host" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
     expect(updates()).toBe(0);
   });
@@ -249,7 +245,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Connect to your host")).toBeDefined();
-    expect(screen.queryByRole("heading", { name: "Where should Kleio run?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     // Its card as it was, and nothing opens until it's tapped.
     expect(
       screen.getByText(
@@ -271,7 +267,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("the app")).toBeDefined();
-    expect(screen.queryByRole("heading", { name: "Where should Kleio run?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     cleanup();
     answerMac({ active: ACTIVE, paired: null }, async () => {
@@ -283,7 +279,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Can't reach your host")).toBeDefined();
-    expect(screen.queryByRole("heading", { name: "Where should Kleio run?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(invokeMock).not.toHaveBeenCalledWith("kleio_this_mac_kind");
   });
@@ -299,7 +295,7 @@ describe("KleioGate on a Mac", () => {
       </KleioGate>,
     );
     expect(await screen.findByText("Connect to your host")).toBeDefined();
-    expect(screen.queryByRole("heading", { name: "Where should Kleio run?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Finish connecting" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
   });
@@ -368,7 +364,7 @@ describe("KleioGate on Windows and Linux", () => {
       expect(screen.queryByText(/this Mac/)).toBeNull();
       expect(screen.queryByText("the app")).toBeNull();
       // Nothing to choose, and nothing asked about the kind of computer.
-      expect(screen.queryByRole("heading", { name: "Where should Kleio run?" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Where should Kleio live?" })).toBeNull();
       expect(invokeMock.mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_this_mac_kind");
       expect(invokeMock.mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_host_update");
 

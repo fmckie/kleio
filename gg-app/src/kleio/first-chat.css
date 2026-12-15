@@ -34,47 +34,14 @@
   font: 400 29px/1.15 var(--fc-heading);
   margin: 6px 0;
 }
-.fc-gate .kleio-where-options {
-  width: 100%;
-  min-inline-size: 0;
-  gap: 12px;
-}
-.fc-gate .kleio-where-option {
-  align-items: center;
-  gap: 15px;
-  background: var(--surface-1);
-  color: var(--text);
-  padding: 17px 19px;
-  box-shadow: none;
-  border: 1px solid var(--fc-rim);
-  border-radius: 9px;
-}
-.fc-gate .kleio-where-option:has(input:checked) {
-  background: var(--fc-wash);
-  color: var(--fc-light);
-  border-color: var(--fc-accent);
-  box-shadow: none;
-}
-.fc-gate .kleio-where-option-title {
-  font-size: 16px;
-}
-.fc-gate .kleio-where-option-line,
 .fc-gate .kleio-gate-text,
 .fc-gate details {
   color: var(--fc-sub);
   font-size: 14px;
 }
-.fc-gate label svg,
 .fc-icons > svg {
   color: var(--fc-accent);
   flex: none;
-}
-.fc-gate input {
-  flex: none;
-  margin: 0 0 0 auto;
-  width: 17px;
-  height: 17px;
-  accent-color: var(--fc-accent);
 }
 .fc-gate summary,
 .first-chat summary,
@@ -482,10 +449,6 @@ html:root
   }
   .fc-routes .fc-icons {
     margin-bottom: 8px;
-  }
-  .fc-gate .kleio-where-option {
-    padding: 12px;
-    gap: 10px;
   }
   .fc-gate .kleio-gate-title {
     font-size: 25px;

@@ -28,6 +28,7 @@ use std::time::{Duration, SystemTime};
 
 use iroh::{Endpoint, EndpointId, Watcher};
 use serde::Serialize;
+use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::{error, info};
 
@@ -36,6 +37,7 @@ use super::open::OpenLinks;
 use super::relays::RelayBoard;
 use super::state::{iso8601, signature, HostDir, Signature};
 use super::upstream::Upstream;
+use super::HostError;
 use crate::endpoint::RateLimitWatch;
 use crate::paths;
 
@@ -112,6 +114,7 @@ pub(crate) struct Housekeeper {
     token_read: Option<Signature>,
     rate: RateLimitWatch,
     peers: BTreeMap<EndpointId, Seen>,
+    writing: JoinSet<Result<(Report, Instant), HostError>>,
     written: Option<(Report, Instant)>,
     /// The last error of each kind, so each is logged once, not every second.
     errors: BTreeMap<&'static str, String>,
@@ -138,6 +141,7 @@ impl Housekeeper {
             token_read,
             rate: RateLimitWatch::default(),
             peers: BTreeMap::new(),
+            writing: JoinSet::new(),
             written: None,
             errors: BTreeMap::new(),
             board: None,
@@ -162,6 +166,14 @@ impl Housekeeper {
             tokio::select! {
                 _ = &mut closed => return,
                 _ = &mut pairing_closed => return,
+                Some(result) = self.writing.join_next() => match result {
+                    Ok(Ok(written)) => {
+                        self.clear("state");
+                        self.written = Some(written);
+                    }
+                    Ok(Err(err)) => self.report_error("state", err.to_string()),
+                    Err(err) => self.report_error("state", format!("writing link/state.json: {err}")),
+                },
                 _ = tick.tick() => self.tick(Instant::now(), SystemTime::now()),
             }
         }
@@ -180,6 +192,10 @@ impl Housekeeper {
         // it again too.
         self.open.close_unwelcome(&self.allow);
         self.refresh_token();
+        // Only one writer may use the state file's temporary path at a time.
+        if !self.writing.is_empty() {
+            return;
+        }
         let report = self.report(wall);
         let due = match &self.written {
             None => true,
@@ -194,13 +210,12 @@ impl Housekeeper {
             };
             let mut bytes = serde_json::to_vec_pretty(&file).expect("the state serializes");
             bytes.push(b'\n');
-            match self.dir.write_state(&bytes) {
-                Ok(()) => {
-                    self.clear("state");
-                    self.written = Some((report, now));
-                }
-                Err(err) => self.report_error("state", err.to_string()),
-            }
+            // A disk flush mustn't block the QUIC close just queued or the next revocation check.
+            let dir = self.dir.clone();
+            self.writing.spawn_blocking(move || {
+                dir.write_state(&bytes)?;
+                Ok((report, now))
+            });
         }
     }
 
@@ -364,6 +379,39 @@ fn is_tailscale(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn checks_revocations_while_a_state_write_is_outstanding() {
+        use crate::host::{gate::Standing, DEFAULT_UPSTREAM};
+        use crate::testing::{loopback_endpoint, TempDir};
+
+        let tmp = TempDir::new("report-revoke");
+        let dir = HostDir::new(tmp.path());
+        dir.make_link_dir().expect("made");
+        let path = tmp.path().join("link-allow.json");
+        let allow = Arc::new(AllowList::load(path.clone()).expect("loads"));
+        let host = loopback_endpoint(1, &[]).await;
+        let pairing = loopback_endpoint(2, &[]).await;
+        let key = iroh::SecretKey::generate().public();
+        allow.add_provisional(key, Default::default());
+        let mut keeper = Housekeeper::new(
+            (host, pairing),
+            dir,
+            Arc::clone(&allow),
+            Arc::new(Upstream::new(DEFAULT_UPSTREAM, String::new())),
+            OpenLinks::default(),
+        );
+        keeper.tick(Instant::now(), SystemTime::now());
+        assert!(keeper.written.is_none());
+
+        // Run another tick before accepting the first write's result.
+        let doc = serde_json::json!({"version": 1, "devices": [], "revoked": [key.to_string()]});
+        std::fs::write(path, doc.to_string()).expect("revoked");
+        keeper.tick(Instant::now(), SystemTime::now());
+        assert_eq!(allow.standing(&key), Standing::Revoked);
+        assert_eq!(keeper.writing.len(), 1, "no overlapping state writes");
+        assert!(matches!(keeper.writing.join_next().await, Some(Ok(Ok(_)))));
+    }
 
     #[test]
     fn knows_tailscales_ranges() {
