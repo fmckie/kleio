@@ -683,13 +683,10 @@
   box-shadow: var(--glass-bead-shadow), var(--glass-bead-halo-active);
 }
 
-/* Progress bars: the title-bar usage meter, the XP bar on the scorecard, and
-   the model download bar. The usage meter's ripple and floating particles give
-   way to veditor's single white sheen gliding over the fill. */
+/* The title-bar usage meter and the scorecard’s XP bar. */
 .title-usage-track,
 .scorecard-bar,
-.scorecard-stat-bar,
-.hf-progress {
+.scorecard-stat-bar {
   border: 0;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.06) !important;
@@ -698,8 +695,7 @@
     inset 0 -1px 2px rgb(255 255 255 / 0.05);
 }
 .title-usage-fill,
-.scorecard-bar span,
-.hf-progress-fill {
+.scorecard-bar span {
   position: relative;
   overflow: hidden;
   border-radius: inherit;
@@ -723,8 +719,7 @@
 }
 /* The sheen. The usage meter reuses its old ripple layer (::before) so the
    existing "pause while the window is unfocused" rule in App.css still applies. */
-.title-usage-fill::before,
-.hf-progress-fill::after {
+.title-usage-fill::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
@@ -737,17 +732,8 @@
   mix-blend-mode: screen;
   opacity: 1;
   transform: translateX(-110%);
-  animation: glass-progress-sheen 1.6s linear infinite;
   pointer-events: none;
-}
-/* The meter is always on screen, so its sheen passes slowly and rests between. */
-.title-usage-fill::before {
   animation: glass-progress-sheen-idle 6s ease-in-out infinite;
-}
-@keyframes glass-progress-sheen {
-  to {
-    transform: translateX(210%);
-  }
 }
 @keyframes glass-progress-sheen-idle {
   0%,
@@ -1006,8 +992,7 @@
   .hf-progress-fill {
     transition: none;
   }
-  .title-usage-fill::before,
-  .hf-progress-fill::after {
+  .title-usage-fill::before {
     display: none;
     animation: none;
   }

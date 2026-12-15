@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import {
   addLocalEndpoint,
   getLocalModels,
+  hfPull,
   openUrl,
   removeLocalEndpoint,
   scanLocalModels,
@@ -16,6 +17,7 @@ import { toast } from "./toast";
 vi.mock("./agent", () => ({
   addLocalEndpoint: vi.fn(),
   getLocalModels: vi.fn(),
+  hfPull: vi.fn(),
   openUrl: vi.fn(async () => {}),
   removeLocalEndpoint: vi.fn(),
   scanLocalModels: vi.fn(),
@@ -294,6 +296,34 @@ describe("LocalModelsModal: what Ollama is doing on the host", () => {
     expect(notice()).toContain("Ollama is running with no models yet.");
     fireEvent.click(screen.getByRole("button", { name: "Find a model" }));
     expect(onFindModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("rescans on return, explains endpoints and waits for explicit starter confirmation", async () => {
+    hostHas({ endpoints: [stopped], ollama: { installed: false } });
+    render(
+      <LocalModelsModal
+        hostLabel="this Mac"
+        onStarter={vi.fn()}
+        onFindModel={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByRole("button", { name: "Get Ollama" });
+    fireEvent.click(screen.getByRole("button", { name: "What is an endpoint?" }));
+    expect(screen.getByText("http://localhost:1234/v1")).toBeTruthy();
+    fireEvent.click(screen.getByText("Got it"));
+    scanLocalModelsMock.mockResolvedValue({
+      endpoints: [{ ...OLLAMA, models: [] }],
+      ollama: { installed: true },
+    });
+    fireEvent.focus(window);
+    const button = await screen.findByRole("button", { name: "Download 639 MB" });
+    expect(hfPull).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(hfPull).toHaveBeenCalledWith("Qwen/Qwen3-0.6B-GGUF", {
+      tag: "Q8_0",
+      sizeBytes: 639446688,
+    });
   });
 
   it("says nothing extra once a model is there", async () => {

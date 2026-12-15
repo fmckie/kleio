@@ -4,6 +4,7 @@ import { Modal } from "./Modal";
 import { Badge } from "./Badge";
 import {
   openUrl,
+  listModels,
   authApiKey,
   authOAuthStart,
   authOAuthCode,
@@ -20,6 +21,7 @@ import {
 import { THIS_MAC } from "./kleio/host-name";
 import { keyNotChecked } from "./provider-state";
 import {
+  accountName,
   codePrompt as codePromptWords,
   endedWords,
   isSessionLost,
@@ -127,6 +129,41 @@ export function ProviderLoginModal({
   const [waiting, setWaiting] = useState(false);
   const waitingRef = useRef(false);
   const onThisMac = hostLabel === THIS_MAC;
+  const direct = initialMethod === "oauth" && method === "oauth";
+  const [browserUrl, setBrowserUrl] = useState("");
+  const autoRequested = useRef(false);
+  const finished = useCallback(async () => {
+    if (direct) {
+      if (!waitingRef.current) return;
+      setStatus("Checking account and available models…");
+      const [account, models] = await Promise.all([authStatusWithError(), listModels()]);
+      if (!waitingRef.current) return;
+      const connected = account.providers.some(
+        (p) => p.value === provider.value && p.connected && p.connectedMethods?.includes("oauth"),
+      );
+      if (
+        account.error ||
+        !connected ||
+        !models?.some((m) => m.provider === provider.value && !m.billing?.paid)
+      ) {
+        waitingRef.current = false;
+        setWaiting(false);
+        setBusy(false);
+        setStatus(null);
+        setNeedCode(false);
+        setBrowserUrl("");
+        setError(
+          `Couldn't confirm a chat model for ${accountName(provider)}. Check account access or try another provider.`,
+        );
+        return;
+      }
+    }
+    waitingRef.current = false;
+    setWaiting(false);
+    setBusy(false);
+    onChanged();
+    onClose();
+  }, [direct, provider, onChanged, onClose]);
 
   const setSignInWaiting = useCallback((value: boolean): void => {
     waitingRef.current = value;
@@ -149,6 +186,7 @@ export function ProviderLoginModal({
       setBusy(false);
       setNeedCode(false);
       setStatus(null);
+      setBrowserUrl("");
       setError(why);
     },
     [setSignInWaiting],
@@ -164,7 +202,12 @@ export function ProviderLoginModal({
         case "auth_url":
           if (forOther || !waitingRef.current) break;
           setStatus(startingWords(provider));
-          void openUrl(String(d.url ?? ""));
+          if (typeof d.url === "string" && d.url.startsWith("https://")) {
+            setBrowserUrl(d.url);
+            void openUrl(d.url);
+          } else {
+            setStatus("Couldn't open the sign-in page. Cancel and try again.");
+          }
           break;
         case "auth_status":
           if (forOther || !waitingRef.current) break;
@@ -178,10 +221,7 @@ export function ProviderLoginModal({
           break;
         case "auth_done":
           if (d.provider === provider.value) {
-            setSignInWaiting(false);
-            setBusy(false);
-            onChanged();
-            onClose();
+            void finished();
           }
           break;
         case "auth_error":
@@ -193,7 +233,7 @@ export function ProviderLoginModal({
       }
     });
     return () => unsub();
-  }, [provider, onThisMac, onChanged, onClose, endSignIn, setSignInWaiting]);
+  }, [provider, onThisMac, endSignIn, finished]);
 
   // Cancel, the ×, Escape, the backdrop and leaving the page all end here: a
   // sign-in nobody is watching must not hold the host's sign-in (or OpenAI's
@@ -229,10 +269,7 @@ export function ProviderLoginModal({
         result.providers.find((p) => p.value === provider.value)?.connectedMethods.includes("oauth")
       ) {
         // It finished and the news was lost on the way.
-        setSignInWaiting(false);
-        setBusy(false);
-        onChanged();
-        onClose();
+        void finished();
         return;
       }
       // Its own ending (a timeout, another window) may be a moment behind.
@@ -250,7 +287,7 @@ export function ProviderLoginModal({
       if (grace !== undefined) window.clearTimeout(grace);
       window.removeEventListener("focus", onFocus);
     };
-  }, [waiting, provider.value, hostLabel, onChanged, onClose, endSignIn, setSignInWaiting]);
+  }, [waiting, provider.value, hostLabel, endSignIn, finished]);
 
   async function submitApiKey(): Promise<void> {
     if (!apiKey.trim() || busy) return;
@@ -321,11 +358,12 @@ export function ProviderLoginModal({
     window.setTimeout(() => keyField.current?.focus(), 0);
   }
 
-  async function startOAuth(): Promise<void> {
+  const startOAuth = useCallback(async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
     setError(null);
     setCode("");
+    setBrowserUrl("");
     setStatus(startingWords(provider));
     // Before the request: the host's first events can beat its answer back.
     setSignInWaiting(true);
@@ -335,7 +373,17 @@ export function ProviderLoginModal({
       if (isSessionLost(e)) setReconnecting(true);
       endSignIn(requestFailedWords(e, hostLabel));
     }
-  }
+  }, [busy, provider, hostLabel, endSignIn, setSignInWaiting]);
+
+  useEffect(() => {
+    if (!direct || autoRequested.current) return;
+    // Defer until subscriptions are attached and Strict Mode's trial mount has ended.
+    const timer = window.setTimeout(() => {
+      autoRequested.current = true;
+      void startOAuth();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [direct, startOAuth]);
 
   async function submitCode(): Promise<void> {
     if (!code.trim()) return;
@@ -383,8 +431,17 @@ export function ProviderLoginModal({
   const refusedOn = refusedDay(provider.keyRefusedAt);
 
   return (
-    <Modal title={`Connect ${provider.label}`} onClose={close}>
-      <div className="login-modal-desc">{provider.description}</div>
+    <Modal
+      title={direct ? `Sign in to ${accountName(provider)}` : `Connect ${provider.label}`}
+      onClose={close}
+    >
+      {direct ? (
+        <div className="login-modal-desc">
+          Finish signing in to {accountName(provider)} in your browser, then return to Kleio.
+        </div>
+      ) : (
+        <div className="login-modal-desc">{provider.description}</div>
+      )}
 
       {/* A key the provider refused in a chat. It was set aside, not deleted: a
           refusal doesn't prove a key is dead, and most providers show one once. */}
@@ -562,7 +619,7 @@ export function ProviderLoginModal({
       {/* OAuth flow. */}
       {method === "oauth" && (
         <>
-          {!busy && !status && !error && (
+          {!direct && !busy && !status && !error && (
             <div className="login-modal-desc">
               Your browser opens at {provider.label} so you can sign in.
             </div>
@@ -646,7 +703,7 @@ export function ProviderLoginModal({
         )}
         {/* modal-btn-close: it does what the head's × does (kleio-phone.css). */}
         <button className="modal-btn modal-btn-close" onClick={close}>
-          {needCode || (busy && !fixing) ? "Cancel" : "Close"}
+          {needCode || direct || (busy && !fixing) ? "Cancel" : "Close"}
         </button>
         {method === "apikey" && (
           <button
@@ -666,7 +723,12 @@ export function ProviderLoginModal({
             Submit
           </button>
         )}
-        {method === "oauth" && !needCode && !reconnecting && (
+        {waiting && browserUrl && (
+          <button className="modal-btn" onClick={() => void openUrl(browserUrl)}>
+            Reopen browser
+          </button>
+        )}
+        {method === "oauth" && !needCode && !reconnecting && (!direct || (!busy && !!error)) && (
           <button className="modal-btn primary" disabled={busy} onClick={() => void startOAuth()}>
             {busy ? "Waiting…" : error ? "Try again" : "Continue"}
           </button>

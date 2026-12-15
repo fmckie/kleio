@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowsClockwiseIcon, XIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { SetupHelp } from "./kleio/SetupHelp";
+import { THIS_MAC } from "./kleio/host-name";
+import { ArrowsClockwiseIcon, QuestionIcon, XIcon } from "@phosphor-icons/react";
 import { theme } from "./theme";
 import { Modal } from "./Modal";
 import { ListSkeleton } from "./Skeleton";
 import {
   addLocalEndpoint,
   getLocalModels,
+  hfPull,
+  openUrl,
+  type HfPullState,
   removeLocalEndpoint,
   scanLocalModels,
   type LocalEndpointRow,
@@ -13,7 +19,7 @@ import {
   type LocalModelsState,
 } from "./agent";
 import { LINK_STYLE, OllamaNotice } from "./OllamaNotice";
-import { ollamaState, ollamaWords } from "./ollama-state";
+import { OLLAMA_DOWNLOAD_URL, ollamaState, ollamaWords } from "./ollama-state";
 import { toast } from "./toast";
 
 interface Props {
@@ -22,6 +28,8 @@ interface Props {
   hostLabel?: string;
   /** Opens the Hugging Face window, where a model is found and downloaded. */
   onFindModel?: () => void;
+  onStarter?: (pull: HfPullState) => void;
+  onStartChat?: (id: string) => void;
 }
 
 function formatContext(tokens: number): string {
@@ -80,16 +88,15 @@ function modelTooltip(model: LocalModelRow, endpointLabel: string): string {
  * llama.cpp, vLLM, PolyStrata, a self-hosted box or an OpenAI-compatible
  * gateway are each one "Add endpoint" away.
  *
- * Read-only by design: models are **chosen in the footer model selector** like
- * every other model, so there's exactly one selection surface in the app. This
- * screen answers "is Ollama up, and what can these models do" — capabilities
- * come from the server rather than from guesses, so a model that can't call
- * tools is flagged here instead of failing on the first prompt.
+ * First chat can start here with a verified model. Existing chats keep their
+ * own model selection.
  */
 export function LocalModelsModal({
   onClose,
   hostLabel = "your host",
   onFindModel,
+  onStarter,
+  onStartChat,
 }: Props): React.ReactElement {
   const [local, setLocal] = useState<LocalModelsState>({ endpoints: [] });
   const endpoints = local.endpoints;
@@ -102,47 +109,105 @@ export function LocalModelsModal({
   const [addError, setAddError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Show the last scan immediately (no probing), then refresh in the background
-  // so a server started since the app booted appears without a manual scan.
+  const [help, setHelp] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState("");
+  const latestRequest = useRef<symbol | null>(null);
+  const scan = useCallback(
+    async (quiet = false): Promise<void> => {
+      const request = Symbol();
+      latestRequest.current = request;
+      setScanning(true);
+      try {
+        const state = await scanLocalModels();
+        if (request !== latestRequest.current) return;
+        setProblem("");
+        setLocal(state);
+        if (quiet) return;
+        const found = state.endpoints.reduce((total, e) => total + e.models.length, 0);
+        // With nothing found, say what Ollama is doing, in the window's own words.
+        toast(
+          found === 0
+            ? (ollamaWords(ollamaState(state), hostLabel) ?? "No models found.")
+            : `Found ${found} local model${found === 1 ? "" : "s"}.`,
+          found === 0 ? "warning" : "success",
+        );
+      } catch {
+        if (request === latestRequest.current)
+          setProblem("Couldn't check local models. Check the connection and try again.");
+      } finally {
+        if (request === latestRequest.current) {
+          setScanning(false);
+          setLoading(false);
+        }
+      }
+    },
+    [hostLabel],
+  );
+
   useEffect(() => {
-    let cancelled = false;
+    let live = true;
     void getLocalModels()
       .then((state) => {
-        if (cancelled) return;
-        setLocal(state);
-        setLoading(false);
-        return scanLocalModels();
+        if (live && !state.error) {
+          setLocal(state);
+          setLoading(false);
+        }
       })
-      .then((state) => {
-        if (!cancelled && state) setLocal(state);
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
+      .catch(() => {})
+      .finally(() => {
+        if (live) void scan(true);
       });
-    return () => {
-      cancelled = true;
+    const back = () => {
+      if (!document.hidden) void scan(true);
     };
-  }, []);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      live = false;
+      latestRequest.current = null;
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [scan]);
 
-  const scan = useCallback(async (): Promise<void> => {
-    setScanning(true);
-    try {
-      const state = await scanLocalModels();
-      setLocal(state);
-      const found = state.endpoints.reduce((total, e) => total + e.models.length, 0);
-      // With nothing found, say what Ollama is doing, in the window's own words.
-      toast(
-        found === 0
-          ? (ollamaWords(ollamaState(state), hostLabel) ?? "No models found.")
-          : `Found ${found} local model${found === 1 ? "" : "s"}.`,
-        found === 0 ? "warning" : "success",
-      );
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
-    } finally {
-      setScanning(false);
+  const ollama = ollamaState(local);
+  useEffect(() => {
+    if (!opening || ollama === "ready" || ollama === "empty") {
+      setOpening(false);
+      return;
     }
-  }, [hostLabel]);
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      void scan(true);
+      if (++attempts >= 6) setOpening(false);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [opening, ollama, scan]);
+
+  async function launch() {
+    setProblem("");
+    try {
+      await invoke("kleio_open_ollama");
+      setOpening(true);
+      await scan(true);
+    } catch (e) {
+      setProblem(String(e));
+    }
+  }
+
+  async function starter() {
+    if (busy || !onStarter) return;
+    setBusy(true);
+    try {
+      const pull = await hfPull("Qwen/Qwen3-0.6B-GGUF", { sizeBytes: 639446688, tag: "Q8_0" });
+      onStarter(pull);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function add(): Promise<void> {
     if (busy) return;
@@ -174,22 +239,54 @@ export function LocalModelsModal({
   }
 
   const totalModels = endpoints.reduce((total, e) => total + e.models.length, 0);
-  const ollama = ollamaState(local);
-  const ollamaLine = ollamaWords(ollama, hostLabel);
+  const usable = endpoints
+    .find((e) => e.reachable && e.kind === "ollama")
+    ?.models.find((m) => m.supportsTools);
+  const empty = !loading && !usable && !showAdd && !!onFindModel;
+  const canPull = empty && (ollama === "empty" || ollama === "ready");
+  const offerStarter = canPull && !!onStarter && ollama === "empty";
+  const canLaunch = empty && ollama === "stopped" && hostLabel === THIS_MAC;
+  const getOllama = empty && ollama === "missing";
+  const canChat = !!(onStartChat && usable);
+  const check = (
+    <button
+      type="button"
+      className="modal-btn"
+      disabled={scanning || busy}
+      onClick={() => void scan()}
+      title="Look again for Ollama and every added endpoint"
+    >
+      <ArrowsClockwiseIcon size={13} aria-hidden="true" /> {scanning ? "Checking…" : "Check again"}
+    </button>
+  );
+  const hint = (
+    <button
+      type="button"
+      className="fc-help"
+      aria-label="What is an endpoint?"
+      onClick={() => setHelp(true)}
+    >
+      <QuestionIcon size={17} aria-hidden="true" />
+    </button>
+  );
+  if (help) return <SetupHelp endpoint hostLabel={hostLabel} onClose={() => setHelp(false)} />;
 
   return (
-    <Modal title="Local models" onClose={onClose}>
-      {/* The "nothing found" line belongs with the instruction that fixes it,
-          above the endpoint rows — not stranded at the bottom of a scroll area
-          the user has to reach to learn why the list looks empty. */}
-      {!loading && totalModels === 0 && ollamaLine && (
-        <div
-          className="mcp-empty"
-          role="status"
-          style={{ color: theme.textMuted, marginBottom: 6 }}
-        >
-          <OllamaNotice state={ollama} hostLabel={hostLabel} />
-          {ollama === "empty" && onFindModel && (
+    <Modal className="fc-local" title="Local models" onClose={onClose}>
+      {problem && <p role="alert">{problem}</p>}
+      {!loading && !showAdd && (totalModels === 0 || empty) && (
+        <div className="mcp-empty" role="status">
+          {offerStarter ? (
+            <>
+              Start with Qwen3 0.6B for short chats on {hostLabel}. 639 MB, about 2 minutes at 50
+              Mbps.{" "}
+            </>
+          ) : ollama === "ready" ? (
+            "Ollama has no models with verified tool support. "
+          ) : (
+            <OllamaNotice state={ollama} hostLabel={hostLabel} />
+          )}
+          {canPull && (
             <>
               {" "}
               <button
@@ -198,13 +295,11 @@ export function LocalModelsModal({
                 style={{ ...LINK_STYLE, color: theme.accent }}
                 onClick={onFindModel}
               >
-                Find a model
+                {offerStarter ? "Browse models" : "Find a model"}
               </button>
             </>
           )}
-          <div style={{ marginTop: 6 }}>
-            Using LM Studio or another server instead? Add an endpoint.
-          </div>
+          <div>Using another server? Add an endpoint. {hint}</div>
         </div>
       )}
 
@@ -269,11 +364,12 @@ export function LocalModelsModal({
       {showAdd ? (
         <>
           <div className="modal-label" style={{ color: theme.textMuted, marginTop: 4 }}>
-            Endpoint URL
+            Endpoint URL {hint}
           </div>
           <input
             className="modal-input"
             style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
+            aria-label="Endpoint URL"
             value={url}
             placeholder="http://127.0.0.1:1234/v1"
             autoFocus
@@ -288,6 +384,7 @@ export function LocalModelsModal({
           <input
             className="modal-input"
             style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
+            aria-label="Name (optional)"
             value={label}
             placeholder="Workstation"
             onChange={(e) => setLabel(e.target.value)}
@@ -298,6 +395,7 @@ export function LocalModelsModal({
           <input
             className="modal-input"
             style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
+            aria-label="API key (optional)"
             value={apiKey}
             type="password"
             placeholder="Only if your server requires one"
@@ -325,6 +423,7 @@ export function LocalModelsModal({
         )
       )}
 
+      {!showAdd && (canLaunch || getOllama || canChat) && <div className="fc-recheck">{check}</div>}
       <div className="modal-actions">
         <button
           className="modal-btn"
@@ -346,18 +445,47 @@ export function LocalModelsModal({
           </button>
         ) : (
           <>
-            <button className="modal-btn" onClick={onClose}>
+            <button className="modal-btn modal-btn-close" onClick={onClose}>
               Close
             </button>
-            <button
-              className="modal-btn primary"
-              disabled={scanning}
-              onClick={() => void scan()}
-              title="Look again for Ollama and every added endpoint"
-            >
-              <ArrowsClockwiseIcon size={13} style={{ marginRight: 6, verticalAlign: "-2px" }} />
-              {scanning ? "Checking\u2026" : "Check again"}
-            </button>
+            {getOllama ? (
+              <button
+                className="modal-btn primary"
+                disabled={scanning}
+                onClick={() => void openUrl(OLLAMA_DOWNLOAD_URL)}
+              >
+                Get Ollama
+              </button>
+            ) : canLaunch ? (
+              <button
+                className="modal-btn primary"
+                disabled={opening || scanning}
+                onClick={() => void launch()}
+              >
+                {opening ? "Opening…" : "Open Ollama"}
+              </button>
+            ) : offerStarter ? (
+              <button
+                className="modal-btn primary"
+                disabled={busy || scanning}
+                onClick={() => void starter()}
+              >
+                {busy ? "Checking file…" : onStartChat ? "Download & chat" : "Download 639 MB"}
+              </button>
+            ) : canChat && usable ? (
+              <button
+                className="modal-btn primary"
+                disabled={scanning}
+                onClick={() => {
+                  onClose();
+                  onStartChat?.(usable.id);
+                }}
+              >
+                Start chatting
+              </button>
+            ) : (
+              check
+            )}
           </>
         )}
       </div>

@@ -7,6 +7,8 @@
 // buy for Kleio, or a server, aren't offered yet.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { ArrowRightIcon, LaptopIcon, DesktopIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import mark from "./assets/kleio-mark.png";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { pairingNetworkFailure } from "./kleioLink";
 import { StepBadge } from "./StepBadge";
@@ -116,7 +118,7 @@ export function WhereKleioLives({
     }
   };
 
-  const setUp = async (): Promise<void> => {
+  const setUp = async (alternate = false): Promise<void> => {
     const id = newRun();
     run.current = id;
     cancelAsked.current = false;
@@ -129,7 +131,7 @@ export function WhereKleioLives({
     };
     at("copying");
     try {
-      await thisMac.install(id, at);
+      await thisMac.install(id, at, alternate);
       if (cancelAsked.current) throw { kind: "cancelled", message: "" } satisfies SetupError;
       at("connecting");
       await thisMac.pair(id);
@@ -188,6 +190,50 @@ export function WhereKleioLives({
           </p>
         )}
       </>
+    );
+  }
+
+  if (phase.kind === "failed" && phase.step === "copying" && phase.error.kind === "portBusy") {
+    return (
+      <div className="fc-gate">
+        <h1 className="kleio-gate-title">Setup needs a different connection</h1>
+        <p className="kleio-gate-text" role="alert">
+          Another app is using the one Kleio normally uses. You can leave that app open.
+        </p>
+        <div className="fc-conflict">
+          <div className="fc-path" aria-hidden="true">
+            <LaptopIcon size={26} />
+            <span />
+            <WarningCircleIcon size={21} />
+            <span />
+            <img src={mark} alt="" />
+          </div>
+          <p>Kleio can find a free connection on this Mac.</p>
+          <details>
+            <summary>Connection details</summary>
+            {phase.error.message}
+          </details>
+        </div>
+        <div className="kleio-gate-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={phase.leaving}
+            onClick={() => void back()}
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={phase.leaving}
+            onClick={() => void setUp(true)}
+          >
+            <span>Use another connection</span>
+            <ArrowRightIcon aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -267,60 +313,69 @@ export function WhereKleioLives({
     );
   }
 
-  const lines = thisMacLines(kind);
+  const here = choice === "this-mac";
   return (
-    <>
+    <div className="fc-gate">
       <h1 className="kleio-gate-title" id={titleId}>
-        Where should Kleio live?
+        Where should Kleio run?
       </h1>
-      <p className="kleio-gate-text">
-        You can use Kleio on this Mac alone. Connecting the iPhone app is optional.
-      </p>
       <fieldset className="kleio-where-options" aria-labelledby={titleId}>
         <label className="kleio-where-option">
+          <LaptopIcon size={23} aria-hidden="true" />
+          <span className="kleio-where-option-text">
+            <span className="kleio-where-option-title">On this Mac</span>
+            <span className="kleio-where-option-line">
+              New to Kleio? Start here. This Mac runs your chats and tasks.
+            </span>
+          </span>
           <input
             type="radio"
             name={name}
             value="this-mac"
-            checked={choice === "this-mac"}
+            checked={here}
             onChange={() => setChoice("this-mac")}
           />
-          <span className="kleio-where-option-text">
-            <span className="kleio-where-option-title">This Mac</span>
-            {lines.map((line) => (
-              <span key={line} className="kleio-where-option-line">
-                {line}
-              </span>
-            ))}
-          </span>
         </label>
         <label className="kleio-where-option">
+          <DesktopIcon size={23} aria-hidden="true" />
+          <span className="kleio-where-option-text">
+            <span className="kleio-where-option-title">On another computer</span>
+            <span className="kleio-where-option-line">
+              Connect to Kleio on a Mac that stays on. Work continues when this Mac sleeps.
+            </span>
+          </span>
           <input
             type="radio"
             name={name}
             value="elsewhere"
-            checked={choice === "elsewhere"}
+            checked={!here}
             onChange={() => setChoice("elsewhere")}
           />
-          <span className="kleio-where-option-text">
-            <span className="kleio-where-option-title">Kleio on another computer</span>
-            <span className="kleio-where-option-line">
-              Connect to Kleio already running there, for example on a Mac mini.
-            </span>
-          </span>
         </label>
       </fieldset>
-      <div className="kleio-gate-actions">
-        {choice === "this-mac" ? (
-          <button type="button" className="btn btn-primary" onClick={() => void setUp()}>
-            Set up Kleio on this Mac
-          </button>
-        ) : (
-          <button type="button" className="btn btn-primary" onClick={onAlreadyHaveHost}>
-            Connect to another computer
-          </button>
-        )}
-      </div>
-    </>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={here ? () => void setUp() : onAlreadyHaveHost}
+      >
+        <span>{here ? "Set up this Mac" : "Connect to another computer"}</span>
+        <ArrowRightIcon aria-hidden="true" />
+      </button>
+      {here ? (
+        <details>
+          <summary>Kleio starts in the background when you log in.</summary>
+          <p>
+            Connecting the iPhone app is optional.{" "}
+            {thisMacLines(kind).map((line) => (
+              <span key={line}>{line} </span>
+            ))}
+          </p>
+        </details>
+      ) : (
+        <p className="kleio-gate-text">
+          Have your pairing details ready. Approve the connection on the other Mac.
+        </p>
+      )}
+    </div>
   );
 }

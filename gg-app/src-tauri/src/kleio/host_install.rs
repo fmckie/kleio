@@ -513,10 +513,7 @@ fn port_busy(held: &[u16]) -> InstallError {
     };
     InstallError::new(
         ErrorKind::PortBusy,
-        format!(
-            "Another app on this Mac is using {ports}, which Kleio's host needs. \
-             Quit it, then try again."
-        ),
+        format!("Another app on this Mac is using {ports}, which Kleio normally uses."),
     )
 }
 
@@ -550,9 +547,62 @@ fn port_held(port: u16) -> bool {
         || TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok()
 }
 
-/// The host's ports something already holds.
-fn busy_ports() -> Vec<u16> {
-    PORTS.into_iter().filter(|port| port_held(*port)).collect()
+const PORT_KEYS: [&str; 3] = ["KLEIO_HOST_PORT", "KLEIO_PREVIEW_PORT", "KLEIO_LINK_PORT"];
+
+// The app installer already records all three ports in the launch agent, including across updates.
+fn installed_ports(home: &Path) -> Result<[u16; 3], String> {
+    let path = home.join("Library/LaunchAgents/com.kleio.host.serve.plist");
+    let plist = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(PORTS),
+        Err(e) => return Err(format!("Couldn't read Kleio's connection settings: {e}")),
+    };
+    if !plist.contains(&format!("<string>{}/", host_code_root(home).display())) {
+        return Ok(PORTS);
+    }
+    let mut ports = PORTS;
+    for (i, key) in PORT_KEYS.iter().enumerate() {
+        let prefix = format!("<key>{key}</key><string>");
+        let port = plist.lines().find_map(|line| {
+            line.trim()
+                .strip_prefix(&prefix)?
+                .strip_suffix("</string>")?
+                .parse::<u16>()
+                .ok()
+        });
+        ports[i] = port
+            .filter(|p| *p >= 1024 && !ports[..i].contains(p))
+            .ok_or_else(|| format!("Couldn't read {key} in Kleio's connection settings."))?;
+    }
+    Ok(ports)
+}
+
+fn apply_ports(command: &mut InstallCommand, ports: [u16; 3]) {
+    command.env.extend(
+        PORT_KEYS
+            .into_iter()
+            .zip(ports)
+            .map(|(key, port)| (key, port.to_string().into())),
+    );
+}
+
+fn free_ports(mut ports: [u16; 3], busy: &[u16]) -> Result<[u16; 3], InstallError> {
+    for i in 0..ports.len() {
+        if busy.contains(&ports[i]) {
+            ports[i] = (8446..8546)
+                .find(|p| !ports.contains(p) && !busy.contains(p) && !port_held(*p))
+                .ok_or_else(|| {
+                    InstallError::from(
+                        "Kleio couldn't find a free connection. Try again.".to_owned(),
+                    )
+                })?;
+        }
+    }
+    Ok(ports)
+}
+
+fn busy_ports(ports: [u16; 3]) -> Vec<u16> {
+    ports.into_iter().filter(|port| port_held(*port)).collect()
 }
 
 fn health_client() -> Result<reqwest::Client, InstallError> {
@@ -563,8 +613,8 @@ fn health_client() -> Result<reqwest::Client, InstallError> {
         .map_err(|e| InstallError::from(format!("Kleio couldn't check its host: {e}")))
 }
 
-async fn probe_health(client: &reqwest::Client) -> Health {
-    let url = format!("http://127.0.0.1:{HOST_PORT}/kleio/health");
+async fn probe_health(client: &reqwest::Client, port: u16) -> Health {
+    let url = format!("http://127.0.0.1:{port}/kleio/health");
     let Ok(response) = client.get(url).send().await else {
         return Health::NoAnswer;
     };
@@ -577,22 +627,26 @@ async fn probe_health(client: &reqwest::Client) -> Health {
 
 /// Waits up to [`HEALTH_WAIT`] for the host to answer with its engine up,
 /// unless `stop` ends the wait first.
-async fn wait_healthy(log: String, stop: Stop) -> Result<(), InstallError> {
+async fn wait_healthy(log: String, stop: Stop, ports: [u16; 3]) -> Result<(), InstallError> {
     let client = health_client()?;
     let waiting = async {
         let deadline = Instant::now() + HEALTH_WAIT;
         loop {
-            let health = probe_health(&client).await;
+            let health = probe_health(&client, ports[0]).await;
             if health == Health::Ready {
                 return Ok(());
             }
             if Instant::now() >= deadline {
                 let busy = if health == Health::NoAnswer {
-                    busy_ports()
+                    busy_ports(ports)
                 } else {
                     Vec::new()
                 };
-                return Err(health_failure(health, &busy, &log));
+                return Err(if health == Health::NotKleio {
+                    port_busy(&[ports[0]])
+                } else {
+                    health_failure(health, &busy, &log)
+                });
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
@@ -693,14 +747,14 @@ fn host_jobs(home: &Path) -> (bool, bool) {
 }
 
 /// Reads what this Mac already has. It changes nothing.
-async fn look(home: &Path) -> Result<Found, InstallError> {
-    let health = probe_health(&health_client()?).await;
+async fn look(home: &Path, ports: [u16; 3]) -> Result<Found, InstallError> {
+    let health = probe_health(&health_client()?, ports[0]).await;
     let (own_jobs, other_jobs) = host_jobs(home);
     Ok(Found {
         own_jobs,
         other_jobs,
         health,
-        busy: busy_ports(),
+        busy: busy_ports(ports),
         current: read_current(&host_code_root(home)),
     })
 }
@@ -980,6 +1034,7 @@ pub struct HostInstalled {
 pub async fn kleio_host_install(
     app: AppHandle,
     webview: tauri::Webview,
+    alternate: Option<bool>,
     on_step: Option<JavaScriptChannelId>,
     run: Option<u64>,
 ) -> Result<HostInstalled, InstallError> {
@@ -996,7 +1051,20 @@ pub async fn kleio_host_install(
             let _ = steps.send(step);
         }
     });
-    let found = look(&home).await?;
+    let mut ports = installed_ports(&home)?;
+    let mut found = look(&home, ports).await?;
+    if alternate == Some(true)
+        && matches!(
+            plan_install(&found),
+            InstallPlan::Refuse(InstallError {
+                kind: ErrorKind::PortBusy,
+                ..
+            })
+        )
+    {
+        ports = free_ports(ports, &found.busy)?;
+        found = look(&home, ports).await?;
+    }
     log::info!("kleio-host-install: found {found:?}");
     if stop.is_set() {
         return Err(cancelled());
@@ -1014,8 +1082,12 @@ pub async fn kleio_host_install(
             Ok(HostInstalled { version })
         }
         InstallPlan::Install { first } => {
-            let setup = Setup::at(&home, &contents, &version);
-            set_up(&setup, first, step, stop, wait_healthy).await?;
+            let mut setup = Setup::at(&home, &contents, &version);
+            apply_ports(&mut setup.install, ports);
+            set_up(&setup, first, step, stop, |log, stop| {
+                wait_healthy(log, stop, ports)
+            })
+            .await?;
             Ok(HostInstalled { version })
         }
     }
@@ -1282,7 +1354,8 @@ pub async fn kleio_this_mac_pair(
         .and_then(|version| checked_version(&version))
         .map_err(InstallError::from)?;
     let key = SecretKey::generate();
-    let command = pair_command(&home, &root.join(&version), &key.public().to_string());
+    let mut command = pair_command(&home, &root.join(&version), &key.public().to_string());
+    apply_ports(&mut command, installed_ports(&home)?);
     let ask = || {
         let command = command.clone();
         async move {
@@ -1409,11 +1482,27 @@ pub async fn kleio_host_update(app: AppHandle) -> Result<HostUpdate, String> {
     }
     let _installing = Installing::take()?;
     let step: StepFn = Arc::new(|step| log::info!("kleio-host-update: {step:?}"));
-    let setup = Setup::at(&home, &contents, &bundled);
-    set_up(&setup, false, step, Stop::never(), wait_healthy)
-        .await
-        .map_err(|e| e.message)?;
+    let ports = installed_ports(&home)?;
+    let mut setup = Setup::at(&home, &contents, &bundled);
+    apply_ports(&mut setup.install, ports);
+    set_up(&setup, false, step, Stop::never(), |log, stop| {
+        wait_healthy(log, stop, ports)
+    })
+    .await
+    .map_err(|e| e.message)?;
     Ok(HostUpdate::Update)
+}
+
+#[tauri::command]
+pub async fn kleio_open_ollama() -> Result<(), String> {
+    let opened = Command::new("/usr/bin/open")
+        .args(["-a", "Ollama"])
+        .status();
+    if opened.is_ok_and(|s| s.success()) {
+        Ok(())
+    } else {
+        Err("Open the Ollama app or run ollama serve, then check again.".to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -1661,6 +1750,40 @@ mod tests {
     }
 
     #[test]
+    fn alternate_connections_survive_pairing_and_updates() {
+        let home = temp_dir("alternate-ports");
+        assert_eq!(installed_ports(&home).unwrap(), PORTS);
+        let ports = free_ports(PORTS, &[8443, 8445]).unwrap();
+        assert_eq!(ports[1], 8444);
+        assert_ne!(ports[0], ports[2]);
+        assert!(!PORTS.contains(&ports[0]) && !PORTS.contains(&ports[2]));
+        let agents = home.join("Library/LaunchAgents");
+        fs::create_dir_all(&agents).unwrap();
+        let path = agents.join("com.kleio.host.serve.plist");
+        let mut plist = format!(
+            "<string>{}/node</string>\n",
+            host_code_root(&home).display()
+        );
+        for (key, port) in PORT_KEYS.iter().zip(ports) {
+            plist.push_str(&format!("  <key>{key}</key><string>{port}</string>\n"));
+        }
+        fs::write(&path, &plist).unwrap();
+        let saved = installed_ports(&home).unwrap();
+        assert_eq!(saved, ports);
+        for mut command in [
+            pair_command(&home, &home, "test"),
+            install_command(&home, &home, "test"),
+        ] {
+            apply_ports(&mut command, saved);
+            for (key, port) in PORT_KEYS.iter().zip(ports) {
+                assert!(command.env.contains(&(*key, port.to_string().into())));
+            }
+        }
+        fs::write(&path, plist.replace("8444", "0")).unwrap();
+        assert!(installed_ports(&home).is_err());
+    }
+
+    #[test]
     fn a_mac_with_nothing_on_it_gets_a_first_install() {
         assert_eq!(
             plan_install(&found(false, Health::NoAnswer)),
@@ -1727,7 +1850,7 @@ mod tests {
         let busy = |ports: &str| {
             InstallError::new(
                 ErrorKind::PortBusy,
-                format!("Another app on this Mac is using {ports}, which Kleio's host needs. Quit it, then try again."),
+                format!("Another app on this Mac is using {ports}, which Kleio normally uses."),
             )
         };
         assert_eq!(held(Health::NotKleio, &[8443]), busy("port 8443"));
@@ -1900,15 +2023,15 @@ mod tests {
         let failed = |message: &str| InstallError::new(ErrorKind::Failed, message);
         assert_eq!(
             health_failure(Health::NotKleio, &[], log),
-            busy("Another app on this Mac is using port 8443, which Kleio's host needs. Quit it, then try again.")
+            busy("Another app on this Mac is using port 8443, which Kleio normally uses.")
         );
         assert_eq!(
             health_failure(Health::NoAnswer, &[8444], log),
-            busy("Another app on this Mac is using port 8444, which Kleio's host needs. Quit it, then try again.")
+            busy("Another app on this Mac is using port 8444, which Kleio normally uses.")
         );
         assert_eq!(
             health_failure(Health::NoAnswer, &[8443, 8444, 8445], log),
-            busy("Another app on this Mac is using ports 8443, 8444 and 8445, which Kleio's host needs. Quit it, then try again.")
+            busy("Another app on this Mac is using ports 8443, 8444 and 8445, which Kleio normally uses.")
         );
         assert_eq!(
             health_failure(Health::NoAnswer, &[], log),

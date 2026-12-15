@@ -24,7 +24,7 @@ import type { AuthProviderMeta, AuthMethod, AuthMethodMeta } from "../core/auth-
 import type { OAuthLoginCallbacks } from "../core/oauth/types.js";
 import type { SignIn } from "./sign-in.js";
 import type { ElicitationBridge } from "../core/mcp/elicitation-bridge.js";
-import type { HfSearchRow } from "../hf-pull.js";
+import type { HfSearchRow, HfConfirmation } from "../hf-pull.js";
 import type { ServeController } from "../modes/serve-mode.js";
 import type { AgentTool } from "@kleio/agent";
 import type { Routine, RoutineRunner, RoutineStore } from "../routines.js";
@@ -190,7 +190,10 @@ export interface SessionRouteContext {
   hfPull: HfPullState | null;
   readonly hfPullPayload: (s: HfPullState) => Record<string, unknown>;
   readonly hfSearch: (query: string) => Promise<HfSearchRow[]>;
-  readonly startHfPull: (repo: string) => Promise<Record<string, unknown>>;
+  readonly startHfPull: (
+    repo: string,
+    expected?: HfConfirmation,
+  ) => Promise<Record<string, unknown>>;
   readonly cancelHfPull: () => boolean;
   serveController: ServeController | null;
 }

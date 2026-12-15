@@ -156,3 +156,45 @@ describe("finishing a Hugging Face download", () => {
     });
   });
 });
+
+describe("reviewing downloads", () => {
+  const chat = {
+    id: "org/chat",
+    pipeline_tag: "text-generation",
+    gguf: { chat_template: "{% if tools %}" },
+  };
+  it("only lists tool chat models and previews the same quant as the pull", async () => {
+    const hub = vi.fn(async (url: string) =>
+      Response.json(
+        url.includes("/tree/")
+          ? [
+              { path: "m-Q8_0.gguf", size: 200 },
+              { path: "m-Q4_K_M.gguf", size: 120 },
+            ]
+          : [
+              chat,
+              { ...chat, id: "org/speech", pipeline_tag: "automatic-speech-recognition" },
+              { ...chat, id: "org/embedding", pipeline_tag: undefined },
+              { ...chat, id: "org/plain", gguf: { chat_template: "plain" } },
+            ],
+      ),
+    );
+    vi.stubGlobal("fetch", hub);
+    const { hf } = manager({ answers: true, installed: true });
+    expect(await hf.hfSearch("m")).toEqual([
+      expect.objectContaining({ id: chat.id, sizeBytes: 120, tag: "Q4_K_M" }),
+    ]);
+    expect(hub).toHaveBeenCalledTimes(2);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+  it("refuses a changed file before starting Ollama", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(url.includes("/tree/") ? [{ path: "m-Q4_K_M.gguf", size: 200 }] : chat),
+    );
+    const { hf } = manager({ answers: true, installed: true });
+    await expect(hf.startHfPull(chat.id, { sizeBytes: 120, tag: "Q4_K_M" })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});

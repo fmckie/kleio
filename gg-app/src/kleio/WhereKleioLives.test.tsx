@@ -26,8 +26,7 @@ const DESKTOP_LINE = "Other devices can reach Kleio while this Mac is on and awa
 const MAYBE_LAPTOP_LINE =
   "If this is a laptop, keep the lid open to use Kleio from another device.";
 const MINUTE_LINE = "This can take a minute.";
-const PORT_BUSY =
-  "Another app on this Mac is using port 8443, which Kleio's host needs. Quit it, then try again.";
+const PORT_BUSY = "Another app on this Mac is using port 8443, which Kleio normally uses.";
 // host_install.rs's own words for Cancel.
 const CANCELLED: SetupError = { kind: "cancelled", message: "Setting up this Mac was cancelled." };
 
@@ -94,11 +93,11 @@ function steps(): string[] {
 const buttons = (): string[] => screen.getAllByRole("button").map((b) => b.textContent ?? "");
 
 function setUp(): void {
-  fireEvent.click(screen.getByRole("button", { name: "Set up Kleio on this Mac" }));
+  fireEvent.click(screen.getByRole("button", { name: "Set up this Mac" }));
 }
 
 const choosing = (): Promise<HTMLElement> =>
-  screen.findByRole("heading", { name: "Where should Kleio live?" });
+  screen.findByRole("heading", { name: "Where should Kleio run?" });
 const finished = (): Promise<HTMLElement> =>
   screen.findByRole("heading", { name: "Kleio is set up on this Mac" });
 
@@ -117,21 +116,23 @@ describe("WhereKleioLives", () => {
       answer(kind);
       render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
       expect(await choosing()).toBeDefined();
-      const choices = within(screen.getByRole("group", { name: "Where should Kleio live?" }))
+      const choices = within(screen.getByRole("group", { name: "Where should Kleio run?" }))
         .getAllByRole("radio")
         .map((r) => [
           r.closest("label")?.querySelector(".kleio-where-option-title")?.textContent,
           (r as HTMLInputElement).checked,
         ]);
       expect(choices).toEqual([
-        ["This Mac", true],
-        ["Kleio on another computer", false],
+        ["On this Mac", true],
+        ["On another computer", false],
       ]);
       expect(
-        screen.getByText("Connect to Kleio already running there, for example on a Mac mini."),
+        screen.getByText(
+          "Connect to Kleio on a Mac that stays on. Work continues when this Mac sleeps.",
+        ),
       ).toBeDefined();
       expect(screen.queryByText(/buy|server|cloud/i)).toBeNull();
-      expect(buttons()).toEqual(["Set up Kleio on this Mac"]);
+      expect(buttons()).toEqual(["Set up this Mac"]);
       await screen.findByText(kind === "laptop" ? LAPTOP_LINE : DESKTOP_LINE);
     });
   }
@@ -179,7 +180,7 @@ describe("WhereKleioLives", () => {
     const already = vi.fn();
     render(<WhereKleioLives onAlreadyHaveHost={already} />);
     await screen.findByText(DESKTOP_LINE);
-    fireEvent.click(screen.getByRole("radio", { name: /Kleio on another computer/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /On another computer/ }));
     fireEvent.click(screen.getByRole("button", { name: "Connect to another computer" }));
     expect(already).toHaveBeenCalledOnce();
     expect(calls("kleio_host_install")).toBe(0);
@@ -330,7 +331,7 @@ describe("WhereKleioLives", () => {
       expect(relaunch).not.toHaveBeenCalled();
       // This Mac is still chosen, ready to start again.
       expect(screen.getByRole("radio", { name: /This Mac/ })).toHaveProperty("checked", true);
-      expect(buttons()).toEqual(["Set up Kleio on this Mac"]);
+      expect(buttons()).toEqual(["Set up this Mac"]);
     });
   }
 
@@ -405,22 +406,31 @@ describe("WhereKleioLives", () => {
     expect(new Set(runs("kleio_host_install")).size).toBe(2);
   });
 
-  it("a port in use before anything is installed fails at the first row", async () => {
+  it("offers a different connection only after a conflict and retries on request", async () => {
+    let first = true;
     answer("desktop", {
       install: async () => {
-        throw { kind: "portBusy", message: PORT_BUSY } satisfies SetupError;
+        if (first) {
+          first = false;
+          throw { kind: "portBusy", message: PORT_BUSY } satisfies SetupError;
+        }
+        return { version: "2.3.0" };
       },
     });
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
     setUp();
-    expect((await screen.findByRole("alert")).textContent).toBe(PORT_BUSY);
-    expect(steps()).toEqual([
-      "Copying Kleio onto this MacFailed",
-      "Starting it",
-      "Checking it answers",
-      "Connecting this Mac",
-    ]);
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect((await screen.findByRole("alert")).textContent).toContain("leave that app open");
+    expect(buttons()).toEqual(["Back", "Use another connection"]);
+    const details = screen.getByText("Connection details");
+    expect(details.closest("details")?.open).toBe(false);
+    fireEvent.click(details);
+    expect(screen.getByText(PORT_BUSY)).toBeDefined();
+    expect(calls("kleio_host_install")).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Use another connection" }));
+    expect(await finished()).toBeDefined();
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_host_install")[1]?.[1],
+    ).toMatchObject({ alternate: true });
   });
 
   it("for a host this app didn't install, offers Pair with it and no Try again", async () => {

@@ -39,7 +39,7 @@ interface Props {
   openProvider?: string;
   /** kleio: Setup's Brain card starts the Introduce-yourself chat with this. */
   onIntroduce: () => Promise<void>;
-  onStartChat?: (signal: AbortSignal) => Promise<void>;
+  onStartChat?: (signal: AbortSignal, modelId?: string) => Promise<void>;
 }
 
 const PANEL_ID = "settings-panel";
@@ -122,22 +122,25 @@ export function SettingsScreen({
       cancelStart();
     };
   }, [cancelStart]);
-  function startChat(): void {
+  function startChat(modelId?: string): void {
     if (!onStartChat || opening.current) return;
     const attempt = new AbortController();
     opening.current = attempt;
     setChatNotice(pending);
-    void onStartChat(attempt.signal).catch((error: unknown) => {
-      if (attempt.signal.aborted) return;
-      opening.current = null;
-      setChatNotice(
-        isSessionLost(error)
-          ? "Your host restarted. Try starting the chat again."
-          : error instanceof Error && /projects folder|Connect AI/.test(error.message)
-            ? error.message
-            : "Couldn't open a chat. Try again.",
-      );
-    });
+    void (modelId ? onStartChat(attempt.signal, modelId) : onStartChat(attempt.signal)).catch(
+      (error: unknown) => {
+        if (attempt.signal.aborted) return;
+        opening.current = null;
+        setChatNotice(
+          isSessionLost(error)
+            ? "Your host restarted. Try starting the chat again."
+            : error instanceof Error &&
+                /projects folder|Connect AI|Couldn't select the model/.test(error.message)
+              ? error.message
+              : "Couldn't open a chat. Try again.",
+        );
+      },
+    );
   }
   function selectTab(id: SettingsTabId): void {
     cancelStart();

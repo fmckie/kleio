@@ -254,6 +254,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             kleio::host_install::kleio_this_mac_kind,
             #[cfg(target_os = "macos")]
+            kleio::host_install::kleio_open_ollama,
+            #[cfg(target_os = "macos")]
             kleio::host_install::kleio_host_install,
             #[cfg(target_os = "macos")]
             kleio::host_install::kleio_host_install_cancel,

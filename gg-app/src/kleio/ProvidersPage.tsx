@@ -8,11 +8,11 @@
 // repeated here.
 
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import { FirstChat } from "./FirstChat";
 import { ShieldCheckIcon } from "@phosphor-icons/react";
 import {
   authStatusWithError,
   getLocalModels,
-  openUrl,
   subscribe,
   type AuthMethod,
   type AuthProvider,
@@ -96,7 +96,7 @@ export function ProvidersPage({
 }: {
   /** Open this provider's window as soon as the list is read (a chat's "Fix in AI Providers"). */
   openProvider?: string;
-  onStartChat?: () => void;
+  onStartChat?: (modelId?: string) => void;
   onProviderOpened?: () => void;
 } = {}): React.ReactElement {
   const [providers, setProviders] = useState<AuthProvider[]>([]);
@@ -104,18 +104,10 @@ export function ProvidersPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<AuthProvider | null>(null);
-  // The method a first-run row opens the window on (sign-in, or the key form).
-  const [activeMethod, setActiveMethod] = useState<AuthMethod | null>(null);
   const [localOpen, setLocalOpen] = useState(false);
   // Swapped in place (never stacked) so Escape closes exactly one dialog.
   const [hfOpen, setHfOpen] = useState(false);
   const addId = useId();
-  const quickId = useId();
-  const keysId = useId();
-  const openOn = useCallback((provider: AuthProvider, method: AuthMethod): void => {
-    setActiveMethod(method);
-    setActive(provider);
-  }, []);
   const host = useKleioRemote().status?.active?.host;
   const hostLabel = host ? shortHost(host) : "your host";
   // Read again once the host's restarted engine has this window's session back.
@@ -225,13 +217,10 @@ export function ProvidersPage({
 
   // A refused key stays visible on the management page.
   const firstRun = known && connected.length === 0 && privateReady === 0;
-  const signIns = providers.filter((p) => p.methods.includes("oauth"));
-  const keyed = providers.filter((p) => p.methods.includes("apikey"));
-
   // Either side of the ring, a connected provider takes a row: the ring spans them all.
   const ring = (
     <div
-      className={`pv-boundary${firstRun ? " is-last" : ""}`}
+      className="pv-boundary"
       style={{ "--pv-rows": Math.max(1, Math.ceil(connected.length / 2)) } as React.CSSProperties}
     >
       <div className="pv-ring-wrap">
@@ -331,13 +320,11 @@ export function ProvidersPage({
 
   const caption = (
     <p className="pv-caption">
-      {firstRun
-        ? `Private models run on ${hostLabel} with Ollama. Set it up when you want to.`
-        : !known
-          ? privateLine
-          : connected.length > 0
-            ? `${privateLine} Outside it, your messages go to the company you picked.`
-            : `${privateLine} Nothing goes to a cloud provider yet.`}
+      {!known
+        ? privateLine
+        : connected.length > 0
+          ? `${privateLine} Outside it, your messages go to the company you picked.`
+          : `${privateLine} Nothing goes to a cloud provider yet.`}
     </p>
   );
 
@@ -379,105 +366,6 @@ export function ProvidersPage({
     </section>
   );
 
-  const preferred = signIns.filter((p) => p.value === "openai" || p.value === "anthropic");
-  const other = preferred.length ? signIns.filter((p) => !preferred.includes(p)) : [];
-  function accounts(options: AuthProvider[]) {
-    return (
-      <ul className="pv-add-list">
-        {options.map((p) => {
-          const name =
-            p.value === "openai" ? "ChatGPT" : p.value === "anthropic" ? "Claude" : p.label;
-          return (
-            <li key={p.value}>
-              <button
-                type="button"
-                className="pv-add-row"
-                aria-label={`Sign in to ${name}`}
-                onClick={() => openOn(p, "oauth")}
-              >
-                <span className="pv-add-logo">
-                  <Logo provider={p} />
-                </span>
-                <span className="pv-add-name">{name}</span>
-                <span className="pv-add-how">Sign in</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    );
-  }
-  const firstSteps = (
-    <>
-      {signIns.length > 0 && (
-        <section className="pv-add pv-first" aria-labelledby={quickId}>
-          <h2 className="st-label" id={quickId}>
-            Sign in with an account
-          </h2>
-          <p className="pv-add-line">
-            Continue in your browser. Your provider may require a paid plan or charge for usage.
-          </p>
-          {accounts(preferred.length ? preferred : signIns)}
-        </section>
-      )}
-      <section className="pv-add pv-after-rows">
-        <h2 className="st-label">No account?</h2>
-        <p className="pv-add-line">
-          Run a model on {hostLabel}. You may need to install Ollama and download a model that
-          supports tools.
-        </p>
-        <button type="button" className="btn btn-ghost pv-local" onClick={() => setLocalOpen(true)}>
-          Set up a local model
-        </button>
-      </section>
-      {other.length > 0 && (
-        <details className="pv-options">
-          <summary>Other sign-ins</summary>
-          {accounts(other)}
-        </details>
-      )}
-      {keyed.length > 0 && (
-        <details className="pv-options">
-          <summary id={keysId}>API keys</summary>
-          <section aria-labelledby={keysId}>
-            <p className="pv-add-line">Your provider may charge for each message.</p>
-            <ul className="pv-add-list">
-              {keyed.map((p) => {
-                const name = p.apiKeyLabel ?? p.label;
-                const keyPage = p.apiKeyUrl?.startsWith("https://") ? p.apiKeyUrl : undefined;
-                return (
-                  <li key={p.value} className="pv-key-item">
-                    <button
-                      type="button"
-                      className="pv-add-row"
-                      aria-label={`Paste a ${name} API key`}
-                      onClick={() => openOn(p, "apikey")}
-                    >
-                      <span className="pv-add-logo">
-                        <Logo provider={p} />
-                      </span>
-                      <span className="pv-add-name">{p.label}</span>
-                    </button>
-                    {keyPage && (
-                      <button
-                        type="button"
-                        className="pv-key-link"
-                        aria-label={`Get a key from ${name}`}
-                        onClick={() => void openUrl(keyPage)}
-                      >
-                        Get a key
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        </details>
-      )}
-    </>
-  );
-
   return (
     <div className="pv-page">
       <SettingsHeaderStatus>
@@ -500,11 +388,19 @@ export function ProvidersPage({
               ? "You can start a chat now."
               : "Key saved, not checked yet. Send a message to try it."}
           </p>
-          <button type="button" className="btn btn-primary" onClick={onStartChat}>
+          <button type="button" className="btn btn-primary" onClick={() => onStartChat()}>
             Start chatting
           </button>
         </div>
       )}
+      <FirstChat
+        visible={firstRun}
+        providers={providers}
+        local={local}
+        hostLabel={hostLabel}
+        refresh={() => void refresh()}
+        {...(onStartChat ? { onStartChat } : {})}
+      />
       {loading ? (
         // Nothing is drawn until the list is read: which layout it is (a first
         // run, or the ring first) depends on it, and a page that rearranges
@@ -512,13 +408,7 @@ export function ProvidersPage({
         <p className="pv-add-line" role="status">
           Checking providers…
         </p>
-      ) : firstRun ? (
-        <>
-          {firstSteps}
-          {ring}
-          {caption}
-        </>
-      ) : (
+      ) : firstRun ? null : (
         <>
           {ring}
           {caption}
@@ -529,10 +419,8 @@ export function ProvidersPage({
       {active && (
         <ProviderLoginModal
           provider={active}
-          {...(activeMethod ? { initialMethod: activeMethod } : {})}
           onClose={() => {
             setActive(null);
-            setActiveMethod(null);
             void refresh();
           }}
           onChanged={() => void refresh()}

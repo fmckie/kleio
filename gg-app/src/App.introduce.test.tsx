@@ -29,8 +29,11 @@ vi.mock("./kleio/KleioPage", async () => {
 
 // Overview, which Settings opens on: covered by its own tests.
 vi.mock("./kleio/OverviewPage", () => ({
-  OverviewPage: ({ onStartChat }: { onStartChat: () => void }) => (
-    <button onClick={onStartChat}>Start chatting</button>
+  OverviewPage: ({ onStartChat }: { onStartChat: (modelId?: string) => void }) => (
+    <>
+      <button onClick={() => onStartChat()}>Start chatting</button>
+      <button onClick={() => onStartChat("local/ollama/test")}>Use local model</button>
+    </>
   ),
 }));
 
@@ -91,7 +94,8 @@ function setup({
   projectsRoot?: string;
   fail?: boolean;
   pending?: Promise<void>;
-} = {}): { selects: ReturnType<typeof vi.fn>; sends: ReturnType<typeof vi.fn> } {
+} = {}) {
+  const switches = vi.fn();
   const selects = vi.fn();
   const sends = vi.fn();
   mockWindows("main");
@@ -114,6 +118,9 @@ function setup({
         return null;
       case "sidecar_port":
         return 12345;
+      case "agent_switch_model":
+        switches(payload);
+        return { provider: "local", model: "local/ollama/test" };
       case "agent_state":
         return STATE;
       case "agent_models":
@@ -134,7 +141,7 @@ function setup({
     }
   });
   render(<App />);
-  return { selects, sends };
+  return { selects, sends, switches };
 }
 
 async function startIntroduction(): Promise<void> {
@@ -200,6 +207,17 @@ describe("Introduce yourself", () => {
 });
 
 describe("Start chatting from Setup", () => {
+  it("selects the requested local model in the new workspace before prompting", async () => {
+    const { selects, sends, switches } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Use local model" }));
+    await screen.findByRole("button", { name: "Help me plan my week" });
+    expect(switches).toHaveBeenCalledExactlyOnceWith({
+      model: "local/ollama/test",
+      confirmPaid: false,
+    });
+    expect(selects).toHaveBeenCalledBefore(switches);
+    expect(sends).not.toHaveBeenCalled();
+  });
   it("opens one editable general chat, never sends or overwrites a draft", async () => {
     const { selects, sends } = setup();
     const button = await screen.findByRole("button", { name: "Start chatting" });
