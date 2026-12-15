@@ -421,7 +421,11 @@ run("gh", [
   `Kleio ${version}`,
   "--notes",
   `Kleio ${version} for the Mac. Apple Silicon Macs (M1 or later): download the .dmg, open it and ` +
-    "drag Kleio to Applications. Installed copies offer the update in the banner at the bottom of the app.",
+    "drag Kleio to Applications. Open it there and choose Use Kleio on this Mac. " +
+    "In Settings → Setup, connect your AI account and choose Start chatting. " +
+    "To keep working with your laptop closed, set up Kleio on a Mac that stays awake instead, " +
+    "then choose Connect to a host on your laptop. " +
+    "Installed copies offer the update in the banner at the bottom of the app.",
   tarPath,
   sigPath,
   latestPath,

@@ -20,11 +20,9 @@ vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn(async () => undef
 const invokeMock = vi.mocked(invoke);
 const relaunchMock = vi.mocked(relaunch);
 
-const LAPTOP_LINE =
-  "If you connect another device, it can't reach Kleio while this laptop is asleep or the lid is closed.";
-const DESKTOP_LINE = "Other devices can reach Kleio while this Mac is on and awake.";
-const MAYBE_LAPTOP_LINE =
-  "If this is a laptop, keep the lid open to use Kleio from another device.";
+const LAPTOP_LINE = "Keep the lid open. Work pauses while this Mac sleeps.";
+const DESKTOP_LINE = "Keep this Mac awake while Kleio works.";
+const MAYBE_LAPTOP_LINE = "On a laptop, keep the lid open.";
 const MINUTE_LINE = "This can take a minute.";
 const PORT_BUSY =
   "Another app on this Mac is using port 8443, which Kleio's host needs. Quit it, then try again.";
@@ -94,7 +92,7 @@ function steps(): string[] {
 const buttons = (): string[] => screen.getAllByRole("button").map((b) => b.textContent ?? "");
 
 function setUp(): void {
-  fireEvent.click(screen.getByRole("button", { name: "Set up Kleio on this Mac" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use Kleio on this Mac" }));
 }
 
 const choosing = (): Promise<HTMLElement> =>
@@ -113,33 +111,28 @@ afterEach(() => {
 
 describe("WhereKleioLives", () => {
   for (const kind of ["laptop", "desktop", "unknown"] as const) {
-    it(`offers this Mac first and chosen, then a host you already have, and nothing else (${kind})`, async () => {
+    it(`offers this Mac first, then a host you already have, and nothing else (${kind})`, async () => {
       answer(kind);
       render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
       expect(await choosing()).toBeDefined();
-      const choices = within(screen.getByRole("group", { name: "Where should Kleio live?" }))
-        .getAllByRole("radio")
-        .map((r) => [
-          r.closest("label")?.querySelector(".kleio-where-option-title")?.textContent,
-          (r as HTMLInputElement).checked,
-        ]);
-      expect(choices).toEqual([
-        ["This Mac", true],
-        ["Kleio on another computer", false],
-      ]);
+      expect(buttons()).toEqual(["Use Kleio on this Mac", "Connect to a host"]);
       expect(
-        screen.getByText("Connect to Kleio already running there, for example on a Mac mini."),
-      ).toBeDefined();
+        screen
+          .getByRole("button", { name: "Use Kleio on this Mac" })
+          .classList.contains("btn-primary"),
+      ).toBe(true);
+      expect(screen.getByRole("heading", { name: "Set up a host" })).toBeDefined();
+      expect(screen.getByText(/another Mac that stays awake/)).toBeDefined();
       expect(screen.queryByText(/buy|server|cloud/i)).toBeNull();
-      expect(buttons()).toEqual(["Set up Kleio on this Mac"]);
       await screen.findByText(kind === "laptop" ? LAPTOP_LINE : DESKTOP_LINE);
     });
   }
 
-  it("explains sleep only for access from another device", async () => {
+  it("explains sleep and the benefit of a separate host", async () => {
     answer("laptop");
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
     expect(await screen.findByText(LAPTOP_LINE)).toBeDefined();
+    expect(screen.getByText(/continue when you close your laptop/)).toBeDefined();
     expect(screen.queryByText(DESKTOP_LINE)).toBeNull();
     expect(screen.queryByText(MAYBE_LAPTOP_LINE)).toBeNull();
     cleanup();
@@ -167,8 +160,7 @@ describe("WhereKleioLives", () => {
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
     await screen.findByText(LAPTOP_LINE);
     expect(calls("kleio_this_mac_kind")).toBe(1);
-    // Two choices and one button: nothing to say whether this is a laptop.
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText(/\?$/, { selector: "label, legend, p" })).toBeNull();
@@ -179,8 +171,7 @@ describe("WhereKleioLives", () => {
     const already = vi.fn();
     render(<WhereKleioLives onAlreadyHaveHost={already} />);
     await screen.findByText(DESKTOP_LINE);
-    fireEvent.click(screen.getByRole("radio", { name: /Kleio on another computer/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect to another computer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to a host" }));
     expect(already).toHaveBeenCalledOnce();
     expect(calls("kleio_host_install")).toBe(0);
     expect(calls("kleio_this_mac_pair")).toBe(0);
@@ -328,9 +319,7 @@ describe("WhereKleioLives", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByText(CANCELLED.message)).toBeNull();
       expect(relaunch).not.toHaveBeenCalled();
-      // This Mac is still chosen, ready to start again.
-      expect(screen.getByRole("radio", { name: /This Mac/ })).toHaveProperty("checked", true);
-      expect(buttons()).toEqual(["Set up Kleio on this Mac"]);
+      expect(buttons()).toEqual(["Use Kleio on this Mac", "Connect to a host"]);
     });
   }
 

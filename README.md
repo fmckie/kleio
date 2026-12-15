@@ -16,6 +16,9 @@
   <a href="https://github.com/fmckie/kleio/releases/latest"><img src="https://img.shields.io/github/v/release/fmckie/kleio?display_name=release&style=for-the-badge&label=Download%20for%20Mac" alt="Download the latest Kleio for Mac"></a>
 </p>
 
+Apple silicon Mac (M1 or later)? Open the `.dmg` under **Assets**, drag Kleio to Applications,
+then open it there. [Get to your first chat](#install).
+
 Everybody uses AI. If you want to be ahead of everybody, you use Kleio.
 
 I'm a developer and I use AI every day. Kleio is the app I wanted: more out of every token, and
@@ -41,7 +44,8 @@ You live inside their design. It's expensive. And your usage runs out fast.
 Kleio is an all-in-one AI app for your Mac. It brings the best ideas from across AI into one place:
 bots like Grok's, a voice agent, animated videos, long-running goals and a coding agent.
 
-It runs on a Mac you leave on, called your **host**. Shut your laptop and the work carries on.
+The Mac where Kleio runs is called your **host**. It can be your laptop. If you want work to
+continue with the lid closed, run Kleio on a separate Mac that stays awake instead.
 
 ## Proof
 
@@ -150,7 +154,7 @@ coding session and each specialist.
 
 ### Kleio for iPhone (coming soon)
 
-Your work runs on the host, so it doesn't stop when your laptop shuts. Kleio for iPhone lets you
+While your host is awake and connected, Kleio for iPhone lets you
 check in, answer questions and send new work from wherever you are. It runs on my own phone today.
 A public release is coming soon.
 
@@ -172,19 +176,24 @@ pick a cloud provider, your messages go to that company.
 
 ## Install
 
-Kleio needs an Apple silicon Mac that stays on, such as a Mac mini, to be your host. Today the
-host is set up from this repository, so the first install takes some terminal work.
+[Download the Mac app](https://github.com/fmckie/kleio/releases/latest) by choosing the file ending
+in `.dmg` under **Assets**. Open it, drag Kleio to Applications and open Kleio there.
 
-1. **Set up your host.** Follow
-   [Install on the mini](packages/kleio-host/README.md#install-on-the-mini).
-2. **Get Kleio for Mac.** Download the `.dmg` from the
-   [latest release](https://github.com/fmckie/kleio/releases/latest), open it and drag Kleio to
-   Applications. It runs on Apple silicon Macs and is notarized by Apple.
-3. **Pair.** On the host, run `kleio-host pair`. In Kleio, choose **Pair with your host** and paste
-   the text it printed. Then allow the new device on the host.
-   [More on pairing](packages/kleio-host/README.md#pair-a-device).
-4. **Finish setup.** Open **Settings → Setup** and work down the checklist: add your keys and
-   download the dictation model.
+**Version 2.3.0** opens with **Pair with your host**. It needs an existing host or
+[manual setup](packages/kleio-host/README.md#install-on-the-mini).
+[Pairing instructions](packages/kleio-host/README.md#pair-a-device).
+
+### First chat in the next version
+
+1. Choose **Use Kleio on this Mac**. Kleio sets itself up and reopens. No second Mac or phone needed.
+2. In **Settings → Setup**, choose **Connect AI** and sign in with a supported account you already use.
+   If you already have a working connection, skip this step.
+3. Choose **Start chatting**. Type a question or edit a suggestion, then send it.
+
+**Want work to continue when you close your laptop?** On a Mac you can leave awake, follow the
+same setup. In **Settings → Connection → Pair a device**, choose **Show pairing QR**, then
+**Copy pairing text**. Keep it private. On the new laptop, choose **Connect to a host**, paste the
+text and confirm the host. Approve the laptop on the other Mac only if the device codes match.
 
 Kleio for Mac updates itself. There is no Intel, Windows or Linux release.
 
