@@ -2,14 +2,21 @@
 // HomeScreen stays in the tree, unused, so upstream syncs stay easy), dressed
 // in Kleio's crimson and white, with Kleio's own ways in.
 
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { GearSixIcon } from "@phosphor-icons/react";
 import { getVersion } from "@tauri-apps/api/app";
 import { HomeDither } from "../HomeDither";
 import { useHomeBackgroundEnabled } from "../home-background";
 import { KLEIO_BACKGROUND, KLEIO_WAVES } from "./kleioWaves";
 import type { SettingsTabId } from "../SettingsScreen";
-import { authStatusWithError, getLocalModels, getSettings, waitForReady } from "../agent";
+import {
+  authStatusWithError,
+  getLocalModels,
+  getSettings,
+  listGoals,
+  waitForReady,
+} from "../agent";
+import { listBlobs, listGroups } from "./kleioApi";
 import { toast } from "../toast";
 import { callKleio, refreshVoiceReady, useVoiceReady } from "./VoiceMode";
 import { ConfirmModal } from "../ConfirmModal";
@@ -36,6 +43,7 @@ interface Props {
   onBlobs: () => void;
   onSettings: (tab?: SettingsTabId) => void;
   refreshSignal?: number;
+  shortcuts?: React.RefObject<{ specialists: boolean; voice: boolean } | null>;
 }
 
 export function KleioHome({
@@ -46,9 +54,16 @@ export function KleioHome({
   onBlobs,
   onSettings,
   refreshSignal = 0,
+  shortcuts,
 }: Props): React.ReactElement {
   const { status } = useKleioRemote();
-  const [ready, setReady] = useState<{ folder: boolean; model: boolean } | null>(null);
+  const [ready, setReady] = useState<{
+    folder: boolean;
+    model: boolean;
+    goals: boolean;
+    specialists: boolean;
+  } | null>(null);
+  const latestRequest = useRef<symbol | null>(null);
   // With no model: the provider whose key was refused, so the words can say why.
   const [refused, setRefused] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
@@ -80,6 +95,8 @@ export function KleioHome({
   // folder. Unknown (the host didn't answer yet) never blocks: the next screen
   // explains.
   async function refresh(): Promise<void> {
+    const request = Symbol();
+    latestRequest.current = request;
     await waitForReady().catch(() => {});
     const [settings, auth, local] = await Promise.all([
       getSettings().catch(() => null),
@@ -89,19 +106,43 @@ export function KleioHome({
     // A list that couldn't be read (e.g. the Mac mini restarted and is still
     // replacing this phone's session) is unknown, not "nobody signed in".
     const lost = auth && !auth.error ? refusedProvider(auth.providers) : undefined;
+    if (request !== latestRequest.current) return;
+    const model =
+      !auth || !!auth.error || !local || !!local.error || hasChatModel(auth.providers, local);
     setRefused(lost ? (lost.apiKeyLabel ?? lost.label) : null);
     setReady({
       folder: settings ? (settings.configured ?? Boolean(settings.projectsRoot)) : true,
-      model:
-        !auth || !!auth.error || !local || !!local.error || hasChatModel(auth.providers, local),
+      model,
+      goals: model,
+      specialists: model,
     });
+    if (!model) {
+      // Existing work remains accessible even when its old model isn't available.
+      const [goals, blobs, groups] = await Promise.all([
+        listGoals().catch(() => []),
+        listBlobs().catch(() => []),
+        listGroups().catch(() => []),
+      ]);
+      if (request === latestRequest.current)
+        setReady(
+          (prev) =>
+            prev && {
+              ...prev,
+              goals: goals.length > 0,
+              specialists: blobs.length + groups.length > 0,
+            },
+        );
+    }
   }
 
   useEffect(() => {
     void refresh();
     const onFocus = (): void => void refresh();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => {
+      latestRequest.current = null;
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -109,6 +150,13 @@ export function KleioHome({
   }, [refreshSignal]);
 
   const modelReady = ready === null || ready.model;
+  const needsSetup = !modelReady && !refused;
+  const specialists = ready?.specialists ?? true;
+  const voiceEnabled = modelReady || voiceReady === true;
+  useImperativeHandle(shortcuts, () => ({ specialists, voice: voiceEnabled }), [
+    specialists,
+    voiceEnabled,
+  ]);
   const codeReady = ready === null || (ready.folder && ready.model);
 
   function needModel(): void {
@@ -122,6 +170,7 @@ export function KleioHome({
   }
 
   function openChat(): void {
+    if (needsSetup) return onSettings("setup");
     if (modelReady) return onChat();
     needModel();
   }
@@ -152,13 +201,13 @@ export function KleioHome({
     keys?: string;
     tip?: string;
   }[] = [
-    { label: "Chat", on: modelReady, open: openChat },
+    { label: needsSetup ? "Set up chat" : "Chat", on: true, open: openChat },
     { label: "Code", on: codeReady, open: () => openInFolder(onCode) },
     { label: "Motion", on: codeReady, open: () => openInFolder(onMotion) },
-    { label: "Goals", on: true, open: onGoals },
+    { label: "Goals", on: ready?.goals ?? true, open: onGoals },
     {
       label: "Specialists",
-      on: true,
+      on: specialists,
       open: onBlobs,
       keys: "Meta+Shift+L",
       tip: "Specialists (⌘⇧L)",
@@ -204,14 +253,17 @@ export function KleioHome({
             key={label}
             label={label}
             dimmed={!on}
-            aria-keyshortcuts={keys}
-            title={tip}
+            disabled={!on && !modelReady}
+            aria-keyshortcuts={on ? keys : undefined}
+            title={!on && !modelReady ? "Set up chat first" : tip}
             onClick={open}
           />
         ))}
         <KleioPlate
           className="home-brief"
           label="Voice agent"
+          dimmed={!voiceEnabled}
+          disabled={!voiceEnabled}
           {...(voiceReady ? { "aria-keyshortcuts": "Meta+Shift+B" } : {})}
           title={talkTitle}
           onClick={() => void voiceAgent()}

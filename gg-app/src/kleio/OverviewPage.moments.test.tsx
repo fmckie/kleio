@@ -222,8 +222,11 @@ describe("Overview's welcome", () => {
     expect(welcome()).not.toBeNull();
     await pass(1);
     expect(welcome()).toBeNull();
-    expect(headline()).toBe("Let's get Kleio ready.");
-    expect(screen.getByRole("list", { name: "Areas" })).toBeTruthy();
+    expect(headline()).toBe("How would you like to chat?");
+    expect(
+      screen.getByRole("button", { name: "More settings" }).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(document.querySelector(".ov-rows")?.hasAttribute("hidden")).toBe(true);
   });
 
   it("drops the clause when the host has no name", async () => {
@@ -272,7 +275,7 @@ describe("Overview's welcome", () => {
     leave();
     await open();
     expect(welcome()).toBeNull();
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe("How would you like to chat?");
   });
 
   it("doesn't come back after being cut short", async () => {
@@ -287,7 +290,7 @@ describe("Overview's welcome", () => {
     localStorage.setItem(SEEN, "1");
     await open();
     expect(welcome()).toBeNull();
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe("How would you like to chat?");
     expect(localStorage.getItem(WELCOMED_KEY)).toBe("1");
   });
 
@@ -361,7 +364,7 @@ describe("Overview when a step is done", () => {
       apps: "todo",
       [step]: "said",
     });
-    expect(headline()).toBe(step === "models" ? "Kleio's ready." : "Let's get Kleio ready.");
+    expect(headline()).toBe(step === "models" ? "Kleio's ready." : "How would you like to chat?");
   });
 
   it("says the host's line when a new device's host first answers, with its name or without", async () => {
@@ -695,7 +698,7 @@ describe("Overview's moments where nothing can be stored", () => {
     });
     await open();
     expect(welcome()).toBeNull();
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe("How would you like to chat?");
     leave();
 
     host(ALL);

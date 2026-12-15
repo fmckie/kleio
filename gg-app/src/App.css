@@ -3026,7 +3026,7 @@ select {
 /* Hugging Face pull modal: search dropdown + progress. Same density as the
    local-model rows; the progress bar is the modal's one focal element. */
 .hf-modal {
-  min-width: 460px;
+  min-width: min(460px, 90vw);
 }
 .hf-results {
   list-style: none;
@@ -3073,28 +3073,58 @@ select {
   margin-top: 2px;
   font-size: 11px;
 }
+.hf-download {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hf-download-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hf-download-model {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hf-download-model strong {
+  display: block;
+  font-size: 16px;
+  color: var(--text);
+  font-weight: 600;
+}
+.hf-percent {
+  margin-left: auto;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
 .hf-progress {
-  height: 8px;
-  border-radius: var(--radius-sm);
-  margin-top: 12px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  margin: 16px 0 9px;
+  background: var(--border-strong);
   overflow: hidden;
 }
 .hf-progress-fill {
   height: 100%;
-  border-radius: var(--radius-sm);
-  background: #9b8cf7;
+  border-radius: inherit;
+  background: var(--primary);
   transition: width var(--t-out);
 }
-@media (prefers-reduced-motion: reduce) {
-  .hf-progress-fill {
-    transition: none;
-  }
+.hf-progress-line,
+.hf-transfer-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
 }
-.hf-progress-line {
-  margin-top: 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  word-break: break-all;
+.hf-transfer-stats > span + span {
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
 }
 .mcp-list {
   display: flex;

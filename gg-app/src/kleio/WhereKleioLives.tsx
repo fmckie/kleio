@@ -7,6 +7,8 @@
 // buy for Kleio, or a server, aren't offered yet.
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowRightIcon, LaptopIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import mark from "./assets/kleio-mark.png";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { pairingNetworkFailure } from "./kleioLink";
 import { StepBadge } from "./StepBadge";
@@ -107,7 +109,7 @@ export function WhereKleioLives({
     }
   };
 
-  const setUp = async (): Promise<void> => {
+  const setUp = async (alternate = false): Promise<void> => {
     const id = newRun();
     run.current = id;
     cancelAsked.current = false;
@@ -120,7 +122,7 @@ export function WhereKleioLives({
     };
     at("copying");
     try {
-      await thisMac.install(id, at);
+      await thisMac.install(id, at, alternate);
       if (cancelAsked.current) throw { kind: "cancelled", message: "" } satisfies SetupError;
       at("connecting");
       await thisMac.pair(id);
@@ -179,6 +181,50 @@ export function WhereKleioLives({
           </p>
         )}
       </>
+    );
+  }
+
+  if (phase.kind === "failed" && phase.step === "copying" && phase.error.kind === "portBusy") {
+    return (
+      <div className="fc-gate">
+        <h1 className="kleio-gate-title">Setup needs a different connection</h1>
+        <p className="kleio-gate-text" role="alert">
+          Another app is using the one Kleio normally uses. You can leave that app open.
+        </p>
+        <div className="fc-conflict">
+          <div className="fc-path" aria-hidden="true">
+            <LaptopIcon size={26} />
+            <span />
+            <WarningCircleIcon size={21} />
+            <span />
+            <img src={mark} alt="" />
+          </div>
+          <p>Kleio can find a free connection on this Mac.</p>
+          <details>
+            <summary>Connection details</summary>
+            {phase.error.message}
+          </details>
+        </div>
+        <div className="kleio-gate-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={phase.leaving}
+            onClick={() => void back()}
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={phase.leaving}
+            onClick={() => void setUp(true)}
+          >
+            <span>Use another connection</span>
+            <ArrowRightIcon aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     );
   }
 

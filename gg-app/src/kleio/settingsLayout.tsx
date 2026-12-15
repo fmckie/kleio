@@ -71,7 +71,7 @@ export function KleioSettingsPage({
   onOpenTab: (tab: SettingsTabId) => void;
   /** Starts the Introduce-yourself chat. */
   onIntroduce: () => Promise<void>;
-  onStartChat?: () => void;
+  onStartChat?: (modelId?: string) => void;
   /** Steroids' status, held by the screen for the tab's dot. */
   steroids: SteroidsStatus | null;
   onSteroids: (status: SteroidsStatus) => void;

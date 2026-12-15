@@ -2250,6 +2250,8 @@ export async function removeLocalEndpoint(id: string): Promise<LocalModelsState>
 
 /** One Hub repo in the search dropdown. */
 export interface HfSearchResult {
+  sizeBytes?: number;
+  tag?: string | null;
   id: string;
   downloads: number;
   likes: number;
@@ -2294,9 +2296,12 @@ export async function hfSearch(query: string): Promise<HfSearchResult[]> {
 }
 
 /** Start pulling `repo` via Ollama; progress arrives as `hf_pull` events. */
-export async function hfPull(repo: string): Promise<HfPullState> {
+export async function hfPull(
+  repo: string,
+  file: { sizeBytes: number; tag: string | null },
+): Promise<HfPullState> {
   await waitForReady();
-  return invoke<HfPullState>("agent_hf_pull", { repo });
+  return invoke<HfPullState>("agent_hf_pull", { repo, ...file });
 }
 
 /** Current (or last finished) pull state; null when none ever ran. */

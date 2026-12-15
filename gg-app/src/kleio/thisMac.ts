@@ -62,11 +62,12 @@ export const thisMac = {
    * Installs the host (or leaves the one this app installed running, if it answers),
    * telling `onStep` each step, and waits until it answers. Fails with a SetupError.
    */
-  install: (run: number, onStep?: (step: InstallStep) => void) =>
-    invoke<{ version: string }>(
-      "kleio_host_install",
-      onStep ? { run, onStep: new Channel<InstallStep>(onStep) } : { run },
-    ),
+  install: (run: number, onStep?: (step: InstallStep) => void, alternate = false) =>
+    invoke<{ version: string }>("kleio_host_install", {
+      run,
+      ...(alternate ? { alternate: true } : {}),
+      ...(onStep ? { onStep: new Channel<InstallStep>(onStep) } : {}),
+    }),
   /**
    * Pairs this Mac with that host, as admin, with no Allow asked. Applies at the next
    * launch. Fails with a SetupError.

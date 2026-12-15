@@ -136,13 +136,15 @@ pub(crate) async fn agent_hf_pull(
     webview: WebviewWindow,
     client: State<'_, reqwest::Client>,
     repo: String,
+    size_bytes: Option<u64>,
+    tag: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let port = port_for(&webview).ok_or("daemon not ready")?;
     let gg_sid = session_for(&webview).ok_or("session not ready")?;
     let res = client
         .post(format!("{}/hf/pull", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .json(&serde_json::json!({ "repo": repo }))
+        .json(&serde_json::json!({ "repo": repo, "sizeBytes": size_bytes, "tag": tag }))
         .send_for(&gg_sid)
         .await
         .map_err(|e| e.to_string())?;

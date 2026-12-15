@@ -1,0 +1,466 @@
+/* ui-design: keep dark-neon — Kleio’s original crimson on the existing near-black surfaces. */
+:root {
+  --fc-rim: #756467;
+  --fc-line: #493c3e;
+  --fc-sub: #c9bec0;
+  --fc-accent: #ff818b;
+  --fc-connected: #8ce1b3;
+  --fc-light: #fffafa;
+  --fc-warning: #f6bf84;
+  --fc-heading: "Mukta Malar", var(--sans);
+  --fc-wash: color-mix(in srgb, var(--kleio-red) 40%, var(--surface-1));
+}
+.kleio-home .kleio-plate:disabled {
+  cursor: not-allowed;
+}
+.kleio-gate:has(.fc-gate) {
+  overflow-y: auto;
+  align-items: safe center;
+}
+.kleio-gate-card:has(.fc-gate) {
+  width: 100%;
+  max-width: 508px;
+  margin: auto;
+}
+.fc-gate {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+  color: var(--text);
+  font: 15px/1.45 var(--sans);
+}
+.fc-gate .kleio-gate-title {
+  font: 400 29px/1.15 var(--fc-heading);
+  margin: 6px 0;
+}
+.fc-gate .kleio-gate-text,
+.fc-gate details {
+  color: var(--fc-sub);
+  font-size: 14px;
+}
+.fc-icons > svg {
+  color: var(--fc-accent);
+  flex: none;
+}
+.fc-gate summary,
+.first-chat summary,
+.fc-selection summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.fc-gate .kleio-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.fc-gate .btn-primary {
+  flex: 1;
+}
+.fc-conflict {
+  background: var(--surface-1);
+  color: var(--text);
+  border: 1px solid var(--fc-line);
+  border-radius: 10px;
+  padding: 20px;
+}
+.fc-conflict p {
+  font-size: 14px;
+  margin: 12px 0 2px;
+}
+.fc-path {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--fc-warning);
+  border-bottom: 1px solid var(--fc-line);
+  padding-bottom: 16px;
+}
+.fc-path svg:first-child,
+.fc-path img {
+  width: 54px;
+  height: 50px;
+  padding: 11px;
+  object-fit: contain;
+  background: var(--surface-3);
+  color: var(--text);
+  border-radius: 8px;
+  border: 1px solid var(--fc-rim);
+}
+.fc-path span {
+  width: 14%;
+  border-top: 1px solid var(--fc-rim);
+}
+html:root .kleio-gate .btn,
+html:root .first-chat .fc-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 9px 18px;
+  border: 1px solid var(--fc-rim);
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text);
+  font: 600 14px/1.4 var(--sans);
+  box-shadow: none;
+  white-space: normal;
+  cursor: pointer;
+}
+html:not(.platform-ios) .kleio-gate .btn:hover,
+html:not(.platform-ios) .first-chat .fc-action:hover {
+  border-color: var(--fc-accent);
+}
+html:root .kleio-gate .btn-primary,
+html:root .settings-screen .first-chat .fc-action.btn-primary {
+  background: var(--kleio-crimson);
+  color: var(--fc-light);
+  border-color: var(--kleio-crimson);
+}
+html:not(.platform-ios) .kleio-gate .btn-primary:hover,
+html:not(.platform-ios) .settings-screen .first-chat .fc-action.btn-primary:hover {
+  background: var(--kleio-crimson-hi);
+  color: var(--fc-light);
+}
+html:root .kleio-gate .btn::before,
+html:root .kleio-gate .btn::after,
+html:root .first-chat .btn::before,
+html:root .first-chat .btn::after {
+  display: none;
+}
+html:root .settings-screen .ov-page.is-onboarding {
+  max-width: 680px;
+  padding-top: 0;
+}
+.ov-page.is-onboarding .ov-head {
+  text-align: center;
+}
+.ov-page.is-onboarding .ov-rows[hidden] {
+  display: none;
+}
+.fc-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--fc-accent);
+  height: 138px;
+  isolation: isolate;
+}
+.fc-mark::before {
+  content: "";
+  position: absolute;
+  inset: -20px 0 -50px;
+  background: radial-gradient(ellipse, var(--fc-wash), transparent 70%);
+  color: var(--text);
+  z-index: -1;
+}
+.fc-mark svg {
+  position: absolute;
+  width: 100%;
+  height: 180px;
+}
+.fc-mark img {
+  height: 46px;
+  width: 46px;
+  object-fit: contain;
+}
+.fc-connected {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--fc-connected);
+  font: 500 14px/1.5 var(--sans);
+  margin: 0 0 10px;
+}
+.first-chat,
+.fc-dialog,
+.fc-local,
+.fc-selection {
+  font: 15px/1.45 var(--sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.first-chat p,
+.fc-dialog p,
+.fc-local .mcp-empty {
+  color: var(--fc-sub);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+.fc-routes,
+.fc-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+.fc-route {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--fc-line);
+  border-radius: 11px;
+  padding: 22px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.fc-route h3 {
+  font: 600 19px/1.3 var(--sans);
+  margin: 0;
+  color: var(--text);
+}
+.fc-routes .fc-icons {
+  margin-bottom: 14px;
+}
+.fc-icons,
+.fc-links,
+.fc-links button,
+.fc-server,
+.fc-server > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fc-icons {
+  min-height: 30px;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.fc-icons .fc-connected,
+.fc-routes .fc-help {
+  margin: 0 0 0 auto;
+}
+.fc-logo {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+  display: block;
+  flex: none;
+}
+.fc-routes .fc-action {
+  width: 100%;
+  margin-top: auto;
+}
+.fc-routes p {
+  padding-bottom: 34px;
+}
+.fc-links {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0 18px;
+  gap: 8px;
+}
+.fc-links button,
+.fc-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 13px;
+  color: var(--fc-sub);
+  font: 500 14px/1.35 var(--sans);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.fc-links button + button {
+  border-left: 1px solid var(--fc-rim);
+}
+.fc-links button[aria-expanded="false"] svg {
+  transform: rotate(90deg);
+}
+.fc-links button[aria-expanded="true"] svg {
+  transform: rotate(-90deg);
+}
+.fc-help {
+  min-width: 32px;
+  padding: 4px;
+  vertical-align: middle;
+}
+html:not(.platform-ios) .fc-help:hover,
+html:not(.platform-ios) .fc-links button:hover,
+html:not(.platform-ios) .first-chat summary:hover,
+html:not(.platform-ios) .fc-gate summary:hover,
+html:not(.platform-ios) .fc-selection summary:hover {
+  color: var(--fc-accent);
+}
+.fc-providers {
+  max-width: 712px;
+  margin: 20px auto;
+}
+.fc-providers .fc-route {
+  margin: 20px 0;
+}
+.fc-providers .fc-accounts,
+.fc-dialog .fc-accounts {
+  margin-top: 16px;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.fc-dialog .fc-accounts {
+  grid-template-columns: 1fr;
+}
+.fc-dialog .fc-account-link {
+  display: block;
+  padding: 8px 0;
+  background: none;
+  border: none;
+  color: var(--fc-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.fc-server {
+  margin-top: 16px;
+  padding-top: 16px;
+  justify-content: space-between;
+  border-top: 1px solid var(--fc-line);
+  flex-wrap: wrap;
+}
+.fc-server .fc-logo {
+  width: 32px;
+  height: 32px;
+}
+.fc-server p {
+  margin: 0;
+}
+.fc-providers details {
+  margin-top: 12px;
+}
+.fc-dialog .pv-add-list {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.fc-dialog .pv-key-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--fc-line);
+}
+.fc-dialog .pv-key-item button {
+  background: none;
+  color: var(--text);
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font: inherit;
+  min-height: 34px;
+  text-align: left;
+}
+.fc-dialog .pv-key-item .pv-key-link {
+  color: var(--fc-accent);
+  font-size: 13px;
+  flex: none;
+}
+.fc-explanation {
+  display: flex;
+  gap: 14px;
+  border-top: 1px solid var(--fc-line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.fc-explanation svg {
+  flex: none;
+  color: var(--fc-accent);
+  margin-top: 1px;
+}
+.fc-explanation code {
+  display: block;
+  background: var(--surface-1);
+  color: var(--text);
+  padding: 8px;
+  margin-top: 8px;
+}
+html:root .fc-local .fc-recheck .modal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: none;
+  background: none;
+  color: var(--fc-sub);
+  border: none;
+  text-decoration: underline;
+  font-size: 13px;
+  padding-left: 0;
+}
+.fc-local .modal-actions,
+.hf-modal .modal-actions {
+  flex-wrap: wrap;
+}
+.fc-local [role="alert"] {
+  color: var(--fc-accent);
+}
+.fc-selection {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.fc-selection dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  margin: 10px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--fc-line);
+}
+.fc-selection dt {
+  color: var(--fc-sub);
+}
+.fc-selection dd {
+  margin: 0;
+}
+html:root
+  :is(.kleio-gate, .first-chat, .fc-dialog, .fc-local, .hf-modal)
+  :is(button, input, summary):focus-visible {
+  outline: 2px solid var(--fc-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 590px) {
+  .fc-local .modal-actions .modal-btn-close {
+    display: none;
+  }
+  .fc-mark {
+    height: 100px;
+  }
+  .fc-mark svg {
+    height: 138px;
+  }
+  .fc-mark img {
+    width: 32px;
+    height: 32px;
+  }
+  .fc-routes {
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .fc-route {
+    padding: 16px;
+  }
+  .fc-routes p {
+    padding-bottom: 14px;
+  }
+  .fc-routes .fc-icons {
+    margin-bottom: 8px;
+  }
+  .fc-gate .kleio-gate-title {
+    font-size: 25px;
+  }
+  .fc-server .fc-action,
+  .fc-gate .kleio-gate-actions .btn-primary {
+    width: 100%;
+  }
+  .fc-icons .fc-connected {
+    margin-left: 0;
+  }
+  .fc-links button {
+    padding-inline: 8px;
+  }
+}

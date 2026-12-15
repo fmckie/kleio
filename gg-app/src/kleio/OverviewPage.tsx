@@ -1,12 +1,4 @@
-// Settings → Overview: the page Settings lands on, and the only
-// place health is summarised. A headline in Kleio's own words, then one
-// hairline row per area: what it does for you first, its state second, each
-// with its own glyph and at most one action. While a needed step is left, the
-// next one is a hero holding the page's one filled button, under a bar of one
-// segment per needed step. No forms: every row leads to the tab that has them.
-// Its three moments (the welcome, a step done, the finish) are in
-// OverviewMoments.tsx.
-
+import { ConnectedMark, FirstChat } from "./FirstChat";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isSessionLost, onSessionRenewed, reconnectingWords } from "../session-renewal";
 import {
@@ -148,21 +140,14 @@ function couldnt(e: Error, oldStatuses: readonly number[] = [404]): RowState {
   return { mark: "unknown", status: `Couldn't check: ${errorText(e)}`, failed: true };
 }
 
-/** The hero's one-line benefit and its action, for the next needed step. */
-const HERO: Partial<Record<RowId, { line: string; cta: string }>> = {
-  models: {
-    line: "Use an account, an API key or a local model.",
-    cta: "Connect AI",
-  },
-};
-
 export function OverviewPage({
   onOpenTab,
   onStartChat,
 }: {
-  onStartChat?: () => void;
+  onStartChat?: (modelId?: string) => void;
   onOpenTab: (tab: SettingsTabId) => void;
 }): React.ReactElement {
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   const reach = useHostReach();
   const words = useHostReachWords();
   const remote = useKleioRemote().status;
@@ -450,6 +435,7 @@ export function OverviewPage({
   const settled = remote !== null && required.every((r) => !r.pending);
   const needs = rows.find((r) => r.mark === "fault" || r.mark === "signin");
 
+  const showAreas = expanded ?? !!needs;
   const moments = useOverviewMoments({
     marks: { host: host_.mark, models: models_.mark, voice: voice_.mark, apps: apps_.mark },
     settled,
@@ -492,7 +478,7 @@ export function OverviewPage({
         : `${needs.area} needs a look.`;
     sub = `Use Fix to check ${needs.area} on ${hostName}.`;
   } else if (left) {
-    headline = "Let's get Kleio ready.";
+    headline = "How would you like to chat?";
     sub = null;
   } else if (finishing) {
     headline = FINISH_HEADLINE;
@@ -503,8 +489,7 @@ export function OverviewPage({
   }
 
   const listed = rows.filter((r) => r.id !== next?.id);
-  const hero = next ? HERO[next.id] : undefined;
-  const HeroGlyph = next?.glyph;
+
   const firstFix = rows.find((r) => r.mark === "fault" || r.mark === "signin")?.id;
 
   return (
@@ -515,6 +500,7 @@ export function OverviewPage({
       {/* Kleio speaks once every answer is in, so the headline never changes under you. */}
       {settled && (
         <header className="ov-head">
+          {left && <ConnectedMark hostLabel={hostName} />}
           <h2 className="ov-headline">{headline}</h2>
           {sub && <p className="ov-sub">{sub}</p>}
         </header>
@@ -528,7 +514,7 @@ export function OverviewPage({
 
       {(left || finishing) && (
         <div
-          className="ov-progress"
+          className={left ? "sr-only" : "ov-progress"}
           role="progressbar"
           aria-label="Setup"
           aria-valuemin={0}
@@ -573,35 +559,32 @@ export function OverviewPage({
 
       {canChat && (
         <div>
-          <button type="button" className="btn btn-primary" onClick={onStartChat}>
+          <button type="button" className="btn btn-primary" onClick={() => onStartChat?.()}>
             Start chatting
           </button>
         </div>
       )}
 
-      {next && hero && HeroGlyph && (
-        <section className="ov-hero" aria-labelledby="ov-hero-title">
-          <span className="ov-hero-glyph" aria-hidden="true">
-            <HeroGlyph size={28} weight="light" />
-          </span>
-          <div className="ov-hero-text">
-            <p className="ov-hero-eyebrow">Next</p>
-            <h3 className="ov-hero-title" id="ov-hero-title">
-              {next.benefit}
-            </h3>
-            <p className="ov-hero-line">{hero.line}</p>
-          </div>
+      <FirstChat
+        overview
+        visible={left}
+        providers={auth instanceof Error ? [] : (auth?.providers ?? [])}
+        local={local instanceof Error ? { endpoints: [] } : (local ?? { endpoints: [] })}
+        hostLabel={hostName}
+        refresh={() => again(true)}
+        {...(onStartChat ? { onStartChat } : {})}
+        more={
           <button
             type="button"
-            className="btn btn-primary ov-hero-cta"
-            onClick={() => onOpenTab(next.tab)}
+            aria-controls="ov-areas"
+            aria-expanded={showAreas}
+            onClick={() => setExpanded(!showAreas)}
           >
-            {hero.cta}
+            More settings <CaretRightIcon aria-hidden="true" />
           </button>
-        </section>
-      )}
-
-      <ul className="ov-rows" aria-label="Areas">
+        }
+      />
+      <ul id="ov-areas" hidden={left && !showAreas} className="ov-rows" aria-label="Areas">
         {listed.map((row) => (
           <OverviewRow
             key={row.id}

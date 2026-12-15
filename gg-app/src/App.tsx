@@ -318,6 +318,7 @@ function App(): React.ReactElement {
   // Cleared once no Kleio screen is showing, so the next visit is a normal one.
   const [kleioOpen, setKleioOpen] = useState<KleioOpen | null>(null);
   const kleioRemote = useKleioRemote();
+  const homeShortcuts = useRef<{ specialists: boolean; voice: boolean } | null>(null);
   const kleioActiveRef = useRef(false);
   kleioActiveRef.current = Boolean(kleioRemote.status?.active);
   const [rankCelebrateNonce, setRankCelebrateNonce] = useState<string | null>(null);
@@ -1102,9 +1103,11 @@ function App(): React.ReactElement {
           setShowKleioRemote(true);
           return;
         case "specialists":
+          if (homeShortcuts.current?.specialists === false) return;
           setShowKleioOverlay(true);
           return;
         case "talk":
+          if (homeShortcuts.current?.voice === false) return;
           void talkToKleio();
           return;
       }
@@ -2514,7 +2517,11 @@ function App(): React.ReactElement {
   // the general agent, as "+ New chat" does (ChatPicker), and the effect below
   // sends the prompt once that chat has hydrated.
   const [introPending, setIntroPending] = useState(false);
-  async function openGeneralChat(introduce: boolean, signal?: AbortSignal): Promise<void> {
+  async function openGeneralChat(
+    introduce: boolean,
+    signal?: AbortSignal,
+    modelId?: string,
+  ): Promise<void> {
     const settings = await getSettings();
     if (!settings) throw new Error("Couldn't read your settings. Try again.");
     const root = settings.projectsRoot.trim();
@@ -2527,6 +2534,10 @@ function App(): React.ReactElement {
     }
     if (signal?.aborted) return;
     await selectWorkspace("chat", root, undefined, "general");
+    if (modelId && !signal?.aborted) {
+      const result = await switchModel(modelId);
+      if (isSwitchModelError(result)) throw new Error(`Couldn't select the model. ${result.error}`);
+    }
     withViewTransition(() => {
       if (signal?.aborted) return;
       setWorkspaceMode("chat");
@@ -2730,6 +2741,7 @@ function App(): React.ReactElement {
       <div className="app" style={{ background: theme.background }}>
         {entryView === "home" ? (
           <KleioHome
+            shortcuts={homeShortcuts}
             // Chat is upstream's Chat button: the general agent.
             onChat={() =>
               withViewTransition(() => {
@@ -2775,7 +2787,7 @@ function App(): React.ReactElement {
             initialTab={settingsTab}
             {...(settingsProvider ? { openProvider: settingsProvider } : {})}
             onIntroduce={() => openGeneralChat(true)}
-            onStartChat={(signal) => openGeneralChat(false, signal)}
+            onStartChat={(signal, modelId) => openGeneralChat(false, signal, modelId)}
             onClose={() =>
               withViewTransition(() => {
                 setEntryView("home");

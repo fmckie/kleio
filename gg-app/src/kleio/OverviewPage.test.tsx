@@ -69,7 +69,7 @@ function provider(connected: boolean) {
     value: "anthropic",
     label: "Anthropic",
     description: "",
-    methods: [],
+    methods: ["oauth", "apikey"] as ("oauth" | "apikey")[],
     connected,
     connectedMethods: [],
   };
@@ -301,7 +301,7 @@ describe("OverviewPage", () => {
 
     firstRun();
     await renderPage();
-    expect(headline()).toBe("Let's get Kleio ready.");
+    expect(headline()).toBe("How would you like to chat?");
   });
 });
 
@@ -325,8 +325,8 @@ describe("OverviewPage's first run", () => {
     vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(false)], error: null });
     await act(async () => ready());
     expect(authStatusWithError).toHaveBeenCalledTimes(1);
-    expect(headline()).toBe("Let's get Kleio ready.");
-    expect(screen.getByRole("button", { name: "Connect AI" })).toBeTruthy();
+    expect(headline()).toBe("How would you like to chat?");
+    expect(screen.getByRole("button", { name: "Try a local model" })).toBeTruthy();
   });
 
   it("still asks when the session never came up, and says what the host said", async () => {
@@ -367,16 +367,35 @@ describe("OverviewPage's first run", () => {
     expect(mark("dictation")).toBe("is-optional");
   });
 
-  it("makes the next step a hero with the page's one filled button, not repeated below", async () => {
+  it("offers local and account choices directly without repeating setup", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({
+      providers: [
+        { ...provider(false), methods: ["oauth"] },
+        { ...provider(false), value: "openai", label: "OpenAI", methods: ["oauth"] },
+        { ...provider(false), value: "deepseek", label: "DeepSeek", methods: ["apikey"] },
+      ],
+      error: null,
+    });
     const onOpenTab = await renderPage();
-    const hero = screen.getByRole("region", { name: "Thinks with the models you choose" });
-    expect(within(hero).getByText("Use an account, an API key or a local model.")).toBeTruthy();
-    const cta = within(hero).getByRole("button", { name: "Connect AI" });
-    expect(filled()).toEqual([cta]);
+    const routes = screen.getByRole("region", { name: "Chat setup" });
+    expect(within(routes).getByText("On mac-mini")).toBeTruthy();
+    expect(filled()).toEqual([within(routes).getByRole("button", { name: "Try a local model" })]);
     expect(document.querySelector('.ov-row[data-row="models"]')).toBeNull();
-
-    fireEvent.click(cta);
-    expect(onOpenTab).toHaveBeenCalledWith("providers");
+    fireEvent.click(within(routes).getByRole("button", { name: "What is a local model?" }));
+    expect(screen.getByRole("dialog").textContent).toContain("can still send data out");
+    fireEvent.click(screen.getByText("Got it"));
+    fireEvent.click(within(routes).getByRole("button", { name: "Choose a provider" }));
+    expect(screen.getByRole("button", { name: "Sign in to ChatGPT" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sign in to DeepSeek/ })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(within(routes).getByRole("button", { name: "Use an API key" }));
+    expect(screen.getByRole("button", { name: "Paste an API key for DeepSeek" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Paste.*(OpenAI|Anthropic)/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in without a key (OAuth)" }));
+    expect(screen.getByText(/No API key needed/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
+    expect(onOpenTab).not.toHaveBeenCalled();
   });
 
   it("offers the other steps as quiet Set up links to their tabs", async () => {
@@ -388,6 +407,7 @@ describe("OverviewPage's first run", () => {
     expect(status("dictation")).toBe("Optional · runs privately on mac-mini");
     expect(status("brain")).toBe("Optional · introduce yourself");
 
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
     const voiceSetUp = screen.getByRole("button", { name: "Set up Voice" });
     expect(voiceSetUp.classList.contains("btn")).toBe(false);
     fireEvent.click(voiceSetUp);
@@ -502,7 +522,7 @@ describe("OverviewPage's first run", () => {
       setup({ openai: "missing", composio: "missing" }, false),
     );
     await renderPage();
-    expect(filled()).toEqual([screen.getByRole("button", { name: "Connect AI" })]);
+    expect(filled()).toEqual([screen.getByRole("button", { name: "Try a local model" })]);
   });
 
   it("has no note on the admin device", async () => {
@@ -575,7 +595,8 @@ describe("OverviewPage's host", () => {
       firstRun();
       const open = await renderPage();
       expect(document.body.textContent).not.toMatch(/\bhost\b/i);
-      expect(filled()).toEqual([screen.getByRole("button", { name: "Connect AI" })]);
+      expect(filled()).toEqual([screen.getByRole("button", { name: "Try a local model" })]);
+      fireEvent.click(screen.getByRole("button", { name: "More settings" }));
       expect(benefit("iphone")).toBe("Connect the iPhone app");
       expect(mark("iphone")).toBe("is-optional");
       expect(status("iphone")).toMatch(/^Optional/);

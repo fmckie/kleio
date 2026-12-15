@@ -144,7 +144,7 @@ export function handleIntegrationRoutes(
   if (method === "POST" && url === "/hf/pull") {
     void readBody(req, res).then(async (raw) => {
       if (raw === null) return;
-      let body: { repo?: unknown };
+      let body: { repo?: unknown; sizeBytes?: unknown; tag?: unknown };
       try {
         body = JSON.parse(raw) as typeof body;
       } catch {
@@ -157,7 +157,19 @@ export function handleIntegrationRoutes(
         return;
       }
       try {
-        json(res, 200, await ctx.startHfPull(repo));
+        const { sizeBytes, tag } = body;
+        if (sizeBytes == null) {
+          json(res, 200, await ctx.startHfPull(repo));
+        } else if (
+          typeof sizeBytes === "number" &&
+          Number.isSafeInteger(sizeBytes) &&
+          sizeBytes > 0 &&
+          (typeof tag === "string" || tag === null)
+        ) {
+          json(res, 200, await ctx.startHfPull(repo, { sizeBytes, tag }));
+        } else {
+          json(res, 400, { error: "Invalid model file details." });
+        }
       } catch (err) {
         const status =
           err instanceof Error && "status" in err && typeof err.status === "number"

@@ -21,6 +21,8 @@ const native = vi.hoisted(() => ({
   hfPullStatus: vi.fn(async () => null),
   hfSearch: vi.fn(async () => []),
   hfPull: vi.fn(),
+  authOAuthStart: vi.fn(async () => {}),
+  authOAuthCancel: vi.fn(async () => {}),
   openUrl: vi.fn(async () => {}),
   authRecheckRefusedKey: vi.fn(async () => "accepted"),
   authRemoveRefusedKey: vi.fn(async () => {}),
@@ -128,10 +130,6 @@ const names = (list: HTMLElement): (string | null)[] =>
   within(list)
     .getAllByRole("button")
     .map((b) => b.getAttribute("aria-label"));
-
-/** A private tile's label, found by name: Tinfoil is only sometimes there. */
-const tile = (name: string): string | null | undefined =>
-  names(privateList()).find((label) => label?.startsWith(`${name}:`));
 
 const PRIVATE_LINE = "Inside the ring, models run on your host, so your chats stay yours.";
 const PRIVATE_LINE_WITH_TINFOIL =
@@ -271,7 +269,7 @@ describe("ProvidersPage", () => {
   });
 
   it("labels the ring Private, and never claims the models are on your hardware", async () => {
-    native.authStatusWithError.mockResolvedValue(status());
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
     await renderPage();
     expect(screen.getByText("Private")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/on your hardware/i);
@@ -351,9 +349,10 @@ describe("ProvidersPage", () => {
       endpoints: [endpoint({ id: "ollama", kind: "ollama", models: [] })],
     });
     await renderPage();
-    expect(tile("Ollama")).toBe("Ollama: Running, no models");
+    expect(screen.getByText("Running, no models")).toBeTruthy();
+    expect(screen.getByText("Ollama is running")).toBeTruthy();
     expect(screen.getByText("0 connected")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Set up a local model" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose a local model" })).toBeTruthy();
   });
 
   it("tells a missing Ollama from a stopped one, as the host found it", async () => {
@@ -364,14 +363,15 @@ describe("ProvidersPage", () => {
       ollama: { installed: false },
     });
     await renderPage();
-    expect(tile("Ollama")).toBe("Ollama: Not installed");
+    expect(screen.getByText("Not installed")).toBeTruthy();
     cleanup();
 
     native.getLocalModels.mockResolvedValue({ endpoints: [stopped], ollama: { installed: true } });
     await renderPage();
-    expect(tile("Ollama")).toBe("Ollama: Not running");
+    expect(screen.getByText("Not running")).toBeTruthy();
     // A download goes into Ollama, so Hugging Face says what it is waiting for.
-    expect(tile("Hugging Face")).toBe("Hugging Face: Needs Ollama");
+    expect(screen.queryByText("Ollama is running")).toBeNull();
+    expect(screen.queryByText("Download models")).toBeNull();
     cleanup();
 
     // Models that can't run the agent still mean Ollama is up.
@@ -386,7 +386,7 @@ describe("ProvidersPage", () => {
       ollama: { installed: true },
     });
     await renderPage();
-    expect(tile("Ollama")).toBe("Ollama: Running");
+    expect(screen.getByText("Running")).toBeTruthy();
   });
 
   it("puts a connected provider outside the ring, with how it is signed in, and not under Add", async () => {
@@ -584,7 +584,7 @@ describe("ProvidersPage", () => {
   });
 
   it("loads the local-model and download forms only when chosen, without scanning or downloading", async () => {
-    native.authStatusWithError.mockResolvedValue({ providers: [], error: null });
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
     await renderPage();
     const local = screen.getByRole("button", { name: /^Ollama/ });
     // The ring shows the last scan (a cheap read); probing waits for the form.
@@ -624,41 +624,32 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
         : p,
     );
   const section = (name: string): HTMLElement => screen.getByRole("region", { name });
-  const QUICK = "Sign in with an account";
+  const QUICK = "Cloud AI";
   const KEYS = "API keys";
 
-  it("leads with supported accounts and a local path before advanced choices", async () => {
+  it("shows every supported OAuth account directly and keeps API keys separate", async () => {
     native.authStatusWithError.mockResolvedValue({ providers: withKeyPages(), error: null });
     await renderPage();
-
-    const caption = screen.getByText(
-      "Private models run on mac-mini-1 with Ollama. Set it up when you want to.",
-    );
-    const local = screen.getByRole("button", { name: "Set up a local model" });
-    expect(screen.getByText("Other sign-ins").closest("details")?.open).toBe(false);
+    const local = section("Local AI");
+    expect(within(local).getByRole("button", { name: "Set up a local model" })).toBeTruthy();
+    expect(within(local).getByText(/mac-mini-1 processes/)).toBeTruthy();
+    expect(
+      local.compareDocumentPosition(section(QUICK)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(section(QUICK)).getByText(/OAuth/)).toBeTruthy();
+    expect(names(section(QUICK))).toEqual(["Sign in to Claude", "Sign in to Grok"]);
     expect(screen.getByText(KEYS).closest("details")?.open).toBe(false);
-    fireEvent.click(screen.getByText("Other sign-ins"));
     fireEvent.click(screen.getByText(KEYS));
-    const order = [section(QUICK), local, section(KEYS), privateList(), caption];
-    for (const [i, el] of order.entries()) {
-      const next = order[i + 1];
-      if (next)
-        expect(el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-    // Every provider with a sign-in, then every provider that takes a key.
-    expect(names(section(QUICK))).toEqual(["Sign in to Claude"]);
-    expect(screen.getByRole("button", { name: "Sign in to xAI (Grok)" })).toBeTruthy();
-    expect(within(section(QUICK)).getByText(/browser/)).toBeTruthy();
+    expect(names(section(QUICK))).toEqual(["Sign in to Claude", "Sign in to Grok"]);
+    expect(within(section(QUICK)).getByText(/paid plan/)).toBeTruthy();
     expect(names(section(KEYS))).toEqual([
-      "Paste a xAI (Grok) API key",
-      "Paste a Z.AI API key",
+      "Paste an API key for xAI (Grok)",
+      "Paste an API key for Z.AI",
       "Get a key from Z.AI",
     ]);
-    // The ring holds Ollama and Hugging Face as they are, and no Tinfoil.
-    expect(names(privateList())).toEqual([
-      "Ollama: No key needed",
-      "Hugging Face: Download models",
-    ]);
+    expect(screen.queryByRole("list", { name: "Private models" })).toBeNull();
+    expect(screen.queryByText("Tinfoil")).toBeNull();
+    expect(within(local).getByText("Ollama")).toBeTruthy();
     // Nothing is badged, and the everyday page's parts aren't here.
     expect(screen.queryByText("Recommended")).toBeNull();
     expect(screen.queryByRole("region", { name: "Add a provider" })).toBeNull();
@@ -671,14 +662,15 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
     await renderPage();
 
     // xAI takes both: each row goes straight to its own way in, not the comparison.
-    fireEvent.click(screen.getByText("Other sign-ins"));
-    fireEvent.click(screen.getByRole("button", { name: "Sign in to xAI (Grok)" }));
-    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to Grok" }));
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    await waitFor(() => expect(native.authOAuthStart).toHaveBeenCalledWith("xai"));
     expect(screen.queryByPlaceholderText("Paste your API key")).toBeNull();
-    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(native.authOAuthCancel).toHaveBeenCalledWith("xai");
 
     fireEvent.click(screen.getByText(KEYS));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a xAI (Grok) API key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste an API key for xAI (Grok)" }));
     expect(screen.getByPlaceholderText("Paste your API key")).toBeTruthy();
     // Back still reaches the comparison.
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -701,8 +693,8 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
       error: null,
     });
     await renderPage();
-    expect(names(section(QUICK))).toEqual(["Sign in to xAI (Grok)"]);
-    expect(screen.queryByText("Other sign-ins")).toBeNull();
+    expect(names(section(QUICK))).toEqual(["Sign in to Grok"]);
+    expect(screen.queryByText("Other providers")).toBeNull();
   });
 
   it("offers no chat on failed reads and retries", async () => {

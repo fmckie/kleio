@@ -3,6 +3,8 @@ import { AuthStorage } from "../core/auth-storage.js";
 import {
   type HfSearchRow,
   toHfSearchRow,
+  type HfConfirmation,
+  chatWithTools,
   type GgufFile,
   pickGgufQuant,
   isGgufShard,
@@ -28,7 +30,10 @@ export interface HfPullManager {
   hfPull: HfPullState | null;
   readonly hfPullPayload: (s: HfPullState) => Record<string, unknown>;
   readonly hfSearch: (query: string) => Promise<HfSearchRow[]>;
-  readonly startHfPull: (repo: string) => Promise<Record<string, unknown>>;
+  readonly startHfPull: (
+    repo: string,
+    expected?: HfConfirmation,
+  ) => Promise<Record<string, unknown>>;
   readonly cancelHfPull: () => boolean;
 }
 
@@ -107,50 +112,7 @@ export function createHfPullManager(deps: {
   }
 
   /** Search the Hub for GGUF repos (what Ollama can pull). */
-  async function hfSearch(query: string): Promise<HfSearchRow[]> {
-    // `filter=gguf` (the tag the Hub applies to repos that actually contain
-    // GGUF files) — `library=gguf` also matches safetensors-only base repos,
-    // which then fail at pull time. `expand[]=gguf` confirms per row.
-    const params = new URLSearchParams({
-      search: query,
-      filter: "gguf",
-      sort: "downloads",
-      direction: "-1",
-      limit: "12",
-    });
-    for (const field of ["gguf", "downloads", "likes", "lastModified"]) {
-      params.append("expand[]", field);
-    }
-    const data = (await hfHubJson(`/api/models?${params.toString()}`)) as {
-      id?: unknown;
-      downloads?: unknown;
-      likes?: unknown;
-      lastModified?: unknown;
-      gguf?: unknown;
-    }[];
-    return (Array.isArray(data) ? data : [])
-      .map(toHfSearchRow)
-      .filter((r): r is HfSearchRow => r !== null);
-  }
-
-  /**
-   * Start `ollama pull hf.co/<repo>[:quant]`. Resolves once the child is
-   * spawned; progress streams as `hf_pull` events. The chosen quant comes from
-   * the repo's real file list — the client only ever sends a repo id, so there
-   * is no injection surface into argv.
-   */
-  async function startHfPull(repo: string): Promise<Record<string, unknown>> {
-    if (hfPull?.child) {
-      throw Object.assign(new Error("A download is already running."), { status: 409 });
-    }
-    // `ollama pull` needs Ollama's server. Without it the command fails with
-    // "server not responding" after the Hub has already been asked: say so
-    // first, in plain words. 409, so it stays in the window and out of the chat.
-    if (!(await ollama.answers())) {
-      throw Object.assign(new Error(ollama.installed() ? OLLAMA_NOT_RUNNING : OLLAMA_NOT_FOUND), {
-        status: 409,
-      });
-    }
+  async function quantFor(repo: string) {
     // `recursive=true`: many repos (unsloth, mradermacher) keep quants in
     // per-quant subfolders, and a flat listing reports them as GGUF-less.
     const tree = (await hfHubJson(`/api/models/${repo}/tree/main?recursive=true`)) as unknown[];
@@ -176,8 +138,97 @@ export function createHfPullManager(deps: {
         { status: 400 },
       );
     }
+    return choice;
+  }
+
+  async function hfSearch(query: string): Promise<HfSearchRow[]> {
+    // `filter=gguf` (the tag the Hub applies to repos that actually contain
+    // GGUF files) — `library=gguf` also matches safetensors-only base repos,
+    // which then fail at pull time. `expand[]=gguf` confirms per row.
+    const params = new URLSearchParams({
+      search: query,
+      filter: "gguf",
+      sort: "downloads",
+      direction: "-1",
+      limit: "12",
+    });
+    for (const field of ["gguf", "pipeline_tag", "downloads", "likes", "lastModified"]) {
+      params.append("expand[]", field);
+    }
+    const data = (await hfHubJson(`/api/models?${params.toString()}`)) as {
+      id?: unknown;
+      downloads?: unknown;
+      likes?: unknown;
+      lastModified?: unknown;
+      gguf?: unknown;
+      pipeline_tag?: unknown;
+    }[];
+    const rows = (Array.isArray(data) ? data : [])
+      .filter(chatWithTools)
+      .map(toHfSearchRow)
+      .filter((r): r is HfSearchRow => r !== null)
+      .slice(0, 5);
+    const checked = await Promise.allSettled(
+      rows.map(async (row) => {
+        const choice = await quantFor(row.id);
+        return choice.file.sizeBytes > 0
+          ? { ...row, sizeBytes: choice.file.sizeBytes, tag: choice.tag }
+          : null;
+      }),
+    );
+    const first = checked[0];
+    if (first?.status === "rejected" && checked.every((result) => result.status === "rejected"))
+      throw first.reason;
+    return checked.flatMap((result) =>
+      result.status === "fulfilled" && result.value ? [result.value] : [],
+    );
+  }
+
+  /**
+   * Start `ollama pull hf.co/<repo>[:quant]`. Resolves once the child is
+   * spawned; progress streams as `hf_pull` events. The chosen quant comes from
+   * the repo's real file list — the client only ever sends a repo id, so there
+   * is no injection surface into argv.
+   */
+  async function startHfPull(
+    repo: string,
+    expected?: HfConfirmation,
+  ): Promise<Record<string, unknown>> {
+    if (hfPull?.child) {
+      throw Object.assign(new Error("A download is already running."), { status: 409 });
+    }
+    // `ollama pull` needs Ollama's server. Without it the command fails with
+    // "server not responding" after the Hub has already been asked: say so
+    // first, in plain words. 409, so it stays in the window and out of the chat.
+    if (!(await ollama.answers())) {
+      throw Object.assign(new Error(ollama.installed() ? OLLAMA_NOT_RUNNING : OLLAMA_NOT_FOUND), {
+        status: 409,
+      });
+    }
+    const choice = await quantFor(repo);
+    if (expected) {
+      const info = (await hfHubJson(`/api/models/${repo}?expand[]=gguf&expand[]=pipeline_tag`)) as {
+        pipeline_tag?: unknown;
+        gguf?: unknown;
+      };
+      if (
+        !chatWithTools(info) ||
+        expected.tag !== choice.tag ||
+        expected.sizeBytes !== choice.file.sizeBytes
+      ) {
+        throw Object.assign(
+          new Error(
+            "The file or its tool support changed. Search again to review it before downloading.",
+          ),
+          { status: 409 },
+        );
+      }
+    }
     const model = `hf.co/${repo}${choice.tag ? `:${choice.tag}` : ""}`;
     const token = await hfToken();
+    // Two windows may both have been checking metadata before either started.
+    if (hfPull?.child)
+      throw Object.assign(new Error("A download is already running."), { status: 409 });
     const state: HfPullState = {
       repo,
       model,

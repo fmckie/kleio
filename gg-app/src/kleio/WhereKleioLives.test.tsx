@@ -24,8 +24,7 @@ const LAPTOP_LINE = "Keep the lid open. Work pauses while this Mac sleeps.";
 const DESKTOP_LINE = "Keep this Mac awake while Kleio works.";
 const MAYBE_LAPTOP_LINE = "On a laptop, keep the lid open.";
 const MINUTE_LINE = "This can take a minute.";
-const PORT_BUSY =
-  "Another app on this Mac is using port 8443, which Kleio's host needs. Quit it, then try again.";
+const PORT_BUSY = "Another app on this Mac is using port 8443, which Kleio normally uses.";
 // host_install.rs's own words for Cancel.
 const CANCELLED: SetupError = { kind: "cancelled", message: "Setting up this Mac was cancelled." };
 
@@ -396,22 +395,33 @@ describe("WhereKleioLives", () => {
     expect(new Set(runs("kleio_host_install")).size).toBe(2);
   });
 
-  it("a port in use before anything is installed fails at the first row", async () => {
+  it("offers a different connection only after a conflict and retries on request", async () => {
+    let first = true;
     answer("desktop", {
       install: async () => {
-        throw { kind: "portBusy", message: PORT_BUSY } satisfies SetupError;
+        if (first) {
+          first = false;
+          throw { kind: "portBusy", message: PORT_BUSY } satisfies SetupError;
+        }
+        return { version: "2.3.0" };
       },
     });
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
     setUp();
-    expect((await screen.findByRole("alert")).textContent).toBe(PORT_BUSY);
-    expect(steps()).toEqual([
-      "Copying Kleio onto this MacFailed",
-      "Starting it",
-      "Checking it answers",
-      "Connecting this Mac",
-    ]);
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect((await screen.findByRole("alert")).textContent).toContain("leave that app open");
+    expect(buttons()).toEqual(["Back", "Use another connection"]);
+    const details = screen.getByText("Connection details");
+    expect(details.closest("details")?.open).toBe(false);
+    fireEvent.click(details);
+    expect(screen.getByText(PORT_BUSY)).toBeDefined();
+    expect(calls("kleio_host_install")).toBe(1);
+    const initial = invokeMock.mock.calls.find(([cmd]) => cmd === "kleio_host_install");
+    expect(initial?.[1]).not.toHaveProperty("alternate");
+    fireEvent.click(screen.getByRole("button", { name: "Use another connection" }));
+    expect(await finished()).toBeDefined();
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_host_install")[1]?.[1],
+    ).toMatchObject({ alternate: true });
   });
 
   it("for a host this app didn't install, offers Pair with it and no Try again", async () => {

@@ -17,6 +17,8 @@ export interface HfSearchRow {
   downloads: number;
   likes: number;
   updatedAt: string | null;
+  sizeBytes?: number;
+  tag?: string | null;
 }
 
 /**
@@ -39,6 +41,21 @@ export function toHfSearchRow(entry: {
     likes: typeof entry.likes === "number" && entry.likes > 0 ? entry.likes : 0,
     updatedAt: typeof entry.lastModified === "string" ? entry.lastModified : null,
   };
+}
+
+// A template can advertise tools, but only Ollama can confirm support after the pull.
+export function chatWithTools(entry: { pipeline_tag?: unknown; gguf?: unknown }): boolean {
+  const template = (entry.gguf as { chat_template?: unknown } | null)?.chat_template;
+  return (
+    ["text-generation", "image-text-to-text", "any-to-any"].includes(String(entry.pipeline_tag)) &&
+    typeof template === "string" &&
+    /\btools\b/.test(template)
+  );
+}
+
+export interface HfConfirmation {
+  sizeBytes: number;
+  tag: string | null;
 }
 
 export interface GgufFile {

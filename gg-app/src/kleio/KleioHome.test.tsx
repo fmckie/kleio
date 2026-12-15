@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { authStatusWithError, getLocalModels, getSettings } from "../agent";
+import { authStatusWithError, getLocalModels, getSettings, listGoals } from "../agent";
 import { toast } from "../toast";
 import { diagnoseLink, diagnosisText, type Diagnosis } from "./connectionDiagnosis";
 import { KleioHome } from "./KleioHome";
 import { setVoiceReady } from "./VoiceMode";
 import { shortHost } from "./host-name";
+import type * as KleioApi from "./kleioApi";
 import type * as VoiceCall from "./voiceCall";
 import { startCall } from "./voiceCall";
 import { briefMe } from "./BriefPanel";
@@ -24,6 +25,11 @@ vi.mock("./voiceCall", async (importOriginal) => ({
   startCall: vi.fn(async () => undefined),
 }));
 vi.mock("./BriefPanel", () => ({ briefMe: vi.fn(async () => undefined) }));
+vi.mock("./kleioApi", async (original) => ({
+  ...(await original<typeof KleioApi>()),
+  listBlobs: async () => [],
+  listGroups: async () => [],
+}));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 vi.mock("./assets/kleio-mark.png", () => ({ default: "kleio-mark.png" }));
 vi.mock("./useKleioRemote", () => ({
@@ -54,6 +60,7 @@ vi.mock("./hostReach", () => ({
 
 vi.mock("../agent", () => ({
   waitForReady: vi.fn(async () => undefined),
+  listGoals: vi.fn(async () => []),
   getSettings: vi.fn(),
   authStatusWithError: vi.fn(),
   getLocalModels: vi.fn(),
@@ -454,20 +461,30 @@ describe("KleioHome", () => {
     expect(p.onSettings.mock.calls).toEqual([["providers"]]);
   });
 
-  it("without any model, Chat and Code point to AI Providers instead", async () => {
-    vi.mocked(authStatusWithError).mockResolvedValue({
-      providers: [{ provider: "openai", connected: false }],
-      error: null,
-    } as never);
+  it("only offers chat setup when nothing is configured", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: null });
     const p = renderHome();
-    const code = screen.getByRole("button", { name: /Code/ });
-    await waitFor(() => expect(code.getAttribute("aria-disabled")).toBe("true"));
-    fireEvent.click(code);
-    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
-    expect(p.onCode).not.toHaveBeenCalled();
-    expect(p.onChat).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("Connect an AI model first.", "warning");
-    expect(p.onSettings.mock.calls).toEqual([["providers"], ["providers"]]);
+    const chat = await screen.findByRole("button", { name: "Set up chat" });
+    for (const name of ["Code", "Motion", "Goals", "Specialists", "Voice agent"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveProperty("disabled", true);
+      fireEvent.click(button);
+    }
+    fireEvent.click(chat);
+    for (const fn of [p.onCode, p.onMotion, p.onGoals, p.onBlobs, p.onChat])
+      expect(fn).not.toHaveBeenCalled();
+    expect(p.onSettings.mock.calls).toEqual([["setup"]]);
+  });
+  it("keeps existing goals reachable after losing a model", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: null });
+    vi.mocked(listGoals).mockResolvedValueOnce([{ id: "saved" }] as never);
+    const p = renderHome();
+    await screen.findByRole("button", { name: "Set up chat" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Goals" })).toHaveProperty("disabled", false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+    expect(p.onGoals).toHaveBeenCalledOnce();
   });
 
   // The Mac mini restarting forgets the phone's session; until it is replaced,

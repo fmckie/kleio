@@ -78,6 +78,27 @@ const PULL = {
   percent: 0,
 };
 
+function installed(supportsTools: boolean): LocalModelsState {
+  return {
+    endpoints: [
+      {
+        ...OLLAMA_ROW,
+        models: [
+          {
+            rawId: PULL.model.toLowerCase(),
+            id: `local/ollama/${PULL.model.toLowerCase()}`,
+            supportsTools,
+            contextWindow: 8192,
+            contextWindowKnown: false,
+            supportsImages: false,
+            supportsThinking: false,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 /** Deliver one frame the way the sidecar/Rust fan-out would. */
 async function emit(type: string, data: Record<string, unknown> = {}): Promise<void> {
   await act(async () => {
@@ -121,6 +142,31 @@ describe("HfPullModal search", () => {
     expect(option.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("reviews on Enter, with technical details optional and no automatic transfer", async () => {
+    hfSearchMock.mockResolvedValue([
+      {
+        id: PULL.repo,
+        downloads: 42,
+        likes: 1,
+        updatedAt: null,
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+      },
+    ]);
+    render(<HfPullModal onClose={vi.fn()} />);
+    const field = await screen.findByRole("combobox");
+    fireEvent.change(field, { target: { value: "smollm" } });
+    expect((await screen.findByRole("option")).textContent).toContain("86 MB");
+    fireEvent.keyDown(field, { key: "Enter" });
+    const details = screen.getByText("Model details");
+    expect(details.closest("details")?.open).toBe(false);
+    fireEvent.click(details);
+    expect(screen.getByText("GGUF Q4_K_M")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "" } });
+    expect(screen.queryByText("Download 86 MB")).toBeNull();
+    expect(hfPullMock).not.toHaveBeenCalled();
+  });
+
   it("ignores a stored finished pull from a previous session", async () => {
     hfPullStatusMock.mockResolvedValue({ ...PULL, phase: "success", percent: 100 });
     await act(async () => {
@@ -159,7 +205,7 @@ describe("HfPullModal search", () => {
 });
 
 describe("HfPullModal install", () => {
-  it("starts the pull on click and tracks progress events to success", async () => {
+  it("confirms before starting the pull and tracks progress events to success", async () => {
     hfPullMock.mockResolvedValue({ ...PULL });
     await act(async () => {
       render(<HfPullModal onClose={vi.fn()} />);
@@ -167,14 +213,30 @@ describe("HfPullModal install", () => {
     await act(async () => {
       fireEvent.change(screen.getByRole("combobox"), { target: { value: "smollm" } });
     });
-    hfSearchMock.mockResolvedValue([{ id: PULL.repo, downloads: 5, likes: 1, updatedAt: null }]);
+    hfSearchMock.mockResolvedValue([
+      {
+        id: PULL.repo,
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+        downloads: 5,
+        likes: 1,
+        updatedAt: null,
+      },
+    ]);
     await waitFor(() => expect(hfSearchMock).toHaveBeenCalled());
     const option = await screen.findByRole("option");
 
+    fireEvent.click(option);
     await act(async () => {
-      fireEvent.click(option);
+      expect(hfPullMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Download 86 MB" }));
     });
-    await waitFor(() => expect(hfPullMock).toHaveBeenCalledWith(PULL.repo));
+    await waitFor(() =>
+      expect(hfPullMock).toHaveBeenCalledWith(PULL.repo, {
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+      }),
+    );
 
     // Progress frames from the sidecar drive the bar.
     await emit("hf_pull", {
@@ -186,9 +248,75 @@ describe("HfPullModal install", () => {
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuenow")).toBe("42");
 
+    scanLocalModelsMock.mockResolvedValueOnce(installed(true));
     await emit("hf_pull", { ...PULL, phase: "success", percent: 100 });
     expect(screen.getByText(/Installed/i)).toBeTruthy();
     expect(screen.getByText("Done")).toBeTruthy();
+  });
+
+  it("starts the requested chat once, using Ollama’s verified model even if status arrives late", async () => {
+    const onStartChat = vi.fn();
+    const onClose = vi.fn();
+    let snapshot!: (value: typeof PULL) => void;
+    hfPullStatusMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        snapshot = resolve;
+      }),
+    );
+    render(<HfPullModal initialPull={PULL} onClose={onClose} onStartChat={onStartChat} />);
+    expect(onStartChat).not.toHaveBeenCalled();
+    scanLocalModelsMock.mockResolvedValueOnce(installed(true));
+    await emit("hf_pull", { ...PULL, phase: "success", percent: 100 });
+    await act(async () => snapshot(PULL));
+    expect(screen.getByText(/Ollama confirmed tool support/)).toBeTruthy();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onStartChat).toHaveBeenCalledExactlyOnceWith(`local/ollama/${PULL.model.toLowerCase()}`);
+  });
+
+  it("does not open a chat when the finished model lacks tool support", async () => {
+    const onStartChat = vi.fn();
+    const onClose = vi.fn();
+    render(<HfPullModal initialPull={PULL} onClose={onClose} onStartChat={onStartChat} />);
+    scanLocalModelsMock.mockResolvedValueOnce(installed(false));
+    await emit("hf_pull", { ...PULL, phase: "success", percent: 100 });
+    expect(screen.getByRole("alert").textContent).toMatch(/hasn’t confirmed tool support/);
+    expect(screen.queryByRole("button", { name: "Start chatting" })).toBeNull();
+    expect(onStartChat).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows the real percentage and separates bytes, speed and time from verification", async () => {
+    const file = {
+      ...PULL,
+      repo: "Qwen/Qwen3-0.6B-GGUF",
+      model: "hf.co/Qwen/Qwen3-0.6B-GGUF:Q8_0",
+      tag: "Q8_0",
+      sizeBytes: 639446688,
+    };
+    render(<HfPullModal onClose={vi.fn()} initialPull={file} />);
+    expect(screen.getByText("Contacting Ollama…")).toBeTruthy();
+    expect(screen.getByRole("progressbar").firstElementChild?.getAttribute("style")).toContain(
+      "width: 0%",
+    );
+    await emit("hf_pull", {
+      ...file,
+      phase: "downloading",
+      percent: 27,
+      detail: "171 MB / 639 MB · 2.3 MB/s · 3m20s",
+    });
+    expect(screen.getByText("Qwen3 0.6B")).toBeTruthy();
+    expect(screen.getByText("27%")).toBeTruthy();
+    expect(screen.getByText("171 MB of 639 MB")).toBeTruthy();
+    expect(screen.getByText("2.3 MB/s")).toBeTruthy();
+    expect(screen.getByText("3m 20s left")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("progressbar", { name: `Downloading ${file.model}` })
+        .getAttribute("aria-valuenow"),
+    ).toBe("27");
+    await emit("hf_pull", { ...file, phase: "verifying", percent: 100 });
+    expect(screen.getByRole("status").textContent).toBe("Verifying download…");
+    expect(screen.queryByText(/left$/)).toBeNull();
   });
 
   it("reattaches to a pull that was already running when opened", async () => {
@@ -208,10 +336,21 @@ describe("HfPullModal install", () => {
     await act(async () => {
       fireEvent.change(screen.getByRole("combobox"), { target: { value: "smollm" } });
     });
-    hfSearchMock.mockResolvedValue([{ id: PULL.repo, downloads: 5, likes: 1, updatedAt: null }]);
+    hfSearchMock.mockResolvedValue([
+      {
+        id: PULL.repo,
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+        downloads: 5,
+        likes: 1,
+        updatedAt: null,
+      },
+    ]);
     const option = await screen.findByRole("option");
+    fireEvent.click(option);
     await act(async () => {
-      fireEvent.click(option);
+      expect(hfPullMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Download 86 MB" }));
     });
     await emit("hf_pull", {
       ...PULL,
@@ -288,12 +427,22 @@ describe("HfPullModal without Ollama", () => {
 
   it("after a download fails for want of Ollama, offers Check again, not another download", async () => {
     await show();
-    hfSearchMock.mockResolvedValue([{ id: PULL.repo, downloads: 5, likes: 1, updatedAt: null }]);
+    hfSearchMock.mockResolvedValue([
+      {
+        id: PULL.repo,
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+        downloads: 5,
+        likes: 1,
+        updatedAt: null,
+      },
+    ]);
     hfPullMock.mockResolvedValue(PULL);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "smollm2" } });
     await waitFor(() => expect(screen.getByRole("option")).toBeTruthy());
+    fireEvent.click(screen.getByRole("option"));
     await act(async () => {
-      fireEvent.click(screen.getByRole("option"));
+      fireEvent.click(screen.getByRole("button", { name: "Download 86 MB" }));
     });
 
     // Ollama was quit partway: the host says why, and the next look agrees.
@@ -320,7 +469,16 @@ describe("HfPullModal without Ollama", () => {
 
   it("when the host refuses to start a download for want of Ollama, says what to do", async () => {
     await show();
-    hfSearchMock.mockResolvedValue([{ id: PULL.repo, downloads: 5, likes: 1, updatedAt: null }]);
+    hfSearchMock.mockResolvedValue([
+      {
+        id: PULL.repo,
+        sizeBytes: PULL.sizeBytes,
+        tag: PULL.tag,
+        downloads: 5,
+        likes: 1,
+        updatedAt: null,
+      },
+    ]);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "smollm2" } });
     await waitFor(() => expect(screen.getByRole("option")).toBeTruthy());
 
@@ -329,8 +487,9 @@ describe("HfPullModal without Ollama", () => {
       new Error("Ollama isn't running on this host. Open Ollama, then try again."),
     );
     scanLocalModelsMock.mockResolvedValue(STOPPED);
+    fireEvent.click(screen.getByRole("option"));
     await act(async () => {
-      fireEvent.click(screen.getByRole("option"));
+      fireEvent.click(screen.getByRole("button", { name: "Download 86 MB" }));
     });
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());

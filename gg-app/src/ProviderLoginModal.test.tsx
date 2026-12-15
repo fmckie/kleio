@@ -16,6 +16,7 @@ const native = vi.hoisted(() => ({
   authRecheckRefusedKey: vi.fn(async (): Promise<string> => "accepted"),
   authRemoveRefusedKey: vi.fn(async () => {}),
   authStatusWithError: vi.fn(),
+  listModels: vi.fn(),
 }));
 
 vi.mock("./agent", () => ({
@@ -95,6 +96,34 @@ afterEach(() => {
 });
 
 describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
+  it("opens ChatGPT once, reopens the same page and checks models before finishing", async () => {
+    const close = vi.fn();
+    render(
+      <ProviderLoginModal
+        provider={OPENAI}
+        initialMethod="oauth"
+        onClose={close}
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("dialog", { name: "Sign in to ChatGPT" })).toBeTruthy();
+    expect(screen.queryByText("Continue")).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    emit("auth_url", { provider: "openai", url: "https://auth.openai.com/" });
+    fireEvent.click(screen.getByText("Reopen browser"));
+    expect(native.openUrl.mock.calls).toEqual([
+      ["https://auth.openai.com/"],
+      ["https://auth.openai.com/"],
+    ]);
+    expect(native.authOAuthStart.mock.calls).toEqual([["openai"]]);
+    hostSays({ providers: [{ ...OPENAI, connected: true, connectedMethods: ["oauth"] }] });
+    native.listModels.mockResolvedValue([{ provider: "openai", id: "chat" }]);
+    await act(async () => emit("auth_done", { provider: "openai" }));
+    expect(native.listModels).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
   it("cancels it on the host when Cancel is pressed", async () => {
     const { onClose } = open();
     await startSignIn();
