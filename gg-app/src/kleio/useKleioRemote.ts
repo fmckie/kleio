@@ -30,12 +30,17 @@ export interface RemoteStatus {
   thisMacHost?: string | null;
 }
 
+export function pairingChanged(active: ActiveRemote | null, paired: HostRecord | null): boolean {
+  return active?.deviceId !== paired?.deviceId || active?.host !== paired?.host;
+}
+
 export interface Device {
   deviceId: string;
   label: string;
   /** When it paired (ISO 8601), as the host's device list names it. */
   created: string;
   lastSeen: string | null;
+  online?: boolean;
   revoked: boolean;
   admin: boolean;
 }
@@ -141,8 +146,8 @@ export const kleio = {
   /** After `pair`: "active" = switched on in place (iPhone, first pairing);
    *  "restart" = applies on the next launch. */
   activatePairing: () => invoke<"active" | "restart">("kleio_activate_pairing"),
-  forget: () => invoke<Forgot>("kleio_forget"),
-  devices: () => invoke<Device[]>("kleio_devices"),
+  forget: ({ host, deviceId }: HostRecord) => invoke<Forgot>("kleio_forget", { host, deviceId }),
+  devices: (quiet = false) => invoke<Device[]>("kleio_devices", { quiet }),
   revoke: (deviceId: string) => invoke<Device[]>("kleio_revoke", { deviceId }),
   offer: (admin: boolean) => invoke<PairOffer>("kleio_offer", { admin }),
   /** Who's waiting on the live pairing code. Touch ID once, then not while

@@ -1447,15 +1447,9 @@ html.platform-ios .settings-screen .ab-link {
   min-width: 44px;
   min-height: 44px;
 }
-/* Connection's path: three devices and two hops in one row. The narrowest
-   window's 104px devices and 56px hops come to 424px, so both give a little. */
-html.platform-ios .settings-screen .cx-path {
-  --cx-node: 80px;
-}
-html.platform-ios .settings-screen .cx-route {
-  grid-template-columns:
-    var(--cx-node) minmax(48px, 1fr) var(--cx-node) minmax(48px, 1fr)
-    var(--cx-node);
+html.platform-ios .settings-screen .settings-head-actions .cx-more {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* ── The Cast ── specialists and groups on their shelf, the form that makes
@@ -2201,4 +2195,17 @@ html.platform-ios .conn-relay-actions .btn {
   min-width: 44px;
   min-height: 44px;
   justify-content: center;
+}
+
+html.platform-ios
+  .settings-screen
+  :is(.cx-page, .tl-page, .kl-page, .gn-page, .ap-page, .sr-page, .ab-page) {
+  --st-control: 44px;
+  --st-field-size: 16px;
+}
+html.platform-ios
+  .settings-screen
+  :is(.cx-page, .tl-page, .kl-page, .gn-page, .ap-page, .sr-page, .ab-page)
+  :is(button, summary, .ab-link, .settings-link) {
+  min-width: 44px;
 }

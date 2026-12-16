@@ -1,16 +1,8 @@
-// Settings → Tools: the workbench. One row per MCP server, its
-// tools drawn as ticks on one shared scale; a server that needs something has
-// Sign in or Fix on its row; Add sits beside its field and Remove ends the page.
-// A row shows a server's kind and a short form only (its host, or its program's
-// name): the whole command or address can hold a key, so it is the name's
-// tooltip and appears in Fix's step once Fix is pressed. McpModal is still
-// upstream's dialog, so its loading is repeated here.
-
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import {
   addMcpServer,
-  listMcpServers,
+  readMcpServers,
   listProjects,
   loginMcpServer,
   openUrl,
@@ -28,15 +20,8 @@ import { takeSettingsIntent } from "./settingsIntent";
 
 type Scope = "global" | "project";
 
-/** Most ticks drawn for one server; the rest are counted ("+292"). */
-export const MAX_TICKS = 120;
-/** A server that didn't load reports no tools: its track is a dim stub. */
-const STUB_TICKS = 4;
-/** One tick's width on the track and the ruler, in px. */
-const PITCH = 10;
-/** Room kept beside the ticks for the count. */
-const COUNT_ROOM = 56;
-
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 const toolWords = (n: number): string => `${n} tool${n === 1 ? "" : "s"}`;
 const rowKey = (s: McpServerRow): string => `${s.scope}:${s.name}`;
 
@@ -76,7 +61,7 @@ export function heldBack(server: McpServerRow): { why: string; next: string } | 
   if (/^Project-scope server not connected\b/.test(first))
     return {
       why: "Not started. This project's servers aren't trusted yet.",
-      next: "If you trust this project, add one of its servers again below, with Project chosen.",
+      next: "If you trust this project, add one of its servers again below, with One project chosen.",
     };
   // `MCP server "name" not started. Blocked install (rule): why`
   const blocked = /(?:^|\bnot started\. )(Blocked\b.*)$/.exec(first);
@@ -99,19 +84,46 @@ const STATE_WORDS: Record<Exclude<RowState, "ok">, string> = {
   failed: "failed",
 };
 
+function CheckSource({ server }: { server: McpServerRow }): React.ReactElement {
+  const [show, setShow] = useState(false);
+  const command = server.kind === "stdio";
+  return (
+    <>
+      {command
+        ? "Run its command in Terminal to see why it stops."
+        : "Check this address opens and the server is up."}
+      <div>
+        <button
+          type="button"
+          className="st-text-btn"
+          aria-expanded={show}
+          onClick={() => setShow(!show)}
+        >
+          {show ? "Hide" : "Show"} {command ? "command" : "address"}
+        </button>
+        {!show && <span className="tl-note"> May contain a key.</span>}
+      </div>
+      {show && <FixStepText step={{ text: "", command: server.summary }} />}
+    </>
+  );
+}
+
 export function ToolsPage(): React.ReactElement {
-  const [servers, setServers] = useState<McpServerRow[]>([]);
+  const [list, setList] = useState<{ cwd?: string; servers: McpServerRow[] } | null>(null);
   const [loading, setLoading] = useState(true);
-  // False until the first list is in: what Overview asked for waits for it.
-  const [listed, setListed] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [addError, setAddError] = useState("");
+  const [authError, setAuthError] = useState<{ name: string; message: string } | null>(null);
+  const request = useRef(0);
   const [line, setLine] = useState("");
   const [scope, setScope] = useState<Scope>("global");
   const [projects, setProjects] = useState<DiscoveredProject[]>([]);
   const [projectPath, setProjectPath] = useState("");
-  const [busy, setBusy] = useState(false);
-  // The folder the list on show was read with, so a project's rows are signed
-  // in to and removed from the project they were listed under.
-  const [listCwd, setListCwd] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState<"add" | "remove" | null>(null);
+  const [folder, setFolder] = useState<string>();
+  const listCwd = list?.cwd;
+  const activeLogin = useRef<{ name: string; cwd?: string } | null>(null);
   const [loggingIn, setLoggingIn] = useState<string | null>(null);
   /** The failing server whose steps are open. */
   const [fixing, setFixing] = useState<string | null>(null);
@@ -120,50 +132,74 @@ export function ToolsPage(): React.ReactElement {
   const rowsRef = useRef<HTMLUListElement>(null);
   const removesRef = useRef<HTMLDivElement>(null);
 
+  const locked = busy !== null || loggingIn !== null;
   const refresh = useCallback(async (cwd?: string): Promise<void> => {
+    const token = ++request.current;
     setLoading(true);
-    setListCwd(cwd);
+    setReadError("");
+    setFixing(null);
+    // Only an in-place recheck may keep the previous rows on screen.
+    setList((previous) => (previous?.cwd === cwd ? previous : null));
     try {
-      setServers(await listMcpServers(cwd));
+      const servers = await readMcpServers(cwd);
+      if (request.current === token) setList({ cwd, servers });
+    } catch (error) {
+      if (request.current !== token) return;
+      setList(null);
+      setReadError(messageOf(error) || "Try again.");
     } finally {
-      setLoading(false);
-      setListed(true);
+      if (request.current === token) setLoading(false);
     }
   }, []);
 
-  // On opening, and again when the scope or the project changes (a project's
-  // servers differ by project). Reading the list starts each server once, so
-  // every read is a live check.
   useEffect(() => {
-    if (scope === "project" && projectPath) void refresh(projectPath).catch(() => {});
-    if (scope === "global") void refresh().catch(() => {});
-  }, [scope, projectPath, refresh]);
+    void refresh();
+  }, [refresh]);
+
+  function selectScope(next: Scope, cwd?: string): void {
+    if (locked) return;
+    landed.current = true;
+    setLanding(null);
+    setFixing(null);
+    setScope(next);
+    setFolder(cwd);
+    setProjectPath(cwd ?? "");
+    setFeedback("");
+    setAddError("");
+    setAuthError(null);
+    if (cwd !== folder || !list) void refresh(cwd);
+  }
 
   // A remote server's sign-in: the browser opens, then the list is read again.
   useEffect(() => {
     const unsub = subscribe((e: SidecarEvent) => {
       const d = e.data as Record<string, unknown>;
       const name = String(d.name ?? "");
+      const login = activeLogin.current;
+      if (!login || name !== login.name) return;
       switch (e.type) {
         case "mcp_auth_url":
           toast(`Opening your browser to sign in to "${name}"…`, "info");
           void openUrl(String(d.url ?? ""));
           break;
         case "mcp_auth_done": {
+          activeLogin.current = null;
           setLoggingIn(null);
           const tools = Number(d.toolCount ?? 0);
-          toast(`Signed in to "${name}" — ${tools} tools.`, "success");
-          void refresh(listCwd).catch(() => {});
+          toast(`Signed in to "${name}" — ${toolWords(tools)}.`, "success");
+          void refresh(login.cwd);
           break;
         }
         case "mcp_auth_error":
+          activeLogin.current = null;
           setLoggingIn(null);
+          setAuthError({ name, message: String(d.message ?? "Sign-in failed. Try again.") });
           toast(`Login failed for "${name}": ${String(d.message ?? "unknown error")}`, "error");
           break;
       }
     });
     return () => unsub();
-  }, [refresh, listCwd]);
+  }, [refresh]);
 
   useEffect(() => {
     void listProjects()
@@ -173,39 +209,39 @@ export function ToolsPage(): React.ReactElement {
 
   async function add(): Promise<void> {
     const trimmed = line.trim();
-    if (!trimmed || busy) return;
-    if (scope === "project" && !projectPath) {
+    if (!trimmed || locked || loading || !list) return;
+    setFeedback("");
+    setAddError("");
+    if (scope === "project" && !listCwd) {
+      setAddError("Enter or pick a project path first.");
       toast("Enter or pick a project path first.", "warning");
       return;
     }
-    setBusy(true);
+    setBusy("add");
     try {
-      const result = await addMcpServer(
-        trimmed,
-        scope,
-        scope === "project" ? projectPath : undefined,
-      );
+      const result = await addMcpServer(trimmed, scope, listCwd);
       setLine("");
-      if (result.connected) {
-        toast(`Added "${result.name}" — ${result.toolCount} tools.`, "success");
-      } else if (result.requiresAuth) {
-        toast(`Added "${result.name}". Click "Sign in" to connect.`, "info");
-      } else {
-        toast(
-          `Saved "${result.name}" (not connected${result.error ? `: ${result.error}` : ""}).`,
-          "warning",
-        );
-      }
-      await refresh(scope === "project" ? projectPath : undefined);
+      const message = result.connected
+        ? `Added "${result.name}" — ${toolWords(result.toolCount)}.`
+        : result.requiresAuth
+          ? `Added "${result.name}". Click "Sign in" to connect.`
+          : `Saved "${result.name}" (not connected${result.error ? `: ${result.error}` : ""}).`;
+      setFeedback(message);
+      toast(message, result.connected ? "success" : result.requiresAuth ? "info" : "warning");
+      await refresh(listCwd);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
+      setAddError(`Couldn't save this server. ${messageOf(e)}`);
+      toast(messageOf(e), "error");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function signIn(server: McpServerRow): Promise<void> {
-    if (loggingIn) return;
+    if (locked || loading || !list) return;
+    setAuthError(null);
+    const login = { name: server.name, cwd: listCwd };
+    activeLogin.current = login;
     setLoggingIn(server.name);
     try {
       await loginMcpServer(
@@ -215,8 +251,11 @@ export function ToolsPage(): React.ReactElement {
       );
       // The outcome arrives in the mcp_auth_* events above.
     } catch (e) {
+      if (activeLogin.current !== login) return;
+      activeLogin.current = null;
       setLoggingIn(null);
-      toast(e instanceof Error ? e.message : String(e), "error");
+      setAuthError({ name: server.name, message: messageOf(e) });
+      toast(messageOf(e), "error");
     }
   }
 
@@ -231,20 +270,23 @@ export function ToolsPage(): React.ReactElement {
   }, [removedAt]);
 
   async function remove(server: McpServerRow, at: number): Promise<void> {
-    const { removed } = await removeMcpServer(
-      server.name,
-      server.scope,
-      server.scope === "project" ? listCwd : undefined,
-    );
-    if (!removed) throw new Error(`No "${server.name}" found.`);
-    toast(`Removed "${server.name}".`, "success");
-    await refresh(listCwd);
-    setRemovedAt(at);
+    if (locked || loading || !list || (server.scope === "project" && !listCwd))
+      throw new Error("Check the project and try again.");
+    setBusy("remove");
+    try {
+      const { removed } = await removeMcpServer(server.name, server.scope, listCwd);
+      if (!removed) throw new Error(`No "${server.name}" found.`);
+      toast(`Removed "${server.name}".`, "success");
+      await refresh(listCwd);
+      setRemovedAt(at);
+    } finally {
+      setBusy(null);
+    }
   }
 
   // Only the chosen scope's servers: the list holds both, and a project's row
   // shown under Global would have no project to be removed from.
-  const visible = servers.filter((s) => s.scope === scope);
+  const visible = list?.servers.filter((s) => s.scope === scope) ?? [];
   const empty = visible.length === 0 && !loading;
   const total = visible.filter((s) => s.ok).reduce((n, s) => n + s.toolCount, 0);
 
@@ -254,7 +296,8 @@ export function ToolsPage(): React.ReactElement {
   // The row to bring into view, once it is drawn (its scope, its steps).
   const [landing, setLanding] = useState<string | null>(null);
   useEffect(() => {
-    if (!arrived || landed.current || !listed) return;
+    if (!arrived || landed.current || !list) return;
+    const { servers } = list;
     landed.current = true;
     // What Overview counted, in the order it matters: a server that failed, one
     // held back, then one that only needs signing in to.
@@ -264,9 +307,8 @@ export function ToolsPage(): React.ReactElement {
       servers.find((s) => rowState(s) === "auth");
     if (!target) return;
     if (target.scope !== scope) setScope(target.scope);
-    if (rowState(target) === "failed") setFixing(rowKey(target));
     setLanding(rowKey(target));
-  }, [arrived, listed, servers, scope]);
+  }, [arrived, list, scope]);
   useEffect(() => {
     if (landing === null) return;
     const row = [...(rowsRef.current?.children ?? [])].find(
@@ -278,107 +320,95 @@ export function ToolsPage(): React.ReactElement {
     setLanding(null);
   }, [landing, visible.length, fixing]);
 
-  // The ruler: a mark every five tools, as far as the largest server needs and
-  // one line of ticks can hold.
-  const scaleRef = useRef<HTMLSpanElement>(null);
-  const [perRow, setPerRow] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = scaleRef.current;
-    if (!el) return;
-    const read = (): void => {
-      const width = el.clientWidth;
-      setPerRow(width > 0 ? Math.max(5, Math.floor((width - COUNT_ROOM) / PITCH / 5) * 5) : null);
-    };
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  const most = Math.max(0, ...visible.map((s) => (s.ok ? s.toolCount : 0)));
-  const top = Math.min(Math.max(15, Math.ceil(most / 5) * 5), perRow ?? MAX_TICKS);
-  const marks = Array.from({ length: top / 5 + 1 }, (_, i) => i * 5);
-
   return (
     <div className="tl-page">
+      <p className="tl-lede">
+        Tool servers give Kleio extra actions. To connect an account like Gmail, use Apps.
+      </p>
       <div className="tl-head">
-        <h2 className="st-label">Servers</h2>
-        <span className="tl-head-tools">
-          <button
-            type="button"
-            className="st-text-btn"
-            disabled={loading}
-            onClick={() => void refresh(listCwd).catch(() => {})}
-          >
-            <ArrowClockwiseIcon size={12} weight="bold" aria-hidden="true" />
-            {loading && listed ? "Checking…" : "Check again"}
-          </button>
-          <span className="tl-scope" role="group" aria-label="Scope">
-            {(["global", "project"] as const).map((sc) => (
-              <button
-                key={sc}
-                type="button"
-                className={`tl-scope-btn${scope === sc ? " is-selected" : ""}`}
-                aria-pressed={scope === sc}
-                onClick={() => setScope(sc)}
-              >
-                {sc === "global" ? "Global" : "Project"}
-              </button>
-            ))}
-          </span>
+        <span className="tl-scope" role="group" aria-label="Scope">
+          {(["global", "project"] as const).map((sc) => (
+            <button
+              key={sc}
+              type="button"
+              className={`tl-scope-btn${scope === sc ? " is-selected" : ""}`}
+              aria-pressed={scope === sc}
+              disabled={locked}
+              onClick={() => {
+                if (scope !== sc) selectScope(sc);
+              }}
+            >
+              {sc === "global" ? "All projects" : "One project"}
+            </button>
+          ))}
         </span>
+        <button
+          type="button"
+          className="st-text-btn"
+          disabled={loading || locked}
+          onClick={() => void refresh(folder)}
+        >
+          <ArrowClockwiseIcon size={16} aria-hidden="true" />
+          {loading ? "Checking…" : "Check again"}
+        </button>
       </div>
-      <p className="tl-lede">An MCP server gives your agents extra tools.</p>
       {scope === "project" && (
         <>
-          <input
-            className="tl-input tl-project"
-            value={projectPath}
-            placeholder="Type a project path or pick below…"
-            list={`${id}-projects`}
-            aria-label="Project path"
-            spellCheck={false}
-            onChange={(e) => setProjectPath(e.target.value)}
-          />
-          <datalist id={`${id}-projects`}>
-            {projects.map((p) => (
-              <option key={p.path} value={p.path}>
-                {p.name}
-              </option>
-            ))}
-          </datalist>
+          <p className="tl-note">
+            {folder
+              ? `Project: ${folder}`
+              : "Showing the current project. Choose its folder to add or remove a server."}
+          </p>
+          <form
+            className="st-actions tl-project"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (projectPath.trim()) selectScope("project", projectPath.trim());
+            }}
+          >
+            <input
+              className="tl-input"
+              value={projectPath}
+              placeholder="Choose or type a project path"
+              list={`${id}-projects`}
+              aria-label="Project path"
+              disabled={locked}
+              spellCheck={false}
+              onChange={(e) => setProjectPath(e.target.value)}
+            />
+            <datalist id={`${id}-projects`}>
+              {projects.map((p) => (
+                <option key={p.path} value={p.path}>
+                  {p.name}
+                </option>
+              ))}
+            </datalist>
+            <button className="btn btn-ghost" disabled={locked || !projectPath.trim()}>
+              Use folder
+            </button>
+            {folder && (
+              <button
+                type="button"
+                className="st-text-btn"
+                disabled={locked}
+                onClick={() => selectScope("project")}
+              >
+                Current project
+              </button>
+            )}
+          </form>
         </>
       )}
-
-      <div
-        className="tl-bench"
-        aria-busy={loading || undefined}
-        style={
-          {
-            "--tl-pitch": `${PITCH}px`,
-            ...(perRow === null ? {} : { "--tl-per-row": perRow }),
-          } as React.CSSProperties
-        }
-      >
-        <div className="tl-ruler" aria-hidden="true">
-          <span className="tl-ruler-name">server</span>
-          <span className="tl-ruler-scale" ref={scaleRef}>
-            {marks.map((n) => (
-              <span key={n} className="tl-mark" style={{ "--n": n } as React.CSSProperties}>
-                {n}
-              </span>
-            ))}
-            <span className="tl-unit" style={{ "--n": top } as React.CSSProperties}>
-              tools
-            </span>
-          </span>
-        </div>
-        {visible.length === 0 ? (
-          <p className="tl-empty">
-            {loading
-              ? "Reading your MCP config…"
-              : "No servers yet. Add one below, and its tools appear here."}
-          </p>
+      {readError && (
+        <p role="alert" className="tl-why">
+          Couldn't check servers. {readError}
+        </p>
+      )}
+      <div aria-busy={loading}>
+        {!list ? (
+          loading && <p role="status">Checking tool servers…</p>
+        ) : empty ? (
+          <p className="tl-note">No servers yet.</p>
         ) : (
           <ul className="tl-rows" ref={rowsRef}>
             {visible.map((s, i) => {
@@ -389,41 +419,21 @@ export function ToolsPage(): React.ReactElement {
               const open = fixing === key;
               // A held-back server's reason stands in for its raw error.
               const notes = mcpRowNoteLines(s).slice(held ? 1 : 0);
-              const drawn = Math.min(s.toolCount, MAX_TICKS);
               return (
                 <li key={key} className={`tl-row is-${state}`} data-key={key} data-server={s.name}>
-                  <span className="tl-dot" aria-hidden="true" />
-                  <span className="tl-name" title={s.summary}>
-                    {s.name}
-                  </span>
-                  <span className="tl-track">
-                    <span
-                      className="tl-ticks"
-                      role="img"
-                      aria-label={
-                        state === "ok"
-                          ? toolWords(s.toolCount)
-                          : `No tools loaded: ${STATE_WORDS[state]}`
-                      }
-                    >
-                      {Array.from({ length: state === "ok" ? drawn : STUB_TICKS }, (_, t) => (
-                        <span key={t} className="tl-tick" />
-                      ))}
-                      {state === "ok" && s.toolCount > MAX_TICKS && (
-                        <span className="tl-more">{`+${s.toolCount - MAX_TICKS}`}</span>
-                      )}
-                      {state !== "ok" && <span className="tl-tick-run" />}
+                  <div className="st-row">
+                    <div>
+                      <strong>{s.name}</strong>
+                      <div className="tl-where">{serverShortForm(s)}</div>
+                    </div>
+                    <span className="tl-count">
+                      {state === "ok" ? toolWords(s.toolCount) : STATE_WORDS[state]}
                     </span>
-                    <span className="tl-count" aria-hidden="true">
-                      {state === "ok" ? s.toolCount : STATE_WORDS[state]}
-                    </span>
-                  </span>
-                  <span className="tl-action">
                     {state === "auth" ? (
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        disabled={loggingIn === s.name}
+                        disabled={locked || loading}
                         title={`Sign in to "${s.name}"`}
                         data-land
                         onClick={() => void signIn(s)}
@@ -434,6 +444,8 @@ export function ToolsPage(): React.ReactElement {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        data-land
+                        disabled={loading}
                         aria-expanded={open}
                         aria-controls={fixId}
                         aria-label={`Fix ${s.name}`}
@@ -442,8 +454,12 @@ export function ToolsPage(): React.ReactElement {
                         Fix
                       </button>
                     ) : null}
-                  </span>
-                  <span className="tl-where">{serverShortForm(s)}</span>
+                  </div>
+                  {authError?.name === s.name && (
+                    <p role="alert" className="tl-why">
+                      Sign-in failed. {authError.message}
+                    </p>
+                  )}
                   {held && (
                     <p className="tl-held" tabIndex={-1} data-land>
                       <span className="tl-why">{held.why}</span>
@@ -470,23 +486,12 @@ export function ToolsPage(): React.ReactElement {
                   )}
                   {state === "failed" && (
                     <div className="tl-fix" id={fixId} hidden={!open}>
-                      {/* Drawn only once asked for: the command or address can hold a key. */}
                       {open && (
                         <>
-                          <h3 className="st-label" tabIndex={-1} data-land>
-                            How to fix it
-                          </h3>
+                          <h3 className="st-label">How to fix it</h3>
                           <ol className="tl-steps">
                             <li>
-                              <FixStepText
-                                step={{
-                                  text:
-                                    s.kind === "stdio"
-                                      ? "Run its command in Terminal to see why it stops."
-                                      : "Check this address opens and the server is up.",
-                                  command: s.summary,
-                                }}
-                              />
+                              <CheckSource server={s} />
                             </li>
                             <li>Fix what it reports there.</li>
                             <li>Press Check again.</li>
@@ -503,49 +508,63 @@ export function ToolsPage(): React.ReactElement {
         {visible.length > 0 && (
           <p className="tl-caption">
             {total > 0
-              ? `Each tick is a tool your agents can call: ${toolWords(total)} in all.`
+              ? `${toolWords(total)} in all.`
               : "None of these servers has loaded, so your agents have no tools from them."}
           </p>
         )}
       </div>
 
-      <section className="tl-add" aria-labelledby={`${id}-add`}>
-        <h2 className="st-label" id={`${id}-add`}>
-          Add a server
-        </h2>
-        <form
-          className="tl-add-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            // With no servers Add is the one thing to do: nothing pasted yet, it points at the field.
-            if (!line.trim()) lineRef.current?.focus();
-            else void add();
-          }}
-        >
-          <input
-            ref={lineRef}
-            className="tl-input"
-            value={line}
-            placeholder="claude mcp add --transport http notion https://mcp.notion.com/mcp"
-            aria-label="Server's add command"
-            spellCheck={false}
-            onChange={(e) => setLine(e.target.value)}
-          />
-          <button
-            type="submit"
-            className={`btn ${empty ? "btn-primary" : "btn-ghost"} tl-add-btn`}
-            disabled={busy || (!empty && !line.trim())}
+      {feedback && <p role="status">{feedback}</p>}
+      {list && (
+        <section className="tl-add" aria-labelledby={`${id}-add`}>
+          <h2 className="st-label" id={`${id}-add`}>
+            Add a server
+          </h2>
+          <p className="tl-note">
+            Paste the MCP add command from a server you trust. Its tools load after Kleio restarts.
+          </p>
+          {scope === "project" && (
+            <p className="tl-note">
+              Adding a server also trusts every other server in this project.
+            </p>
+          )}
+          <form
+            className="tl-add-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              // With no servers Add is the one thing to do: nothing pasted yet, it points at the field.
+              if (!line.trim()) lineRef.current?.focus();
+              else void add();
+            }}
           >
-            {busy ? "Adding…" : "Add"}
-          </button>
-        </form>
-        <p className="tl-note">
-          {`Paste the server's add command. It's saved to ${scope === "global" ? "every session" : "this project"}, and loads after Kleio restarts.`}
-        </p>
-      </section>
+            <input
+              ref={lineRef}
+              className="tl-input"
+              disabled={busy !== null}
+              value={line}
+              placeholder="claude mcp add --transport http notion https://mcp.notion.com/mcp"
+              aria-label="Server's add command"
+              spellCheck={false}
+              onChange={(e) => setLine(e.target.value)}
+            />
+            <button
+              type="submit"
+              className={`btn ${empty ? "btn-primary" : "btn-ghost"} tl-add-btn`}
+              disabled={locked || loading || (!empty && !line.trim())}
+            >
+              {busy === "add" ? "Adding…" : "Add"}
+            </button>
+          </form>
+          {addError && (
+            <p role="alert" className="tl-why">
+              {addError}
+            </p>
+          )}
+        </section>
+      )}
 
-      {visible.length > 0 && (
-        <RemoveGroup>
+      {visible.length > 0 && !loading && (scope === "global" || listCwd) && (
+        <RemoveGroup key={`${scope}:${listCwd ?? ""}`}>
           <div ref={removesRef}>
             {visible.map((s, i) => (
               <RemoveItem

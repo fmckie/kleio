@@ -6,7 +6,7 @@ import type { SteroidsStatus } from "../agent";
 
 const followers = vi.hoisted(() => new Set<(s: SteroidsStatus) => void>());
 vi.mock("../agent", () => ({
-  getSteroidsStatus: vi.fn(),
+  readSteroidsStatus: vi.fn(),
   installSteroids: vi.fn(),
   openUrl: vi.fn(async () => undefined),
   onSteroidsChange: (cb: (s: SteroidsStatus) => void) => {
@@ -16,7 +16,7 @@ vi.mock("../agent", () => ({
 }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 
-import { getSteroidsStatus, installSteroids, openUrl } from "../agent";
+import { readSteroidsStatus, installSteroids, openUrl } from "../agent";
 import { toast } from "../toast";
 import { SteroidsPage } from "./SteroidsPage";
 
@@ -43,7 +43,7 @@ const BROKEN_ERROR = [
 const BROKEN: SteroidsStatus = { installed: true, connected: false, error: BROKEN_ERROR };
 const MISSING: SteroidsStatus = { installed: false, connected: false };
 const README = "https://github.com/fmckie/kleio-steroids#readme";
-const HINT = "No repos yet. Ask the agent: “curate a Steroids corpus for this project”.";
+const HINT = "Ask Kleio: “Collect code examples for this project in Steroids.”";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -57,6 +57,12 @@ afterEach(() => {
 
 // The clock is fake, so no test waits on a real timer inside an act.
 const flush = (): Promise<void> => act(async () => {});
+
+async function revealDetails(): Promise<void> {
+  expect(document.querySelector(".sr-detail")).toBeNull();
+  fireEvent.click(screen.getByText("Technical details"));
+  await act(async () => vi.runOnlyPendingTimersAsync());
+}
 
 /** The page under the screen's own arrangement: the screen holds the status. */
 function Held({
@@ -75,7 +81,7 @@ function Held({
 }
 
 async function renderPage(probe: SteroidsStatus, first: SteroidsStatus | null = probe) {
-  vi.mocked(getSteroidsStatus).mockResolvedValue(probe);
+  vi.mocked(readSteroidsStatus).mockResolvedValue(probe);
   const seen = vi.fn();
   const view = render(<Held first={first} seen={seen} />);
   await flush();
@@ -96,13 +102,13 @@ describe("SteroidsPage: reading the status", () => {
   it("probes again on opening and hands the answer up", async () => {
     const { seen } = await renderPage(CONNECTED, null);
 
-    expect(getSteroidsStatus).toHaveBeenCalledOnce();
+    expect(readSteroidsStatus).toHaveBeenCalledOnce();
     expect(seen).toHaveBeenCalledWith(CONNECTED);
-    expect(stateWords()).toBe("Connected");
+    expect(stateWords()).toBe("Ready");
   });
 
   it("says Checking… on one still line until the status arrives", async () => {
-    vi.mocked(getSteroidsStatus).mockReturnValue(new Promise(() => {}));
+    vi.mocked(readSteroidsStatus).mockReturnValue(new Promise(() => {}));
     render(<Held first={null} seen={vi.fn()} />);
     await flush();
 
@@ -121,7 +127,7 @@ describe("SteroidsPage: reading the status", () => {
     });
 
     expect(seen).toHaveBeenLastCalledWith(EMPTY);
-    expect(stateWords()).toBe("Empty corpus");
+    expect(stateWords()).toBe("Installed, no examples yet");
     expect(screen.queryByRole("button")).toBeNull();
 
     unmount();
@@ -133,10 +139,10 @@ describe("SteroidsPage: each state in words", () => {
   it("connected: the state, its mark and the corpus", async () => {
     await renderPage(CONNECTED);
 
-    expect(stateWords()).toBe("Connected");
+    expect(stateWords()).toBe("Ready");
     expect(stateLine().classList.contains("is-good")).toBe(true);
     expect(stateLine().querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(corpus()).toBe("v0.9.2 · 14 repos · 48k files");
+    expect(corpus()).toBe("v0.9.2, 14 projects, 48k files");
     expect(document.querySelector(".sr-detail")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -144,15 +150,15 @@ describe("SteroidsPage: each state in words", () => {
   it("counts files under a thousand as they are", async () => {
     await renderPage({ ...CONNECTED, repos: 1, documents: 999 });
 
-    expect(corpus()).toBe("v0.9.2 · 1 repos · 999 files");
+    expect(corpus()).toBe("v0.9.2, 1 project, 999 files");
   });
 
   it("an empty corpus: its own mark, the corpus's zeros and what to ask for", async () => {
     await renderPage(EMPTY);
 
-    expect(stateWords()).toBe("Empty corpus");
+    expect(stateWords()).toBe("Installed, no examples yet");
     expect(stateLine().classList.contains("is-next")).toBe(true);
-    expect(corpus()).toBe("v0.9.2 · 0 repos · 0 files");
+    expect(corpus()).toBe("v0.9.2, 0 projects, 0 files");
     const hint = screen.getByText(HINT);
     expect(hint.classList.contains("kl-error")).toBe(false);
     expect(screen.queryByRole("button")).toBeNull();
@@ -161,14 +167,17 @@ describe("SteroidsPage: each state in words", () => {
   it("broken: the error whole, as an error, and nothing to install", async () => {
     await renderPage(BROKEN);
 
-    expect(stateWords()).toBe("Broken");
+    expect(stateWords()).toBe("Unavailable");
     expect(stateLine().classList.contains("is-bad")).toBe(true);
     expect(corpus()).toBeNull();
+    await revealDetails();
     const detail = document.querySelector(".sr-detail");
     expect(detail?.textContent).toBe(BROKEN_ERROR);
     expect(detail?.classList.contains("kl-error")).toBe(true);
     expect(screen.queryByText(HINT)).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(detail?.closest("details")?.open).toBe(true);
+    expect(screen.queryByRole("button", { name: "Install Steroids" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
   });
 
   it("not installed: a quiet mark and Install, the one filled button", async () => {
@@ -192,9 +201,11 @@ describe("SteroidsPage: each state in words", () => {
 
     expect(screen.getByText("It's free and works offline.")).toBeTruthy();
     expect(
-      screen.getByText("Lets your agent read current code from real repos first."),
+      screen.getByText(
+        "Optional. Kleio can look up examples from real code projects before it writes code.",
+      ),
     ).toBeTruthy();
-    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Status"]);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Example library"]);
     expect(screen.queryByRole("button", { name: /remove|uninstall|reset/i })).toBeNull();
   });
 });
@@ -213,7 +224,7 @@ describe("SteroidsPage: Install", () => {
     expect(toast).toHaveBeenCalledOnce();
     expect(toast).toHaveBeenCalledWith("Steroids 0.9.2 installed.", "success");
     expect(screen.queryByRole("button")).toBeNull();
-    expect(stateWords()).toBe("Empty corpus");
+    expect(stateWords()).toBe("Installed, no examples yet");
     // Install is gone, so focus went to the state rather than nowhere.
     expect(document.activeElement).toBe(stateLine());
   });
@@ -226,7 +237,7 @@ describe("SteroidsPage: Install", () => {
     link.focus();
     await flush();
 
-    expect(stateWords()).toBe("Empty corpus");
+    expect(stateWords()).toBe("Installed, no examples yet");
     expect(document.activeElement).toBe(link);
   });
 
@@ -243,6 +254,7 @@ describe("SteroidsPage: Install", () => {
     await flush();
 
     expect(installButton().textContent).toBe("Installing…");
+    expect(stateWords()).toBe("Installing…");
     expect(installButton().getAttribute("aria-disabled")).toBe("true");
     expect(installButton().disabled).toBe(false);
     expect(document.activeElement).toBe(installButton());
@@ -267,7 +279,13 @@ describe("SteroidsPage: Install", () => {
     await flush();
 
     expect(toast).toHaveBeenCalledOnce();
-    expect(toast).toHaveBeenCalledWith("Install failed: the checksum didn't match", "error");
+    expect(toast).toHaveBeenCalledWith(
+      "Couldn’t install Steroids. See technical details.",
+      "error",
+    );
+    expect(screen.getByRole("alert").textContent).toContain("couldn’t be installed");
+    await revealDetails();
+    expect(screen.getByText(/checksum/).closest("details")?.open).toBe(true);
     expect(seen).not.toHaveBeenCalled();
     expect(installButton().textContent).toBe("Install Steroids");
     expect(installButton().hasAttribute("aria-disabled")).toBe(false);
@@ -292,4 +310,34 @@ describe("SteroidsPage: the README", () => {
     expect(openUrl).toHaveBeenCalledOnce();
     expect(openUrl).toHaveBeenCalledWith(README);
   });
+});
+
+it("never offers installation on a failed read even with a cached missing status, and retries", async () => {
+  vi.mocked(readSteroidsStatus).mockRejectedValueOnce(new Error("offline"));
+  const { seen } = await renderPage(CONNECTED, MISSING);
+  expect(stateWords()).toBe("Unavailable");
+  expect(screen.queryByRole("button", { name: "Install Steroids" })).toBeNull();
+  await revealDetails();
+  expect(screen.getByText(/offline$/).closest("details")?.open).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await flush();
+  expect(seen).toHaveBeenCalledWith(CONNECTED);
+  expect(stateWords()).toBe("Ready");
+  expect(document.activeElement).toBe(stateLine());
+});
+
+it("does not let the opening check overwrite an install from another window", async () => {
+  let finish!: (s: SteroidsStatus) => void;
+  vi.mocked(readSteroidsStatus).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await renderPage(MISSING);
+  expect(screen.queryByRole("button")).toBeNull();
+  act(() => {
+    for (const follow of followers) follow(CONNECTED);
+  });
+  await act(async () => finish(MISSING));
+  expect(stateWords()).toBe("Ready");
 });

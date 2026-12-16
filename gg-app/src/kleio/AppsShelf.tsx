@@ -1,9 +1,3 @@
-// Settings → Apps: the shelf. Every connection stands on one
-// hairline with its state in a line; the apps not connected wait in a quiet
-// list under "Add an app"; Disconnect waits in the Remove group, with the
-// Composio key last. AppsPage.tsx does the loading, searching, connecting and
-// disconnecting.
-
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowClockwiseIcon,
@@ -24,9 +18,6 @@ export interface AppWords {
   categoryLabel: (categories: readonly string[]) => string | null;
   authConfigsUrl: string;
 }
-
-/** Empty places on the shelf: before Composio, before the first app, or while the host is silent. */
-const PLACES = 3;
 
 /**
  * A connection's line on the shelf: its state and, once connected, since when
@@ -109,8 +100,9 @@ export function AppsShelf({
   configured,
   connections,
   listFailed,
-  error,
-  needsOwnKeys,
+  connectError,
+  searchError,
+  onRetrySearch,
   search,
   onSearch,
   toolkits,
@@ -133,10 +125,9 @@ export function AppsShelf({
   connections: Connection[];
   /** The host couldn't be asked for your apps the last time. */
   listFailed: boolean;
-  /** Why the last connect, search or page didn't work. */
-  error: string | null;
-  /** That connect needs your own keys in Composio. */
-  needsOwnKeys: boolean;
+  connectError: { target: string; text: string; needsKeys: boolean } | null;
+  searchError: string | null;
+  onRetrySearch: () => void;
   search: string;
   onSearch: (text: string) => void;
   /** The catalogue's page; null while it loads. */
@@ -150,7 +141,7 @@ export function AppsShelf({
   keys: SetupStatus | null;
   /** Overview's Fix asked for the first app to reconnect. */
   focusReconnect: boolean;
-  onConnect: (slug: string) => void;
+  onConnect: (slug: string, target: string) => void;
   onRetry: () => void;
   /** Throws when it couldn't. */
   onDisconnect: (c: Connection) => Promise<void>;
@@ -160,25 +151,6 @@ export function AppsShelf({
 }): React.ReactElement {
   const addId = useId();
   const shelf = useRef<HTMLDivElement>(null);
-  const wrap = useRef<HTMLElement>(null);
-  // How many apps one line of the shelf holds: each line is its own row, so
-  // each has its own hairline under its icons, however tall its words run.
-  const [perRow, setPerRow] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const read = (): void => {
-      const item = parseFloat(getComputedStyle(el).getPropertyValue("--ap-item"));
-      setPerRow(
-        item > 0 && el.clientWidth > 0 ? Math.max(1, Math.floor(el.clientWidth / item)) : null,
-      );
-    };
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
   const addTitle = useRef<HTMLHeadingElement>(null);
   const disconnects = useRef<HTMLDivElement>(null);
 
@@ -209,60 +181,73 @@ export function AppsShelf({
   const unconnected = (toolkits ?? []).filter((t) => !taken.has(t.slug));
   const canRemoveKey =
     configured === true && keys?.admin === true && keys.keys.composio === "saved";
-  const rows: Connection[][] = [];
-  const size = perRow ?? Math.max(1, connections.length);
-  for (let i = 0; i < connections.length; i += size) rows.push(connections.slice(i, i + size));
+  const accountName = (c: Connection): string => {
+    const accounts = connections.filter((other) => other.toolkit === c.toolkit);
+    return accounts.length > 1 ? `${c.name} (${accounts.indexOf(c) + 1})` : c.name;
+  };
+  const failure = (target: string) =>
+    connectError?.target === target && (
+      <div className="ap-error" role="alert">
+        <span>{connectError.text}</span>
+        {connectError.needsKeys && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => void openUrl(words.authConfigsUrl)}
+          >
+            <ArrowSquareOutIcon size={14} weight="bold" aria-hidden="true" />
+            Open Composio
+          </button>
+        )}
+      </div>
+    );
 
   return (
     <div className="ap-page">
-      <section className="ap-shelf-wrap" aria-label="Your apps" ref={wrap}>
-        {connections.length > 0 ? (
+      <section className="ap-shelf-wrap" aria-label="Your apps">
+        <h2 className="st-label">Your apps</h2>
+        {connections.length > 0 && (
           <div className="ap-shelf" role="list" ref={shelf}>
-            {rows.map((row) => (
-              <div key={row[0]?.id} className="ap-shelf-row" role="presentation">
-                {row.map((c) => {
-                  const state = connectionState(c.status);
-                  return (
-                    <div
-                      key={c.id}
-                      role="listitem"
-                      className={`ap-item is-${state}`}
-                      data-app={c.toolkit}
-                    >
+            {connections.map((c) => {
+              const state = connectionState(c.status);
+              const name = accountName(c);
+              const target = `account:${c.id}`;
+              return (
+                <div
+                  key={c.id}
+                  role="listitem"
+                  className={`ap-item is-${state}`}
+                  data-app={c.toolkit}
+                >
+                  <div className="st-row">
+                    <div className="ap-account">
                       <AppIcon
                         src={words.logoUrl(c.toolkit)}
                         name={c.name}
-                        size={56}
+                        size={38}
                         state={state}
                       />
-                      <span className="ap-name">{c.name}</span>
-                      <span className="ap-line">
-                        {connectionLine(c)}
-                        {(state === "expired" || state === "failed") && (
-                          <button
-                            type="button"
-                            className="ap-inline-btn"
-                            aria-label={`Reconnect ${c.name}`}
-                            disabled={pending !== null}
-                            onClick={() => onConnect(c.toolkit)}
-                          >
-                            Reconnect
-                          </button>
-                        )}
-                      </span>
+                      <div>
+                        <span className="ap-name">{name}</span>
+                        <div className="ap-line">{connectionLine(c)}</div>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="ap-shelf is-empty" aria-hidden="true">
-            <div className="ap-shelf-row">
-              {Array.from({ length: PLACES }, (_, i) => (
-                <span key={i} className="ap-slot" />
-              ))}
-            </div>
+                    {(state === "expired" || state === "failed") && (
+                      <button
+                        type="button"
+                        className="ap-inline-btn btn btn-ghost"
+                        aria-label={`Reconnect ${name}`}
+                        disabled={pending !== null}
+                        onClick={() => onConnect(c.toolkit, target)}
+                      >
+                        {pending === target ? "Opening…" : "Reconnect"}
+                      </button>
+                    )}
+                  </div>
+                  {failure(target)}
+                </div>
+              );
+            })}
           </div>
         )}
         {silent ? (
@@ -285,7 +270,7 @@ export function AppsShelf({
           <p className="ap-shelf-line">Nothing connected yet. Pick an app below to start.</p>
         ) : (
           <p className="ap-caption">
-            Kleio and every specialist can use these now. You signed in once, in your browser.
+            Kleio and your specialists can use connected accounts. Sign-in happens in your browser.
           </p>
         )}
         {/* A later read that failed: what was there stays, and this says it may be stale. */}
@@ -300,22 +285,6 @@ export function AppsShelf({
         )}
       </section>
 
-      {error && (
-        <div className="ap-error" role="alert">
-          <span>{error}</span>
-          {needsOwnKeys && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => void openUrl(words.authConfigsUrl)}
-            >
-              <ArrowSquareOutIcon size={14} weight="bold" aria-hidden="true" />
-              Open Composio
-            </button>
-          )}
-        </div>
-      )}
-
       {configured === false ? (
         <section className="ap-setup">
           {keys && !keys.admin ? (
@@ -327,7 +296,7 @@ export function AppsShelf({
       ) : (
         <section className="ap-add" aria-labelledby={addId}>
           <h2 className="st-label" id={addId} ref={addTitle} tabIndex={-1}>
-            Add an app
+            Available apps
           </h2>
           <label className="ap-search">
             <MagnifyingGlassIcon size={15} weight="bold" aria-hidden="true" />
@@ -350,14 +319,18 @@ export function AppsShelf({
               {silent ? "Apps load when your host answers." : "Loading apps…"}
             </p>
           ) : toolkits === null ? (
-            <p className="ap-add-empty">Loading apps…</p>
+            searchError ? null : (
+              <p className="ap-add-empty">Loading apps…</p>
+            )
           ) : (
             <>
               {unconnected.length === 0 ? (
                 <p className="ap-add-empty">
-                  {search.trim()
-                    ? `No apps match “${search.trim()}”.`
-                    : "Every app here is connected."}
+                  {toolkits.length > 0
+                    ? "These apps are already in Your apps."
+                    : search.trim()
+                      ? `No apps match “${search.trim()}”.`
+                      : "No apps available."}
                 </p>
               ) : (
                 <ul className="ap-add-list">
@@ -383,7 +356,7 @@ export function AppsShelf({
                             {head}
                             <span className="ap-add-how is-ready">
                               <CheckCircleIcon size={13} weight="fill" aria-hidden="true" />
-                              Ready · no sign-in
+                              Ready without sign-in
                             </span>
                           </span>
                         ) : (
@@ -391,7 +364,7 @@ export function AppsShelf({
                             type="button"
                             className="ap-add-row"
                             disabled={pending !== null}
-                            onClick={() => onConnect(t.slug)}
+                            onClick={() => onConnect(t.slug, t.slug)}
                             aria-label={`Connect ${t.name}`}
                             // What the app does, on hover: the list stays one line a row.
                             title={t.description.trim() || undefined}
@@ -406,12 +379,13 @@ export function AppsShelf({
                             </span>
                           </button>
                         )}
+                        {failure(t.slug)}
                       </li>
                     );
                   })}
                 </ul>
               )}
-              {hasMore && (
+              {hasMore && !searchError && (
                 <div className="ap-more">
                   <button
                     type="button"
@@ -424,6 +398,14 @@ export function AppsShelf({
                 </div>
               )}
             </>
+          )}
+          {searchError && (
+            <div role="alert" className="ap-error">
+              <span>Couldn't load available apps. {searchError}</span>
+              <button className="btn btn-ghost" onClick={onRetrySearch}>
+                Retry search
+              </button>
+            </div>
           )}
         </section>
       )}
@@ -441,9 +423,9 @@ export function AppsShelf({
               <RemoveItem
                 key={c.id}
                 // Its line too, so two connections of one app can be told apart.
-                what={`${c.name} · ${connectionLine(c)}`}
+                what={`${accountName(c)} · ${connectionLine(c)}`}
                 ask="Disconnect"
-                label={`Disconnect ${c.name}`}
+                label={`Disconnect ${accountName(c)}`}
                 confirm="Disconnect"
                 busyText="Disconnecting…"
                 hint={`Kleio and your specialists lose ${c.name} until you connect it again.`}

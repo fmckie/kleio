@@ -3,8 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { AppSettings, PermissionsStatus } from "../agent";
 
+import { rememberThisMacHost } from "./host-name";
+const remote = vi.hoisted(() => ({ host: "" }));
+vi.mock("./useKleioRemote", () => ({
+  useKleioRemote: () => ({
+    status: { active: remote.host ? { host: remote.host, deviceId: "self", admin: false } : null },
+  }),
+}));
+vi.mock("./kleioApi", () => ({
+  notificationSettings: vi.fn(async () => ({ quoteText: false })),
+  getHostInfo: vi.fn(async () => ({ kind: { laptop: false } })),
+}));
 vi.mock("../agent", () => ({
-  getSettings: vi.fn(),
+  readSettings: vi.fn(),
   saveSettings: vi.fn(),
   getPermissionsStatus: vi.fn(),
   openPermissionsSettings: vi.fn(async () => undefined),
@@ -18,7 +29,12 @@ vi.mock("../sounds", () => ({
 }));
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { getPermissionsStatus, getSettings, openPermissionsSettings, saveSettings } from "../agent";
+import {
+  getPermissionsStatus,
+  readSettings,
+  openPermissionsSettings,
+  saveSettings,
+} from "../agent";
 import { SettingsHeaderProvider } from "../settings-header";
 import { toast } from "../toast";
 import { GeneralPage } from "./GeneralPage";
@@ -32,6 +48,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  remote.host = "";
+  rememberThisMacHost(null);
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -42,8 +60,10 @@ const flush = (): Promise<void> => act(async () => {});
 async function renderPage(
   opts: { settings?: AppSettings | null; permissions?: PermissionsStatus } = {},
 ) {
-  vi.mocked(getSettings).mockResolvedValue(
-    opts.settings === undefined ? { projectsRoot: FOLDER, configured: true } : opts.settings,
+  vi.mocked(readSettings).mockResolvedValue(
+    opts.settings === null
+      ? { ok: false, reconnecting: false, error: "offline" }
+      : { ok: true, settings: opts.settings ?? { projectsRoot: FOLDER, configured: true } },
   );
   vi.mocked(getPermissionsStatus).mockResolvedValue(opts.permissions ?? GRANTED);
   vi.mocked(saveSettings).mockResolvedValue(undefined);
@@ -76,19 +96,59 @@ describe("GeneralPage: the project folder", () => {
   it("reads the saved folder into a field named Project folder", async () => {
     await renderPage();
 
-    expect(getSettings).toHaveBeenCalledOnce();
+    expect(readSettings).toHaveBeenCalledOnce();
     expect(field().value).toBe(FOLDER);
     expect(field().placeholder).toBe("/Users/you/gg-projects");
     expect(field().getAttribute("spellcheck")).toBe("false");
     expect(screen.getByRole("heading", { name: "Project folder" })).toBeTruthy();
-    expect(screen.getByText("Where new projects are created.")).toBeTruthy();
+    expect(screen.getByText("New projects are created on this Mac.")).toBeTruthy();
   });
 
-  it("leaves the field empty when the folder can't be read", async () => {
+  it("shows read and reconnect failures instead of an editable empty path, and retries", async () => {
     await renderPage({ settings: null });
+    expect(screen.getByRole("alert").textContent).toContain("offline");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    vi.mocked(readSettings)
+      .mockResolvedValueOnce({ ok: false, reconnecting: true, error: "session lost" })
+      .mockResolvedValueOnce({ ok: true, settings: { projectsRoot: FOLDER, configured: true } });
+    fireEvent.click(screen.getByText("Try again"));
+    expect(screen.getByText("Checking the project folder…").getAttribute("role")).toBe("status");
+    await flush();
+    expect(screen.getByRole("alert").textContent).toContain("Reconnecting");
+    fireEvent.click(screen.getByText("Try again"));
+    await flush();
+    expect(field().value).toBe(FOLDER);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+  it("shows the host's notification setting read-only on a paired non-admin device", async () => {
+    remote.host = "mini.example";
+    await renderPage();
+    const quote = screen.getByRole<HTMLInputElement>("checkbox", { name: "Quote what was said" });
+    expect(quote.checked).toBe(false);
+    expect(quote.disabled).toBe(true);
+    expect(screen.getByText("Only an admin device can change this.")).toBeTruthy();
+  });
 
-    expect(field().value).toBe("");
-    expect(saveButton().disabled).toBe(true);
+  it("never opens a local picker for another Mac", async () => {
+    remote.host = "mini.example";
+    await renderPage();
+    expect(screen.getByText(/New projects are created on mini\./)).toBeTruthy();
+    expect(screen.queryByText("Browse…")).toBeNull();
+    type("/work");
+    fireEvent.click(saveButton());
+    await flush();
+    expect(saveSettings).toHaveBeenCalledWith("/work");
+  });
+  it("allows Browse for this Mac's own paired host, keeping the draft on picker failure", async () => {
+    remote.host = "local";
+    rememberThisMacHost(remote.host);
+    await renderPage();
+    type("/draft");
+    vi.mocked(open).mockRejectedValueOnce(new Error("unavailable"));
+    fireEvent.click(screen.getByText("Browse…"));
+    await flush();
+    expect(field().value).toBe("/draft");
+    expect(screen.getByRole("alert").textContent).toContain("unavailable");
   });
 
   it("keeps Save off until the folder changes, saves it trimmed, and goes off again", async () => {
@@ -209,6 +269,7 @@ describe("GeneralPage: the project folder", () => {
     fireEvent.click(saveButton());
     await flush();
 
+    expect(screen.getByRole("alert").textContent).toContain("the disk is full");
     expect(toast).toHaveBeenCalledOnce();
     expect(toast).toHaveBeenCalledWith("Couldn't save: the disk is full", "error");
     expect(onSaved).not.toHaveBeenCalled();
@@ -268,14 +329,14 @@ describe("GeneralPage: permissions", () => {
     expect(screen.queryByRole("heading", { name: "Permissions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Grant Permissions…" })).toBeNull();
     expect(screen.queryByText("Full Disk Access is granted.")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Effects" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sound" })).toBeTruthy();
   });
 
   it("offers Grant with what happens next, and no badge, while access is missing", async () => {
     await renderPage({ permissions: NOT_GRANTED });
 
     expect(screen.getByRole("heading", { name: "Permissions" })).toBeTruthy();
-    expect(screen.getByText("Full Disk Access for Kleio.")).toBeTruthy();
+    expect(screen.getByText(/Full Disk Access lets Kleio read protected files/)).toBeTruthy();
     expect(
       screen.getByText("System Settings opens: switch Kleio on there, then come back."),
     ).toBeTruthy();
@@ -362,8 +423,8 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
   it("keeps Sound and Background, and has no Power switch", async () => {
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: "Effects" })).toBeTruthy();
-    expect(screen.getByText("Sounds, and the home screen's moving background.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sound" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Home background" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sound on" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Background on" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /power/i })).toBeNull();
@@ -378,7 +439,8 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Project folder",
       "Permissions",
-      "Effects",
+      "Sound",
+      "Home background",
     ]);
     expect(
       screen
@@ -392,7 +454,10 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
     const status = document.createElement("span");
     const actions = document.createElement("span");
     document.body.append(status, actions);
-    vi.mocked(getSettings).mockResolvedValue({ projectsRoot: FOLDER, configured: true });
+    vi.mocked(readSettings).mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: FOLDER, configured: true },
+    });
     vi.mocked(getPermissionsStatus).mockResolvedValue(NOT_GRANTED);
     render(
       <SettingsHeaderProvider slots={{ status, actions }}>

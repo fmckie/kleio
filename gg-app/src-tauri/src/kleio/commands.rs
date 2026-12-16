@@ -456,28 +456,44 @@ pub enum Forgot {
     NotPaired,
 }
 
+fn check_forget_target(
+    record: Option<&store::HostRecord>,
+    host: &str,
+    device_id: &str,
+) -> Result<(), String> {
+    if record.is_some_and(|r| r.host == host && r.device_id == device_id) {
+        return Ok(());
+    }
+    Err("The pairing changed. Reopen Connection to review it before forgetting it.".into())
+}
+
 /// Forget host: ask the host to remove this device, then drop the pairing
 /// here (its Keychain items and record) whatever the host said, so a host
 /// that can't be reached never keeps this device paired to it. That host
 /// lists the device until an admin revokes it there.
 #[tauri::command]
-pub async fn kleio_forget() -> Result<Forgot, String> {
+pub async fn kleio_forget(host: String, device_id: String) -> Result<Forgot, String> {
     let home = crate::home_dir();
+    // Another window may pair a new host while the old host is answering.
+    let recheck = || check_forget_target(super::paired_now(&home).as_ref(), &host, &device_id);
     // kleio (macOS and iPhone): the link pairing, while there's one, is the
     // pairing shown and the next launch uses, so it's the one forgotten.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     if let Some(rec) = super::link::paired_record(&home) {
+        check_forget_target(Some(&rec), &host, &device_id)?;
         return remove_pairing(remove_over_link(&rec), || {
+            recheck()?;
             super::link::forget(&home).map(|_| ())
         })
         .await
         .map_err(forget_failed);
     }
     let Some(rec) = store::load(&home) else {
-        store::clear(&home)?;
         return Ok(Forgot::NotPaired);
     };
+    check_forget_target(Some(&rec), &host, &device_id)?;
     remove_pairing(remove_at_address(&rec), || {
+        recheck()?;
         keychain::delete(&rec.host, keychain::Secret::DeviceToken)?;
         keychain::delete(&rec.host, keychain::Secret::ControlCredential)?;
         store::clear(&home)
@@ -734,6 +750,8 @@ pub struct Device {
     pub label: String,
     pub created: String,
     pub last_seen: Option<String>,
+    #[serde(default)]
+    pub online: bool,
     pub revoked: bool,
     #[serde(default)]
     pub admin: bool,
@@ -757,9 +775,22 @@ fn devices_from(body: &serde_json::Value, me: &str) -> Result<Vec<Device>, Admin
 }
 
 #[tauri::command]
-pub async fn kleio_devices(gate: State<'_, BiometricGate>) -> Result<Vec<Device>, AdminError> {
+pub async fn kleio_devices(
+    gate: State<'_, BiometricGate>,
+    quiet: Option<bool>,
+) -> Result<Vec<Device>, AdminError> {
     let r = admin_remote()?;
-    gated(&gate, "list devices")?;
+    if quiet == Some(true) {
+        let state = gate.state();
+        if !state.available || !state.unlocked {
+            return Err(AdminError {
+                kind: "locked",
+                message: "Unlock to see devices.".into(),
+            });
+        }
+    } else {
+        gated(&gate, "list devices")?;
+    }
     let body = admin_json(admin_client(r)?.get(format!("{}/kleio/devices", r.base))).await?;
     devices_from(&body, &r.device_id)
 }
@@ -2399,12 +2430,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn connection_forget_requires_the_confirmed_pairing() {
+        let record = store::HostRecord {
+            base_url: "https://example.invalid".into(),
+            host: "sample".into(),
+            device_id: "laptop".into(),
+            label: "Laptop".into(),
+            admin: false,
+            paired_at: "2026-10-26T10:00:00Z".into(),
+            preview_origin: None,
+        };
+        assert!(check_forget_target(Some(&record), "sample", "laptop").is_ok());
+        assert!(check_forget_target(Some(&record), "other", "laptop").is_err());
+        assert!(check_forget_target(Some(&record), "sample", "replacement").is_err());
+        assert!(check_forget_target(None, "sample", "laptop").is_err());
+    }
+
+    #[test]
+    fn connection_presence_is_optional_on_older_hosts() {
+        let data = serde_json::json!({"devices": [
+            {"deviceId":"a", "label":"Mac", "created":"2026-10-01", "revoked":false, "online":true},
+            {"deviceId":"b", "label":"Phone", "created":"2026-10-01", "revoked":false}
+        ]});
+        let list = devices_from(&data, "a").unwrap_or_else(|e| panic!("{}", e.message));
+        assert!(list[0].online);
+        assert!(!list[1].online);
+    }
+
     fn device(id: &str, created: &str, revoked: bool, this_device: bool) -> Device {
         Device {
             device_id: id.into(),
             label: format!("{id}'s phone"),
             created: created.into(),
             last_seen: None,
+            online: false,
             revoked,
             admin: id == "admin",
             this_device,

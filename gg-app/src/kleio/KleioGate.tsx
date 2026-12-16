@@ -16,7 +16,7 @@
 // be the host, so when they were never paired the pairing window opens at
 // once, with nothing to choose first.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPhone } from "../platform";
 import { isKleioDown, type LinkHealth } from "./connectionDiagnosis";
@@ -26,7 +26,11 @@ import { KleioMark } from "./KleioMark";
 import { RemoteHostModal } from "./LazyRemoteHostModal";
 import { WhereKleioLives } from "./LazyWhereKleioLives";
 import { canHostHere, pairsElsewhere, thisMac } from "./thisMac";
-import { useKleioRemote } from "./useKleioRemote";
+import { pairingChanged, useKleioRemote } from "./useKleioRemote";
+
+const RestartNotice = lazy(() =>
+  import("./UrlPairing").then((m) => ({ default: m.RestartNotice })),
+);
 
 type Reach = "checking" | "ok" | "down";
 
@@ -57,6 +61,9 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   // Windows and Linux, never paired: pairing is the only way on, so it opens at once.
   const neverPaired = status !== null && !active && !status.paired;
   const pairing = pairingAsked ?? (neverPaired && pairsElsewhere());
+  // Closing recovery can leave the old host active until the next launch.
+  const restart =
+    pairingAsked === false && active && pairingChanged(active, status?.paired ?? null);
 
   // `quiet`: keep showing what's known while it checks again.
   const probe = useCallback(
@@ -92,13 +99,13 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   );
 
   useEffect(() => {
-    if (active) void probe();
-  }, [active, probe]);
+    if (active && !restart) void probe();
+  }, [active, probe, restart]);
 
   // Over the link, it tries again by itself while on screen, unless the host
   // turned this device away: then only pairing again helps.
   useEffect(() => {
-    if (!active || reach !== "down" || !overLink || overLink.link.refusal) return;
+    if (restart || !active || reach !== "down" || !overLink || overLink.link.refusal) return;
     const again = (): void => {
       if (document.visibilityState !== "hidden") void probe(true);
     };
@@ -110,7 +117,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", again);
     };
-  }, [active, reach, overLink, probe]);
+  }, [active, reach, overLink, probe, restart]);
 
   useEffect(() => {
     if (reach !== "ok" || updateAsked.current || !canHostHere()) return;
@@ -119,10 +126,16 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   }, [reach]);
 
   // Once the app is up it stays up; a later drop is handled inside the app.
-  if (active && reach === "ok") return <>{children}</>;
+  if (!restart && active && reach === "ok") return <>{children}</>;
 
   let body: React.ReactElement;
-  if (status === null || (active && reach === "checking")) {
+  if (restart) {
+    body = (
+      <Suspense fallback={null}>
+        <RestartNotice what={status?.paired ? "New pairing saved." : "You just forgot the host."} />
+      </Suspense>
+    );
+  } else if (status === null || (active && reach === "checking")) {
     body = <p className="kleio-gate-text">Connecting…</p>;
   } else if (!active && !status.paired && canHostHere()) {
     body = <WhereKleioLives onAlreadyHaveHost={() => setPairing(true)} />;
@@ -185,12 +198,19 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   return (
     <div className="kleio-gate">
       <div className="kleio-gate-drag" data-tauri-drag-region />
-      <div className="kleio-gate-card" role="main">
+      <div className="kleio-gate-card" role="main" inert={pairing}>
         <KleioMark small />
         {body}
       </div>
       {pairing && (
         <RemoteHostModal
+          recovery={
+            active && reach === "down"
+              ? overLink?.link.refusal
+                ? "revoked"
+                : "offline"
+              : undefined
+          }
           onClose={() => {
             setPairing(false);
             void refresh();

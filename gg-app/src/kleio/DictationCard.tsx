@@ -199,9 +199,11 @@ function useHostDictation(): {
 function DownloadProgress({
   loaded,
   bytes,
+  showPercent,
 }: {
   loaded: number;
   bytes: number;
+  showPercent?: boolean;
 }): React.ReactElement {
   const id = useId();
   const percent = bytes > 0 ? Math.min(100, Math.floor((loaded / bytes) * 100)) : 0;
@@ -213,7 +215,7 @@ function DownloadProgress({
           Downloading the speech model…
         </p>
         <p className="settings-desc setup-download-size" aria-hidden="true">
-          {size}
+          {showPercent && <strong>{percent}%</strong>} {size}
         </p>
       </div>
       <div
@@ -339,7 +341,7 @@ export function DictationCard({
           </button>
         </div>
       ) : state.state === "downloading" ? (
-        <DownloadProgress loaded={state.loaded} bytes={state.bytes} />
+        <DownloadProgress loaded={state.loaded} bytes={state.bytes} showPercent={section} />
       ) : state.state === "loading" ? (
         <p className="settings-desc">Getting dictation ready…</p>
       ) : state.state === "ready" ? (

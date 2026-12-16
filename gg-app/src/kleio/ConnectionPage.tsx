@@ -1,42 +1,12 @@
-// Settings → Connection: how this device, the host and the other Kleio app
-// reach each other. Everything runs on the host; the Mac and the iPhone are
-// windows onto it, joined over Kleio's link, or by the host's address over
-// Tailscale or your own network.
-//
-// - The verdict: in plain words, does it work, what was checked, and numbered
-//   steps to fix it when it doesn't (connectionDiagnosis.ts). Over the link
-//   it's diagnoseLink's, in the same words as the gate and the home screen.
-//   It is the path (ConnectionPath.tsx) with one verdict line, and the steps
-//   behind Fix.
-// - Kleio's link (Rust: kleio/link.rs, macOS and iOS): that it's end-to-end
-//   encrypted and what isn't, which way it goes and through which relay, its
-//   numbers and path events under Details, and pairing by the host's address
-//   under "Advanced: connect over your own network". Windows and Linux
-//   builds don't show it.
-// - Host: its name (or address), how quickly it replies, how this device is
-//   paired, and on a laptop host that Kleio keeps it awake during a run
-//   (GET /kleio/host's keepAwake).
-// - Notifications: they come through Apple, so they aren't end-to-end
-//   encrypted, and whether they quote what was said (the host's setting; an
-//   admin device changes it). A laptop host sends none while it's asleep.
-// - Tailscale (a Mac paired by address): the private network's details.
-// - Pair a device: a one-time pairing QR code an iPhone scans, with its
-//   pairing text for a Mac, and Allow or Deny for the device that uses it
-//   over the link (admin; PairingOffer.tsx). Leaving the page takes the code
-//   away, as Done does.
-// - Devices: every paired device, with the ones paired this week marked New,
-//   and Revoke this device (admin).
-//
-// Each section's later sentences fold behind "More" (never the ones about
-// encryption, Apple, or what is open to the internet). Always on comes after
-// Host, and the page ends with Remove: Forget host, and each other device's
-// Revoke. The Mac and the iPhone draw the same page.
-//
-// Replaces upstream's Telegram "Remote" page: the iPhone app is Kleio's remote.
-
+// Health and paired devices come first. Only open network controls on request.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
+  ArrowClockwiseIcon,
   ArrowUpIcon,
+  DotsThreeIcon,
+  PlusIcon,
+  LockSimpleIcon,
+  HardDrivesIcon,
   CaretRightIcon,
   DesktopIcon,
   DeviceMobileIcon,
@@ -46,6 +16,7 @@ import {
 import { openUrl } from "../agent";
 import { Badge } from "../Badge";
 import { isPhone } from "../platform";
+import { SettingsHeaderAction } from "../settings-header";
 import { SettingsCard } from "../settings-section";
 import { theme } from "../theme";
 import { toast, type ToastTone } from "../toast";
@@ -59,18 +30,11 @@ import {
   type HealthCheck,
   type LinkHealth,
 } from "./connectionDiagnosis";
-import { ConnectionPath, routeOf } from "./ConnectionPath";
+import { ConnectionSignal, ConnectionStatus, formatLatency } from "./ConnectionPath";
+import { notificationsLine, useNotifications } from "./HostNotifications";
 import { atStart, isKeyName, shortHost, THIS_MAC } from "./host-name";
 import { linkVerdict, REACH_TIMEOUT_MS, rememberedHostKind } from "./hostReach";
-import {
-  getHostInfo,
-  hostHealth,
-  KleioApiError,
-  notificationSettings,
-  type HostInfo,
-  type NotificationSettings,
-  setQuoteText,
-} from "./kleioApi";
+import { getHostInfo, hostHealth, KleioApiError, type HostInfo } from "./kleioApi";
 import {
   adoptRelayList,
   refusedPings,
@@ -88,10 +52,16 @@ import {
   type SwitchStatus,
   type TicketCheck,
 } from "./kleioLink";
+import { RemoteHostModal } from "./LazyRemoteHostModal";
 import { LinkConfirm, takesPairingText, TicketPaste, TicketScan } from "./LinkPairing";
-import { noTicketWords, type OfferEnd, PairingOffer, useWithdrawOnClose } from "./PairingOffer";
+import {
+  noTicketWords,
+  type OfferEnd,
+  PairingOffer,
+  useWithdrawOnClose,
+  withdrawOffer,
+} from "./PairingOffer";
 import { readTicket } from "./pairTicket";
-import { More } from "./More";
 import { relTime } from "./relTime";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
 import { takeSettingsIntent } from "./settingsIntent";
@@ -101,13 +71,17 @@ import { useFollowLatest } from "./useFollowLatest";
 import {
   explainError,
   isNewDevice,
+  pairingChanged,
   kleio,
   useKleioRemote,
+  type ActiveRemote,
   type Device as PairedDevice,
   type Forgot,
   type PairOffer,
   type TailscaleStatus,
 } from "./useKleioRemote";
+
+export { formatLatency } from "./ConnectionPath";
 
 const REFRESH_MS = 15_000;
 /** The link card reads the link this often. Reading never dials. */
@@ -131,11 +105,6 @@ interface Checks {
   online: boolean;
 }
 
-/** "12 ms" / "1.2 s": how quick the Mac mini answered. */
-export function formatLatency(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
 /** The HTTP status a failed call carries; 0 when nothing replied. */
 function statusOf(e: unknown): number {
   if (typeof e !== "object" || e === null || !("status" in e)) return 0;
@@ -149,20 +118,40 @@ function linkHealthOf(checks: Checks): LinkHealth {
     : { state: "error", kleioDown: checks.kleioDown };
 }
 
+function focusSection(heading: HTMLHeadingElement | null): void {
+  if (!heading) return;
+  // Scroll just the settings pane; scrollIntoView can push the whole window's header away.
+  const pane = heading.closest<HTMLElement>(".settings-scroll");
+  if (pane) {
+    pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;
+  }
+  heading.focus({ preventScroll: true });
+}
+
 export function ConnectionPage(): React.ReactElement {
   const { status, refresh: refreshRemote } = useKleioRemote();
-  // Read here for the verdict and the map as well as the link card.
+  const [advanced, setAdvanced] = useState<boolean | null>(null);
+  const advancedId = useId();
+  const more = useRef<HTMLButtonElement>(null);
+  const advancedTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (advanced) focusSection(advancedTitle.current);
+  }, [advanced]);
   const { link, setLink } = useKleioLink(LINK_REFRESH_MS);
   const active = status?.active ?? null;
   const paired = status?.paired ?? null;
+  const restart = pairingChanged(active, paired);
+  const [repair, setRepair] = useState(false);
   const phone = isPhone();
   const device: Device = phone ? "iPhone" : "Mac";
   // Whether this launch reaches the host over the link: unknown until the
   // link answers, or turns out not to be in this build, so the first check
   // already knows which way it goes.
-  const overLink = link === undefined ? undefined : link?.active === true;
+  const overLink = restart || link === undefined ? undefined : link?.active === true;
   const [checks, setChecks] = useState<Checks | null>(null);
   const [checking, setChecking] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const running = useRef(false);
   // The devices Pair a device has paired here: each joins the Devices list.
   const [pairings, setPairings] = useState(0);
   const alive = useRef(true);
@@ -173,71 +162,63 @@ export function ConnectionPage(): React.ReactElement {
     };
   }, []);
 
-  const check = useCallback(async () => {
-    if (overLink === undefined) return;
-    setChecking(true);
-    const [h, t] = await Promise.allSettled([
-      hostHealth(REACH_TIMEOUT_MS),
-      // Tailscale says nothing about the link, and the iPhone can't read it.
-      phone || overLink ? Promise.resolve(null) : kleio.tailscale(),
-    ]);
-    if (!alive.current) return;
-    setChecks({
-      health:
-        h.status === "fulfilled"
-          ? { state: "ok", value: h.value }
-          : {
-              state: "error",
-              reason: unreachableReason(statusOf(h.reason), explainError(h.reason)),
-            },
-      kleioDown:
-        h.status === "rejected" &&
-        h.reason instanceof KleioApiError &&
-        isKleioDown(h.reason.status, h.reason.message),
-      net:
-        t.status === "rejected"
-          ? { state: "error" }
-          : t.value === null
-            ? null
-            : { state: "ok", value: t.value },
-      online: navigator.onLine,
-    });
-    setChecking(false);
-  }, [phone, overLink]);
+  const check = useCallback(
+    async (manual = false) => {
+      if (overLink === undefined || running.current) return;
+      running.current = true;
+      setChecking(true);
+      setTesting(manual);
+      const [h, t] = await Promise.allSettled([
+        hostHealth(REACH_TIMEOUT_MS),
+        // Tailscale says nothing about the link, and the iPhone can't read it.
+        phone || overLink ? Promise.resolve(null) : kleio.tailscale(),
+      ]);
+      running.current = false;
+      if (!alive.current) return;
+      setTesting(false);
+      setChecks({
+        health:
+          h.status === "fulfilled"
+            ? { state: "ok", value: h.value }
+            : {
+                state: "error",
+                reason: unreachableReason(statusOf(h.reason), explainError(h.reason)),
+              },
+        kleioDown:
+          h.status === "rejected" &&
+          h.reason instanceof KleioApiError &&
+          isKleioDown(h.reason.status, h.reason.message),
+        net:
+          t.status === "rejected"
+            ? { state: "error" }
+            : t.value === null
+              ? null
+              : { state: "ok", value: t.value },
+        online: navigator.onLine,
+      });
+      setChecking(false);
+    },
+    [phone, overLink],
+  );
 
   useEffect(() => {
     if (overLink === undefined) return;
     void check();
-    const id = window.setInterval(() => void check(), REFRESH_MS);
-    return () => window.clearInterval(id);
+    const refresh = () => void check();
+    const id = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("online", refresh);
+    };
   }, [check, overLink]);
 
   const hostLabel = shortHost(active?.host ?? paired?.host ?? "Host");
   const onThisMac = hostLabel === THIS_MAC;
   const linkInUse = overLink === true && link ? link : null;
 
-  // Whether the host's notifications quote what was said: its Notifications
-  // card, and the link card's words about what isn't end-to-end encrypted.
-  const [notices, setNotices] = useState<Notices>({ state: "loading" });
-  const pairedId = active?.deviceId ?? null;
-  useEffect(() => {
-    if (pairedId === null) return;
-    let live = true;
-    notificationSettings().then(
-      (s) => {
-        if (live) setNotices({ state: "ok", quoteText: s.quoteText });
-      },
-      (e: unknown) => {
-        if (!live) return;
-        // A host from before the setting turns the route away.
-        const old = e instanceof KleioApiError && (e.status === 404 || e.status === 403);
-        setNotices({ state: "error", old, message: explainError(e) });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [pairedId]);
+  const pairedId = restart ? null : (active?.deviceId ?? null);
+  const { notices } = useNotifications(advanced && linkInUse ? active?.deviceId : undefined);
   // The host's kind, and whether its engine keeps it awake for a run. Can't
   // ask: what it last said of its kind, and nothing about the hold.
   const [hostInfo, setHostInfo] = useState<HostInfo | null>(null);
@@ -277,11 +258,14 @@ export function ConnectionPage(): React.ReactElement {
           device,
         });
   const health = checks?.health ?? null;
-  const deviceList = useDevices(pairings, () => {
-    void refreshRemote();
-    void check();
-  });
-  const leg = firstLeg(checks, linkInUse, phone);
+  const deviceList = useDevices(
+    !!active?.admin && !restart && !linkInUse?.refusal,
+    pairings,
+    () => {
+      void refreshRemote();
+      void check();
+    },
+  );
 
   // What Overview asked this page to open on, if it did: read once, as the page opens.
   const [intent] = useState(takeSettingsIntent);
@@ -293,210 +277,233 @@ export function ConnectionPage(): React.ReactElement {
     if (verdict && !fixable) setFixOpen(false);
   }, [verdict, fixable]);
 
-  // The Remove group: each other device's Revoke, once devices are shown.
-  const selfId = active?.deviceId ?? null;
-  const revocable = active?.admin ? deviceList.live.filter((d) => d.deviceId !== selfId) : [];
-  const revokes = useRef<HTMLDivElement>(null);
-  const devicesTitle = useRef<HTMLHeadingElement>(null);
-  // After a revoke, focus goes to the next device's item; with none, to Devices.
-  const [revokedAt, setRevokedAt] = useState<number | null>(null);
+  const restartTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (revokedAt === null) return;
-    const next = revokes.current?.children[revokedAt]?.querySelector("button");
-    if (next) next.focus();
-    else devicesTitle.current?.focus();
-    setRevokedAt(null);
-  }, [revokedAt]);
+    if (restart) focusSection(restartTitle.current);
+  }, [restart]);
 
-  const cols = (
-    <div className="settings-cols">
-      <div className="settings-col">
-        <LinkCard
-          link={link}
-          setLink={setLink}
-          device={device}
-          hostLabel={hostLabel}
-          quoteText={notices.state === "ok" ? notices.quoteText : null}
-          onPaired={() => void refreshRemote()}
-          byAddress={active !== null && link?.active !== true}
-          admin={active?.admin ?? false}
-        />
-
-        <Section
-          title="Host"
-          lead="Kleio's brain lives here."
-          more={
-            onThisMac
-              ? `Chats, specialists and code all run on it, so they stop while this ${device} sleeps.`
-              : "Chats, specialists and code all run on it, so they keep going when this device sleeps."
-          }
-        >
-          <dl className="conn-facts">
-            {linkInUse ? (
-              <Fact label="Name">
-                {onThisMac || isKeyName(active?.host ?? linkInUse.host) ? (
-                  atStart(hostLabel)
-                ) : (
-                  <code className="conn-code">{active?.host ?? linkInUse.host ?? "—"}</code>
-                )}
-              </Fact>
-            ) : (
-              <Fact label="Address">
-                <code className="conn-code">{active?.base ?? paired?.baseUrl ?? "Not paired"}</code>
-              </Fact>
-            )}
-            {health?.state === "ok" && (
-              <Fact label="Reply time">{formatLatency(health.value.latencyMs)}</Fact>
-            )}
-            <Fact label={`This ${device}`}>
-              {active ? (
-                <>
-                  “{active.label}”
-                  {active.admin && (
-                    <Badge color={theme.warning} className="conn-inline-badge">
-                      Admin
-                    </Badge>
-                  )}
-                </>
-              ) : (
-                "Not paired"
-              )}
-            </Fact>
-            {paired && <Fact label="Paired">{relTime(paired.pairedAt)}</Fact>}
-          </dl>
-          {keptAwake && (
-            <p className="settings-desc">
-              {`Kleio keeps ${hostLabel} awake while a run is going. Closing the lid still sleeps it.`}
-            </p>
-          )}
-          {/* Forgotten in this launch: it applies on the next. Forget host
-              waits under Remove, at the end of the page. */}
-          {!paired && active && <RestartNotice what="You just forgot the host." />}
-        </Section>
-
-        {/* Whether the host stays on and how to keep it on: Overview's Host row
-            links here. */}
-        {active && (
-          <AlwaysOnSection
-            kind={hostAsked ? (hostInfo?.kind ?? null) : undefined}
-            name={hostLabel}
-            arrive={intent === "connection-always-on"}
-          />
-        )}
-
-        {active && (
-          <NotificationsCard
-            notices={notices}
-            admin={active.admin}
-            device={device}
-            hostLabel={hostLabel}
-            laptop={laptop}
-            onSaved={(s) => setNotices({ state: "ok", quoteText: s.quoteText })}
-          />
-        )}
-
-        {active && <RelaysCard admin={active.admin} hostLabel={hostLabel} />}
-
-        {!phone && overLink === false && (
-          <TailscaleCard net={checks === null ? undefined : checks.net} hostLabel={hostLabel} />
-        )}
+  const sleepRisk = laptop || hostInfo?.kind.alwaysOn?.state === "may_sleep";
+  if (restart) {
+    const title = paired
+      ? `Ready to connect to ${shortHost(paired.host)}`
+      : onThisMac
+        ? "You forgot Kleio's host on this Mac"
+        : `You forgot ${hostLabel}`;
+    return (
+      <div className="cx-page">
+        <section className="cx-status cx-restart" aria-label="Connection check">
+          <ConnectionSignal />
+          <h2 className="cx-verdict-line" ref={restartTitle} tabIndex={-1}>
+            {title}
+          </h2>
+          <RestartNotice what={paired ? "New pairing saved." : "Your other devices stay paired."} />
+        </section>
       </div>
+    );
+  }
+  const refused = !!linkInUse?.refusal;
+  const pending = link?.paired && !link.active;
+  const showSetup = !!status && !active && !paired && link !== undefined && !link?.paired;
+  const showAdvanced = advanced || showSetup;
 
-      <div className="settings-col">
-        <PairDeviceCard
+  return (
+    <div className="cx-page">
+      {!showSetup && (
+        <SettingsHeaderAction>
+          <button
+            type="button"
+            ref={more}
+            className="btn btn-ghost btn-icon cx-more"
+            aria-label="Advanced connection settings"
+            title="Advanced connection settings"
+            aria-expanded={!!advanced}
+            aria-controls={advancedId}
+            onClick={() => setAdvanced(!advanced)}
+          >
+            <DotsThreeIcon size={24} weight="bold" aria-hidden="true" />
+          </button>
+        </SettingsHeaderAction>
+      )}
+      {!showSetup && (
+        <ConnectionStatus
+          hostLabel={hostLabel}
+          verdict={verdict}
+          latency={health?.state === "ok" ? health.value.latencyMs : null}
+          checking={checking || overLink === undefined}
+          testing={testing}
+          onCheck={() => void check(true)}
+          fixOpen={fixOpen}
+          onFix={() => setFixOpen((open) => !open)}
+          arrivedToFix={intent === "connection-fix"}
+          onPairAgain={refused ? () => setRepair(true) : undefined}
+        />
+      )}
+      {showSetup && <p role="status">Not connected to a host.</p>}
+      {repair && (
+        <RemoteHostModal
+          recovery="revoked"
+          onClose={() => {
+            setRepair(false);
+            void refreshRemote();
+          }}
+        />
+      )}
+      {!showAdvanced && (pending || (link?.active && !link.paired)) && (
+        <p role="status" className="settings-desc">
+          {phone ? "Close Kleio and open it again" : "Restart Kleio"} to finish changing the
+          connection.
+        </p>
+      )}
+      {active && !refused && (
+        <DevicesCard
+          active={active}
+          local={onThisMac}
+          hostLabel={hostLabel}
+          list={deviceList}
           arrive={intent === "connection-pair"}
-          baseUrl={active?.base ?? null}
-          admin={active?.admin ?? false}
           onDone={(how) => {
             void check();
             if (how === "paired") setPairings((n) => n + 1);
           }}
         />
-        <DevicesCard
-          admin={active?.admin ?? false}
-          selfId={selfId}
-          list={deviceList}
-          titleRef={devicesTitle}
-        />
-      </div>
-    </div>
-  );
-
-  // Health is said once: the path and its verdict line. Overview's
-  // Host row is the summary that links here, from the same diagnosis.
-  return (
-    <div className="cx-page">
-      <ConnectionPath
-        device={device}
-        selfDetail={leg.selfDetail}
-        hostLabel={hostLabel}
-        replyTime={health?.state === "ok" ? formatLatency(health.value.latencyMs) : null}
-        route={routeOf(checks, linkInUse, verdict, leg.selfState === "is-down")}
-        verdict={verdict}
-        checking={checking}
-        onCheck={() => void check()}
-        fixOpen={fixOpen}
-        onFix={() => setFixOpen((open) => !open)}
-        arrivedToFix={intent === "connection-fix"}
-      />
-
-      {cols}
-
-      {(paired || revocable.length > 0) && (
-        <RemoveGroup>
-          {paired && (
-            <RemoveItem
-              what={`This ${device}'s pairing with ${onThisMac ? "its own host" : hostLabel}`}
-              ask="Forget host"
-              confirm="Forget host"
-              busyText="Forgetting…"
-              hint={forgetHint(onThisMac)}
-              onRemove={() => forgetHost(refreshRemote)}
-              describeError={explainError}
+      )}
+      {active && !refused && (sleepRisk || intent === "connection-always-on") && (
+        <details className="cx-sleep" open={intent === "connection-always-on"}>
+          <summary>{sleepRisk ? `${atStart(hostLabel)} may sleep` : "Always on"}</summary>
+          <AlwaysOnSection
+            kind={hostAsked ? (hostInfo?.kind ?? null) : undefined}
+            name={hostLabel}
+            arrive={intent === "connection-always-on"}
+          />
+        </details>
+      )}
+      <div className="cx-advanced" id={advancedId} hidden={!showAdvanced}>
+        {(advanced !== null || showSetup) && (
+          <>
+            {!showSetup && (
+              <div className="cx-heading">
+                <h2 className="st-label" ref={advancedTitle} tabIndex={-1}>
+                  Advanced connection settings
+                </h2>
+                <button
+                  className="st-text-btn"
+                  type="button"
+                  onClick={() => {
+                    setAdvanced(false);
+                    more.current?.focus();
+                  }}
+                >
+                  Done
+                </button>
+              </div>
+            )}
+            <Section
+              title="Host"
+              lead={
+                onThisMac
+                  ? "Chats, specialists and code stop while this Mac sleeps."
+                  : `Chats, specialists and code run on ${hostLabel}, even when this device sleeps.`
+              }
+            >
+              <Disclosure summary="Host details and reply time">
+                <dl className="conn-facts">
+                  {linkInUse ? (
+                    <Fact label="Name">
+                      {onThisMac || isKeyName(active?.host ?? linkInUse.host) ? (
+                        atStart(hostLabel)
+                      ) : (
+                        <code className="conn-code">{active?.host ?? linkInUse.host ?? "—"}</code>
+                      )}
+                    </Fact>
+                  ) : (
+                    <Fact label="Address">
+                      <code className="conn-code">
+                        {active?.base ?? paired?.baseUrl ?? "Not paired"}
+                      </code>
+                    </Fact>
+                  )}
+                  {health?.state === "ok" && (
+                    <Fact label="Reply time">{formatLatency(health.value.latencyMs)}</Fact>
+                  )}
+                  <Fact label={`This ${device}`}>
+                    {active ? (
+                      <>
+                        “{active.label}”
+                        {active.admin && (
+                          <Badge color={theme.warning} className="conn-inline-badge">
+                            Admin
+                          </Badge>
+                        )}
+                      </>
+                    ) : (
+                      "Not paired"
+                    )}
+                  </Fact>
+                  {paired && <Fact label="Paired">{relTime(paired.pairedAt)}</Fact>}
+                </dl>
+                {verdict && (
+                  <ul className="cx-checks" aria-label="What was checked">
+                    {verdict.checks.map((c) => (
+                      <li key={c.label}>
+                        <span>{c.label}</span>: <span>{c.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Disclosure>
+              {keptAwake && (
+                <p className="settings-desc">
+                  {`Kleio keeps ${hostLabel} awake while a run is going. Closing the lid still sleeps it.`}
+                </p>
+              )}
+            </Section>
+            <LinkCard
+              link={link}
+              setLink={setLink}
+              device={device}
+              hostLabel={hostLabel}
+              quoteText={notices.state === "ok" ? notices.quoteText : null}
+              onPaired={() => void refreshRemote()}
+              byAddress={active !== null && link?.active !== true}
+              admin={active?.admin ?? false}
             />
-          )}
-          <div ref={revokes}>
-            {revocable.map((d, i) => (
-              <RemoveItem
-                key={d.deviceId}
-                // Its row's second line too, so two devices of one name can be told apart.
-                what={`${d.label} · ${deviceSeen(d)}`}
-                ask="Revoke this device"
-                label={`Revoke this device: ${d.label}`}
-                confirm="Revoke"
-                busyText="Revoke"
-                hint="It's cut off straight away."
-                onRemove={async () => {
-                  await deviceList.revoke(d);
-                  setRevokedAt(i);
-                }}
-                describeError={explainError}
-              />
-            ))}
-          </div>
+
+            {active && <RelaysCard admin={active.admin} hostLabel={hostLabel} />}
+
+            {!phone && overLink === false && (
+              <TailscaleCard net={checks === null ? undefined : checks.net} hostLabel={hostLabel} />
+            )}
+          </>
+        )}
+      </div>
+      {paired && (
+        <RemoveGroup>
+          <RemoveItem
+            what={`This ${device}'s pairing with ${onThisMac ? "its own host" : hostLabel}`}
+            ask="Forget this connection"
+            confirm="Forget this connection"
+            busyText="Forgetting…"
+            hint={forgetHint(onThisMac)}
+            key={paired.deviceId}
+            onRemove={() => forgetHost(paired, refreshRemote)}
+            describeError={explainError}
+          />
         </RemoveGroup>
       )}
     </div>
   );
 }
 
-/**
- * One section of the page. The phone gets today's card, with the whole
- * description. The desktop keeps `lead` in view and folds `more` behind
- * "More", so a sentence that must stay in view belongs in `lead`.
- */
 function Section({
   title,
   badge,
   lead,
-  more,
   titleRef,
   children,
 }: {
   title: string;
   badge?: React.ReactNode;
   lead: string;
-  more?: string;
   /** The heading, for moving focus to it. */
   titleRef?: React.Ref<HTMLHeadingElement>;
   children?: React.ReactNode;
@@ -518,11 +525,6 @@ function Section({
           heading
         )}
         <p className="settings-desc">{lead}</p>
-        {more && (
-          <More about={title}>
-            <p className="settings-desc">{more}</p>
-          </More>
-        )}
       </div>
       {children}
     </section>
@@ -542,44 +544,6 @@ function Fact({
       <dd>{children}</dd>
     </div>
   );
-}
-
-// ─── the map: this device ── the way in ── host ── the way in ── the other ──
-
-type NodeState = "is-up" | "is-down" | "is-unknown" | "is-idle";
-
-/**
- * The map's first leg, this device to the host, and this device's end of it.
- * Over the link, from what the link says; otherwise from Tailscale here.
- */
-function firstLeg(
-  checks: Checks | null,
-  link: LinkStatus | null,
-  phone: boolean,
-): { linkUp: boolean; selfState: NodeState; selfDetail: string } {
-  const reached = checks?.health.state === "ok";
-  const app = phone ? "Kleio app" : "Kleio Desktop";
-  if (link) {
-    // This device's side is down when its link can't work from here.
-    const down =
-      !link.running ||
-      link.refusal !== null ||
-      link.unreached?.kind === "no-relay" ||
-      checks?.online === false;
-    return {
-      linkUp: reached || link.connected,
-      selfState: !checks ? "is-unknown" : down ? "is-down" : "is-up",
-      selfDetail: app,
-    };
-  }
-  const net = checks?.net?.state === "ok" ? checks.net.value : null;
-  return {
-    linkUp: reached || (net?.running === true && net.host?.online === true),
-    // A reply from the host proves this device's Tailscale works, even on
-    // the iPhone, where the app can't read Tailscale itself.
-    selfState: net ? (net.running ? "is-up" : "is-down") : reached ? "is-up" : "is-unknown",
-    selfDetail: net?.self?.name ?? app,
-  };
 }
 
 // ─── Tailscale (Mac only: the iPhone app can't read the phone's Tailscale) ──
@@ -610,7 +574,7 @@ function TailscaleCard({
           Tailscale isn't connected on this Mac, so there's nothing to show yet.
         </p>
       ) : (
-        <Disclosure summary="Details">
+        <Disclosure summary="Tailscale account and addresses">
           <dl className="conn-facts">
             {ts.tailnet && <Fact label="Account">{ts.tailnet}</Fact>}
             {ts.self && <Fact label="This Mac">{ts.self.name}</Fact>}
@@ -691,122 +655,6 @@ function linkRelay(link: LinkStatus): React.ReactNode {
   if (!host) return "—";
   const name = <code className="conn-code">{host}</code>;
   return link.relayN0 ? <>n0&apos;s public relay {name}</> : name;
-}
-
-/** What the host's notifications are, for `device`'s own words. */
-function notificationsName(device: Device): string {
-  return device === "iPhone"
-    ? "Notifications and Live Activities"
-    : "iPhone notifications and Live Activities";
-}
-
-/**
- * What isn't end-to-end encrypted: the host's notifications and Live
- * Activities go through Apple, with the start of a reply, question or error
- * unless the host quotes nothing (`quoteText` false). Unknown is taken as
- * quoting, as hosts did before the setting.
- */
-function notificationsLine(device: Device, quoteText: boolean | null): string {
-  const what = notificationsName(device);
-  return quoteText === false
-    ? `${what} aren't end-to-end encrypted: Apple delivers them, but they quote nothing that was said.`
-    : `${what} aren't end-to-end encrypted: Apple delivers them, with the start of a reply, question or error.`;
-}
-
-/** The host's notifications setting, as the page holds it. */
-type Notices =
-  | { state: "loading" }
-  | { state: "ok"; quoteText: boolean }
-  /** `old`: a host from before the setting. */
-  | { state: "error"; old: boolean; message: string };
-
-const QUOTE_ON =
-  "They quote the start of a reply, question or error, and some questions can be answered from the lock screen.";
-const QUOTE_OFF =
-  "They say what happened, such as Finished or Needs your answer, but quote nothing. Questions are answered in Kleio.";
-
-/**
- * Notifications: they come through Apple, so they aren't end-to-end
- * encrypted. An admin device chooses whether they quote what was said; any
- * other device sees the choice. The host sends them, so a laptop host sends
- * none while it's asleep.
- */
-function NotificationsCard({
-  notices,
-  admin,
-  device,
-  hostLabel,
-  laptop,
-  onSaved,
-}: {
-  notices: Notices;
-  admin: boolean;
-  device: Device;
-  hostLabel: string;
-  laptop: boolean;
-  onSaved: (settings: NotificationSettings) => void;
-}): React.ReactElement {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const descId = useId();
-
-  async function choose(quoteText: boolean): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      onSaved(await setQuoteText(quoteText));
-    } catch (e) {
-      setError(explainError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <SettingsCard
-      title="Notifications"
-      description={`${notificationsName(device)} come through Apple, so they aren't end-to-end encrypted like your chats.`}
-    >
-      {notices.state === "error" ? (
-        <p className="settings-desc">
-          {notices.old
-            ? `Kleio on ${hostLabel} can't leave text out of notifications yet. Update it to choose.`
-            : notices.message}
-        </p>
-      ) : (
-        <div className="kleio-setting">
-          <span className="kleio-setting-text">
-            <span className="kleio-setting-name">Quote what was said</span>
-            <span className="kleio-setting-desc" id={descId}>
-              {notices.state === "loading" ? "Checking…" : notices.quoteText ? QUOTE_ON : QUOTE_OFF}
-            </span>
-          </span>
-          <label className="cl-switch kleio-switch">
-            <input
-              type="checkbox"
-              aria-label="Quote what was said"
-              aria-describedby={descId}
-              checked={notices.state === "ok" && notices.quoteText}
-              disabled={!admin || busy || notices.state !== "ok"}
-              onChange={(e) => void choose(e.target.checked)}
-            />
-            <span />
-          </label>
-        </div>
-      )}
-      {laptop && (
-        <p className="settings-desc">{`${atStart(hostLabel)} sends them, so none come while it's asleep.`}</p>
-      )}
-      {!admin && notices.state === "ok" && (
-        <p className="settings-desc">Only an admin device can change this.</p>
-      )}
-      {error && (
-        <p className="conn-bad" role="alert">
-          {error}
-        </p>
-      )}
-    </SettingsCard>
-  );
 }
 
 /** A part of a card that opens on request. */
@@ -976,20 +824,9 @@ function LinkCard({
           />
         ) : (
           <>
-            {byAddress ? (
-              phone ? (
-                <p className="settings-desc">{switchWords(device, hostLabel, admin)}</p>
-              ) : (
-                <>
-                  <p className="settings-desc">{switchParts(device, hostLabel, admin).now}</p>
-                  <More about="Kleio's link">
-                    <p className="settings-desc">{switchParts(device, hostLabel, admin).offer}</p>
-                  </More>
-                </>
-              )
-            ) : (
-              <p className="settings-desc">Not paired over the link.</p>
-            )}
+            <p className="settings-desc">
+              {byAddress ? switchWords(device, hostLabel, admin) : "Not paired over the link."}
+            </p>
             {byAddress && admin && (
               <div className="conn-row">
                 <button
@@ -1028,22 +865,24 @@ function LinkCard({
         </p>
       )}
       {(link.paired || link.active) && (
-        <dl className="conn-facts">
-          {inUse && (
-            <>
-              <Fact label="Path">{linkPath(link)}</Fact>
-              <Fact label="Round trip">
-                {link.connected && link.rttMs !== null ? formatLatency(link.rttMs) : "—"}
-              </Fact>
-            </>
-          )}
-          <Fact label="Relay">{linkRelay(link)}</Fact>
-        </dl>
+        <Disclosure summary="Link addresses and round trip">
+          <dl className="conn-facts">
+            {inUse && (
+              <>
+                <Fact label="Path">{linkPath(link)}</Fact>
+                <Fact label="Round trip">
+                  {link.connected && link.rttMs !== null ? formatLatency(link.rttMs) : "—"}
+                </Fact>
+              </>
+            )}
+            <Fact label="Relay">{linkRelay(link)}</Fact>
+          </dl>
+        </Disclosure>
       )}
       {inUse && link.relayN0 && (
-        <More about="Kleio's link">
+        <Disclosure summary="Public relay limits">
           <p className="settings-desc">{N0_RELAY_LINE}</p>
-        </More>
+        </Disclosure>
       )}
       {switchStatus && switchStatus.state !== "none" && (
         <SwitchCleanup
@@ -1060,6 +899,9 @@ function LinkCard({
         </p>
       )}
       {inUse && <LinkDetails link={link} />}
+      <p className="settings-desc">
+        To change how this {device} reaches its host, connect over your own network.
+      </p>
       <Disclosure summary="Advanced: connect over your own network">
         <OwnNetworkForm
           device={device}
@@ -1171,7 +1013,7 @@ function LinkDetails({ link }: { link: LinkStatus }): React.ReactElement {
   const events = link.events.slice(-LINK_EVENTS_SHOWN);
   return (
     // Closed, the box has no height to scroll; opened, it starts at the newest.
-    <Disclosure summary="Details" onOpen={catchUp}>
+    <Disclosure summary="Link history and diagnostics" onOpen={catchUp}>
       <dl className="conn-facts">
         <Fact label="Connected">
           {link.connected && link.connectedSinceMs !== null
@@ -1430,6 +1272,11 @@ function RelaysCard({
               ? `Kleio on ${hostLabel} can't change its relays yet. Update it to choose.`
               : relays.message}
         </p>
+        {relays.state === "error" && !relays.old && (
+          <button className="btn btn-ghost" onClick={() => void load()}>
+            Retry
+          </button>
+        )}
       </SettingsCard>
     );
   }
@@ -1506,71 +1353,7 @@ function RelaysCard({
   }
 
   return (
-    <Section
-      title="Relays"
-      lead="Your devices find this host through these, in order."
-      more="n0's are free and shared, and slow big downloads to about 1 MB/s. A relay of your own is faster."
-    >
-      <ol className="conn-devices" aria-label="Relays, in order">
-        {entries.map((entry, i) => {
-          const row = rowOf(entry);
-          return (
-            <li key={entry} className="conn-device">
-              <span className="conn-device-main">
-                <span className="conn-device-name">
-                  {relayName(entry)}
-                  {list.hostRelay !== null && row?.state === "home" && (
-                    <Badge color={theme.success} className="conn-inline-badge">
-                      In use
-                    </Badge>
-                  )}
-                  {(row === undefined || row.new) && (
-                    <Badge color={theme.info} className="conn-inline-badge">
-                      New
-                    </Badge>
-                  )}
-                </span>
-                <span className="conn-device-sub">
-                  {row === undefined
-                    ? "Not saved yet"
-                    : row.state === "home"
-                      ? entry === "n0"
-                        ? "The host is on one of them"
-                        : "The host is on it"
-                      : RELAY_STATE_WORDS[row.state]}
-                </span>
-              </span>
-              {admin && (
-                <span className="conn-inline-confirm conn-relay-actions">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    aria-label={`Move up: ${relayName(entry)}`}
-                    disabled={busy || i === 0}
-                    onClick={() => {
-                      const next = [...entries];
-                      [next[i - 1], next[i]] = [entry, next[i - 1] ?? entry];
-                      edit(next);
-                    }}
-                  >
-                    <ArrowUpIcon size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    aria-label={`Remove: ${relayName(entry)}`}
-                    disabled={busy || entries.length === 1}
-                    onClick={() => edit(entries.filter((e) => e !== entry))}
-                  >
-                    <TrashIcon size={14} aria-hidden="true" />
-                  </button>
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
+    <Section title="Relays" lead="Your devices find this host through these, in order.">
       {!list.inUse && (
         <p className="settings-desc" role="status">
           The host stays on relays every device knows until {waitingWords(list.waiting)}{" "}
@@ -1582,128 +1365,194 @@ function RelaysCard({
         </p>
       )}
 
-      {admin ? (
-        <>
-          {entries.length < 4 && (
-            <form
-              className="conn-row conn-relay-add"
-              onSubmit={(e) => {
-                e.preventDefault();
-                add();
-              }}
-            >
-              <label className="sr-only" htmlFor={addId}>
-                A relay's address
-              </label>
-              <input
-                id={addId}
-                className="modal-input"
-                type="text"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="https://relay.example.com/"
-                value={adding}
-                disabled={busy}
-                onChange={(e) => setAdding(e.target.value)}
-              />
-              <button
-                type="submit"
-                className="btn btn-ghost btn-sm"
-                disabled={busy || adding.trim() === ""}
+      {unanswered.length > 0 && (
+        <div className="conn-bad conn-relay-unanswered" role="alert">
+          <p>
+            {unanswered.length === 1 ? "This relay doesn't" : "These relays don't"} answer as a
+            relay does:
+          </p>
+          <ul>
+            {unanswered.map((p) => (
+              <li key={p.relay}>{pingWords(p)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {error && (
+        <p className="conn-bad" role="alert">
+          {error}
+        </p>
+      )}
+      <Disclosure summary={admin ? "View and edit relays" : "View relays"}>
+        <p className="settings-desc">
+          n0's relays are free and shared, and slow big downloads to about 1 MB/s. A relay of your
+          own is faster.
+        </p>
+        <ol className="conn-devices" aria-label="Relays, in order">
+          {entries.map((entry, i) => {
+            const row = rowOf(entry);
+            return (
+              <li key={entry} className="conn-device">
+                <span className="conn-device-main">
+                  <span className="conn-device-name">
+                    {relayName(entry)}
+                    {list.hostRelay !== null && row?.state === "home" && (
+                      <Badge color={theme.success} className="conn-inline-badge">
+                        In use
+                      </Badge>
+                    )}
+                    {(row === undefined || row.new) && (
+                      <Badge color={theme.info} className="conn-inline-badge">
+                        New
+                      </Badge>
+                    )}
+                  </span>
+                  <span className="conn-device-sub">
+                    {row === undefined
+                      ? "Not saved yet"
+                      : row.state === "home"
+                        ? entry === "n0"
+                          ? "The host is on one of them"
+                          : "The host is on it"
+                        : RELAY_STATE_WORDS[row.state]}
+                  </span>
+                </span>
+                {admin && (
+                  <span className="conn-inline-confirm conn-relay-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label={`Move up: ${relayName(entry)}`}
+                      disabled={busy || i === 0}
+                      onClick={() => {
+                        const next = [...entries];
+                        [next[i - 1], next[i]] = [entry, next[i - 1] ?? entry];
+                        edit(next);
+                      }}
+                    >
+                      <ArrowUpIcon size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label={`Remove: ${relayName(entry)}`}
+                      disabled={busy || entries.length === 1}
+                      onClick={() => edit(entries.filter((e) => e !== entry))}
+                    >
+                      <TrashIcon size={14} aria-hidden="true" />
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+
+        {admin ? (
+          <>
+            {entries.length < 4 && (
+              <form
+                className="conn-row conn-relay-add"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  add();
+                }}
               >
-                Add
-              </button>
-            </form>
-          )}
-          {unanswered.length > 0 && (
-            <div className="conn-bad conn-relay-unanswered" role="alert">
-              <p>
-                {unanswered.length === 1 ? "This relay doesn't" : "These relays don't"} answer as a
-                relay does:
-              </p>
-              <ul>
-                {unanswered.map((p) => (
-                  <li key={p.relay}>{pingWords(p)}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {error && (
-            <p className="conn-bad" role="alert">
-              {error}
-            </p>
-          )}
-          {confirmUse && !changed && !list.inUse && (
-            <p className="settings-desc">
-              The host moves at once. A device without the new list then pairs again.
-            </p>
-          )}
-          <div className="conn-row">
-            {changed && (
-              <>
+                <label className="sr-only" htmlFor={addId}>
+                  A relay's address
+                </label>
+                <input
+                  id={addId}
+                  className="modal-input"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="https://relay.example.com/"
+                  value={adding}
+                  disabled={busy}
+                  onChange={(e) => setAdding(e.target.value)}
+                />
                 <button
-                  type="button"
+                  type="submit"
                   className="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => edit(list.relays.map((r) => r.entry))}
+                  disabled={busy || adding.trim() === ""}
                 >
-                  Undo
+                  Add
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={busy}
-                  onClick={() => void save(unanswered.length > 0)}
-                >
-                  {busy ? "Saving…" : unanswered.length > 0 ? "Save anyway" : "Save"}
-                </button>
-              </>
+              </form>
             )}
-            {!changed &&
-              !list.inUse &&
-              (confirmUse ? (
-                <span className="conn-inline-confirm">
+            {confirmUse && !changed && !list.inUse && (
+              <p className="settings-desc">
+                The host moves at once. A device without the new list then pairs again.
+              </p>
+            )}
+            <div className="conn-row">
+              {changed && (
+                <>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     disabled={busy}
-                    onClick={() => setConfirmUse(false)}
+                    onClick={() => edit(list.relays.map((r) => r.entry))}
                   >
-                    Keep waiting
+                    Undo
                   </button>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
                     disabled={busy}
-                    onClick={() => void adoptNow()}
+                    onClick={() => void save(unanswered.length > 0)}
                   >
-                    Use it now
+                    {busy ? "Saving…" : unanswered.length > 0 ? "Save anyway" : "Save"}
                   </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => setConfirmUse(true)}
-                >
-                  Use it now…
-                </button>
-              ))}
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => void openUrl(OWN_RELAY_DOCS)}
-            >
-              Run your own relay
-            </button>
-          </div>
-        </>
-      ) : (
-        <p className="settings-desc">Only an admin device can change the relays.</p>
-      )}
+                </>
+              )}
+              {!changed &&
+                !list.inUse &&
+                (confirmUse ? (
+                  <span className="conn-inline-confirm">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy}
+                      onClick={() => setConfirmUse(false)}
+                    >
+                      Keep waiting
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy}
+                      onClick={() => void adoptNow()}
+                    >
+                      Use it now
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={busy}
+                    onClick={() => setConfirmUse(true)}
+                  >
+                    Use it now…
+                  </button>
+                ))}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void openUrl(OWN_RELAY_DOCS)}
+              >
+                Run your own relay
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="settings-desc">Only an admin device can change the relays.</p>
+        )}
+      </Disclosure>
     </Section>
   );
 }
@@ -1736,14 +1585,19 @@ function PairDeviceCard({
 }): React.ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!arrive) return;
-    heading.current?.scrollIntoView?.({ block: "start" });
-    heading.current?.focus({ preventScroll: true });
+    if (arrive) focusSection(heading.current);
   }, [arrive]);
   const [offer, setOffer] = useState<PairOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Leaving the page with a code on show takes it away, as Done does.
+  // Closing the disclosure during biometric confirmation must withdraw the late offer too.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   useWithdrawOnClose(offer);
 
   const done = useCallback(
@@ -1759,7 +1613,9 @@ function PairDeviceCard({
     setBusy(true);
     setError(null);
     try {
-      setOffer(await kleio.offer(false));
+      const next = await kleio.offer(false);
+      if (open.current) setOffer(next);
+      else await withdrawOffer(next);
     } catch (e) {
       setError(explainError(e));
     } finally {
@@ -1771,8 +1627,11 @@ function PairDeviceCard({
     <Section
       title="Pair a device"
       titleRef={heading}
-      lead="Pair another iPhone or Mac with your host."
-      more="An iPhone scans the QR code, and a Mac pastes its pairing text."
+      lead={
+        admin
+          ? "On an iPhone, scan the QR code. For a Mac, choose Copy pairing text and paste it there."
+          : "On an admin device, open Settings → Connection → Pair a device."
+      }
     >
       {!admin ? (
         <p className="settings-desc">
@@ -1824,18 +1683,14 @@ interface DeviceList {
   /** When the list was loaded: what New is measured from. */
   readAt: number;
   error: string | null;
-  setError: (error: string | null) => void;
   busy: boolean;
   load: () => Promise<void>;
   /** Revokes one and says so. Throws when the host wouldn't. */
   revoke: (device: PairedDevice) => Promise<void>;
 }
 
-/**
- * The device list and revoking, held by the page: the desktop draws the list
- * in Devices and each other device's Revoke under Remove.
- */
 function useDevices(
+  enabled: boolean,
   /** How many devices Pair a device has paired on this page. */
   pairings: number,
   onChanged: () => void,
@@ -1845,121 +1700,263 @@ function useDevices(
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      setDevices(await kleio.devices());
-      setReadAt(Date.now());
-    } catch (e) {
-      setError(explainError(e));
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const request = useRef(0);
+  const loading = useRef(false);
+  const load = useCallback(
+    async (quiet = false): Promise<void> => {
+      if (!enabled || loading.current) return;
+      const id = ++request.current;
+      loading.current = true;
+      if (!quiet) setBusy(true);
+      try {
+        const next = await kleio.devices(quiet);
+        if (request.current !== id) return;
+        setDevices(next);
+        setReadAt(Date.now());
+        setError(null);
+      } catch (e) {
+        if (request.current !== id) return;
+        if (typeof e === "object" && e !== null && "kind" in e && e.kind === "locked") {
+          setDevices(null);
+          setError(null);
+        } else {
+          setError(explainError(e));
+        }
+      } finally {
+        if (request.current === id) {
+          loading.current = false;
+          setBusy(false);
+        }
+      }
+    },
+    [enabled],
+  );
 
-  // A device Pair a device pairs joins the list, if the list is on show.
-  // One not on show stays so: Show devices is what asks for Touch ID.
   const shown = devices !== null;
+  useEffect(() => {
+    if (!enabled) {
+      setError(null);
+      request.current++;
+      loading.current = false;
+      setDevices(null);
+      setBusy(false);
+      return;
+    }
+    if (!shown) return;
+    const sync = () => {
+      if (document.visibilityState !== "hidden") void load(true);
+    };
+    const timer = window.setInterval(sync, REFRESH_MS);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [enabled, shown, load]);
+
   const listedPairings = useRef(pairings);
   useEffect(() => {
     if (pairings === listedPairings.current) return;
     listedPairings.current = pairings;
-    if (shown) void load();
+    if (shown) void load(true);
   }, [pairings, shown, load]);
 
   async function revoke(device: PairedDevice): Promise<void> {
+    // An earlier refresh must not put the revoked row back.
+    const id = ++request.current;
+    loading.current = true;
     setBusy(true);
     try {
-      setDevices(await kleio.revoke(device.deviceId));
+      const next = await kleio.revoke(device.deviceId);
+      if (request.current !== id) return;
+      setDevices(next);
+      setError(null);
+      setReadAt(Date.now());
       toast(`${device.label} revoked.`, "success");
       onChanged();
     } finally {
-      setBusy(false);
+      if (request.current === id) {
+        loading.current = false;
+        setBusy(false);
+      }
     }
   }
 
   const live = (devices ?? []).filter((d) => !d.revoked);
-  return { devices, live, readAt, error, setError, busy, load, revoke };
+  return { devices, live, readAt, error, busy, load, revoke };
 }
 
 function DevicesCard({
-  admin,
-  selfId,
+  active,
+  local,
+  hostLabel,
   list,
-  titleRef,
+  arrive,
+  onDone,
 }: {
-  admin: boolean;
-  selfId: string | null;
+  active: ActiveRemote;
+  local: boolean;
+  hostLabel: string;
   list: DeviceList;
-  /** The heading: where focus goes once the last other device is revoked. */
-  titleRef: React.Ref<HTMLHeadingElement>;
+  arrive: boolean;
+  onDone: (how: OfferEnd) => void;
 }): React.ReactElement {
   const { devices, live, readAt, error, busy, load } = list;
-  const phone = isPhone();
+  const [pair, setPair] = useState(arrive);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const rows = useRef<HTMLUListElement>(null);
+  const pairId = useId();
+  const others = active.admin ? live.filter((d) => d.deviceId !== active.deviceId) : [];
+  const self = live.find((d) => d.deviceId === active.deviceId);
+  const SelfIcon = isPhone() ? DeviceMobileIcon : DesktopIcon;
+  useEffect(() => {
+    if (focusIndex === null) return;
+    if (!error) {
+      const next =
+        rows.current?.querySelectorAll<HTMLButtonElement>(".cx-device-toggle")[focusIndex];
+      (next ?? title.current)?.focus();
+    }
+    setFocusIndex(null);
+  }, [focusIndex, error]);
 
   return (
-    <Section
-      title="Devices"
-      lead="Everything paired with your host."
-      more="New marks a device paired this week. Revoke one and it's cut off straight away."
-      titleRef={titleRef}
-    >
-      {!admin ? (
-        <p className="settings-desc">Only an admin device can see and revoke devices.</p>
-      ) : devices === null ? (
-        <div className="conn-row">
-          <p className="settings-desc">Showing devices needs {biometricName()}.</p>
+    <section className="cx-devices" aria-label="Devices">
+      <div className="cx-heading">
+        <h2 className="st-label" tabIndex={-1} ref={title}>
+          Devices
+        </h2>
+        <div className="cx-device-actions">
+          {active.admin && devices && (
+            <button
+              type="button"
+              className="btn btn-icon btn-ghost cx-refresh"
+              aria-label="Refresh devices"
+              title="Refresh devices"
+              aria-disabled={busy}
+              onClick={() => {
+                if (!busy) void load();
+              }}
+            >
+              <ArrowClockwiseIcon size={20} aria-hidden="true" />
+            </button>
+          )}
           <button
+            className={`btn ${pair || !active.admin ? "btn-ghost" : "btn-primary"} cx-add`}
             type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={busy}
-            onClick={() => void load()}
+            aria-label="Pair a device"
+            title="Pair a device"
+            aria-expanded={pair}
+            aria-controls={pairId}
+            onClick={() => {
+              setSelected(null);
+              setPair(!pair);
+            }}
           >
-            {busy ? `Confirm with ${biometricName()}…` : "Show devices"}
+            <PlusIcon size={18} weight="bold" aria-hidden="true" />
+            Pair a device
           </button>
         </div>
-      ) : live.length === 0 ? (
-        <p className="settings-desc">No devices paired.</p>
-      ) : (
-        <ul className="conn-devices">
-          {live.map((d) => (
-            <li key={d.deviceId} className="conn-device">
-              <span className="conn-device-icon" aria-hidden="true">
-                {/iphone|ipad|phone/i.test(d.label) ? (
-                  <DeviceMobileIcon size={18} weight="duotone" />
-                ) : (
-                  <DesktopIcon size={18} weight="duotone" />
-                )}
-              </span>
-              <span className="conn-device-main">
-                <span className="conn-device-name">
-                  {d.label}
-                  {d.deviceId === selfId && (
-                    <Badge className="conn-inline-badge">
-                      {phone ? "This iPhone" : "This Mac"}
-                    </Badge>
-                  )}
-                  {isNewDevice(d, selfId, readAt) && (
-                    <Badge color={theme.info} className="conn-inline-badge">
-                      New
-                    </Badge>
-                  )}
-                  {d.admin && (
-                    <Badge color={theme.warning} className="conn-inline-badge">
-                      Admin
-                    </Badge>
-                  )}
-                </span>
-                <span className="conn-device-sub">{deviceSeen(d)}</span>
-              </span>
+      </div>
+      <div id={pairId} hidden={!pair}>
+        {pair && (
+          <PairDeviceCard
+            arrive={arrive}
+            baseUrl={active.base}
+            admin={active.admin}
+            onDone={onDone}
+          />
+        )}
+      </div>
+      <ul className="cx-device-list" ref={rows}>
+        {!local && (
+          <li className="cx-device-line">
+            <HardDrivesIcon size={22} weight="duotone" aria-hidden="true" />
+            <span>{atStart(hostLabel)}</span>
+            <span>Host</span>
+          </li>
+        )}
+        <li className="cx-device-line">
+          <SelfIcon size={22} weight="duotone" aria-hidden="true" />
+          <span>{self?.label || active.label}</span>
+          <span>{local ? "This Mac (host)" : isPhone() ? "This iPhone" : "This Mac"}</span>
+        </li>
+        {others.map((d, i) => {
+          const expanded = selected === d.deviceId;
+          const Icon = /iphone|ipad|phone/i.test(d.label) ? DeviceMobileIcon : DesktopIcon;
+          const recent = isNewDevice(d, active.deviceId, readAt);
+          return (
+            <li key={d.deviceId}>
+              <button
+                type="button"
+                className="cx-device-line cx-device-toggle"
+                aria-expanded={expanded}
+                disabled={busy}
+                onClick={() => setSelected(expanded ? null : d.deviceId)}
+              >
+                <Icon size={22} weight="duotone" aria-hidden="true" />
+                <span>
+                  <span>{d.label}</span>{" "}
+                  <span className="cx-seen">
+                    {d.online && !error ? (
+                      <span className="cx-online">Online</span>
+                    ) : (
+                      <span>{deviceSeen(d)}</span>
+                    )}{" "}
+                    {d.admin && <span>Admin</span>}
+                  </span>
+                </span>{" "}
+                {recent && <Badge color={theme.info}>New</Badge>}
+                <CaretRightIcon size={16} aria-hidden="true" />
+              </button>
+              {expanded && (
+                <div className="st-danger cx-revoke">
+                  <RemoveItem
+                    what={`Paired ${new Date(d.created).toLocaleDateString()}`}
+                    ask="Revoke this device"
+                    label={`Revoke this device: ${d.label}`}
+                    confirm="Revoke"
+                    busyText="Revoking…"
+                    hint="It's cut off straight away."
+                    onRemove={async () => {
+                      await list.revoke(d);
+                      setSelected(null);
+                      setFocusIndex(i);
+                    }}
+                    describeError={explainError}
+                  />
+                </div>
+              )}
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
+      {active.admin && devices === null && (
+        <button
+          type="button"
+          className="st-text-btn cx-unlock"
+          title={`Show other devices with ${biometricName()}`}
+          aria-disabled={busy}
+          onClick={async (event) => {
+            if (busy) return;
+            const button = event.currentTarget;
+            await load();
+            if (document.activeElement === button) setFocusIndex(0);
+          }}
+        >
+          <LockSimpleIcon size={16} aria-hidden="true" />
+          {busy ? `Confirm with ${biometricName()}…` : error ? "Try again" : "Show other devices"}
+        </button>
       )}
-      {admin && live.some((d) => d.deviceId !== selfId) && (
-        <p className="settings-desc cx-quiet">
-          Revoke a device under Remove, at the end of this page.
+      {devices && busy && (
+        <p className="settings-desc" role="status">
+          Updating devices…
+        </p>
+      )}
+      {devices && !others.length && !error && (
+        <p className="settings-desc" role="status">
+          No other devices paired.
         </p>
       )}
       {error && (
@@ -1967,6 +1964,6 @@ function DevicesCard({
           {error}
         </p>
       )}
-    </Section>
+    </section>
   );
 }

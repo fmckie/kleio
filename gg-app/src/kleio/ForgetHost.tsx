@@ -11,7 +11,7 @@ import { useCallback, useState } from "react";
 import { isPhone } from "../platform";
 import { toast, type ToastTone } from "../toast";
 import { isThisMac } from "./host-name";
-import { explainError, kleio, type Forgot } from "./useKleioRemote";
+import { explainError, kleio, type Forgot, type HostRecord } from "./useKleioRemote";
 
 /** This device, in the words shown. */
 function device(): string {
@@ -66,24 +66,14 @@ export function forgotWords(
  * remove this device, forgets the pairing here whatever it said, says in a
  * toast what that was, then `onForgot`. Throws when it couldn't forget here.
  */
-export async function forgetHost(onForgot: () => Promise<void>): Promise<void> {
-  const onThisMac = await pairedWithThisMac();
-  const words = forgotWords(await kleio.forget(), onThisMac);
+export async function forgetHost(paired: HostRecord, onForgot: () => Promise<void>): Promise<void> {
+  const onThisMac = isThisMac(paired.host);
+  const words = forgotWords(await kleio.forget(paired), onThisMac);
   if (words?.sticky) toast(words.message, words.tone, 0);
   else if (words) toast(words.message, words.tone);
   await onForgot();
   // Unless there's a warning to read first. If it can't reopen, the page offers Restart now.
   if (onThisMac && !words?.sticky) await relaunch().catch(() => {});
-}
-
-/** Whether the pairing about to be forgotten is with the host on this same Mac. */
-async function pairedWithThisMac(): Promise<boolean> {
-  try {
-    const status = await kleio.status();
-    return isThisMac(status.paired?.host ?? status.active?.host);
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -92,12 +82,11 @@ async function pairedWithThisMac(): Promise<boolean> {
  */
 export function ForgetHost({
   compact = false,
-  onThisMac = false,
+  paired,
   onForgot,
 }: {
   compact?: boolean;
-  /** The host is on this same Mac: the confirm says the app reopens. */
-  onThisMac?: boolean;
+  paired: HostRecord;
   onForgot: () => Promise<void>;
 }): React.ReactElement {
   const [confirm, setConfirm] = useState(false);
@@ -108,13 +97,13 @@ export function ForgetHost({
     setBusy(true);
     setError(null);
     try {
-      await forgetHost(onForgot);
+      await forgetHost(paired, onForgot);
     } catch (e) {
       setError(explainError(e));
     } finally {
       setBusy(false);
     }
-  }, [onForgot]);
+  }, [paired, onForgot]);
 
   const quiet = compact ? "btn btn-ghost btn-sm" : "btn";
   const strong = compact ? "btn btn-primary btn-sm" : "btn btn-primary";
@@ -129,11 +118,12 @@ export function ForgetHost({
         {confirm ? (
           <>
             <span className={compact ? "conn-forget-hint" : "modal-hint kleio-inline-hint"}>
-              {forgetHint(onThisMac)}
+              {forgetHint(isThisMac(paired.host))}
             </span>
             <button
               type="button"
               className={quiet}
+              autoFocus
               disabled={busy}
               onClick={() => setConfirm(false)}
             >

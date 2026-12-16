@@ -171,6 +171,7 @@ describe("KleioPage's voice", () => {
     await renderPage();
     const v = region("Voice");
     expect(within(v).getByText("Give Kleio a voice.")).toBeTruthy();
+    expect(within(v).getByText(/Signing in to an AI provider/)).toBeTruthy();
     const field = within(v).getByLabelText("OpenAI API key");
     expect(field.getAttribute("type")).toBe("password");
     expect(field.getAttribute("placeholder")).toBe("OpenAI API key (sk-…)");
@@ -281,6 +282,7 @@ describe("KleioPage's voice", () => {
     fireEvent.click(button("Talk now"));
     expect(talkToKleio).toHaveBeenCalledOnce();
     expect(screen.queryByLabelText("Kleio's conversation voice")).toBeNull();
+    expect(within(region("Voice")).getByText("Marin (natural, recommended)")).toBeTruthy();
     expect(
       within(region("Voice")).getByText("Only your admin device can change her voice or its key."),
     ).toBeTruthy();

@@ -216,10 +216,18 @@ function VoiceSection({
                 : "Her voice lives on your host."}
         </p>
 
+        {status && !status.ready && (
+          <p className="kl-quiet-line">
+            Voice needs an OpenAI API key. Signing in to an AI provider doesn’t give Kleio a voice
+            key.
+          </p>
+        )}
         {status?.ready ? (
           <>
             <div className="kl-voice-controls">
-              {canEdit && (
+              {!canEdit ? (
+                <span>{VOICE_LABELS[status.voice] ?? status.voice}</span>
+              ) : (
                 <span className="kl-select-wrap">
                   <select
                     className="kl-select"
@@ -446,6 +454,9 @@ function Memories({
         )}
       </div>
 
+      <p className="kl-kept-note">
+        Your devices share these memories and preferences. Open Brain to review or edit them.
+      </p>
       {kept.kind === "error" ? (
         <div className="kl-voice-note">
           <span role="alert">{`Couldn't check Brain: ${kept.text}`}</span>
@@ -496,9 +507,6 @@ function Memories({
               Open Brain
             </button>
           </div>
-          <p className="kl-kept-note">
-            Every device shares these, along with how you like her to work.
-          </p>
         </div>
       )}
       {startError && (
@@ -537,7 +545,7 @@ function GroupChats({
       <h2 className="st-label" id={titleId}>
         Group chats
       </h2>
-      <p className="kl-quiet-line">Typesafe decides who answers in a group chat.</p>
+      <p className="kl-quiet-line">Typesafe can choose who answers in a group chat.</p>
       <p className="kl-quiet-note">
         Optional. Without it, group chats still work, with simpler rules.
       </p>
