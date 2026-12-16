@@ -7,8 +7,7 @@ import {
   type BackgroundTask,
   type ModelOption,
 } from "./agent";
-import { ModelSelect } from "./ModelSelect";
-import { ModelTrigger } from "./ModelPanel";
+import { ModelTrigger, type ModelTab } from "./ModelPanel";
 import { RunningSchedulesButton } from "./RunningSchedulesButton";
 import type { Routine } from "./useRoutines";
 import { ContextButton } from "./ContextButton";
@@ -45,50 +44,6 @@ function thinkingColor(level: string | null | undefined): string {
   return MAX_POWER_COLOR; // xhigh / max
 }
 
-/** The Helper's model. The phone has no room for it beside Kleio's, so there
- *  it is in the Model panel (App.tsx) instead of the footer. */
-export function HelperModel({
-  state,
-  models,
-  onSelectKenModel,
-  running,
-  kenRunning,
-  autopilotReviewing,
-}: {
-  state: AgentState | null;
-  models: ModelOption[];
-  onSelectKenModel: (modelId: string | null) => void;
-  running: boolean;
-  kenRunning: boolean;
-  autopilotReviewing: boolean;
-}): React.ReactElement {
-  return (
-    <span className="model-anchor">
-      <span className="model-label" style={{ color: theme.ken }}>
-        Helper
-      </span>
-      <ModelSelect
-        models={models}
-        currentModel={state?.kenModel ?? state?.model ?? ""}
-        onSelect={(id) => onSelectKenModel(id)}
-        color={theme.ken}
-        // Ken's pin retargets BOTH his sessions (chat + the
-        // autopilot reviewer), so it has to stay locked while
-        // either is mid-turn — same rule the GG picker follows,
-        // and the sidecar now answers 409 to match.
-        disabled={running || kenRunning || autopilotReviewing}
-        title={
-          state?.kenModelOverride
-            ? "Helper is pinned to its own model. Click to change it"
-            : "Helper follows Kleio's model. Click to pin one"
-        }
-        onSelectFollow={() => onSelectKenModel(null)}
-        followActive={!state?.kenModelOverride}
-      />
-    </span>
-  );
-}
-
 export function AppFooter({
   workspaceMode,
   hydrated,
@@ -100,10 +55,7 @@ export function AppFooter({
   contextPct,
   running,
   models,
-  onSelectModel,
-  onSelectKenModel,
-  kenRunning,
-  autopilotReviewing,
+  helperLocked,
   modelPanel,
 }: {
   workspaceMode: WorkspaceMode;
@@ -116,16 +68,11 @@ export function AppFooter({
   contextPct: number;
   running: boolean;
   models: ModelOption[];
-  onSelectModel: (modelId: string, options?: { confirmPaid?: boolean }) => void;
-  onSelectKenModel: (modelId: string | null) => void;
-  kenRunning: boolean;
-  autopilotReviewing: boolean;
-  /** The Model panel. Without it the old picker stays. */
-  modelPanel?: {
-    open: boolean;
+  helperLocked: boolean;
+  modelPanel: {
+    tab: ModelTab | null;
     panelId: string;
-    onToggle: () => void;
-    triggerRef: React.Ref<HTMLButtonElement>;
+    onToggle: (tab: ModelTab, trigger: HTMLButtonElement) => void;
     /** The level being tried in the panel; undefined when none is. */
     previewLevel?: string | null;
   };
@@ -179,7 +126,7 @@ export function AppFooter({
               (() => {
                 // While the Model panel is open it owns the level: this control
                 // shows the one being tried and waits for Cancel or Use model.
-                const previewing = modelPanel?.open === true;
+                const previewing = modelPanel.tab !== null;
                 const level =
                   previewing && modelPanel.previewLevel !== undefined
                     ? modelPanel.previewLevel
@@ -241,39 +188,37 @@ export function AppFooter({
               <span className="model-label" style={{ color: theme.text }}>
                 Kleio
               </span>
-              {modelPanel ? (
-                <ModelTrigger
-                  models={models}
-                  currentModel={state?.model ?? ""}
-                  disabled={running}
-                  title={`Switch ${workspaceMode === "chat" ? "Kleio" : workspaceProductName(workspaceMode)}'s model`}
-                  open={modelPanel.open}
-                  panelId={modelPanel.panelId}
-                  onToggle={modelPanel.onToggle}
-                  buttonRef={modelPanel.triggerRef}
-                />
-              ) : (
-                <ModelSelect
-                  models={models}
-                  currentModel={state?.model ?? ""}
-                  onSelect={onSelectModel}
-                  offerPaid
-                  disabled={running}
-                  title={`Switch ${workspaceMode === "chat" ? "Kleio" : workspaceProductName(workspaceMode)}'s model`}
-                />
-              )}
+              <ModelTrigger
+                models={models}
+                currentModel={state?.model ?? ""}
+                disabled={running}
+                title={`Switch ${workspaceMode === "chat" ? "Kleio" : workspaceProductName(workspaceMode)}'s model`}
+                open={modelPanel.tab === "kleio"}
+                panelId={modelPanel.panelId}
+                onToggle={(trigger) => modelPanel.onToggle("kleio", trigger)}
+              />
             </span>
             {workspaceMode === "code" && !isPhone() && (
               <>
                 <FooterSep />
-                <HelperModel
-                  state={state}
-                  models={models}
-                  onSelectKenModel={onSelectKenModel}
-                  running={running}
-                  kenRunning={kenRunning}
-                  autopilotReviewing={autopilotReviewing}
-                />
+                <span className="model-anchor">
+                  <span className="model-label" style={{ color: theme.ken }}>
+                    Helper
+                  </span>
+                  <ModelTrigger
+                    models={models}
+                    currentModel={state?.kenModel ?? state?.model ?? ""}
+                    disabled={helperLocked}
+                    title={
+                      state?.kenModelOverride
+                        ? "Switch Helper's pinned model"
+                        : "Helper follows Kleio's model"
+                    }
+                    open={modelPanel.tab === "helper"}
+                    panelId={modelPanel.panelId}
+                    onToggle={(trigger) => modelPanel.onToggle("helper", trigger)}
+                  />
+                </span>
               </>
             )}
           </span>

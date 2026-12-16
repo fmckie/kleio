@@ -110,7 +110,7 @@ await both(
     });
 
     await step("model", async () => {
-      await app.tap(".model-trigger");
+      await app.tap(page.locator(".model-trigger").first());
       await app.settle(900);
       await app.capture("panel-model");
       await probe(app, "panel-model", [".model-panel", ".model-panel .panel-header", ".model-panel button", ".thinking-levels", ".thinking-choice", ".thinking-choice span", ".model-close", ".model-panel input", ".model-row", ".model-panel [role=option]"]);
@@ -121,13 +121,12 @@ await both(
     });
 
     await step("helper-model", async () => {
-      // Helper's picker (ModelSelect): the second model control in the footer.
-      const anchor = page.locator(".footer .model-anchor").nth(1);
-      await probe(app, "panel-helper-model-closed", [".footer .model-anchor", ".footer .model-anchor *"]);
-      await app.tap(anchor.locator("button, select, [role=button], [role=combobox]").first());
+      await app.tap(page.locator(".model-trigger").first());
+      await probe(app, "panel-helper-model-closed", [".model-tabs", ".model-tabs button"]);
+      await app.tap(page.getByRole("tab", { name: "Helper" }));
       await app.settle(700);
       await app.capture("panel-helper-model", { scroll: false });
-      await probe(app, "panel-helper-model", [".model-menu", ".model-menu *[role=option]", ".model-option", "[role=listbox]", "[role=option]", ".model-anchor select"]);
+      await probe(app, "panel-helper-model", [".model-tabs button", ".model-option", ".model-search input", ".model-use"]);
       await page.keyboard.press("Escape");
       await app.settle(300);
     });

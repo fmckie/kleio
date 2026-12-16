@@ -345,13 +345,67 @@ describe("ModelTrigger", () => {
   });
 });
 
-describe("ModelPanel — the Helper's model on the phone", () => {
-  it("holds the picker it is given, and none on the desktop", () => {
-    const desktop = open();
-    expect(desktop.panel.querySelector(".model-helper")).toBeNull();
-    desktop.unmount();
-    const { panel } = open({ helper: <span className="model-anchor">Helper</span> });
-    expect(panel.querySelector(".model-helper > .model-anchor")?.textContent).toBe("Helper");
+describe("ModelPanel — Helper", () => {
+  const helper = {
+    active: true,
+    locked: false,
+    model: "claude-sonnet-5",
+    pinned: false,
+    onTabChange: vi.fn(),
+    onUseModel: vi.fn(),
+  };
+
+  it("keeps the single model view outside Code", () => {
+    const { queryByRole } = open();
+    expect(queryByRole("tablist")).toBeNull();
+    expect(queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("searches eligible models and confirms a pin without changing Kleio", () => {
+    const { props, panel, row, search, use, getByRole } = open({ helper });
+    expect(getByRole("tabpanel", { name: "Helper" })).toBeDefined();
+    expect(getByRole("button", { name: /Follow Kleio/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(use().disabled).toBe(true);
+    expect(row("claude-opus-5-fast")).toBeNull();
+    expect(row("local/ollama/tiny").disabled).toBe(true);
+    expect(panel.querySelector(".model-search output")?.textContent).toBe("4 models");
+    fireEvent.change(search(), { target: { value: "openai" } });
+    expect(panel.querySelectorAll(".model-option")).toHaveLength(1);
+    fireEvent.click(row("gpt-6.1-sol"));
+    expect(panel.querySelector(".model-thinking")).toBeNull();
+    expect(helper.onUseModel).not.toHaveBeenCalled();
+    fireEvent.click(use());
+    expect(helper.onUseModel).toHaveBeenCalledWith("gpt-6.1-sol");
+    expect(props.onUseModel).not.toHaveBeenCalled();
+    expect(props.onApplyThinking).not.toHaveBeenCalled();
+    expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("can pin today's model instead of following future changes", () => {
+    const { row, use } = open({ helper });
+    fireEvent.click(row(helper.model));
+    fireEvent.click(use());
+    expect(helper.onUseModel).toHaveBeenCalledWith(helper.model);
+  });
+
+  it("clears a pin only after confirming Follow Kleio", () => {
+    const { getByRole, row, use } = open({
+      helper: { ...helper, model: "gpt-6.1-sol", pinned: true },
+    });
+    expect(row("gpt-6.1-sol").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(getByRole("button", { name: "Follow Kleio" }));
+    expect(helper.onUseModel).not.toHaveBeenCalled();
+    fireEvent.click(use());
+    expect(helper.onUseModel).toHaveBeenCalledWith(null);
+  });
+
+  it("keeps a locked Helper out of click and keyboard navigation", () => {
+    const { getByRole } = open({ helper: { ...helper, active: false, locked: true } });
+    const locked = getByRole("tab", { name: "Helper" });
+    expect(locked.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(locked);
+    fireEvent.keyDown(getByRole("tab", { name: "Kleio" }), { key: "ArrowRight" });
+    expect(helper.onTabChange).not.toHaveBeenCalled();
   });
 });
 

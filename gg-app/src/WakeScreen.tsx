@@ -178,11 +178,9 @@ function MatrixRain(): React.ReactElement {
 export function WakeScreen({
   chat = false,
   motion = false,
-  onPick,
 }: {
   chat?: boolean;
   motion?: boolean;
-  onPick?: (prompt: string) => void;
 }): React.ReactElement {
   const reduced = prefersReducedMotion();
   const lines = motion ? MOTION_LINES : chat ? CHAT_LINES : CODE_LINES;
@@ -253,20 +251,6 @@ export function WakeScreen({
         <span className={`wake-cursor${done ? " wake-cursor-rest" : ""}`}>{"\u2588"}</span>
       </div>
       {chat && <p className="wake-sub">A new conversation in this project.</p>}
-      {chat && !motion && onPick && (
-        <div className="wake-prompts" role="group" aria-label="Edit a starter message">
-          {["Help me plan my week", "Explain what I can do with Kleio"].map((prompt) => (
-            <button
-              type="button"
-              key={prompt}
-              className="btn btn-ghost"
-              onClick={() => onPick(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
