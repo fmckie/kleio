@@ -584,6 +584,12 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
       if (handleAutopilotEvent(e)) return;
       const d = e.data as Record<string, unknown>;
       switch (e.type) {
+        case "tldr": {
+          const tldr = d.tldr;
+          if (typeof tldr === "boolean")
+            setState((s) => (s?.tldr === undefined ? s : { ...s, tldr }));
+          break;
+        }
         case "ready": {
           const readyState = d as unknown as AgentState;
           setState(readyState);

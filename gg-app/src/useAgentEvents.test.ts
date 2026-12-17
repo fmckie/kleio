@@ -1688,3 +1688,11 @@ describe("models_change", () => {
     });
   });
 });
+
+it("follows host TLDR only for sessions advertising support", () => {
+  for (const tldr of [false, undefined]) {
+    const { hook, getState } = setup(undefined, { tldr });
+    act(() => hook.result.current.handleEvent(ev("tldr", { tldr: true })));
+    expect(getState()?.tldr).toBe(tldr === false ? true : undefined);
+  }
+});

@@ -412,6 +412,7 @@ describe("on the iPhone, the Cast", () => {
 
 const STATE: AgentState = {
   cwd: "/workspaces/chrome",
+  tldr: false,
   mode: "code",
   provider: "anthropic",
   model: "claude-sonnet-4-6",
@@ -523,6 +524,7 @@ describe("on the iPhone, a Code session", () => {
       (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
     );
     expect(names).toEqual(expect.arrayContaining(["Back to this project's sessions", "New"]));
+    expect(phoneStyle(screen.getByRole("button", { name: "TLDR" }), "height")?.value).toBe("44px");
     expect(nav.querySelector(".autopilot-toggle")).not.toBeNull();
     for (const gone of ["Notes", "Tasks", "Checklist", "Help"])
       expect(

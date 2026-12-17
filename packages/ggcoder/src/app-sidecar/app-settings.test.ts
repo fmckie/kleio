@@ -66,3 +66,18 @@ describe("gg-app.json writes from the sidecar", () => {
     await expect(fs.access(`${appSettingsFile()}.lock`)).rejects.toThrow();
   });
 });
+
+it("publishes TLDR only after a durable write and preserves unreadable settings", async () => {
+  const { createTldrPreference } = await import("./app-settings.js");
+  const publish = vi.fn();
+  const pref = await createTldrPreference(publish);
+  expect(pref.enabled).toBe(false);
+  await Promise.all([pref.set(true), saveAutopilot(home, true)]);
+  expect((await createTldrPreference(publish)).enabled).toBe(true);
+  expect((await readFile()).autopilot).toEqual({ [home]: true });
+  await fs.writeFile(appSettingsFile(), "broken");
+  await expect(pref.set(false)).rejects.toThrow();
+  expect(await fs.readFile(appSettingsFile(), "utf8")).toBe("broken");
+  expect(pref.enabled).toBe(true);
+  expect(publish).toHaveBeenCalledTimes(1);
+});

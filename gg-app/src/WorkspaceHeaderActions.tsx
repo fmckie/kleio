@@ -1,7 +1,11 @@
 import type { Dispatch, SetStateAction, JSX } from "react";
+import { useState } from "react";
+import { CheckIcon } from "@phosphor-icons/react";
+import { toast } from "./toast";
 import { MetalButton } from "./MetalButton";
 import {
   setAutopilot,
+  setTldr,
   type ProgressSnapshot,
   type WorkspaceMode,
   type AgentState,
@@ -70,6 +74,7 @@ export function WorkspaceHeaderActions({
    *  composer's More panel, so the tools are one line. */
   phone?: boolean;
 }) {
+  const [savingTldr, setSavingTldr] = useState(false);
   return (
     <>
       <div className="rank-badge-wrap">
@@ -106,6 +111,28 @@ export function WorkspaceHeaderActions({
                 setKenPowerBanner(next ? "on" : "off");
               }}
             />
+            {typeof state?.tldr === "boolean" && (
+              <button
+                type="button"
+                className="tldr-toggle"
+                title="Shorter replies in all Code sessions on this host"
+                aria-pressed={state.tldr}
+                disabled={savingTldr}
+                onClick={async () => {
+                  setSavingTldr(true);
+                  try {
+                    const tldr = await setTldr(!state.tldr);
+                    setState((s) => (s?.tldr === undefined ? s : { ...s, tldr }));
+                  } catch {
+                    toast("Couldn't save TLDR. Try again.", "error");
+                  } finally {
+                    setSavingTldr(false);
+                  }
+                }}
+              >
+                TLDR <CheckIcon size={12} weight="bold" aria-hidden="true" />
+              </button>
+            )}
             {newSessionButton}
             {!phone && (
               <button

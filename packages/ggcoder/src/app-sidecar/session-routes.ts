@@ -64,6 +64,7 @@ export function handleSessionRoutes(
       thinkingLevel: ctx.session.getThinkingLevel() ?? null,
       supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
       supportsVideo: getModel(st.model)?.supportsVideo ?? false,
+      tldr: ctx.tldr?.enabled,
       autopilot: ctx.autopilot,
       cacheExpiry: ctx.session.getCacheExpiryStatus(),
       // `GET /history?images=refs` and `GET /history-images` are here: an
@@ -177,6 +178,7 @@ export function handleSessionRoutes(
           thinkingLevel: ctx.session.getThinkingLevel() ?? null,
           supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
           supportsVideo: getModel(st.model)?.supportsVideo ?? false,
+          tldr: ctx.tldr?.enabled,
           autopilot: ctx.autopilot,
           ...ctx.kenStatePayload(),
           ...ctx.footerExtras(),

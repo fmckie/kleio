@@ -135,3 +135,23 @@ describe("AgentSession dynamic system prompt tail", () => {
     }
   });
 });
+
+it("switches TLDR instructions on the next model request without changing the prefix", async () => {
+  const { tldrInstructions } = await import("../app-sidecar/app-settings.js");
+  let enabled = false;
+  const session = await createSession(() => (enabled ? tldrInstructions : ""));
+  try {
+    await session.prompt("before");
+    enabled = true;
+    await session.prompt("during");
+    enabled = false;
+    await session.prompt("after");
+    expect(observedPrompts).toEqual([
+      "stable role prompt",
+      `stable role prompt\n\n<!-- uncached -->\n${tldrInstructions}`,
+      "stable role prompt",
+    ]);
+  } finally {
+    await session.dispose();
+  }
+});

@@ -15,6 +15,7 @@ import {
   QuestionIcon,
   RocketLaunchIcon,
   StopCircleIcon,
+  TextAlignLeftIcon,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import type { WorkspaceMode } from "./agent";
@@ -137,6 +138,12 @@ export function sessionHelpSections(mode: WorkspaceMode, phone: boolean): HelpSe
           icon: RocketLaunchIcon,
           title: "Autopilot",
           body: "With Autopilot on in the header, Helper reviews Kleio's work when a run finishes and sends it back for fixes if needed. It pauses after a few rounds so you can take a look.",
+        },
+        {
+          id: "tldr",
+          icon: TextAlignLeftIcon,
+          title: "TLDR",
+          body: "Turn on TLDR beside Autopilot for shorter replies from the next message. It applies to all Code sessions on this host, including your paired phone. Ask for more detail whenever you need it.",
         },
         model,
       ],
