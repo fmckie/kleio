@@ -2686,6 +2686,31 @@ html:root .app.app-session > .model-panel > header h3 {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+html:root .app.app-session > .model-panel .model-tabs {
+  display: flex;
+  gap: 8px;
+}
+html:root .app.app-session > .model-panel .model-tabs button {
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--kleio-text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+html:root .app.app-session > .model-panel .model-tabs button[aria-selected="true"] {
+  border-color: var(--kleio-lapis);
+  color: var(--kleio-lapis);
+}
+html:root .app.app-session > .model-panel .model-tabs button:disabled {
+  color: var(--kleio-muted);
+  cursor: default;
+}
+html:not(.platform-ios) .app.app-session > .model-panel .model-tabs button:enabled:hover {
+  background: var(--kleio-raised);
+}
 html:root .app.app-session > .model-panel .model-panel-meta {
   flex: 1;
   min-width: 0;
@@ -2715,7 +2740,10 @@ html:root .app.app-session > .model-panel .model-close:focus-visible {
 html:not(.platform-ios) .app.app-session > .model-panel .model-close:hover {
   color: var(--kleio-lapis);
 }
-html:root .app.app-session > .model-panel :is(.model-close, .model-review button):focus-visible {
+html:root
+  .app.app-session
+  > .model-panel
+  :is(.model-close, .model-tabs button, .model-review button):focus-visible {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
 }
@@ -2764,6 +2792,10 @@ html:root .app.app-session > .model-panel .model-list {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-color: var(--kleio-muted) var(--kleio-surface);
+}
+/* Let Helper's list take the space of Kleio's Thinking row so the tabs stay put. */
+html:root .app.app-session > .model-panel .model-list[data-expanded] {
+  height: calc(176px + 82px);
 }
 html:root .app.app-session > .model-panel .model-group h4 {
   margin: 12px 0 6px;
@@ -2938,6 +2970,7 @@ html:root .app.app-session > .model-panel .model-review {
 html:root .app.app-session > .model-panel .model-review-copy {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 html:root .app.app-session > .model-panel .model-review p {
   margin: 4px 0 0;
@@ -2967,13 +3000,13 @@ html:root .app.app-session > .model-panel .model-review button:disabled {
   opacity: 0.6;
   cursor: default;
 }
-html:root .app.app-session > .model-panel > .placeholder-notice {
+html:root .app.app-session > .model-panel .placeholder-notice {
   margin: 10px 16px;
 }
 
 /* ── Transcript column ── the conversation of a Code, Chat or Motion session,
    in the same centred column as the dock: flat bubbles for your messages,
-   replies in Mukta Malar with lapis list markers, and a crimson lead dot
+   replies in the system sans with lapis list markers, and a crimson lead dot
    hanging in the margin so every line of text shares one edge. Blocks and the
    rows between replies are in "Transcript blocks and rows" below, and Helper's
    in "Helper's turns". */
@@ -2984,42 +3017,29 @@ html:root .app.app-session > .transcript-frame > .transcript {
 html:root .app.app-session > .transcript-frame > .transcript:has(> .wake-screen) {
   padding: 4px calc(var(--rail) - var(--scrollbar)) 16px var(--rail);
 }
-/* The empty chat: a strong rain kept clear of the two lines by the mask's
-   middle, a crimson cursor, and the line under the invitation. */
+/* Shade the letters, not a cutout in the rain. */
 html:root .app.app-session .wake-screen {
   flex-direction: column;
   gap: 12px;
 }
 html:root .app.app-session .wake-rain {
   opacity: 0.85;
-  mask-image:
+  --wake-edges:
     linear-gradient(to bottom, transparent, #000 60px, #000 calc(100% - 100px), transparent),
-    radial-gradient(ellipse 70% 80% at 50% 50%, #000 35%, transparent 100%),
-    radial-gradient(ellipse 260px 80px at 50% 50%, transparent 70%, #000 100%);
-  -webkit-mask-image:
-    linear-gradient(to bottom, transparent, #000 60px, #000 calc(100% - 100px), transparent),
-    radial-gradient(ellipse 70% 80% at 50% 50%, #000 35%, transparent 100%),
-    radial-gradient(ellipse 260px 80px at 50% 50%, transparent 70%, #000 100%);
+    radial-gradient(ellipse 70% 80% at 50% 50%, #000 35%, transparent 100%);
+  -webkit-mask-image: var(--wake-edges);
+  mask-image: var(--wake-edges);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
+html:root .app.app-session :is(.wake-text, .wake-sub) {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 1px 5px var(--bg),
+    0 0 12px var(--bg);
+}
 html:root .app.app-session :is(.wake-cursor, .wake-cursor-rest) {
   color: #ed7380;
-}
-html:root .app.app-session .wake-prompts {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
-html:root .app.app-session .wake-prompts .btn {
-  white-space: normal;
-  color: var(--text);
-  background: var(--bg);
-}
-html:root .app.app-session .wake-prompts .btn:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
 }
 html:root .app.app-session .wake-sub {
   position: relative;
@@ -3081,8 +3101,8 @@ html:root .app.app-session > .transcript-frame > .transcript .assistant-msg {
 html:root .app.app-session > .transcript-frame > .transcript .assistant-dot {
   position: absolute;
   left: -20px;
-  /* The row's 4px, then centred on the first line's x-height (0.81em of 15px). */
-  top: calc(4px + 0.81 * 15px - 4.5px);
+  /* Centre the 9px dot on the first line below the row's padding. */
+  top: calc(4px + 15px * 1.7 / 2 - 4.5px);
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -3106,7 +3126,12 @@ html:root
 html:root .app.app-session > .transcript-frame > .transcript .assistant-text {
   color: var(--kleio-text);
 }
-html:root .app.app-session > .transcript-frame > .transcript .assistant-text .markdown,
+html:root .app.app-session > .transcript-frame > .transcript .assistant-text .markdown {
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+}
 html:root .app.app-session > .plan-review > .plan-review-body .markdown {
   font-family: "Mukta Malar", var(--sans);
   font-size: 15px;
@@ -3697,7 +3722,7 @@ html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assista
   -webkit-user-select: none;
   user-select: none;
 }
-/* The name's line is 24.8px, not the prose's 23.25px: half the difference. */
+/* Helper's dot lines up with its name rather than the reply below. */
 html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-dot {
   top: calc(4px + 0.81 * 15px - 4.5px + 0.775px);
 }

@@ -13,12 +13,22 @@ afterEach(cleanup);
 
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 
+function panel(tab: "kleio" | "helper" | null = null, previewLevel?: string | null) {
+  return {
+    tab,
+    panelId: "model-panel",
+    onToggle: vi.fn(),
+    previewLevel,
+  };
+}
+
 function renderFooter(
   thinkingLevel: string | null,
   running = false,
   contextPct = 0,
-  modelPanel?: Parameters<typeof AppFooter>[0]["modelPanel"],
+  modelPanel: Parameters<typeof AppFooter>[0]["modelPanel"] = panel(),
   models: ModelOption[] = [],
+  helperLocked = running,
 ) {
   const state = {
     mode: "code",
@@ -39,10 +49,7 @@ function renderFooter(
       contextPct={contextPct}
       running={running}
       models={models}
-      onSelectModel={vi.fn()}
-      onSelectKenModel={vi.fn()}
-      kenRunning={false}
-      autopilotReviewing={false}
+      helperLocked={helperLocked}
       modelPanel={modelPanel}
     />,
   );
@@ -110,16 +117,8 @@ describe("AppFooter model control", () => {
   const MODELS: ModelOption[] = [
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" },
   ];
-  const panel = (open: boolean, previewLevel?: string | null) => ({
-    open,
-    panelId: "model-panel",
-    onToggle: vi.fn(),
-    triggerRef: { current: null },
-    previewLevel,
-  });
-
-  it("opens the Model panel from the Kleio control, and keeps Helper's picker", () => {
-    const modelPanel = panel(false);
+  it("opens each model tab from its own control instead of a separate dropdown", () => {
+    const modelPanel = panel();
     const { container } = renderFooter("low", false, 0, modelPanel, MODELS);
     const anchors = container.querySelectorAll(".model-anchor");
     const trigger = anchors[0]!.querySelector<HTMLButtonElement>(".model-trigger")!;
@@ -128,13 +127,29 @@ describe("AppFooter model control", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(anchors[0]!.querySelector("select, [aria-haspopup='menu']")).toBeNull();
     fireEvent.click(trigger);
-    expect(modelPanel.onToggle).toHaveBeenCalledTimes(1);
-    expect(anchors[1]!.querySelector(".model-trigger")).toBeNull();
-    expect(anchors[1]!.querySelector("select, [aria-haspopup='menu']")).not.toBeNull();
+    expect(modelPanel.onToggle).toHaveBeenCalledWith("kleio", trigger);
+    const helper = anchors[1]!.querySelector<HTMLButtonElement>(".model-trigger")!;
+    expect(anchors[1]!.querySelector("select, [aria-haspopup='menu']")).toBeNull();
+    fireEvent.click(helper);
+    expect(modelPanel.onToggle).toHaveBeenCalledWith("helper", helper);
+  });
+
+  it("marks only the active tab's trigger as expanded", () => {
+    const { container } = renderFooter("low", false, 0, panel("helper"), MODELS);
+    const triggers = container.querySelectorAll(".model-trigger");
+    expect(triggers[0]!.getAttribute("aria-expanded")).toBe("false");
+    expect(triggers[1]!.getAttribute("aria-controls")).toBe("model-panel");
+  });
+
+  it("locks only Helper during a Helper turn or Autopilot review", () => {
+    const { container } = renderFooter("low", false, 0, panel(), MODELS, true);
+    const triggers = container.querySelectorAll<HTMLButtonElement>(".model-trigger");
+    expect(triggers[0]!.disabled).toBe(false);
+    expect(triggers[1]!.disabled).toBe(true);
   });
 
   it("holds the lower thinking control on the level being tried while the panel is open", () => {
-    const { container } = renderFooter("low", false, 0, panel(true, "high"), MODELS);
+    const { container } = renderFooter("low", false, 0, panel("kleio", "high"), MODELS);
     const button = container.querySelector<HTMLButtonElement>(".thinking-toggle")!;
     expect(button.disabled).toBe(true);
     expect(button.dataset.level).toBe("high");
@@ -146,7 +161,7 @@ describe("AppFooter model control", () => {
   });
 
   it("leaves the lower thinking control cycling when the panel is closed", () => {
-    const { container } = renderFooter("low", false, 0, panel(false, "high"), MODELS);
+    const { container } = renderFooter("low", false, 0, panel(null, "high"), MODELS);
     const button = container.querySelector<HTMLButtonElement>(".thinking-toggle")!;
     expect(button.disabled).toBe(false);
     expect(button.dataset.level).toBe("low");
@@ -160,13 +175,9 @@ describe("AppFooter on the iPhone", () => {
   it("is the desktop's status row: effort bars, the Context button and the Model trigger", () => {
     document.documentElement.classList.add("platform-ios");
     try {
-      const { container } = renderFooter(
-        "high",
-        false,
-        0,
-        { open: false, panelId: "model-panel", onToggle: vi.fn(), triggerRef: { current: null } },
-        [{ id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" }],
-      );
+      const { container } = renderFooter("high", false, 0, panel(), [
+        { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" },
+      ]);
       expect(container.querySelectorAll(".thinking-toggle > .effort-mark > i")).toHaveLength(3);
       expect(container.querySelector(".ctx-button")?.textContent).toBe("Context0%");
       expect(container.querySelector(".ctx-meter-pct")).toBeNull();

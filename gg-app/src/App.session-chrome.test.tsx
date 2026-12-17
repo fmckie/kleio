@@ -185,6 +185,35 @@ describe("the composer's trigger row and More", () => {
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
+  it("opens Helper directly and keeps unconfirmed choices separate across tabs", async () => {
+    const container = await openCode();
+    const trigger = await waitFor(() => {
+      const buttons = container.querySelectorAll<HTMLButtonElement>(
+        ".model-trigger:not(:disabled)",
+      );
+      expect(buttons).toHaveLength(2);
+      return buttons[1]!;
+    });
+    fireEvent.click(trigger);
+    const helper = screen.getByRole("tab", { name: "Helper" });
+    const kleio = screen.getByRole("tab", { name: "Kleio" });
+    expect(helper.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Helper" }).id).toBe(
+      helper.getAttribute("aria-controls"),
+    );
+    fireEvent.click(container.querySelector("[data-model]")!);
+    expect(container.querySelector(".model-use:enabled")).not.toBeNull();
+    fireEvent.keyDown(helper, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(kleio);
+    expect(kleio.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".model-use:disabled")).not.toBeNull();
+    fireEvent.keyDown(kleio, { key: "End" });
+    expect(document.activeElement).toBe(helper);
+    expect(container.querySelector(".model-use:disabled")).not.toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("shows one panel at a time: Model puts More away, and More puts Model away", async () => {
     const container = await openCode();
     const more = screen.getByRole("button", { name: "More" });

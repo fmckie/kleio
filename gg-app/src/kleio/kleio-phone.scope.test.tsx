@@ -876,7 +876,8 @@ describe("on the iPhone, a dialog", () => {
     document.body.innerHTML = `
       <div class="app app-session">
         <div class="plan-review"><div class="plan-review-banner"><div class="plan-logo"></div></div></div>
-        <section class="model-panel"><div class="model-summary"></div><div class="model-helper"></div></section>
+        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div>
+          <span class="model-panel-meta"></span></header><div class="model-summary"></div></section>
         <section class="composer-panel more-panel"><header class="panel-header">
           <span class="panel-esc">esc</span><button class="panel-close"></button></header></section>
       </div>`;
@@ -885,7 +886,8 @@ describe("on the iPhone, a dialog", () => {
     });
     expect(style(".plan-logo", "padding")).toMatchObject({ value: "12px 0" });
     expect(style(".model-summary", "display")).toMatchObject({ value: "none" });
-    expect(style(".model-helper", "min-height")).toMatchObject({ value: "44px" });
+    expect(style(".model-tabs button", "min-height")).toMatchObject({ value: "44px" });
+    expect(style(".model-panel-meta", "display")).toMatchObject({ value: "none" });
     expect(style(".panel-esc", "display")).toMatchObject({ value: "none" });
     expect(style(".panel-close", "margin-left")).toMatchObject({ value: "auto" });
   });
@@ -893,9 +895,11 @@ describe("on the iPhone, a dialog", () => {
   it("gives the Model panel's list the room the keyboard leaves, and only then", () => {
     document.body.innerHTML = `
       <div class="app app-session">
-        <section class="model-panel"><div class="model-helper"></div>
-          <label class="model-search"><input /></label><div class="model-list"></div>
-          <div class="model-thinking"></div><div class="model-review"></div></section>
+        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div></header>
+          <div class="model-choices"><label class="model-search"><input /></label><div class="model-list"></div>
+          <div class="model-thinking"></div><div class="model-review">
+            <div class="model-review-copy"><strong><span>Candidate</span>GPT</strong></div>
+          </div></div></section>
         <div class="footer"></div>
       </div>`;
     expect(style(".model-thinking", "display")?.value).not.toBe("none");
@@ -903,10 +907,12 @@ describe("on the iPhone, a dialog", () => {
     expect(style(".model-list", "flex")).toMatchObject({ value: "0 1 calc(3 * 44px + 2 * 36px)" });
     document.documentElement.classList.add("keyboard-open");
     try {
-      expect(style(".model-helper", "display")).toMatchObject({ value: "none" });
+      expect(style(".model-tabs", "display")?.value).not.toBe("none");
+      expect(style(".model-choices", "flex")).toMatchObject({ value: "1 1 auto" });
       expect(style(".model-thinking", "display")).toMatchObject({ value: "none" });
       expect(style(".footer", "display")).toMatchObject({ value: "none" });
       expect(style(".model-review", "display")?.value).not.toBe("none");
+      expect(style(".model-review-copy strong span", "display")).toMatchObject({ value: "none" });
       expect(style(".model-list", "flex")).toMatchObject({ value: "1 1 auto" });
       expect(style(".model-panel", "flex")).toMatchObject({ value: "1 1 auto" });
     } finally {
@@ -991,9 +997,9 @@ describe("on the iPhone, the Model panel in a session", () => {
         <div class="chat-head"></div>
         <div class="transcript-frame"><div class="transcript"></div></div>
         <div class="liveregion"></div>
-        <section class="model-panel"><header></header><div class="model-helper"></div>
-          <label class="model-search"><input /></label><div class="model-list"></div>
-          <div class="model-thinking"></div><div class="model-review"></div></section>
+        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div></header>
+          <div class="model-choices"><label class="model-search"><input /></label><div class="model-list"></div>
+          <div class="model-thinking"></div><div class="model-review"></div></div></section>
         <div class="footer"></div>
       </div>`;
     const $ = (selector: string): Element => document.querySelector(selector)!;
@@ -1001,7 +1007,7 @@ describe("on the iPhone, the Model panel in a session", () => {
     const HEAD = 65;
     const ROW = 44;
     const list = flexOf($(".model-list")).basis!;
-    const panel = HEAD + 45 + 64 + list + 106 + 82;
+    const panel = HEAD + 64 + list + 106 + 82;
     // 852 less the iPhone 16's safe areas; a full transcript, 4000px of it.
     const [, transcript, , opened] = column(852 - 59 - 34, [
       { el: $(".chat-head"), content: 90 },

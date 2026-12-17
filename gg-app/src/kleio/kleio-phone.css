@@ -465,13 +465,34 @@ html.platform-ios .app.app-session > .model-panel {
   flex-direction: column;
   min-height: 0;
 }
-html.platform-ios .app.app-session > .model-panel > * {
+html.platform-ios .app.app-session > .model-panel > header,
+html.platform-ios .app.app-session > .model-panel .model-choices > * {
   flex: none;
+}
+html.platform-ios .app.app-session > .model-panel .model-choices {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html.platform-ios .app.app-session > .model-panel .model-search,
+html.platform-ios .app.app-session > .model-panel .model-review {
+  gap: 8px;
+}
+html.platform-ios .app.app-session > .model-panel .model-search output {
+  min-width: 0;
+}
+html.platform-ios .app.app-session > .model-panel .model-review button {
+  padding-inline: 8px;
 }
 html.platform-ios .app.app-session > .model-panel .model-list {
   flex: 0 1 calc(3 * 44px + 2 * 36px);
   height: auto;
   min-height: calc(3 * 44px + 36px);
+}
+html.platform-ios .app.app-session > .model-panel .model-list[data-expanded] {
+  flex-basis: calc(3 * 44px + 2 * 36px + 106px);
+  height: auto;
 }
 /* Usage, from the status row's meter: the screen's width, scrolling inside
    when a short screen (the keyboard up) can't hold it. !important: the
@@ -491,7 +512,7 @@ html.platform-ios .usage-popover .usage-close {
 
 /* The status row under the composer: the running tasks, when there are any,
    take a line; the meter, thinking and Kleio's model the next. The Helper's
-   model is in the Model panel (AppFooter.tsx), so that is one line. Every
+   model is in the Model panel, so that is one line. Every
    control is a 36px line, 4px from the next, which its tap area fills. */
 html.platform-ios .app.app-session > .footer {
   flex-wrap: wrap;
@@ -528,10 +549,6 @@ html.platform-ios .app.app-session .wake-text {
     0 0 2px rgb(0 0 0),
     0 1px 4px rgb(0 0 0 / 0.9),
     0 0 18px rgb(12 9 10 / 0.95);
-}
-html.platform-ios .app.app-session .wake-prompts .btn {
-  min-height: 44px;
-  height: auto;
 }
 html.platform-ios .app.app-session .wake-sub {
   color: var(--text);
@@ -620,24 +637,18 @@ html.platform-ios .app.app-session > .plan-review .plan-logo::after {
 html.platform-ios .app.app-session > .model-panel .model-summary {
   display: none;
 }
-/* The Helper's model, which the phone's footer has no room for (AppFooter.tsx). */
-html.platform-ios .app.app-session > .model-panel .model-helper {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--kleio-rule);
+html.platform-ios .app.app-session > .model-panel .model-tabs {
+  margin-right: auto;
 }
-html.platform-ios .app.app-session > .model-panel .model-helper .model-anchor {
+html.platform-ios .app.app-session > .model-panel .model-tabs button {
   min-height: 44px;
 }
-/* Searching, the keyboard takes 336px: the panel keeps its search, the list and
-   Use model, and the status row, Helper and Thinking wait for it to go down. */
+html.platform-ios .app.app-session > .model-panel .model-tabs + .model-panel-meta {
+  display: none;
+}
+/* Keep the tabs, search, list and confirmation in reach above the keyboard. */
 html.platform-ios.keyboard-open .app.app-session:has(> .model-panel) > :is(.footer, .liveregion),
-html.platform-ios.keyboard-open
-  .app.app-session
-  > .model-panel
-  :is(.model-helper, .model-thinking) {
+html.platform-ios.keyboard-open .app.app-session > .model-panel .model-thinking {
   display: none;
 }
 html.platform-ios.keyboard-open .app.app-session > .model-panel {
@@ -662,6 +673,10 @@ html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-co
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-copy strong span {
+  display: none;
 }
 
 /* Plan review: the tray's three buttons, and Send and Cancel under feedback. */

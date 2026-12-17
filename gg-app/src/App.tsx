@@ -188,8 +188,8 @@ import {
   type ChecklistLoad,
   type ChecklistNotice,
 } from "./placeholder/ChecklistView";
-import { AppFooter, HelperModel } from "./AppFooter";
-import { ModelPanel, applyThinkingLevel } from "./ModelPanel";
+import { AppFooter } from "./AppFooter";
+import { ModelPanel, applyThinkingLevel, type ModelTab } from "./ModelPanel";
 import { MorePanel, PanelEntryBar, type MorePanelPhoneTools } from "./MorePanel";
 import { BranchPanel } from "./BranchPanel";
 import { Composer } from "./Composer";
@@ -455,7 +455,7 @@ function App(): React.ReactElement {
   const [thinkingAccumMs, setThinkingAccumMs] = useState(0);
   const [models, setModels] = useState<ModelOption[]>([]);
   // The Model panel, which takes the composer's place while open.
-  const [modelPanelOpen, setModelPanelOpen] = useState(false);
+  const [modelTab, setModelTab] = useState<ModelTab | null>(null);
   const [thinkingPreview, setThinkingPreview] = useState<string | null | undefined>(undefined);
   const modelTriggerRef = useRef<HTMLButtonElement>(null);
   // The More panel, opened from the row inside the bottom of the composer.
@@ -2893,14 +2893,19 @@ function App(): React.ReactElement {
   const firstUserItem = items.find(
     (item): item is Extract<Item, { kind: "user" }> => item.kind === "user" && !item.label,
   );
-  // A run locks the model, so it also puts the panel away.
-  if (running && modelPanelOpen) {
-    setModelPanelOpen(false);
+  const helperLocked = running || kenRunning || autopilotReviewing;
+  const changeModelTab = (tab: ModelTab | null): void => {
+    setModelTab(tab);
     setThinkingPreview(undefined);
+  };
+  if (
+    modelTab &&
+    (running || (modelTab === "helper" && (helperLocked || workspaceMode !== "code")))
+  ) {
+    changeModelTab(null);
   }
   const closeModelPanel = (): void => {
-    setModelPanelOpen(false);
-    setThinkingPreview(undefined);
+    changeModelTab(null);
     modelTriggerRef.current?.focus({ preventScroll: true });
   };
   // More holds only what this session has: the Code checklist, and on the
@@ -2915,8 +2920,7 @@ function App(): React.ReactElement {
   const toggleMorePanel = (): void => {
     if (morePanelOpen) return closeMorePanel();
     // One panel at a time: More takes the Model panel's place.
-    setModelPanelOpen(false);
-    setThinkingPreview(undefined);
+    changeModelTab(null);
     setBranchPanelOpen(false);
     setMorePanelOpen(true);
   };
@@ -2969,8 +2973,7 @@ function App(): React.ReactElement {
   };
   const toggleBranchPanel = (): void => {
     if (branchPanelOpen) return closeBranchPanel();
-    setModelPanelOpen(false);
-    setThinkingPreview(undefined);
+    changeModelTab(null);
     setMorePanelOpen(false);
     setBranchPanelOpen(true);
   };
@@ -3238,14 +3241,6 @@ function App(): React.ReactElement {
                     <WakeScreen
                       chat={workspaceMode === "chat"}
                       motion={workspaceMode === "motion"}
-                      {...(workspaceMode === "chat" &&
-                      !introPending &&
-                      !running &&
-                      input === "" &&
-                      !attachments.length &&
-                      !mentionedPaths.length
-                        ? { onPick: fillComposer }
-                        : {})}
                     />
                   ) : emptyTranscriptStatus(status) ? (
                     <div className="line transcript-reveal" style={{ color: theme.textDim }}>
@@ -3410,7 +3405,7 @@ function App(): React.ReactElement {
           )}
         </div>
 
-        {modelPanelOpen && !running && (
+        {modelTab && !running && (
           <ModelPanel
             id="model-panel"
             models={models}
@@ -3426,16 +3421,16 @@ function App(): React.ReactElement {
             onPreviewThinking={setThinkingPreview}
             onClose={closeModelPanel}
             helper={
-              isPhone() && workspaceMode === "code" ? (
-                <HelperModel
-                  state={state}
-                  models={models}
-                  onSelectKenModel={onSelectKenModel}
-                  running={running}
-                  kenRunning={kenRunning}
-                  autopilotReviewing={autopilotReviewing}
-                />
-              ) : undefined
+              workspaceMode === "code"
+                ? {
+                    active: modelTab === "helper",
+                    model: state?.kenModel ?? state?.model ?? "",
+                    pinned: Boolean(state?.kenModelOverride),
+                    locked: helperLocked,
+                    onTabChange: changeModelTab,
+                    onUseModel: onSelectKenModel,
+                  }
+                : undefined
             }
           />
         )}
@@ -3561,20 +3556,17 @@ function App(): React.ReactElement {
           contextPct={contextPct}
           running={running}
           models={models}
-          onSelectModel={onSelectModel}
-          onSelectKenModel={onSelectKenModel}
-          kenRunning={kenRunning}
-          autopilotReviewing={autopilotReviewing}
+          helperLocked={helperLocked}
           modelPanel={{
-            open: modelPanelOpen,
+            tab: modelTab,
             panelId: "model-panel",
-            onToggle: () => {
-              if (modelPanelOpen) return closeModelPanel();
+            onToggle: (tab, trigger) => {
+              if (modelTab === tab) return closeModelPanel();
+              modelTriggerRef.current = trigger;
               setMorePanelOpen(false);
               setBranchPanelOpen(false);
-              setModelPanelOpen(true);
+              changeModelTab(tab);
             },
-            triggerRef: modelTriggerRef,
             previewLevel: thinkingPreview,
           }}
         />

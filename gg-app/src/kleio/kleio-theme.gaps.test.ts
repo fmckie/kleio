@@ -59,6 +59,17 @@ describe("the desktop's small gaps", () => {
     expect(themeCss).toMatch(/\.effort-mark i \{\n {2}width: 2px;\n {2}background: #94a2c4;\n\}/);
   });
 
+  it("uses the system sans and more line spacing for replies, not plan reviews", () => {
+    const reply = /\.transcript \.assistant-text \.markdown \{[^}]*\}/.exec(themeCss)?.[0] ?? "";
+    expect(reply).toContain("font-family: var(--sans);");
+    expect(reply).toContain("font-size: 15px;");
+    expect(reply).toContain("font-weight: 400;");
+    expect(reply).toContain("line-height: 1.7;");
+    expect(themeCss).toContain(
+      '.plan-review-body .markdown {\n  font-family: "Mukta Malar", var(--sans);',
+    );
+  });
+
   it("ships Mukta Malar in Regular and Bold only: Medium is not a woff2 yet", () => {
     const faces = themeCss.match(/font-family: "Mukta Malar";\n {2}src: [^\n]+/g) ?? [];
     expect(faces.map((face) => /MuktaMalar-(\w+)\.woff2/.exec(face)?.[1])).toEqual([

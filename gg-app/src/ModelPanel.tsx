@@ -46,7 +46,6 @@ export function ModelTrigger({
   open,
   panelId,
   onToggle,
-  buttonRef,
 }: {
   models: readonly ModelOption[];
   currentModel: string;
@@ -54,8 +53,7 @@ export function ModelTrigger({
   title: string;
   open: boolean;
   panelId: string;
-  onToggle: () => void;
-  buttonRef?: React.Ref<HTMLButtonElement>;
+  onToggle: (trigger: HTMLButtonElement) => void;
 }): React.ReactElement {
   const reason = disabled
     ? "Can't switch models while the agent is running — cancel the run or wait for it to finish"
@@ -64,36 +62,28 @@ export function ModelTrigger({
       : null;
   const billing = models.find((model) => model.id === currentModel)?.billing;
   const name = modelDisplayName(models, currentModel);
+  const label = billing?.paid ? `${name} · paid` : name;
   return (
     <span className="model-picker">
       <button
-        ref={buttonRef}
         type="button"
         className="model-button model-trigger"
         disabled={reason !== null}
         title={reason ?? (billing ? `${title} — ${billing.detail}` : title)}
+        aria-label={`${title}: ${label}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={onToggle}
+        onClick={(event) => onToggle(event.currentTarget)}
       >
-        {billing?.paid === true ? `${name} · paid` : name}
+        {label}
       </button>
     </span>
   );
 }
 
-export function ModelPanel({
-  id,
-  models,
-  currentModel,
-  thinkingLevel,
-  thinkingLevels,
-  onUseModel,
-  onApplyThinking,
-  onPreviewThinking,
-  onClose,
-  helper,
-}: {
+export type ModelTab = "kleio" | "helper";
+
+interface ModelPanelProps {
   id: string;
   models: readonly ModelOption[];
   currentModel: string;
@@ -104,16 +94,20 @@ export function ModelPanel({
   /** The level being tried in the panel; undefined when it matches the saved one. */
   onPreviewThinking: (level: string | null | undefined) => void;
   onClose: () => void;
-  /** The phone's Helper model picker, which its footer has no room for. */
-  helper?: React.ReactNode;
-}): React.ReactElement {
-  const [query, setQuery] = useState("");
-  const [candidate, setCandidate] = useState(currentModel);
-  const [pendingLevel, setPendingLevel] = useState<string | null>(thinkingLevel);
-  const [confirmingPaid, setConfirmingPaid] = useState(false);
+  helper?: {
+    active: boolean;
+    locked: boolean;
+    model: string;
+    pinned: boolean;
+    onTabChange: (tab: ModelTab) => void;
+    onUseModel: (modelId: string | null) => void;
+  };
+}
+
+export function ModelPanel(props: ModelPanelProps): React.ReactElement {
+  const { id, helper, onClose } = props;
+  const tab = helper?.active ? "helper" : "kleio";
   const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const useRefButton = useRef<HTMLButtonElement>(null);
 
   // Not on the phone: a focused field raises its keyboard over the list.
   useEffect(() => {
@@ -130,6 +124,95 @@ export function ModelPanel({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  function moveTab(event: React.KeyboardEvent<HTMLDivElement>): void {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+    const last = event.key === "End" || (event.key !== "Home" && tab === "kleio");
+    const next = tabs[last ? tabs.length - 1 : 0];
+    next?.focus();
+    next?.click();
+  }
+
+  return (
+    <section id={id} className="model-panel" aria-label="Model">
+      <header>
+        <h3>Model</h3>
+        {helper && (
+          <div
+            className="model-tabs"
+            role="tablist"
+            aria-label="Choose model for"
+            onKeyDown={moveTab}
+          >
+            {(["kleio", "helper"] as const).map((target) => {
+              const locked = target === "helper" && helper.locked;
+              return (
+                <button
+                  key={target}
+                  type="button"
+                  role="tab"
+                  id={`${id}-${target}`}
+                  aria-controls={`${id}-choices`}
+                  aria-selected={target === tab}
+                  tabIndex={target === tab ? 0 : -1}
+                  disabled={locked}
+                  title={locked ? "Wait for Helper or the Autopilot review to finish" : undefined}
+                  onClick={() => {
+                    if (target !== tab) helper.onTabChange(target);
+                  }}
+                >
+                  {target === "kleio" ? "Kleio" : "Helper"}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <span className="model-panel-meta">From connected Settings providers</span>
+        <span className="model-panel-esc" aria-hidden="true">
+          esc
+        </span>
+        <button type="button" className="model-close" aria-label="Close Model" onClick={onClose}>
+          {"×"}
+        </button>
+      </header>
+      <div
+        className="model-choices"
+        id={`${id}-choices`}
+        role={helper ? "tabpanel" : undefined}
+        aria-labelledby={helper ? `${id}-${tab}` : undefined}
+      >
+        <ModelChoices key={tab} {...props} searchRef={searchRef} />
+      </div>
+    </section>
+  );
+}
+
+function ModelChoices({
+  id,
+  models: available,
+  currentModel: mainModel,
+  thinkingLevel,
+  thinkingLevels,
+  onUseModel,
+  onApplyThinking,
+  onPreviewThinking,
+  onClose,
+  helper: helperTab,
+  searchRef,
+}: ModelPanelProps & { searchRef: React.Ref<HTMLInputElement> }): React.ReactElement {
+  const helper = helperTab?.active ? helperTab : undefined;
+  const models = helper ? available.filter((model) => !model.billing?.paid) : available;
+  const currentModel = helper?.model ?? mainModel;
+  // Following is distinct from pinning the same model Kleio uses today.
+  const currentChoice = helper && !helper.pinned ? null : currentModel;
+  const [query, setQuery] = useState("");
+  const [candidate, setCandidate] = useState(currentChoice);
+  const [pendingLevel, setPendingLevel] = useState<string | null>(thinkingLevel);
+  const [confirmingPaid, setConfirmingPaid] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const useRefButton = useRef<HTMLButtonElement>(null);
 
   const allGroups = groupByProvider(models);
   const needle = query.trim().toLowerCase();
@@ -148,16 +231,17 @@ export function ModelPanel({
     group.models.some((model) => model.id === currentModel),
   );
   const candidateModel = models.find((model) => model.id === candidate);
-  const candidateName = modelDisplayName(models, candidate);
-  const same = candidate === currentModel;
-  const levelChanged = same && pendingLevel !== thinkingLevel;
-  const choices = same ? thinkingChoices(thinkingLevels) : [];
+  const candidateName = candidate === null ? "Follow Kleio" : modelDisplayName(models, candidate);
+  const same = candidate === currentChoice;
+  const following = same && candidate === null;
+  const levelChanged = !helper && same && pendingLevel !== thinkingLevel;
+  const choices = !helper && same ? thinkingChoices(thinkingLevels) : [];
 
-  function stage(modelId: string): void {
+  function stage(modelId: string | null): void {
     setCandidate(modelId);
     setConfirmingPaid(false);
     // Another model's levels are not known until it is in use.
-    if (modelId !== currentModel && pendingLevel !== thinkingLevel) {
+    if (!helper && modelId !== currentModel && pendingLevel !== thinkingLevel) {
       setPendingLevel(thinkingLevel);
       onPreviewThinking(undefined);
     }
@@ -175,6 +259,13 @@ export function ModelPanel({
       onClose();
       return;
     }
+    if (helper) {
+      if (helper.locked || (candidate !== null && !candidateModel)) return;
+      helper.onUseModel(candidate);
+      onClose();
+      return;
+    }
+    if (candidate === null) return;
     // A model that spends real money still asks first, Cancel by default.
     if (candidateModel?.billing?.paid === true) {
       setConfirmingPaid(true);
@@ -203,17 +294,7 @@ export function ModelPanel({
   }
 
   return (
-    <section id={id} className="model-panel" aria-label="Model">
-      <header>
-        <h3>Model</h3>
-        <span className="model-panel-meta">From connected Settings providers</span>
-        <span className="model-panel-esc" aria-hidden="true">
-          esc
-        </span>
-        <button type="button" className="model-close" aria-label="Close Model" onClick={onClose}>
-          {"×"}
-        </button>
-      </header>
+    <>
       <div className="model-summary">
         <strong>
           {currentGroup
@@ -222,7 +303,6 @@ export function ModelPanel({
         </strong>
         <small>{`${allGroups.length} ${allGroups.length === 1 ? "provider" : "providers"}`}</small>
       </div>
-      {helper && <div className="model-helper">{helper}</div>}
       <label className="model-search">
         Search
         <input
@@ -242,10 +322,23 @@ export function ModelPanel({
       <div
         ref={listRef}
         className="model-list"
+        data-expanded={helper && thinkingLevels.length > 0 ? "" : undefined}
         role="group"
         aria-label="Available models"
         onKeyDown={moveRowFocus}
       >
+        {helper && !needle && (
+          <button
+            type="button"
+            className="model-option"
+            aria-pressed={candidate === null}
+            disabled={helper.locked}
+            onClick={() => stage(null)}
+          >
+            <span>Follow Kleio</span>
+            <small>{helper.pinned ? "" : "✓ Current"}</small>
+          </button>
+        )}
         {groups.map((group) => (
           <div key={group.key} className="model-group">
             <h4>{`${group.label} · ${group.models.length}`}</h4>
@@ -253,7 +346,7 @@ export function ModelPanel({
               // A local model that can't call tools can't run the agent.
               const toolless = model.supportsTools === false;
               const meta = [
-                model.id === currentModel ? "✓ Current" : "",
+                model.id === currentChoice ? "✓ Current" : "",
                 toolless ? "No tool calling" : "",
                 model.billing?.label ?? "",
               ]
@@ -266,7 +359,7 @@ export function ModelPanel({
                   className="model-option"
                   data-model={model.id}
                   aria-pressed={model.id === candidate}
-                  disabled={toolless}
+                  disabled={toolless || helper?.locked}
                   title={
                     toolless
                       ? `${model.name} has no tool calling, so it can't run the agent`
@@ -315,6 +408,7 @@ export function ModelPanel({
           </div>
         </div>
       ) : (
+        !helper &&
         !same &&
         candidateModel?.supportsThinking !== false && (
           <div className="model-thinking">
@@ -334,7 +428,7 @@ export function ModelPanel({
               : undefined
           }
           onConfirm={() => {
-            onUseModel(candidate, { confirmPaid: true });
+            onUseModel(candidateModel.id, { confirmPaid: true });
             onClose();
           }}
           onCancel={() => {
@@ -345,7 +439,10 @@ export function ModelPanel({
       ) : (
         <div className="model-review">
           <div className="model-review-copy" aria-live="polite">
-            <strong>{`${same ? "Current" : "Candidate"} · ${candidateName}`}</strong>
+            <strong>
+              <span>{following ? "Following Kleio" : same ? "Current" : "Candidate"} · </span>
+              {following ? currentName : candidateName}
+            </strong>
             {/* Only a note the app holds for this model; none means no claim. */}
             {candidateModel?.billing && <p>{candidateModel.billing.detail}</p>}
           </div>
@@ -356,13 +453,13 @@ export function ModelPanel({
             ref={useRefButton}
             type="button"
             className="model-use"
-            disabled={same && !levelChanged}
+            disabled={helper?.locked || (same && !levelChanged)}
             onClick={confirm}
           >
-            {levelChanged ? "Apply thinking" : "Use model"}
+            {helper ? "Use for Helper" : levelChanged ? "Apply thinking" : "Use model"}
           </button>
         </div>
       )}
-    </section>
+    </>
   );
 }

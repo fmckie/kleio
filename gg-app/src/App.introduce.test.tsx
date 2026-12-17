@@ -210,7 +210,7 @@ describe("Start chatting from Setup", () => {
   it("selects the requested local model in the new workspace before prompting", async () => {
     const { selects, sends, switches } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Use local model" }));
-    await screen.findByRole("button", { name: "Help me plan my week" });
+    await screen.findByText("A new conversation in this project.");
     expect(switches).toHaveBeenCalledExactlyOnceWith({
       model: "local/ollama/test",
       confirmPaid: false,
@@ -223,15 +223,17 @@ describe("Start chatting from Setup", () => {
     const button = await screen.findByRole("button", { name: "Start chatting" });
     fireEvent.click(button);
     fireEvent.click(button);
-    const prompt = await screen.findByRole("button", { name: "Help me plan my week" });
+    await screen.findByText("A new conversation in this project.");
+    expect(screen.queryByRole("button", { name: "Help me plan my week" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Explain what I can do with Kleio" })).toBeNull();
     expect(selects).toHaveBeenCalledExactlyOnceWith({
       mode: "chat",
       chatAgent: "general",
       cwd: ROOT,
       sessionPath: null,
     });
-    fireEvent.click(prompt);
-    const field = await screen.findByDisplayValue("Help me plan my week");
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox");
+    expect(field.value).toBe("");
     fireEvent.change(field, { target: { value: "My draft" } });
     expect(screen.queryByRole("button", { name: "Help me plan my week" })).toBeNull();
     expect(screen.getByDisplayValue("My draft")).toBeTruthy();
