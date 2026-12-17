@@ -5913,3 +5913,28 @@ html:root .app.app-session .chat-head-session {
 .kleio-where-step[aria-current="step"] {
   color: var(--text);
 }
+
+html:root .app.app-session .chat-head .tldr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 12px;
+  background: none;
+  color: var(--kleio-muted);
+  border: none;
+  cursor: pointer;
+}
+html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="false"] svg {
+  visibility: hidden;
+}
+html:not(.platform-ios) .app.app-session .chat-head .tldr-toggle:hover,
+html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] {
+  color: var(--kleio-ink);
+}
+html:root .app.app-session .chat-head .tldr-toggle:focus-visible {
+  outline: 2px solid var(--kleio-lapis);
+  outline-offset: 1px;
+}

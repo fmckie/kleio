@@ -14,6 +14,7 @@ describe("SessionHelp", () => {
     render(<SessionHelp mode="code" phone={false} onClose={() => {}} />);
     expect(screen.getByText("Ask Helper")).toBeTruthy();
     expect(screen.getByText("Autopilot")).toBeTruthy();
+    expect(screen.getByText("TLDR")).toBeTruthy();
     expect(screen.getByText("Plans")).toBeTruthy();
   });
 
@@ -21,6 +22,7 @@ describe("SessionHelp", () => {
     render(<SessionHelp mode="chat" phone={false} onClose={() => {}} />);
     expect(screen.queryByText("Ask Helper")).toBeNull();
     expect(screen.queryByText("Autopilot")).toBeNull();
+    expect(screen.queryByText("TLDR")).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
     expect(screen.getByText("Brain")).toBeTruthy();
   });
@@ -35,6 +37,7 @@ describe("SessionHelp", () => {
     const dialog = screen.getByRole("dialog", { name: "How this screen works" });
     expect(dialog.classList.contains("session-help")).toBe(true);
     expect(dialog.classList.contains("session-help-sheet")).toBe(false);
+    expect(screen.getByText(/all Code sessions on this host/)).toBeTruthy();
     expect(dialog.querySelector("details")).toBeNull();
     expect(
       dialog.querySelectorAll(".session-help-grid > .session-help-row").length,

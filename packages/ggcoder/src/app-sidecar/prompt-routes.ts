@@ -345,6 +345,30 @@ export function handlePromptRoutes(
     return true;
   }
 
+  if (method === "POST" && url === "/tldr" && ctx.tldr) {
+    const preference = ctx.tldr;
+    void readBody(req, res).then(async (raw) => {
+      if (raw === null) return;
+      let enabled: unknown;
+      try {
+        enabled = JSON.parse(raw)?.enabled;
+      } catch {
+        enabled = undefined;
+      }
+      if (typeof enabled !== "boolean") {
+        json(res, 400, { error: "enabled must be a boolean" });
+        return;
+      }
+      try {
+        await preference.set(enabled);
+        json(res, 200, { tldr: preference.enabled });
+      } catch {
+        json(res, 500, { error: "Couldn't save TLDR. Check app settings and try again." });
+      }
+    });
+    return true;
+  }
+
   if (method === "POST" && url === "/autopilot") {
     if (ctx.mode !== "code") {
       json(res, 404, {

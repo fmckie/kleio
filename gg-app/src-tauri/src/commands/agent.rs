@@ -1006,6 +1006,24 @@ pub(crate) async fn agent_autopilot_set(
     sidecar_json(res).await
 }
 
+#[tauri::command]
+pub(crate) async fn agent_tldr_set(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    enabled: bool,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/tldr", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({ "enabled": enabled }))
+        .send_for(&gg_sid)
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
 /// Proxy: list workflow (prompt-template) slash commands.
 #[tauri::command]
 pub(crate) async fn agent_commands(

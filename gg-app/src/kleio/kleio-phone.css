@@ -2224,3 +2224,22 @@ html.platform-ios
   :is(button, summary, .ab-link, .settings-link) {
   min-width: 44px;
 }
+
+html.platform-ios .app.app-session .chat-head .tldr-toggle::after {
+  content: none;
+}
+html.platform-ios .app.app-session .chat-head .tldr-toggle {
+  height: 44px;
+  margin-block: -4px;
+}
+html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) {
+  column-gap: 5px;
+  padding-inline: 8px;
+}
+html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-name {
+  display: none;
+}
+html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-level {
+  border: none;
+  padding: 0;
+}

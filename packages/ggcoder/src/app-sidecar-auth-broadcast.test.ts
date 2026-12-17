@@ -1143,3 +1143,21 @@ describe("a run started right at boot", () => {
     }
   }, 90_000);
 });
+
+it("validates and shares TLDR across Code windows, including reconnects", async () => {
+  const session = await createSession();
+  const other = await createSession();
+  const stream = await openEventStream(other);
+  expect((await request("GET", "/state", { session })).json.tldr).toBe(false);
+  expect((await request("POST", "/tldr", { session, body: { enabled: "false" } })).status).toBe(
+    400,
+  );
+  expect((await request("POST", "/tldr", { session, body: { enabled: true } })).json).toEqual({
+    tldr: true,
+  });
+  await waitFor(() => stream.frames.some((f) => f.type === "tldr" && f.data?.tldr === true));
+  expect((await request("GET", "/state", { session: other })).json.tldr).toBe(true);
+  const chat = (await request("POST", "/session", { body: { mode: "chat", cwd: tmpProject } })).json
+    .sessionId as string;
+  expect((await request("GET", "/state", { session: chat })).json).not.toHaveProperty("tldr");
+});

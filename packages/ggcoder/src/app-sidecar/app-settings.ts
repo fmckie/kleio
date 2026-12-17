@@ -43,6 +43,7 @@ interface ProjectModelPrefs {
 }
 
 interface AppSettings {
+  tldr?: boolean;
   /** Folder new projects are created inside. Defaults to ~/gg-projects. */
   projectsRoot: string;
   /** Model + thinking prefs keyed by normalized project cwd. A window restores
@@ -83,10 +84,11 @@ function projectModelKey(cwd: string): string {
   return path.resolve(cwd);
 }
 
-export async function loadAppSettings(): Promise<AppSettings> {
+export async function loadAppSettings(forUpdate = false): Promise<AppSettings> {
   try {
     const parsed = JSON.parse(await fs.readFile(appSettingsFile(), "utf-8")) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      if (forUpdate) throw new Error("Invalid app settings");
       return { projectsRoot: defaultProjectsRoot() };
     }
     const raw = parsed as Partial<AppSettings>;
@@ -110,7 +112,8 @@ export async function loadAppSettings(): Promise<AppSettings> {
       projectRoots: stringArray(raw.projectRoots),
       hiddenProjects: stringArray(raw.hiddenProjects),
     };
-  } catch {
+  } catch (error) {
+    if (forUpdate && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return { projectsRoot: defaultProjectsRoot() };
   }
 }
@@ -130,7 +133,7 @@ export async function updateAppSettings<T = void>(
 ): Promise<T> {
   await fs.mkdir(path.dirname(appSettingsFile()), { recursive: true });
   return withFileLock(appSettingsFile(), async () => {
-    const s = await loadAppSettings();
+    const s = await loadAppSettings(true);
     const result = await mutate(s);
     await saveAppSettings(s);
     return result;
@@ -231,4 +234,23 @@ export async function persistThinkingLevel(
 /** Validate a project folder name: lowercase letters, digits, dashes only. */
 export function isValidProjectName(name: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+}
+
+export const tldrInstructions =
+  "TLDR is on. Lead with the outcome in one line, then at most three short bullets with essentials. Include failed checks and caveats. Skip logs and file lists. Explicit requests for detail, required formats, plans and safety warnings take priority.";
+
+export async function createTldrPreference(broadcast: (type: string, data: unknown) => void) {
+  let enabled = (await loadAppSettings()).tldr === true;
+  return {
+    get enabled() {
+      return enabled;
+    },
+    async set(next: boolean) {
+      await updateAppSettings((settings) => {
+        settings.tldr = next;
+      });
+      enabled = next;
+      broadcast("tldr", { tldr: next });
+    },
+  };
 }

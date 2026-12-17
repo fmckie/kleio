@@ -221,6 +221,7 @@ export interface AgentState {
   /** Autopilot (auto-review) toggle for this window's project. Per-window,
    *  persisted server-side; absent on frames from older sidecars. */
   autopilot?: boolean;
+  tldr?: boolean;
   /** Provider of the model Ken (mentor + autopilot) uses next turn. */
   kenProvider?: string;
   /** The model Ken uses next turn — his pin when set, else GG Coder's model.
@@ -927,6 +928,12 @@ export async function cancelKen(): Promise<void> {
   } catch (e) {
     await logError(`agent_ken_cancel failed: ${String(e)}`);
   }
+}
+
+export async function setTldr(enabled: boolean): Promise<boolean> {
+  const result = await invoke<{ tldr: boolean }>("agent_tldr_set", { enabled });
+  if (typeof result?.tldr !== "boolean") throw new Error("TLDR unavailable");
+  return result.tldr;
 }
 
 /** Toggle autopilot (auto-review) for this window's project. Persisted

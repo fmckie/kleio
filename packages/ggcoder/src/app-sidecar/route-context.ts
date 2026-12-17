@@ -39,6 +39,7 @@ export interface SessionRouteContext {
   chatAgent: "general" | "therapist" | "research";
   running: boolean;
   readonly runLifecycle: RunLifecycle;
+  readonly tldr?: { readonly enabled: boolean; set(enabled: boolean): Promise<void> };
   autopilot: boolean;
   readonly asks: AskUserBridge;
   readonly kenStatePayload: () => ReturnType<typeof effectiveKenModel>;

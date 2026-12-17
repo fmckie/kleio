@@ -146,6 +146,8 @@ import {
   loadAppSettings,
   saveProjectModelPrefs,
   loadAutopilot,
+  createTldrPreference,
+  tldrInstructions,
   loadKenModelPref,
 } from "./app-sidecar/app-settings.js";
 import { KEN_ALLOWED_TOOLS } from "./app-sidecar/ken-context.js";
@@ -312,6 +314,8 @@ async function main(): Promise<void> {
   const broadcastAll = (type: string, data: unknown): void => {
     for (const ctx of sessions.values()) ctx.broadcast(type, data);
   };
+
+  const tldr = await createTldrPreference(broadcastAll);
 
   const sessionIdsAt = (cwd: string): string[] => {
     const target = path.resolve(cwd);
@@ -546,6 +550,7 @@ async function main(): Promise<void> {
               memoryStore,
               jiwaStore,
               broadcastAll,
+              tldr,
               signIns,
               dictation,
               sessionIdsAt,
@@ -742,6 +747,7 @@ async function createSession(
     progress: ProgressManager;
     memoryStore: MemoryStore;
     jiwaStore: JiwaStore;
+    tldr?: SessionRouteContext["tldr"];
     /** Fan one frame out to EVERY window, not just this session's. */
     broadcastAll: (type: string, data: unknown) => void;
     /**
@@ -1164,6 +1170,7 @@ async function createSession(
     session = new AgentSession({
       ...baseSessionOptions,
       additionalTools: [askUserTool],
+      getSystemPromptTail: () => (deps.tldr?.enabled ? tldrInstructions : ""),
       // A run must not end mid-plan with nothing submitted: nobody could review it.
       planSubmissionGate: true,
       // Plan mode belongs only to the coding agent.
@@ -2641,6 +2648,7 @@ async function createSession(
   let historyImages = new Map<string, { data: string; mediaType: string }>();
 
   const routeCtx: SessionRouteContext = {
+    tldr: mode === "code" && !goal ? deps.tldr : undefined,
     get session() {
       return session;
     },

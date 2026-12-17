@@ -47,6 +47,9 @@ function open(
         return 12345;
       case "agent_state":
         return state;
+      case "agent_tldr_set":
+        if (state.tldr) throw new Error("write failed");
+        return { tldr: true };
       case "agent_models":
         return { models: [{ id: STATE.model, provider: STATE.provider }] };
       case "agent_commands":
@@ -77,6 +80,7 @@ describe("session chrome scope", () => {
     const back = await screen.findByRole("button", { name: "Back to this project's sessions" });
     expect(root(container).classList.contains("app-session")).toBe(true);
 
+    expect(screen.queryByRole("button", { name: "TLDR" })).toBeNull();
     fireEvent.click(back);
     await waitFor(() => expect(container.querySelector(".chat-head")).toBeNull());
     expect(root(container).classList.contains("app-session")).toBe(false);
@@ -257,4 +261,12 @@ describe("the empty chat and the idle line", () => {
     expect(idleLine(container)).toBeTruthy();
     expect(idleLine(container)).not.toBe("Ready for your next message");
   });
+});
+
+it.each([true, false])("updates TLDR only if saved (initial %s)", async (tldr) => {
+  open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], { ...STATE, tldr });
+  const button = await screen.findByRole("button", { name: "TLDR", pressed: tldr });
+  fireEvent.click(button);
+  if (tldr) await screen.findByText(/Couldn't save TLDR/, { selector: ".toast-msg" });
+  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
 });
