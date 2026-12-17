@@ -80,6 +80,7 @@ beforeEach(async () => {
       },
       anthropic: { accessToken: "t", refreshToken: "t", expiresAt: Date.now() + 3_600_000 },
       openai: { accessToken: "t", refreshToken: "t", expiresAt: Date.now() + 3_600_000 },
+      huggingface: { accessToken: "t", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
       moonshot: { accessToken: "t", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
     }),
   );
@@ -95,11 +96,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function createSession() {
+async function createSession(model = "gpt-6.1-sol") {
   const { AgentSession } = await import("./agent-session.js");
   const session = new AgentSession({
     provider: "openai",
-    model: "gpt-6.1-sol",
+    model,
     // Repo cwd so the bundled agent definitions register spawn_agent — the
     // Sol/Ultra orchestration block only renders when that tool exists, and it
     // is the model-dependent prompt content this test is about.
@@ -127,6 +128,49 @@ function cachedPrefix(content: string): string {
 }
 
 describe("AgentSession model switch", () => {
+  async function login(plan: string) {
+    const claims = { "https://api.openai.com/auth": { chatgpt_plan_type: plan } };
+    await new AuthStorage(path.join(tempHome, ".gg", "auth.json")).setCredentials("openai", {
+      accessToken: `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`,
+      accountId: "offline",
+      refreshToken: "offline",
+      expiresAt: Date.now() + 3_600_000,
+    });
+  }
+
+  it("uses the login's Astra cap at initialization and after a login change", async () => {
+    await login("plus");
+    const session = await createSession("gpt-6.3-astra");
+    try {
+      expect(session.getSupportedThinkingLevels()).toEqual(["low", "medium"]);
+      expect(["low", "medium"]).toContain(session.getThinkingLevel());
+      await login("pro");
+      await session.switchModel("openai", "gpt-6.2-sol");
+      session.setThinkingLevel("ultra");
+      expect(session.getThinkingLevel()).toBe("ultra");
+      await login("plus");
+      await session.switchModel("openai", "gpt-6.3-astra-fast");
+      expect(["low", "medium"]).toContain(session.getThinkingLevel());
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("refuses incompatible model switches before changing the conversation", async () => {
+    const session = await createSession();
+    try {
+      await login("free");
+      const before = [...session.getMessages()];
+      await expect(session.switchModel("", "gpt-6.3-astra")).rejects.toThrow(/free ChatGPT/);
+      await expect(session.switchModel("openai", "gpt-6.2-sol")).rejects.toThrow(/free ChatGPT/);
+      await expect(session.switchModel("moonshot", "kimi-for-coding")).rejects.toThrow(/Sign in/);
+      expect(session.getState().model).toBe("gpt-6.1-sol");
+      expect(session.getMessages()).toEqual(before);
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("enhances with the active model and its settings after switching providers", async () => {
     const session = await createSession();
     try {
@@ -161,14 +205,14 @@ describe("AgentSession model switch", () => {
   }, 30_000);
 
   it("never asks for more output than the window leaves above the compaction trigger", async () => {
-    // Kimi K2.7 Code's output ceiling equals its whole 262,144 window, so
+    // Coder Next's output ceiling exceeds the space left in its 262,144 window, so
     // sending it as max_tokens left no room for any prompt.
     const session = await createSession();
     try {
-      await session.switchModel("moonshot", "kimi-k2.7-code");
+      await session.switchModel("huggingface", "Qwen/Qwen3-Coder-Next");
       await session.enhancePrompt("fix bug");
       const request = vi.mocked(stream).mock.lastCall![0];
-      expect(getModel("kimi-k2.7-code")?.maxOutputTokens).toBe(262_144);
+      expect(getModel("Qwen/Qwen3-Coder-Next")?.maxOutputTokens).toBe(235_929);
       // 262,144 window − 222,823 trigger (0.85 × 262,144).
       expect(request.maxTokens).toBe(39_321);
     } finally {
@@ -178,16 +222,16 @@ describe("AgentSession model switch", () => {
 
   it("caps output against the model's total window, not the Codex route's input budget", () => {
     const threshold = 0.85;
-    // Kimi K2.7 Code: its 262,144 ceiling would fill the whole window.
+    // Coder Next: a custom output limit could fill its entire window.
     expect(
       outputCapForRequest({
-        provider: "moonshot",
-        model: "kimi-k2.7-code",
+        provider: "huggingface",
+        model: "Qwen/Qwen3-Coder-Next",
         maxTokens: 262_144,
         threshold,
       }),
     ).toBe(39_321);
-    // GPT-6 on the ChatGPT/Codex route: 272K is an input budget, so the 128K
+    // GPT-6 on the ChatGPT/Codex route: 500K is an input budget, so the 128K
     // output stays (the total window is 1.05M).
     expect(
       outputCapForRequest({

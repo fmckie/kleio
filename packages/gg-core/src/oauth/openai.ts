@@ -100,6 +100,30 @@ function decodeJwt(token: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * The ChatGPT plan from the access token's auth claim (`chatgpt_plan_type`), or
+ * undefined when the token is not a readable JWT. Only the plan name is read;
+ * nothing from the token is logged or returned.
+ */
+export function chatgptPlan(token: string): string | undefined {
+  const payload = token.split(".")[1];
+  if (!payload) return undefined;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+    const auth = claims["https://api.openai.com/auth"];
+    if (auth && typeof auth === "object" && "chatgpt_plan_type" in auth) {
+      const plan = (auth as { chatgpt_plan_type?: unknown }).chatgpt_plan_type;
+      return typeof plan === "string" ? plan : undefined;
+    }
+  } catch {
+    // Not a JWT we can read; fall through to the generic message.
+  }
+  return undefined;
+}
+
 function getAccountId(accessToken: string): string | null {
   const payload = decodeJwt(accessToken);
   const auth = payload?.[JWT_CLAIM_PATH] as { chatgpt_account_id?: string } | undefined;

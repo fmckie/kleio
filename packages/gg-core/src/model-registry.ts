@@ -18,6 +18,7 @@ export interface ModelInfo {
   codexContextWindow?: number;
   maxOutputTokens: number;
   supportsThinking: boolean;
+  requiresThinking?: boolean;
   /**
    * Vendor-declared default reasoning level (Codex models.json
    * `default_reasoning_level`). When present, fresh sessions start here rather
@@ -41,21 +42,7 @@ export interface ModelInfo {
    */
   maxVideoBytes?: number;
   costTier: "low" | "medium" | "high";
-  /**
-   * The top reasoning tier this model genuinely uses. Used when thinking is
-   * enabled to pick the strongest setting per model:
-   *   - OpenAI GPT-6 Astra / GPT-6.1 Sol: `ultra` (Codex orchestration preset above `max`)
-   *   - OpenAI GPT-6 Luna: `max`
-   *   - OpenAI Pro/Codex/old: clamped to what the model accepts
-   *   - Claude Fable 5.2 / Mythos 5, Opus 5.5, Sonnet 5.5 and Haiku 5.5:
-   *     `max` (the Fable / Mythos line uses always-on adaptive thinking,
-   *     low→max)
-   *   - Kimi K3: `max` (always-on reasoning; currently the only API effort)
-   *   - xAI Grok 4.6: `xhigh` (new top rung; 4.5 caps at `high`)
-   *   - GLM / Kimi K2.x / Xiaomi / MiniMax / Qwen: `high` — binary-thinking
-   *     providers ignore the level on the wire, so the value is cosmetic
-   *   - DeepSeek V4: `xhigh` (DeepSeek maps `xhigh` → its internal `max`)
-   */
+  // Highest supported effort, including client-side orchestration presets.
   maxThinkingLevel: ThinkingLevel;
   /**
    * Ordered preference of auth-storage keys this model resolves credentials
@@ -119,13 +106,44 @@ const XIAOMI_ULTRASPEED_BILLING: ModelBilling = {
   standardModel: "mimo-v2.6-pro",
 };
 
-/** Codex Fast mode: plan limits at 2.5x (purchased credits at 2x). */
-const CODEX_FAST_BILLING: ModelBilling = {
-  label: "2.5x plan usage",
-  detail:
-    "Codex Fast mode uses your ChatGPT plan limits at 2.5x the standard rate (purchased credits at 2x).",
-  paid: false,
-};
+function codexModels(
+  id: string,
+  name: string,
+  codexContextWindow: number,
+  costTier: ModelInfo["costTier"],
+  planRate: 2 | 2.5,
+): ModelInfo[] {
+  const base: ModelInfo = {
+    id,
+    name,
+    provider: "openai",
+    contextWindow: 1_050_000,
+    codexContextWindow,
+    maxOutputTokens: 128_000,
+    ...(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(id)
+      ? { requiresThinking: true }
+      : {}),
+    supportsThinking: true,
+    supportsImages: true,
+    supportsVideo: false,
+    costTier,
+    defaultThinkingLevel: id === "gpt-6-luna" ? "medium" : "low",
+    maxThinkingLevel: id === "gpt-6-luna" ? "max" : "ultra",
+  };
+  return [
+    base,
+    {
+      ...base,
+      id: `${id}-fast`,
+      name: `${name} Fast`,
+      billing: {
+        label: `${planRate}x plan usage`,
+        detail: `Codex Fast mode uses your ChatGPT plan limits at ${planRate}x the standard rate (purchased credits at 2x).`,
+        paid: false,
+      },
+    },
+  ];
+}
 
 // Provider display order — mirrors `PROVIDERS` in ui/login.tsx so the
 // /model selector and login selector sort models identically.
@@ -262,129 +280,13 @@ export const MODELS: ModelInfo[] = [
     maxThinkingLevel: "max",
   },
   // ── OpenAI (Codex) ─────────────────────────────────────
-  {
-    // GPT-6 Astra — "Our most capable model for complex, demanding work."
-    // (Codex catalog priority 2, listed for every ChatGPT plan, requires a
-    // Codex client >= 0.153.0 — see CODEX_CLIENT_VERSION). Same split as 5.6:
-    // 1.05M on the public Responses API, 272K on the ChatGPT OAuth route
-    // (openai/codex models.json, `gpt-6-astra`). Reasoning ladder low → medium
-    // → high → xhigh → max → ultra; `ultra` is the Codex orchestration preset
-    // (multi_agent v2) and is Codex-only — the public API tops out at `max`.
-    // Note: through a plain API key OpenAI requires the Responses API for tool
-    // calling on Astra, so the Chat Completions path is text-only; the OAuth
-    // Codex route is the supported way to use it as an agent.
-    id: "gpt-6-astra",
-    name: "GPT-6 Astra",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "low",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "high",
-    maxThinkingLevel: "ultra",
-  },
-  {
-    // Codex Fast mode for Astra (catalog `service_tiers: priority`, "2x speed,
-    // increased usage"). gg-ai's `stream()` sends it as `gpt-6-astra` +
-    // `service_tier: "priority"`, exactly what the Codex CLI sends. On a
-    // ChatGPT plan it draws included limits at 2.5x the standard rate.
-    id: "gpt-6-astra-fast",
-    name: "GPT-6 Astra Fast",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "low",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "high",
-    maxThinkingLevel: "ultra",
-    billing: CODEX_FAST_BILLING,
-  },
-  // GPT-6 Sol + Luna — released 2026-09-22 below Astra, replacing the whole
-  // GPT-5.6 family (Sol/Terra/Luna; there is no GPT-6 Terra — OpenAI's Codex
-  // catalog upgrades 5.6 Terra to 6 Sol). GPT-6.1 Sol (2026-09-29) then replaced
-  // GPT-6 Sol. Same window split as Astra: 1.05M on the public Responses API,
-  // 272K on the Codex route; 128K output, text+image input, freeform
-  // apply_patch, responses-lite transport. The GPT-5.6 ids and `gpt-6-sol` are
-  // retired — a saved session on one falls back to the provider default on
-  // next start.
-  {
-    // GPT-6.1 Sol — "Latest workhorse model for coding and everyday work."
-    // (Codex priority 1, default low). The catalog says Codex client >= 0.153.0,
-    // but the ChatGPT backend only serves it from 0.159.0 (see
-    // CODEX_CLIENT_VERSION). $2/$10 MTok, cached input $0.10. Ladder low →
-    // medium → high → xhigh → max → ultra; ultra is the Codex orchestration
-    // preset (xhigh effort on the wire + proactive local subagent delegation).
-    id: "gpt-6.1-sol",
-    name: "GPT-6.1 Sol",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "low",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "medium",
-    maxThinkingLevel: "ultra",
-  },
-  {
-    // Codex Fast mode for 6.1 Sol ("2x speed, increased usage") — see
-    // `gpt-6-astra-fast` for the wire mapping and billing.
-    id: "gpt-6.1-sol-fast",
-    name: "GPT-6.1 Sol Fast",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "low",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "medium",
-    maxThinkingLevel: "ultra",
-    billing: CODEX_FAST_BILLING,
-  },
-  {
-    // Luna — "Fast and affordable model for easier tasks." (Codex priority 4,
-    // default medium, needs a Codex client >= 0.155.0). $0.10/$0.50 MTok.
-    // Reasoning tops out at `max`.
-    id: "gpt-6-luna",
-    name: "GPT-6 Luna",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "medium",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "low",
-    maxThinkingLevel: "max",
-  },
-  {
-    // Codex Fast mode for Luna ("1.5x speed") — see `gpt-6-astra-fast` for the
-    // wire mapping and billing. Listed after Luna so compaction summaries
-    // (first `low` OpenAI model) stay on standard-speed Luna.
-    id: "gpt-6-luna-fast",
-    name: "GPT-6 Luna Fast",
-    provider: "openai",
-    contextWindow: 1_050_000,
-    codexContextWindow: 272_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    defaultThinkingLevel: "medium",
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "low",
-    maxThinkingLevel: "max",
-    billing: CODEX_FAST_BILLING,
-  },
+  // Codex product windows and Fast plan multipliers differ from the public API.
+  ...codexModels("gpt-6.3-astra", "GPT-6.3 Astra", 272_000, "high", 2),
+  ...codexModels("gpt-6.2-sol", "GPT-6.2 Sol", 500_000, "medium", 2),
+  ...codexModels("gpt-6.1-terra", "GPT-6.1 Terra", 500_000, "medium", 2.5),
+  ...codexModels("gpt-6-astra", "GPT-6 Astra", 272_000, "high", 2.5),
+  ...codexModels("gpt-6.1-sol", "GPT-6.1 Sol", 500_000, "medium", 2.5),
+  ...codexModels("gpt-6-luna", "GPT-6 Luna", 272_000, "low", 2.5),
   // ── Sakana (Fugu) ──────────────────────────────────────
   // Sakana Fugu is a multi-agent system surfaced as a standard LLM via the
   // OpenAI-compatible Sakana API (https://api.sakana.ai/v1). All three take
@@ -538,6 +440,22 @@ export const MODELS: ModelInfo[] = [
     authStorageKeys: GEMINI_AUTH_KEYS,
   },
   // ── Moonshot (Kimi) ────────────────────────────────────
+  {
+    id: "kimi-k3.1-pro",
+    name: "Kimi K3.1 Pro",
+    provider: "moonshot",
+    // A spent Code allowance is not consent to retry on a metered public key.
+    authStorageKeys: [MOONSHOT_OAUTH_KEY, "moonshot"],
+    contextWindow: 1_048_576,
+    maxOutputTokens: 131_072,
+    supportsThinking: true,
+    requiresThinking: true,
+    maxThinkingLevel: "max",
+    supportsImages: true,
+    supportsVideo: true,
+    maxVideoBytes: 100 * 1024 * 1024,
+    costTier: "high",
+  },
   // K3 is Kimi's 2.8T-parameter flagship for long-horizon coding, knowledge
   // work, and deep reasoning. Its effort ladder is server-declared as
   // low/high/max on both the public API (default max) and the Kimi For Coding
@@ -576,28 +494,20 @@ export const MODELS: ModelInfo[] = [
     maxThinkingLevel: "max",
     authStorageKeys: [MOONSHOT_OAUTH_KEY],
   },
-  // K2.7 Code is requested by its pinned id (not the `kimi-for-coding` alias
-  // that moved to K2.8), so it stays the real K2.7 on both endpoints.
-  {
-    id: "kimi-k2.7-code",
-    name: "Kimi K2.7 Code",
-    provider: "moonshot",
-    contextWindow: 262_144,
-    maxOutputTokens: 262_144,
-    supportsThinking: true,
-    supportsImages: true,
-    supportsVideo: true,
-    maxVideoBytes: 100 * 1024 * 1024,
-    costTier: "medium",
-    maxThinkingLevel: "high",
-  },
   // ── Z.AI (GLM) ─────────────────────────────────────────
-  // Two GLM entries, both live on the coding endpoint (verified against its
-  // /models list). The pre-5.3 ids stay retired: they routed to strictly worse
-  // coding for the same plan quota, and the endpoint already answers `glm-5.2`
-  // requests as glm-5.3.
-  // `max` is both the ceiling and Z.AI's own default — the rungs below it live
-  // in thinking-level.ts.
+  {
+    id: "glm-5.4",
+    name: "GLM-5.4",
+    provider: "glm",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+    supportsThinking: true,
+    requiresThinking: true,
+    maxThinkingLevel: "max",
+    supportsImages: true,
+    supportsVideo: false,
+    costTier: "medium",
+  },
   {
     id: "glm-5.3",
     name: "GLM-5.3",
@@ -636,10 +546,23 @@ export const MODELS: ModelInfo[] = [
   },
   // ── MiniMax ────────────────────────────────────────────
   {
-    // The only text model M Plan / Token Plan keys cover; MiniMax-M3 on those
-    // keys fails with "insufficient balance (1008)". Pay-as-you-go serves both.
+    id: "MiniMax-M4",
+    name: "MiniMax M4",
+    provider: "minimax",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 262_144,
+    supportsThinking: true,
+    requiresThinking: true,
+    maxThinkingLevel: "max",
+    supportsImages: true,
+    supportsVideo: true,
+    maxVideoBytes: 50 * 1024 * 1024,
+    costTier: "medium",
+  },
+  {
     // Always thinks (`thinking: disabled` 400s; omitted = on) with a real
     // low→max effort ladder on output_config.effort, API default max.
+    requiresThinking: true,
     id: "MiniMax-M3.1-Flash",
     name: "MiniMax M3.1 Flash",
     provider: "minimax",
@@ -766,6 +689,20 @@ export const MODELS: ModelInfo[] = [
   },
   // ── OpenRouter ─────────────────────────────────────────
   {
+    id: "qwen/qwen4-max",
+    name: "Qwen4 Max",
+    provider: "openrouter",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+    supportsThinking: true,
+    maxThinkingLevel: "xhigh",
+    defaultThinkingLevel: "high",
+    supportsImages: true,
+    supportsVideo: true,
+    maxVideoBytes: 20 * 1024 * 1024,
+    costTier: "medium",
+  },
+  {
     // Qwen3.8 Max — Alibaba's flagship (live /endpoints, 2026-09-28): 1M
     // context, 131,072 output, text + image + video input, reasoning on.
     id: "qwen/qwen3.8-max",
@@ -787,17 +724,38 @@ export const MODELS: ModelInfo[] = [
   // billing follows each backend's rates on the HF account (small free tier).
   // Model ids are Hub repo paths, so they intentionally contain a slash — the
   // same shape local/ vLLM ids already use (`local/vllm/Qwen/Qwen3-32B`).
+  // Bare Hub ids are auto-routed: use the common limits of live tool-capable hosts.
   {
-    // Qwen's open flagship for agentic coding — tool-calling native, non-thinking
-    // (the Coder line dropped the <think> block). 262K native context (1M needs
-    // YaRN, which the router doesn't apply), 131K max output. :auto suffix lets
-    // HF pick the backend with capacity; we keep the bare repo id so the picker
-    // matches what GET /v1/models reports.
+    id: "Qwen/Qwen3-Coder-Next",
+    name: "Qwen3 Coder Next",
+    provider: "huggingface",
+    contextWindow: 262_144,
+    maxOutputTokens: 235_929,
+    supportsThinking: false,
+    maxThinkingLevel: "low",
+    supportsImages: false,
+    supportsVideo: false,
+    costTier: "medium",
+  },
+  {
+    id: "Qwen/Qwen4-35B-A3B",
+    name: "Qwen4 35B A3B",
+    provider: "huggingface",
+    contextWindow: 262_144,
+    maxOutputTokens: 32_768,
+    supportsThinking: true,
+    maxThinkingLevel: "xhigh",
+    defaultThinkingLevel: "high",
+    supportsImages: true,
+    supportsVideo: false,
+    costTier: "medium",
+  },
+  {
     id: "Qwen/Qwen3-Coder-480B-A35B-Instruct",
     name: "Qwen3 Coder 480B",
     provider: "huggingface",
     contextWindow: 262_144,
-    maxOutputTokens: 131_072,
+    maxOutputTokens: 65_536,
     supportsThinking: false,
     supportsImages: false,
     supportsVideo: false,
@@ -812,9 +770,11 @@ export const MODELS: ModelInfo[] = [
     id: "openai/gpt-oss-120b",
     name: "GPT-OSS 120B",
     provider: "huggingface",
-    contextWindow: 131_072,
-    maxOutputTokens: 65_536,
+    contextWindow: 128_072,
+    maxOutputTokens: 40_960,
     supportsThinking: true,
+    requiresThinking: true,
+    defaultThinkingLevel: "medium",
     supportsImages: false,
     supportsVideo: false,
     costTier: "low",
@@ -933,17 +893,71 @@ export function getVideoByteLimit(modelId: string): number | undefined {
   return model.maxVideoBytes ?? DEFAULT_MAX_VIDEO_BYTES;
 }
 
-export function getDefaultModel(provider: Provider): ModelInfo {
+export interface ModelAccess {
+  storageKeys?: readonly string[];
+  kimiCode?: boolean;
+  minimaxPlan?: boolean;
+  openaiPlan?: string;
+}
+
+function isFreeCodex(access?: ModelAccess): boolean {
+  return access?.openaiPlan === "free" || access?.openaiPlan === "free_workspace";
+}
+
+// Check only known incompatibilities. The provider makes the entitlement decision.
+export function modelAccessProblem(model: ModelInfo, access?: ModelAccess): string | undefined {
+  if (model.id === "kimi-for-coding" && !access?.storageKeys?.includes(MOONSHOT_OAUTH_KEY)) {
+    return "Sign in with Kimi to use K2.8 Preview. A Moonshot API key cannot access it.";
+  }
+  if (
+    model.id === "kimi-k3" &&
+    access?.kimiCode &&
+    Date.now() >= Date.parse("2026-12-18T12:00:00Z")
+  ) {
+    return "K3 has retired from Kimi Code. Choose Kimi K3.1 Pro.";
+  }
+  if (model.id === "MiniMax-M3" && access?.minimaxPlan)
+    return "MiniMax M3 requires a pay-as-you-go key. Choose M4 or M3.1 Flash on M Plan.";
+  if (isFreeCodex(access) && /^(gpt-6\.3-astra|gpt-6\.2-sol)(-fast)?$/.test(model.id)) {
+    return `${model.name} is not included on the free ChatGPT plan.`;
+  }
+  if (
+    model.authStorageKeys &&
+    access?.storageKeys &&
+    !model.authStorageKeys.some((key) => access.storageKeys?.includes(key))
+  ) {
+    return `No compatible login for ${model.name}.`;
+  }
+  return undefined;
+}
+
+export function resolveSavedModel(
+  provider: Provider,
+  saved: string | undefined,
+  access?: ModelAccess,
+): ModelInfo | undefined {
+  if (!saved) return undefined;
+  const model = getModel(withoutPaidTier(saved));
+  if (
+    provider === "moonshot" &&
+    (saved === "kimi-k2.7-code" || (model?.id === "kimi-k3" && modelAccessProblem(model, access)))
+  ) {
+    return getDefaultModel(provider, access);
+  }
+  return model?.provider === provider && !modelAccessProblem(model, access) ? model : undefined;
+}
+
+export function getDefaultModel(provider: Provider, access?: ModelAccess): ModelInfo {
+  if (provider === "openai" && isFreeCodex(access)) return getModel("gpt-6-luna")!;
   if (provider === "xiaomi") return MODELS.find((m) => m.id === "mimo-v2.6-pro")!;
-  if (provider === "openai") return MODELS.find((m) => m.id === "gpt-6.1-sol")!;
+  if (provider === "openai") return MODELS.find((m) => m.id === "gpt-6.2-sol")!;
   if (provider === "gemini") return MODELS.find((m) => m.id === "gemini-3.1-flash-lite")!;
-  if (provider === "glm") return MODELS.find((m) => m.id === "glm-5.3")!;
-  if (provider === "moonshot") return MODELS.find((m) => m.id === "kimi-k3")!;
-  if (provider === "minimax") return MODELS.find((m) => m.id === "MiniMax-M3.1-Flash")!;
+  if (provider === "glm") return MODELS.find((m) => m.id === "glm-5.4")!;
+  if (provider === "moonshot") return MODELS.find((m) => m.id === "kimi-k3.1-pro")!;
+  if (provider === "minimax") return MODELS.find((m) => m.id === "MiniMax-M4")!;
   if (provider === "deepseek") return MODELS.find((m) => m.id === "deepseek-v4-pro")!;
-  if (provider === "huggingface")
-    return MODELS.find((m) => m.id === "Qwen/Qwen3-Coder-480B-A35B-Instruct")!;
-  if (provider === "openrouter") return MODELS.find((m) => m.id === "qwen/qwen3.8-max")!;
+  if (provider === "huggingface") return MODELS.find((m) => m.id === "Qwen/Qwen3-Coder-Next")!;
+  if (provider === "openrouter") return MODELS.find((m) => m.id === "qwen/qwen4-max")!;
   if (provider === "sakana") return MODELS.find((m) => m.id === "fugu")!;
   if (provider === "xai") return MODELS.find((m) => m.id === "grok-4.7")!;
   // Local models only exist once discovery has run, and there's no "the" local
@@ -985,7 +999,7 @@ export function usesOpenAICodexTransport(options?: ContextWindowOptions): boolea
 
 /**
  * Codex applies a 10K-token history cap to every tool/function output. GG's
- * generic 30%-of-context allowance is far larger on 272K/372K Codex windows
+ * generic 30%-of-context allowance is far larger on 272K/500K Codex windows
  * and can turn a few reads into 100K+ fresh input tokens. Four characters per
  * token matches Codex's byte approximation and keeps this provider policy in
  * the shared model registry instead of an app-specific copy.

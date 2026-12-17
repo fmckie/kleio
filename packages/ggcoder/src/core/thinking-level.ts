@@ -4,6 +4,7 @@ export {
   getSupportedThinkingLevels,
   getLowestThinkingLevel,
   isThinkingLevelSupported,
+  resolveThinkingLevel,
   getNextThinkingLevel,
   clampThinkingForPlanMode,
 } from "@kleio/core";

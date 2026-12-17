@@ -6,17 +6,42 @@ import {
   persistThinkingLevel,
   saveKenModelPref,
 } from "./app-settings.js";
-import { getAllModels, getModel } from "../core/model-registry.js";
-import { findProbedModel, localModelShortName, parseLocalModelId } from "@kleio/core";
-import { json, readBody } from "./http.js";
 import {
-  isThinkingLevelSupported,
-  getNextThinkingLevel,
-  getSupportedThinkingLevels,
-} from "../core/thinking-level.js";
+  getAllModels,
+  getModel,
+  modelAccessProblem,
+  type ModelInfo,
+} from "../core/model-registry.js";
+import {
+  FileLockTimeoutError,
+  findProbedModel,
+  localModelShortName,
+  parseLocalModelId,
+} from "@kleio/core";
+import { json, readBody } from "./http.js";
+import { getNextThinkingLevel } from "../core/thinking-level.js";
+import { cloudModelProblem } from "./start-model.js";
+import { thinkingPayload } from "./session-routes.js";
 import { log } from "../core/logger.js";
 import type { SessionRouteContext } from "./route-context.js";
 import type http from "node:http";
+
+function modelRequestFailed(res: http.ServerResponse, error: unknown): void {
+  if (res.headersSent) return;
+  if (error instanceof FileLockTimeoutError) {
+    res.setHeader("Retry-After", "1");
+    json(res, 503, { error: "Model settings are busy. Try again shortly." });
+    return;
+  }
+  log("ERROR", "app-sidecar", "Model request failed", { error: String(error) });
+  json(res, 500, { error: "Could not complete the model request." });
+}
+
+function selectionProblem(ctx: SessionRouteContext, target: ModelInfo) {
+  return target.provider === "local"
+    ? ctx.localModelBlocker(target.id)
+    : cloudModelProblem(ctx.auth, target);
+}
 
 export function handleRunControlRoutes(
   ctx: SessionRouteContext,
@@ -35,8 +60,13 @@ export function handleRunControlRoutes(
       // a clean multi-column list of model ids. Local models come from the
       // runtime registry (populated by the background scan) and are always
       // listed: their "login" is the endpoint answering a probe.
+      const access = ctx.auth.getModelAccess();
       const models = getAllModels()
-        .filter((m) => m.provider === "local" || loggedIn.includes(m.provider))
+        .filter(
+          (m) =>
+            m.provider === "local" ||
+            (loggedIn.includes(m.provider) && !modelAccessProblem(m, access)),
+        )
         .map((m) => {
           if (m.provider !== "local") {
             // `billing` flags models that change what the user pays (fast modes).
@@ -44,6 +74,8 @@ export function handleRunControlRoutes(
               id: m.id,
               name: m.name,
               provider: m.provider,
+              supportsThinking: m.supportsThinking,
+              requiresThinking: m.requiresThinking ?? false,
               ...(m.billing ? { billing: m.billing } : {}),
             };
           }
@@ -66,96 +98,87 @@ export function handleRunControlRoutes(
           };
         });
       json(res, 200, { models });
-    })();
+    })().catch((error) => modelRequestFailed(res, error));
     return true;
   }
 
   if (method === "POST" && url === "/model") {
-    void readBody(req, res).then(async (raw) => {
-      if (raw === null) return;
-      let modelId: string;
-      let confirmPaid: boolean;
-      try {
-        const body = JSON.parse(raw) as { model?: string; confirmPaid?: unknown };
-        modelId = body.model ?? "";
-        confirmPaid = body.confirmPaid === true;
-      } catch {
-        json(res, 400, { error: "invalid JSON body" });
-        return;
-      }
-      const target = getModel(modelId);
-      if (!target) {
-        json(res, 404, { error: `unknown model: ${modelId}` });
-        return;
-      }
-      // A model that spends real money (Claude fast mode bills usage credits)
-      // is never switched to implicitly: the caller must pass the user's
-      // explicit confirmation. Fails closed for every client of this route.
-      if (target.billing?.paid && !confirmPaid) {
-        json(res, 409, {
-          error: `${target.name} spends real money: ${target.billing.detail} Confirm before switching.`,
-          requiresPaidConfirmation: true,
-          billing: target.billing,
-        });
-        return;
-      }
-      if (ctx.running) {
-        json(res, 409, { error: "cannot switch model while running" });
-        return;
-      }
-      if (target.provider === "local") {
-        const problem = await ctx.localModelBlocker(target.id);
-        if (problem) {
-          json(res, 409, { error: problem });
+    void readBody(req, res)
+      .then(async (raw) => {
+        if (raw === null) return;
+        let modelId: string;
+        let confirmPaid: boolean;
+        try {
+          const body = JSON.parse(raw) as { model?: string; confirmPaid?: unknown };
+          modelId = body.model ?? "";
+          confirmPaid = body.confirmPaid === true;
+        } catch {
+          json(res, 400, { error: "invalid JSON body" });
           return;
         }
-      }
-      await ctx.session.switchModel(target.provider, target.id, { confirmPaid });
-      // Picking an Ollama model loads it, so the footer shows the context Ollama
-      // really serves instead of the 4K guess. Never delays the switch.
-      if (target.provider === "local") void ctx.learnServedContext(target.id, true).catch(() => {});
-      // Ken follows GG Coder's model only while un-pinned; a user-set Ken
-      // override survives GG model switches untouched.
-      if (!ctx.kenModelOverride) {
-        await ctx.syncKenModel(target.provider, target.id);
-        await ctx.syncKenAutoModel(target.provider, target.id);
-      }
-      // Clamp the reasoning level to what the new model supports (mirrors the
-      // CLI): keep thinking on at the first supported tier if it was on but
-      // the prior level is unsupported here; leave it off if it was off.
-      const prevLevel = ctx.session.getThinkingLevel();
-      if (prevLevel && !isThinkingLevelSupported(target.provider, target.id, prevLevel)) {
-        ctx.session.setThinkingLevel(getNextThinkingLevel(target.provider, target.id, undefined));
-      }
-      // Persist per-project so THIS window/project restores its own model on
-      // restart (not the single global slot every window shares). Keep the
-      // global write too as a "last used" fallback for never-opened projects
-      // and so the CLI stays in sync.
-      await saveProjectModelPrefs(ctx.cwd, {
-        provider: target.provider,
-        model: target.id,
-        thinkingEnabled: !!ctx.session.getThinkingLevel(),
-        thinkingLevel: ctx.session.getThinkingLevel() ?? undefined,
-      });
-      await persistModelSelection(ctx.paths.settingsFile, target.provider, target.id);
-      await persistThinkingLevel(ctx.paths.settingsFile, ctx.session.getThinkingLevel());
-      const payload = {
-        thinkingLevel: ctx.session.getThinkingLevel() ?? null,
-        supportedThinkingLevels: getSupportedThinkingLevels(target.provider, target.id),
-      };
-      // model_change is emitted by switchModel; follow with thinking_change so
-      // the footer toggle reflects the new model's supported levels.
-      ctx.broadcast("thinking_change", payload);
-      // Un-pinned Ken just followed the switch — update his footer chip too.
-      // When Ken is pinned, his effective model did not change, so skip the
-      // no-op event (keeps footer/event tests from treating a GG switch as a
-      // Ken switch).
-      if (!ctx.kenModelOverride) ctx.broadcast("ken_model_change", ctx.kenStatePayload());
-      // The new model usually has a different context window — push extras so
-      // the footer's context meter rescales immediately.
-      ctx.broadcast("extras", ctx.footerExtras());
-      json(res, 200, { provider: target.provider, model: target.id, ...payload });
-    });
+        const target = getModel(modelId);
+        if (!target) {
+          json(res, 404, { error: `unknown model: ${modelId}` });
+          return;
+        }
+        // A model that spends real money (Claude fast mode bills usage credits)
+        // is never switched to implicitly: the caller must pass the user's
+        // explicit confirmation. Fails closed for every client of this route.
+        if (target.billing?.paid && !confirmPaid) {
+          json(res, 409, {
+            error: `${target.name} spends real money: ${target.billing.detail} Confirm before switching.`,
+            requiresPaidConfirmation: true,
+            billing: target.billing,
+          });
+          return;
+        }
+        if (ctx.running) {
+          json(res, 409, { error: "cannot switch model while running" });
+          return;
+        }
+        const problem = await selectionProblem(ctx, target);
+        if (problem || ctx.running) {
+          json(res, 409, { error: problem || "cannot switch model while running" });
+          return;
+        }
+        await ctx.session.switchModel(target.provider, target.id, { confirmPaid });
+        // Picking an Ollama model loads it, so the footer shows the context Ollama
+        // really serves instead of the 4K guess. Never delays the switch.
+        if (target.provider === "local")
+          void ctx.learnServedContext(target.id, true).catch(() => {});
+        // Ken follows GG Coder's model only while un-pinned; a user-set Ken
+        // override survives GG model switches untouched.
+        if (!ctx.kenModelOverride) {
+          await ctx.syncKenModel(target.provider, target.id);
+          await ctx.syncKenAutoModel(target.provider, target.id);
+        }
+        // Persist per-project so THIS window/project restores its own model on
+        // restart (not the single global slot every window shares). Keep the
+        // global write too as a "last used" fallback for never-opened projects
+        // and so the CLI stays in sync.
+        await saveProjectModelPrefs(ctx.cwd, {
+          provider: target.provider,
+          model: target.id,
+          thinkingEnabled: !!ctx.session.getThinkingLevel(),
+          thinkingLevel: ctx.session.getThinkingLevel() ?? undefined,
+        });
+        await persistModelSelection(ctx.paths.settingsFile, target.provider, target.id);
+        await persistThinkingLevel(ctx.paths.settingsFile, ctx.session.getThinkingLevel());
+        const payload = thinkingPayload(ctx.session, ctx.auth);
+        // model_change is emitted by switchModel; follow with thinking_change so
+        // the footer toggle reflects the new model's supported levels.
+        ctx.broadcast("thinking_change", payload);
+        // Un-pinned Ken just followed the switch — update his footer chip too.
+        // When Ken is pinned, his effective model did not change, so skip the
+        // no-op event (keeps footer/event tests from treating a GG switch as a
+        // Ken switch).
+        if (!ctx.kenModelOverride) ctx.broadcast("ken_model_change", ctx.kenStatePayload());
+        // The new model usually has a different context window — push extras so
+        // the footer's context meter rescales immediately.
+        ctx.broadcast("extras", ctx.footerExtras());
+        json(res, 200, { provider: target.provider, model: target.id, ...payload });
+      })
+      .catch((error) => modelRequestFailed(res, error));
     return true;
   }
 
@@ -164,62 +187,70 @@ export function handleRunControlRoutes(
   // to BOTH Ken sessions (chat + autopilot reviewer); a switch landing while
   // either is mid-run defers via the pending-model mechanics.
   if (method === "POST" && url === "/ken/model") {
-    void readBody(req, res).then(async (raw) => {
-      if (raw === null) return;
-      let modelId: string | null;
-      try {
-        const parsed = (JSON.parse(raw) as { model?: string | null }).model;
-        modelId = typeof parsed === "string" && parsed.trim() ? parsed.trim() : null;
-      } catch {
-        json(res, 400, { error: "invalid JSON body" });
-        return;
-      }
-      // Same lock as POST /model, for the same reason: this retargets Ken's
-      // chat session AND the autopilot reviewer, and `switchModel` on a
-      // session mid-turn races the stream it is already consuming. The
-      // footer picker is disabled to match; this is the enforcement.
-      if (ctx.running || ctx.kenRunning || ctx.autopilotReviewing) {
-        json(res, 409, { error: "cannot switch Ken's model while running" });
-        return;
-      }
-      if (modelId === null) {
-        // Clear the pin → follow GG Coder again, syncing both sessions back.
-        ctx.kenModelOverride = null;
-        await saveKenModelPref(ctx.cwd, null);
-        const st = ctx.session.getState();
-        await ctx.syncKenModel(st.provider, st.model);
-        await ctx.syncKenAutoModel(st.provider, st.model);
-        log("INFO", "app-sidecar", "ken model pin cleared — following GG", {
-          provider: st.provider,
-          model: st.model,
-        });
-      } else {
-        const target = getModel(modelId);
-        if (!target) {
-          json(res, 404, { error: `unknown model: ${modelId}` });
+    void readBody(req, res)
+      .then(async (raw) => {
+        if (raw === null) return;
+        let modelId: string | null;
+        try {
+          const parsed = (JSON.parse(raw) as { model?: string | null }).model;
+          modelId = typeof parsed === "string" && parsed.trim() ? parsed.trim() : null;
+        } catch {
+          json(res, 400, { error: "invalid JSON body" });
           return;
         }
-        // Ken and the autopilot reviewer run unwatched in the background, so
-        // they never run on a model that spends real money.
-        if (target.billing?.paid) {
-          json(res, 400, {
-            error: `${target.name} spends real money, so it's only for your main chat. Pick another model for Ken.`,
+        // Same lock as POST /model, for the same reason: this retargets Ken's
+        // chat session AND the autopilot reviewer, and `switchModel` on a
+        // session mid-turn races the stream it is already consuming. The
+        // footer picker is disabled to match; this is the enforcement.
+        if (ctx.running || ctx.kenRunning || ctx.autopilotReviewing) {
+          json(res, 409, { error: "cannot switch Ken's model while running" });
+          return;
+        }
+        if (modelId === null) {
+          // Clear the pin → follow GG Coder again, syncing both sessions back.
+          await saveKenModelPref(ctx.cwd, null);
+          ctx.kenModelOverride = null;
+          const st = ctx.session.getState();
+          await ctx.syncKenModel(st.provider, st.model);
+          await ctx.syncKenAutoModel(st.provider, st.model);
+          log("INFO", "app-sidecar", "ken model pin cleared — following GG", {
+            provider: st.provider,
+            model: st.model,
           });
-          return;
+        } else {
+          const target = getModel(modelId);
+          if (!target) {
+            json(res, 404, { error: `unknown model: ${modelId}` });
+            return;
+          }
+          // Ken and the autopilot reviewer run unwatched in the background, so
+          // they never run on a model that spends real money.
+          if (target.billing?.paid) {
+            json(res, 400, {
+              error: `${target.name} spends real money, so it's only for your main chat. Pick another model for Ken.`,
+            });
+            return;
+          }
+          const problem = await selectionProblem(ctx, target);
+          if (problem || ctx.running || ctx.kenRunning || ctx.autopilotReviewing) {
+            json(res, 409, { error: problem || "cannot switch Ken's model while running" });
+            return;
+          }
+          const pin = { provider: target.provider, model: target.id };
+          await saveKenModelPref(ctx.cwd, pin);
+          ctx.kenModelOverride = pin;
+          await ctx.syncKenModel(target.provider, target.id);
+          await ctx.syncKenAutoModel(target.provider, target.id);
+          log("INFO", "app-sidecar", "ken model pinned", {
+            provider: target.provider,
+            model: target.id,
+          });
         }
-        ctx.kenModelOverride = { provider: target.provider, model: target.id };
-        await saveKenModelPref(ctx.cwd, ctx.kenModelOverride);
-        await ctx.syncKenModel(target.provider, target.id);
-        await ctx.syncKenAutoModel(target.provider, target.id);
-        log("INFO", "app-sidecar", "ken model pinned", {
-          provider: target.provider,
-          model: target.id,
-        });
-      }
-      const payload = ctx.kenStatePayload();
-      ctx.broadcast("ken_model_change", payload);
-      json(res, 200, payload);
-    });
+        const payload = ctx.kenStatePayload();
+        ctx.broadcast("ken_model_change", payload);
+        json(res, 200, payload);
+      })
+      .catch((error) => modelRequestFailed(res, error));
     return true;
   }
 
@@ -317,7 +348,12 @@ export function handleRunControlRoutes(
       return true;
     }
     const st = ctx.session.getState();
-    const next = getNextThinkingLevel(st.provider, st.model, ctx.session.getThinkingLevel());
+    const next = getNextThinkingLevel(
+      st.provider,
+      st.model,
+      ctx.session.getThinkingLevel(),
+      ctx.auth.getModelAccess(),
+    );
     ctx.session.setThinkingLevel(next);
     // Persist per-project so THIS window restores its thinking state on
     // restart; keep the global write as a fallback (mirrors the CLI).
@@ -327,10 +363,7 @@ export function handleRunControlRoutes(
       thinkingEnabled: !!next,
       thinkingLevel: next ?? undefined,
     }).then(() => persistThinkingLevel(ctx.paths.settingsFile, next));
-    const payload = {
-      thinkingLevel: next ?? null,
-      supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
-    };
+    const payload = thinkingPayload(ctx.session, ctx.auth);
     ctx.broadcast("thinking_change", payload);
     json(res, 200, payload);
     return true;

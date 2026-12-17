@@ -14,6 +14,7 @@ import {
   providerStorageKeys,
   readStoredBaseUrlSync,
 } from "./auth-storage.js";
+import { getAuthStorageKeys } from "./model-registry.js";
 import { isHiddenProvider } from "./hidden-providers.js";
 
 const refreshOpenAIToken = vi.hoisted(() => vi.fn());
@@ -547,6 +548,24 @@ describe("AuthStorage — Moonshot dual credential (Kimi OAuth vs. API key)", ()
     accessToken: "moonshot-api-key",
     refreshToken: "",
     expiresAt: Date.now() + 1_000_000,
+  });
+
+  it("does not silently change the K3.1 Pro billing route on Code exhaustion", async () => {
+    const storage = await makeStorage();
+    const storageKeys = getAuthStorageKeys("moonshot", "kimi-k3.1-pro");
+    await storage.setCredentials("moonshot", apiKeyCreds());
+    expect((await storage.resolveCredentials("moonshot", { storageKeys })).baseUrl).toBeUndefined();
+    expect(await storage.isStaticApiKey("moonshot", storageKeys)).toBe(true);
+    await storage.setCredentials(MOONSHOT_OAUTH_KEY, oauthCreds());
+    await storage.markUsageExhausted(MOONSHOT_OAUTH_KEY);
+    expect((await storage.resolveCredentials("moonshot", { storageKeys })).baseUrl).toBe(
+      oauthCreds().baseUrl,
+    );
+    expect(await storage.isStaticApiKey("moonshot", storageKeys)).toBe(false);
+    expect(await storage.isStaticApiKey("moonshot", ["moonshot"])).toBe(true);
+    expect(await storage.setAsideRejectedApiKey(MOONSHOT_OAUTH_KEY, { status: 401 })).toBe(false);
+    expect(await storage.hasCredentials(MOONSHOT_OAUTH_KEY)).toBe(true);
+    expect(await storage.hasCredentials("moonshot")).toBe(true);
   });
 
   it("prefers the Kimi OAuth credential when both are configured", async () => {

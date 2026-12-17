@@ -6,7 +6,12 @@ import {
   toModelInfo as localModelInfo,
 } from "@kleio/core";
 import { listAllEndpoints, syncEndpointCredentials } from "../core/local-endpoint-store.js";
-import { registerRuntimeModels, getModel } from "../core/model-registry.js";
+import {
+  registerRuntimeModels,
+  getModel,
+  modelAccessProblem,
+  type ModelInfo,
+} from "../core/model-registry.js";
 import { log } from "../core/logger.js";
 import type { AuthStorage } from "../core/auth-storage.js";
 import type { Provider } from "@kleio/ai";
@@ -120,6 +125,15 @@ export async function probeLocalModelBlocker(
   return { probe };
 }
 
+export async function cloudModelProblem(
+  auth: AuthStorage,
+  target: ModelInfo,
+): Promise<string | undefined> {
+  if (!(await auth.hasProviderAuth(target.provider)))
+    return `Provider ${target.provider} is not connected.`;
+  return modelAccessProblem(target, auth.getModelAccess());
+}
+
 /**
  * Resolve an explicitly requested start model, failing closed: an unknown,
  * blocked, or unauthenticated model throws ModelUnavailableError instead of
@@ -139,8 +153,7 @@ export async function requireStartModel(
   // A reachable local endpoint's credential carries its baseUrl into the
   // stream call; write it now (as a scan would) so a cold daemon can use it.
   if (probe) await syncEndpointCredentials([probe.endpoint], { auth });
-  if (!(await auth.hasProviderAuth(target.provider))) {
-    throw new ModelUnavailableError(modelId, `provider ${target.provider} is not connected`);
-  }
+  const unavailable = await cloudModelProblem(auth, target);
+  if (unavailable) throw new ModelUnavailableError(modelId, unavailable);
   return { provider: target.provider, id: target.id };
 }

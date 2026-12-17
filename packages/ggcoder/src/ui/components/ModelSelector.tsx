@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { Box, Text } from "ink";
 import type { Provider } from "@kleio/ai";
-import { getModel, MODELS } from "../../core/model-registry.js";
+import {
+  getModel,
+  MODELS,
+  modelAccessProblem,
+  type ModelAccess,
+} from "../../core/model-registry.js";
 import { useTheme } from "../theme/theme.js";
 import { SlashStyledSelectList } from "./SlashStyledSelectList.js";
 
@@ -9,6 +14,7 @@ interface ModelSelectorProps {
   onSelect: (modelId: string) => void;
   onCancel: () => void;
   loggedInProviders: Provider[];
+  access?: ModelAccess;
   currentModel: string;
   currentProvider: Provider;
 }
@@ -53,6 +59,7 @@ export function ModelSelector({
   onSelect,
   onCancel,
   loggedInProviders,
+  access,
   currentModel,
   currentProvider,
 }: ModelSelectorProps) {
@@ -64,7 +71,9 @@ export function ModelSelector({
 
   const items = useMemo(
     () =>
-      MODELS.filter((m) => loggedInProviders.includes(m.provider)).map((m) => {
+      MODELS.filter(
+        (m) => loggedInProviders.includes(m.provider) && !modelAccessProblem(m, access),
+      ).map((m) => {
         const value = `${m.provider}:${m.id}`;
         const isCurrent = value === currentValue;
         return {
@@ -76,7 +85,7 @@ export function ModelSelector({
             .join(" · "),
         };
       }),
-    [currentValue, loggedInProviders],
+    [currentValue, loggedInProviders, access],
   );
 
   const initialIndex = Math.max(

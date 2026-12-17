@@ -16,9 +16,14 @@ const THINKING_CHOICES: readonly (readonly [string, string])[] = [
   ["ultra", "Ultra"],
 ];
 
-export function thinkingChoices(levels: readonly string[]): (readonly [string, string])[] {
+export function thinkingChoices(
+  levels: readonly string[],
+  requiresThinking = false,
+): (readonly [string, string])[] {
   if (levels.length === 0) return [];
-  return THINKING_CHOICES.filter(([level]) => level === "off" || levels.includes(level));
+  return THINKING_CHOICES.filter(([level]) =>
+    level === "off" ? !requiresThinking : levels.includes(level),
+  );
 }
 
 // The app can only cycle, so step until the level is reached. A full turn of
@@ -88,6 +93,7 @@ interface ModelPanelProps {
   models: readonly ModelOption[];
   currentModel: string;
   thinkingLevel: string | null;
+  requiresThinking?: boolean;
   thinkingLevels: readonly string[];
   onUseModel: (modelId: string, options?: { confirmPaid?: boolean }) => void;
   onApplyThinking: (level: string | null) => void;
@@ -194,6 +200,7 @@ function ModelChoices({
   models: available,
   currentModel: mainModel,
   thinkingLevel,
+  requiresThinking,
   thinkingLevels,
   onUseModel,
   onApplyThinking,
@@ -235,7 +242,10 @@ function ModelChoices({
   const same = candidate === currentChoice;
   const following = same && candidate === null;
   const levelChanged = !helper && same && pendingLevel !== thinkingLevel;
-  const choices = !helper && same ? thinkingChoices(thinkingLevels) : [];
+  const choices =
+    !helper && same
+      ? thinkingChoices(thinkingLevels, requiresThinking ?? candidateModel?.requiresThinking)
+      : [];
 
   function stage(modelId: string | null): void {
     setCandidate(modelId);

@@ -554,14 +554,14 @@ function formatMiniMaxError(
       ...base,
       headline: "Your MiniMax plan doesn't include this model.",
       guidance:
-        "Switch to MiniMax M3.1 Flash in the model selector — it's the model M Plan and Token Plan cover. MiniMax M3 needs a pay-as-you-go key.",
+        "Switch to MiniMax M4 or M3.1 Flash on M Plan. MiniMax M3 needs a pay-as-you-go key.",
     };
   }
   if (code === "1008") {
     return {
       ...base,
       headline: "MiniMax has no balance for this request.",
-      guidance: `Check this key's plan is active, or its pay-as-you-go balance, at platform.minimax.io (platform.minimaxi.com for Mainland China keys). Plan keys only cover MiniMax M3.1 Flash.${display ? ` Not a ${display.productName} issue.` : ""}`,
+      guidance: `Check this key's plan is active, or its pay-as-you-go balance, at platform.minimax.io (platform.minimaxi.com for Mainland China keys). M Plan covers MiniMax M4 and M3.1 Flash.${display ? ` Not a ${display.productName} issue.` : ""}`,
     };
   }
   return undefined;

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { z } from "zod";
+import { chatgptPlan } from "@kleio/core";
 import { CODEX_CLIENT_VERSION } from "@kleio/ai";
 import type { AgentTool, StructuredToolResult, ToolContext } from "@kleio/agent";
 import { resolvePath } from "./path-utils.js";
@@ -481,30 +482,6 @@ function imageLimitMessage(resetsAt: number | undefined): string {
     `This ChatGPT account has reached its image generation limit.${when} ` +
     "Tell the user; retrying before then will not help."
   );
-}
-
-/**
- * The ChatGPT plan from the access token's auth claim (`chatgpt_plan_type`), or
- * undefined when the token is not a readable JWT. Only the plan name is read;
- * nothing from the token is logged or returned.
- */
-function chatgptPlan(token: string): string | undefined {
-  const payload = token.split(".")[1];
-  if (!payload) return undefined;
-  try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
-    const auth = claims["https://api.openai.com/auth"];
-    if (auth && typeof auth === "object" && "chatgpt_plan_type" in auth) {
-      const plan = (auth as { chatgpt_plan_type?: unknown }).chatgpt_plan_type;
-      return typeof plan === "string" ? plan : undefined;
-    }
-  } catch {
-    // Not a JWT we can read; fall through to the generic message.
-  }
-  return undefined;
 }
 
 /**

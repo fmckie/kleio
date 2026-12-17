@@ -89,6 +89,9 @@ describe("model registry invariants", () => {
     const fastIds = MODELS.filter((m) => m.id.endsWith(FAST_MODE_SUFFIX)).map((m) => m.id);
     expect(fastIds).toEqual([
       "claude-opus-5-5-fast",
+      "gpt-6.3-astra-fast",
+      "gpt-6.2-sol-fast",
+      "gpt-6.1-terra-fast",
       "gpt-6-astra-fast",
       "gpt-6.1-sol-fast",
       "gpt-6-luna-fast",
@@ -315,14 +318,14 @@ describe("getSummaryModel when the catalog changes", () => {
 });
 
 describe("GPT-6.1 Sol", () => {
-  it("replaces GPT-6 Sol in the catalog and OpenAI defaults", () => {
+  it("keeps 6.1 Sol registered while defaulting to 6.2", () => {
     const model = getModel("gpt-6.1-sol");
     expect(model).toEqual({
       id: "gpt-6.1-sol",
       name: "GPT-6.1 Sol",
       provider: "openai",
       contextWindow: 1_050_000,
-      codexContextWindow: 272_000,
+      codexContextWindow: 500_000,
       maxOutputTokens: 128_000,
       supportsThinking: true,
       defaultThinkingLevel: "low",
@@ -333,7 +336,15 @@ describe("GPT-6.1 Sol", () => {
     });
     expect(getModelsForProvider("openai")).toContain(model);
     expect(getModel("gpt-6-sol")).toBeUndefined();
-    expect(getDefaultModel("openai")).toBe(model);
+    expect(getDefaultModel("openai").id).toBe("gpt-6.2-sol");
+    for (const id of ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"]) {
+      expect(getDefaultThinkingLevel(id)).toBe("low");
+      expect(getModel(`${id}-fast`)?.billing).toMatchObject({
+        paid: false,
+        label: id === "gpt-6.1-terra" ? "2.5x plan usage" : "2x plan usage",
+      });
+      expect(getSummaryModel("openai", id).id).toBe("gpt-6-luna");
+    }
   });
 });
 
@@ -348,7 +359,10 @@ describe("model registry context windows", () => {
 
   it.each([
     ["gpt-6-astra", 272_000],
-    ["gpt-6.1-sol", 272_000],
+    ["gpt-6.3-astra", 272_000],
+    ["gpt-6.2-sol", 500_000],
+    ["gpt-6.1-terra", 500_000],
+    ["gpt-6.1-sol", 500_000],
     ["gpt-6-luna", 272_000],
   ] as const)("uses the %s Codex product window for OpenAI OAuth", (model, limit) => {
     const options = { provider: "openai" as const, accountId: "acct_123" };
@@ -383,10 +397,11 @@ describe("model registry context windows", () => {
     ).toBe(1_000_000);
   });
 
-  it("defaults Moonshot to multimodal K3 while retaining K2.7 Code", () => {
+  it("defaults Moonshot to K3.1 Pro and retires K2.7 Code", () => {
     expect(getDefaultModel("moonshot")).toMatchObject({
-      id: "kimi-k3",
-      name: "Kimi K3",
+      id: "kimi-k3.1-pro",
+      name: "Kimi K3.1 Pro",
+      requiresThinking: true,
       provider: "moonshot",
       contextWindow: 1_048_576,
       maxOutputTokens: 131_072,
@@ -396,9 +411,9 @@ describe("model registry context windows", () => {
       maxThinkingLevel: "max",
     });
     expect(getModelsForProvider("moonshot").map((model) => model.id)).toEqual([
+      "kimi-k3.1-pro",
       "kimi-k3",
       "kimi-for-coding",
-      "kimi-k2.7-code",
     ]);
     // K2.8 Preview only exists on the Kimi sign-in endpoint, and is never
     // mislabelled with the K2.7 name it replaced behind the rolling alias.
@@ -454,10 +469,12 @@ describe("model registry context windows", () => {
     expect(getModel("gpt-6-luna")?.maxThinkingLevel).toBe("max");
   });
 
-  it("pairs GLM-5.3 with its Flash sibling, both at a max thinking ceiling", () => {
+  it("defaults to native-vision GLM-5.4 while retaining 5.3 and Flash", () => {
     expect(getDefaultModel("glm")).toMatchObject({
-      id: "glm-5.3",
-      name: "GLM-5.3",
+      id: "glm-5.4",
+      name: "GLM-5.4",
+      supportsImages: true,
+      requiresThinking: true,
       provider: "glm",
       contextWindow: 1_000_000,
       maxOutputTokens: 131_072,
@@ -480,6 +497,7 @@ describe("model registry context windows", () => {
     // requests as glm-5.3. Saved sessions on any of them fall back to the
     // provider default.
     expect(getModelsForProvider("glm").map((model) => model.id)).toEqual([
+      "glm-5.4",
       "glm-5.3",
       "glm-5.3-flash",
     ]);
@@ -512,10 +530,12 @@ describe("model registry context windows", () => {
     }
   });
 
-  it("defaults MiniMax to M3.1 Flash, the model plan keys cover, and keeps M3", () => {
+  it("defaults MiniMax to M4 and keeps Flash and M3", () => {
     expect(getDefaultModel("minimax")).toMatchObject({
-      id: "MiniMax-M3.1-Flash",
-      name: "MiniMax M3.1 Flash",
+      id: "MiniMax-M4",
+      name: "MiniMax M4",
+      requiresThinking: true,
+      maxOutputTokens: 262_144,
       provider: "minimax",
       contextWindow: 1_000_000,
       supportsImages: true,
@@ -523,6 +543,7 @@ describe("model registry context windows", () => {
       maxThinkingLevel: "max",
     });
     expect(getModelsForProvider("minimax").map((model) => model.id)).toEqual([
+      "MiniMax-M4",
       "MiniMax-M3.1-Flash",
       "MiniMax-M3",
     ]);
@@ -638,8 +659,9 @@ describe("model registry context windows", () => {
   });
 
   it("enables Qwen image/video input with bounded inline video payloads", () => {
+    expect(getModel("qwen/qwen3.8-max")?.supportsVideo).toBe(true);
     expect(getDefaultModel("openrouter")).toMatchObject({
-      id: "qwen/qwen3.8-max",
+      id: "qwen/qwen4-max",
       supportsImages: true,
       supportsVideo: true,
       maxVideoBytes: 20 * 1024 * 1024,
@@ -662,15 +684,22 @@ describe("model registry context windows", () => {
 
   it("registers Hugging Face router models with Hub repo ids and a cheap summary sibling", () => {
     expect(getDefaultModel("huggingface")).toMatchObject({
-      id: "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+      id: "Qwen/Qwen3-Coder-Next",
       provider: "huggingface",
       contextWindow: 262_144,
-      maxOutputTokens: 131_072,
+      maxOutputTokens: 235_929,
       // The Coder line is non-thinking, so the registry reports it that way
       // even though the provider transport supports reasoning_effort models.
       supportsThinking: false,
       costTier: "medium",
     });
+    expect(getModel("Qwen/Qwen4-35B-A3B")).toMatchObject({
+      contextWindow: 262_144,
+      maxOutputTokens: 32_768,
+      supportsImages: true,
+      supportsVideo: false,
+    });
+    expect(getModel("Qwen/Qwen3-Coder-480B-A35B-Instruct")?.maxOutputTokens).toBe(65_536);
     // gpt-oss-120b is the low-tier sibling for compaction summaries.
     expect(getSummaryModel("huggingface", "Qwen/Qwen3-Coder-480B-A35B-Instruct").id).toBe(
       "openai/gpt-oss-120b",

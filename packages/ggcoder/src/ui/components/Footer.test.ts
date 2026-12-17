@@ -10,12 +10,17 @@ describe("Footer route-aware context percentage", () => {
     ).toBe(6);
   });
 
-  it("uses the Codex product cap for OAuth OpenAI routes", () => {
+  it.each([
+    ["gpt-6.1-sol", 13],
+    ["gpt-6.2-sol", 13],
+    ["gpt-6.1-terra", 13],
+    ["gpt-6.3-astra", 24],
+  ] as const)("uses the Codex product cap for OAuth %s", (model, percent) => {
     expect(
-      getFooterContextPercent("gpt-6.1-sol", 64_000, {
+      getFooterContextPercent(model, 64_000, {
         provider: "openai",
         accountId: "acct_123",
       }),
-    ).toBe(24);
+    ).toBe(percent);
   });
 });

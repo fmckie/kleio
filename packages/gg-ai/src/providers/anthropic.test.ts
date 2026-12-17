@@ -1156,3 +1156,46 @@ describe("streamAnthropic prewarm", () => {
     expect(response.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
   });
 });
+
+it.each([
+  [undefined, "max"],
+  ["low", "low"],
+  ["ultra", "max"],
+] as const)(
+  "sends adaptive MiniMax M4 effort for %s and preserves tool reasoning",
+  async (thinking, effort) => {
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    Object.assign(Anthropic, {
+      nextError: null,
+      nextEvents: [
+        { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 0 } },
+        { type: "message_stop" },
+      ],
+    });
+    await unifiedStream({
+      provider: "minimax",
+      model: "MiniMax-M4",
+      apiKey: "offline",
+      thinking,
+      temperature: 0,
+      topP: 0.8,
+      messages: [
+        { role: "user", content: "hi" },
+        {
+          role: "assistant",
+          content: [
+            { type: "thinking", text: "inspect" },
+            { type: "tool_call", id: "a", name: "read", args: {} },
+          ],
+        },
+        { role: "tool", content: [{ type: "tool_result", toolCallId: "a", content: "ok" }] },
+      ],
+    });
+    const body = createMock.mock.lastCall![0];
+    expect(body.thinking).toEqual({ type: "adaptive" });
+    expect(body.output_config).toEqual({ effort });
+    expect(body.messages[1].content[0]).toMatchObject({ type: "thinking", thinking: "inspect" });
+    expect(body).not.toHaveProperty("temperature");
+    expect(body).not.toHaveProperty("top_p");
+  },
+);

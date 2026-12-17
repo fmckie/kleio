@@ -123,6 +123,9 @@ describe("streamOpenAICodex", () => {
   it.each([
     { model: "gpt-6-luna-fast", tier: "priority" },
     { model: "gpt-6.1-sol-fast", tier: "priority" },
+    { model: "gpt-6.2-sol-fast", tier: "priority" },
+    { model: "gpt-6.3-astra-fast", tier: "priority" },
+    { model: "gpt-6.1-terra-fast", tier: "priority" },
     { model: "gpt-6-luna", tier: undefined },
   ])("sends Codex Fast mode as service_tier priority: $model", async ({ model, tier }) => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
@@ -732,8 +735,8 @@ describe("streamOpenAICodex", () => {
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(init.headers).toMatchObject({
       originator: "codex_cli_rs",
-      version: "0.159.1",
-      "User-Agent": "codex_cli_rs/0.159.1",
+      version: "0.178.0",
+      "User-Agent": "codex_cli_rs/0.178.0",
       "X-OpenAI-Internal-Codex-Responses-Lite": "true",
     });
     expect(body).toMatchObject({
@@ -783,7 +786,7 @@ describe("streamOpenAICodex", () => {
     // The server rejects parallel_tool_calls under lite, so the header and the
     // flag must flip together; the Codex identity and verbosity stay.
     expect(headers).not.toHaveProperty("X-OpenAI-Internal-Codex-Responses-Lite");
-    expect(headers).toMatchObject({ originator: "codex_cli_rs", version: "0.159.1" });
+    expect(headers).toMatchObject({ originator: "codex_cli_rs", version: "0.178.0" });
     expect(body.parallel_tool_calls).toBe(true);
     expect(body.reasoning).not.toHaveProperty("context");
     expect(body.text).toEqual({ verbosity: "low" });
@@ -1872,5 +1875,148 @@ describe("toCodexTools strict sampling", () => {
     });
     expect(body.tools[1]).toMatchObject({ name: "mcp_tool", strict: null });
     expect(body.tools[1].parameters).toEqual(raw);
+  });
+});
+
+describe("Codex code-mode only models", () => {
+  const tools = [
+    { name: "read", description: "Read a file", parameters: z.object({ path: z.string() }) },
+  ];
+  const call = {
+    type: "custom_tool_call",
+    name: "exec",
+    id: "ctc_a",
+    call_id: "call_a",
+    input: 'text(await tools["read"]({"path":"file.ts"}))',
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])(
+    "round-trips a tool and encrypted reasoning on %s",
+    async (model) => {
+      const reasoning = { type: "reasoning", id: "rs_a", encrypted_content: "sealed", summary: [] };
+      const mock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          createSseResponse([
+            { type: "response.output_item.done", item: reasoning },
+            { type: "response.output_item.done", item: call },
+            { type: "response.completed", response: {} },
+          ]),
+        )
+        .mockResolvedValueOnce(createSseResponse([{ type: "response.completed", response: {} }]));
+      vi.stubGlobal("fetch", mock);
+      const opts = {
+        provider: "openai" as const,
+        model,
+        tools,
+        apiKey: "offline",
+        accountId: "test",
+        thinking: "ultra" as const,
+      };
+      const user = { role: "user" as const, content: "read" };
+      const result = await stream({ ...opts, messages: [user] });
+      expect(result.stopReason).toBe("tool_use");
+      expect(result.message.content).toContainEqual({
+        type: "tool_call",
+        id: "call_a|ctc_a",
+        name: "read",
+        args: { path: "file.ts" },
+      });
+      await stream({
+        ...opts,
+        messages: [
+          user,
+          result.message,
+          {
+            role: "tool",
+            content: [{ type: "tool_result", toolCallId: "call_a|ctc_a", content: "hello" }],
+          },
+        ],
+      });
+      const [url, init] = mock.mock.calls[1];
+      expect(url).toBe("https://chatgpt.com/backend-api/codex/responses");
+      expect(init.headers.version).toBe("0.178.0");
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({
+        model,
+        reasoning: { effort: "xhigh" },
+        tools: [
+          {
+            type: "custom",
+            name: "exec",
+            description: expect.stringContaining("read"),
+            format: { syntax: "lark" },
+          },
+        ],
+      });
+      expect(body.input.slice(-3)).toEqual([
+        reasoning,
+        call,
+        { type: "custom_tool_call_output", call_id: "call_a", output: "hello" },
+      ]);
+    },
+  );
+  it("streams only the JSON argument deltas across a split exec wrapper", async () => {
+    const chunks = ['text(await tools["re', 'ad"]({"path":"fi', 'le.ts"})', ")"];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        createSseResponse([
+          { type: "response.output_item.added", item: { ...call, input: "" } },
+          ...chunks.map((delta) => ({
+            type: "response.custom_tool_call_input.delta",
+            item_id: call.id,
+            delta,
+          })),
+          { type: "response.custom_tool_call_input.done", item_id: call.id, input: call.input },
+          { type: "response.output_item.done", item: call },
+          { type: "response.completed", response: {} },
+        ]),
+      ),
+    );
+    const result = streamOpenAICodex({
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      apiKey: "offline",
+      accountId: "test",
+      tools,
+      messages: [{ role: "user", content: "read" }],
+    });
+    const events = [];
+    for await (const event of result) events.push(event);
+    const deltas = events.filter((event) => event.type === "toolcall_delta");
+    expect(deltas.length).toBeGreaterThan(1);
+    expect(deltas.every((event) => event.name === "read" && event.id === "call_a|ctc_a")).toBe(
+      true,
+    );
+    expect(deltas.map((event) => event.argsJson).join("")).toBe('{"path":"file.ts"}');
+    expect(events.filter((event) => event.type === "toolcall_done")).toEqual([
+      { type: "toolcall_done", name: "read", id: "call_a|ctc_a", args: { path: "file.ts" } },
+    ]);
+  });
+  it.each([
+    'text(await tools["unknown"]({}))',
+    'text(await tools["read"]({})); other()',
+    'text(await tools["read"]({invalid}))',
+  ])("rejects unsupported exec input: %s", async (input) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        createSseResponse([
+          { type: "response.output_item.done", item: { ...call, input } },
+          { type: "response.completed", response: {} },
+        ]),
+      ),
+    );
+    await expect(
+      streamOpenAICodex({
+        provider: "openai",
+        model: "gpt-6.3-astra",
+        apiKey: "offline",
+        accountId: "test",
+        tools,
+        messages: [{ role: "user", content: "hi" }],
+      }).response,
+    ).rejects.toThrow(/invalid or unavailable exec/);
   });
 });

@@ -10,9 +10,9 @@ import {
   type KeyCheckResult,
 } from "./key-check.js";
 import { refreshAnthropicToken } from "./oauth/anthropic.js";
-import { refreshOpenAIToken } from "./oauth/openai.js";
+import { chatgptPlan, refreshOpenAIToken } from "./oauth/openai.js";
 import { refreshGeminiToken } from "./oauth/gemini.js";
-import { refreshKimiToken } from "./oauth/kimi.js";
+import { isKimiCodingEndpoint, refreshKimiToken } from "./oauth/kimi.js";
 import { refreshXaiToken } from "./oauth/xai.js";
 import { withFileLock } from "./file-lock.js";
 import { log } from "./logger.js";
@@ -393,11 +393,13 @@ export class AuthStorage {
    * refresh mechanism. For a dual-auth provider this is only true when its OAuth
    * credential is absent or sidelined (a live OAuth credential is refreshable).
    */
-  async isStaticApiKey(provider: string): Promise<boolean> {
+  async isStaticApiKey(provider: string, storageKeys?: readonly string[]): Promise<boolean> {
     await this.ensureFresh();
     const dual = dualAuthProvider(provider);
     const oauthCreds = dual ? this.data[dual.oauthKey] : undefined;
     if (dual && oauthCreds) {
+      // An explicit OAuth-first list bypasses the provider's exhaustion fallback.
+      if (storageKeys?.find((key) => this.data[key]) === dual.oauthKey) return false;
       // A usage-exhausted OAuth credential with an API key configured means
       // the API key is what actually resolves right now — treat it as the
       // static key it is (so a 401 clears the key instead of pointlessly
@@ -419,6 +421,17 @@ export class AuthStorage {
    */
   getStoredBaseUrl(provider: string): string | undefined {
     return activeBaseUrlEntry(this.data, provider)?.baseUrl;
+  }
+
+  // Only non-secret hints from the loaded snapshot; no refresh or network requests.
+  getModelAccess() {
+    const openai = this.data.openai;
+    return {
+      storageKeys: Object.keys(this.data).filter((key) => !key.startsWith(REFUSED_KEY_PREFIX)),
+      kimiCode: isKimiCodingEndpoint(this.getStoredBaseUrl("moonshot")),
+      minimaxPlan: this.data.minimax?.accessToken?.startsWith("sk-cp-"),
+      openaiPlan: openai?.accountId ? chatgptPlan(openai.accessToken) : undefined,
+    };
   }
 
   async load(): Promise<void> {
@@ -611,7 +624,8 @@ export class AuthStorage {
     options: { status?: number; rejectedToken?: string } = {},
   ): Promise<boolean> {
     if (storageKey.startsWith(LOCAL_AUTH_KEY_PREFIX)) return false;
-    if (storageKey.startsWith(REFUSED_KEY_PREFIX)) return false;
+    if (storageKey.startsWith(REFUSED_KEY_PREFIX) || dualAuthProviderByOAuthKey(storageKey))
+      return false;
     let moved = false;
     await this.mutateLatest((latest) => {
       const creds = latest[storageKey];

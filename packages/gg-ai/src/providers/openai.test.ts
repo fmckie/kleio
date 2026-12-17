@@ -207,6 +207,7 @@ describe("streamOpenAI request shaping", () => {
 
     const params = createMock.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(params).toMatchObject({
+      model: "k3",
       thinking: { type: "enabled", effort: "max", keep: "all" },
       prompt_cache_key: "ggcoder",
     });

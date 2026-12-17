@@ -1,4 +1,5 @@
 import os from "node:os";
+import { codexExecEvents, codexExecInput, codexExecTool } from "./codex-code-mode.js";
 import * as zstd from "@bokuweb/zstd-wasm";
 import type {
   Message,
@@ -36,16 +37,8 @@ import {
 } from "./responses-stream.js";
 
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api";
-// Advertised Codex client version. The ChatGPT backend gates models on it, and
-// the live gate can be stricter than the bundled catalog's
-// `minimal_client_version`: GPT-6.1 Sol is listed at 0.153.0 there, but the
-// server only serves it from 0.159.0 (GET /codex/models?client_version=...,
-// 2026-09-30). Below the gate it answers "The '<model>' model is not supported
-// when using Codex with a ChatGPT account". Track the latest openai/codex
-// `rust-v*` release when adding a model, and check that model's live listing.
-// Exported so every other caller of the ChatGPT Codex backend (generate_image)
-// sends the same client identity as chat.
-export const CODEX_CLIENT_VERSION = "0.159.1";
+// Astra requires at least 0.177.0. The server still decides account eligibility.
+export const CODEX_CLIENT_VERSION = "0.178.0";
 // OpenAI's Codex CLI enables zstd request compression by default. Keep tiny
 // synthetic/API requests readable, but compress real agent payloads before they
 // hit the backend's finite Envoy retry buffer.
@@ -144,9 +137,10 @@ async function* runStream(
   const downgradedImages = downgradeUnsupportedImages(options.messages, options.supportsImages);
   // Codex (GPT OAuth) has no video support — always strip video to a placeholder.
   const downgraded = downgradeUnsupportedVideos(downgradedImages, options.supportsVideo);
+  const codeMode = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(options.model);
   const { system, input } = toResponsesInput(downgraded, {
     supportsImages: options.supportsImages,
-    mapId: remapCodexId,
+    mapId: codeMode ? undefined : remapCodexId,
     // Stamped reasoning belongs to another transport (e.g. Grok's) and would
     // be rejected here; Codex's own items are never stamped.
     keepReasoning: (part) => part.origin === undefined,
@@ -162,14 +156,16 @@ async function* runStream(
     store: false,
     stream: true,
     instructions: system,
-    input,
+    input: codeMode ? input.map(codexExecInput) : input,
     tool_choice: toCodexToolChoice(options.toolChoice, options.tools),
     parallel_tool_calls: !liteShape,
     include: ["reasoning.encrypted_content"],
   };
 
   if (options.tools?.length) {
-    body.tools = toCodexTools(options.tools, options.strictTools ?? true);
+    body.tools = codeMode
+      ? [codexExecTool(options.tools)]
+      : toCodexTools(options.tools, options.strictTools ?? true);
   }
   // Always set a prompt_cache_key. OpenAI uses this key to route requests
   // with the same prefix to the same cache shard — without it, the codex
@@ -181,7 +177,7 @@ async function* runStream(
   // accepted by the Codex backend — it returns 400 "Unsupported parameter".
   // Cache TTL on Codex is controlled server-side (~5-10 min in-memory).
   // The session_id + x-client-request-id headers below handle cache routing.
-  if (options.temperature != null && !options.thinking) {
+  if (options.temperature != null && !options.thinking && !codeMode) {
     body.temperature = options.temperature;
   }
   // Codex Fast mode: the Codex CLI sends `priority` on the wire (its
@@ -327,13 +323,17 @@ async function* runStream(
     throw new ProviderError("openai", "No response body from Codex API");
   }
 
-  return yield* consumeResponsesEvents(parseSSE(response.body), {
-    provider: "openai",
-    label: "Codex",
-    diagPrefix: "codex",
-    thinking: !!options.thinking,
-    errorChunk: (errorObj, requestId) => codexUsageLimitError(errorObj, undefined, requestId),
-  });
+  const events = parseSSE(response.body);
+  return yield* consumeResponsesEvents(
+    codeMode ? codexExecEvents(events, options.tools ?? []) : events,
+    {
+      provider: "openai",
+      label: "Codex",
+      diagPrefix: "codex",
+      thinking: !!options.thinking,
+      errorChunk: (errorObj, requestId) => codexUsageLimitError(errorObj, undefined, requestId),
+    },
+  );
 }
 
 // ── SSE Parser ─────────────────────────────────────────────

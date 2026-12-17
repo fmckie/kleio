@@ -47,7 +47,12 @@ import type { ProcessManager } from "../core/process-manager.js";
 import { useTheme, useSetTheme, type ThemeName } from "./theme/theme.js";
 import { useTerminalTitle } from "./hooks/useTerminalTitle.js";
 import { getGitBranch } from "../utils/git.js";
-import { getAuthStorageKeys, getModel, getVideoByteLimit } from "../core/model-registry.js";
+import {
+  getAuthStorageKeys,
+  getModel,
+  getVideoByteLimit,
+  withoutPaidTier,
+} from "../core/model-registry.js";
 import { SessionManager, type TurnMetricPayload } from "../core/session-manager.js";
 import { log } from "../core/logger.js";
 import {
@@ -94,7 +99,7 @@ import { submitPromptCommand } from "./submit-prompt-command.js";
 import { handleUiSlashCommand } from "./submit-slash-commands.js";
 import { buildLoopBreakMessage, evaluateLoopBreak } from "../core/loop-breaker.js";
 import { buildRegroundingMessage } from "../core/regrounding.js";
-import { getNextThinkingLevel, isThinkingLevelSupported } from "./thinking-level.js";
+import { getNextThinkingLevel, resolveThinkingLevel } from "../core/thinking-level.js";
 import {
   getDoneFlushDecision,
   shouldTopSpaceAfterPrintedAgentBoundary,
@@ -636,10 +641,14 @@ export function App(props: AppProps) {
     onRuntimeStateChange?.({ provider: currentProvider });
   }, [currentProvider, onRuntimeStateChange]);
   useEffect(() => {
-    if (thinkingLevel && !isThinkingLevelSupported(currentProvider, currentModel, thinkingLevel)) {
-      setThinkingLevel(getNextThinkingLevel(currentProvider, currentModel, undefined));
-    }
-  }, [currentProvider, currentModel, thinkingLevel]);
+    const next = resolveThinkingLevel(
+      currentProvider,
+      currentModel,
+      thinkingLevel,
+      props.authStorage?.getModelAccess(),
+    );
+    if (next !== thinkingLevel) setThinkingLevel(next);
+  }, [currentProvider, currentModel, thinkingLevel, props.authStorage]);
 
   useEffect(() => {
     onRuntimeStateChange?.({
@@ -2270,7 +2279,12 @@ export function App(props: AppProps) {
 
   const handleToggleThinking = useCallback(() => {
     setThinkingLevel((prev) => {
-      const next = getNextThinkingLevel(currentProvider, currentModel, prev);
+      const next = getNextThinkingLevel(
+        currentProvider,
+        currentModel,
+        prev,
+        props.authStorage?.getModelAccess(),
+      );
       log("INFO", "thinking", next ? `Thinking ${next}` : "Thinking disabled");
       if (props.settingsFile) {
         const sm = new SettingsManager(props.settingsFile);
@@ -2281,7 +2295,7 @@ export function App(props: AppProps) {
       }
       return next;
     });
-  }, [currentProvider, currentModel, props.settingsFile]);
+  }, [currentProvider, currentModel, props.settingsFile, props.authStorage]);
 
   const handleModelSelect = useCallback(
     (value: string) => {
@@ -2426,7 +2440,7 @@ export function App(props: AppProps) {
               | "sakana"
               | "xai",
           );
-          await sm.set("defaultModel", newModelId);
+          await sm.set("defaultModel", withoutPaidTier(newModelId));
         });
       }
     },
@@ -3311,6 +3325,7 @@ export function App(props: AppProps) {
           overlay={overlay}
           onModelSelect={handleModelSelect}
           onModelCancel={() => setOverlay(null)}
+          access={overlay === "model" ? props.authStorage?.getModelAccess() : undefined}
           loggedInProviders={props.loggedInProviders ?? [currentProvider]}
           currentModel={currentModel}
           currentProvider={currentProvider}

@@ -224,6 +224,7 @@ function unresolvedServerToolUseIds(messages: Message[]): Set<string> {
 function toAnthropicAssistantPart(
   part: ContentPart,
   idMap: Map<string, string>,
+  allowUnsignedThinking = false,
 ): Anthropic.ContentBlockParam | null {
   if (part.type === "text") return { type: "text", text: part.text };
   if (part.type === "thinking") {
@@ -231,6 +232,8 @@ function toAnthropicAssistantPart(
     // (GLM/OpenAI, or an aborted Anthropic stream) has nothing for Anthropic to
     // validate and would be rejected as a thinking block, so preserve its
     // reasoning as a text block instead of discarding it.
+    if (allowUnsignedThinking && !part.signature)
+      return { type: "thinking", thinking: part.text, signature: "" };
     const sig = part.signature;
     return sig && sig.trim().length > 0
       ? { type: "thinking", thinking: part.text, signature: sig }
@@ -284,6 +287,7 @@ function toAnthropicAssistantContent(
   content: ContentPart[],
   preserveThinking: boolean,
   idMap: Map<string, string>,
+  allowUnsignedThinking = false,
 ): Anthropic.ContentBlockParam[] {
   if (!preserveThinking) {
     return content
@@ -313,7 +317,7 @@ function toAnthropicAssistantContent(
       if (part.type === "text" && !part.text && idx > lastThinkingIdx) return false;
       return true;
     })
-    .map((part) => toAnthropicAssistantPart(part, idMap))
+    .map((part) => toAnthropicAssistantPart(part, idMap, allowUnsignedThinking))
     .filter((b): b is Anthropic.ContentBlockParam => b !== null);
 }
 
@@ -939,6 +943,7 @@ export function toAnthropicMessages(
      * request carries the server-side-fallback beta; otherwise they are
      * stripped (after applying the replay rules). Default false. */
     fallbackBlocks?: boolean;
+    allowUnsignedThinking?: boolean;
   },
 ): {
   system: Anthropic.TextBlockParam[] | undefined;
@@ -1039,6 +1044,7 @@ export function toAnthropicMessages(
               applyServerFallbackReplay(replayable, keepFallbackBlocks, droppedToolCallIds),
               msgIdx > trajectoryStartIdx,
               idMap,
+              options?.allowUnsignedThinking,
             );
       // Skip assistant messages with no content blocks (can happen when all
       // blocks are filtered — e.g. thinking-only responses from non-Anthropic
@@ -1231,7 +1237,7 @@ export function toAnthropicThinking(
   maxTokens: number;
   outputConfig?: { effort: string };
 } {
-  if (model.startsWith("MiniMax-M3.1")) {
+  if (model === "MiniMax-M4" || model.startsWith("MiniMax-M3.1")) {
     // MiniMax's own wire shape: adaptive thinking (it rejects `disabled`) with
     // low/medium/high/xhigh/max effort. No `display` — that's Anthropic-only.
     return {
@@ -1601,7 +1607,11 @@ export function toCodexReasoningEffort(
   model: string,
 ): Exclude<ThinkingLevel, "ultra"> {
   if (level !== "ultra") return level;
-  return model === "gpt-6-astra" || model === "gpt-6.1-sol" ? "xhigh" : "max";
+  return ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(
+    model,
+  )
+    ? "xhigh"
+    : "max";
 }
 
 export function toOpenAIReasoningEffort(

@@ -426,3 +426,29 @@ describe("ModelPanel, opening", () => {
     }
   });
 });
+
+describe("ModelPanel — required thinking", () => {
+  it.each([false, true])("omits Off and applies another valid level on phone=%s", (phone) => {
+    document.documentElement.classList.toggle("platform-ios", phone);
+    try {
+      const {
+        panel,
+        props,
+        use: applyButton,
+      } = open({
+        currentModel: "kimi-k3.1-pro",
+        models: [{ id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", provider: "moonshot" }],
+        requiresThinking: true,
+        thinkingLevels: ["low", "high", "max"],
+        thinkingLevel: "max",
+      });
+      expect(panel.querySelector('[value="off"]')).toBeNull();
+      expect(panel.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+      fireEvent.click(panel.querySelector('input[value="high"]')!);
+      fireEvent.click(applyButton());
+      expect(props.onApplyThinking).toHaveBeenCalledWith("high");
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+    }
+  });
+});

@@ -48,7 +48,7 @@ import { buildMemoryTools, MemoryStore } from "./chat-agents/memory.js";
 import { buildKenSystemPrompt, buildKenAutopilotSystemPrompt } from "./core/ken-prompt.js";
 import { countAssistantMessages, type WorkflowCommandSpec } from "./core/autopilot-gate.js";
 import { describeRunVerification, describeTurnVerification } from "./core/run-status.js";
-import { validateKenModelPref, effectiveKenModel, type KenModelPref } from "./core/ken-model.js";
+import { effectiveKenModel, type KenModelPref } from "./core/ken-model.js";
 import type { RunOutcome } from "./core/session-manager.js";
 import { AuthStorage } from "./core/auth-storage.js";
 import { cleanupToolOutputs } from "./tools/overflow.js";
@@ -87,6 +87,7 @@ import {
 import { ensureAppDirs, loadSavedSettings } from "./config.js";
 import {
   getModel,
+  resolveSavedModel,
   withoutPaidTier,
   getDefaultThinkingLevel,
   getContextWindow,
@@ -98,7 +99,7 @@ import { getGitBranch, getGitDirtyFileCount, isGitRepo } from "./utils/git.js";
 import { getGitHubOpenCounts } from "./utils/github.js";
 import { startGitHubCIPoll, type GitHubCI } from "./utils/github-ci.js";
 import { extractPlanSteps } from "./utils/plan-steps.js";
-import { getSupportedThinkingLevels, isThinkingLevelSupported } from "./core/thinking-level.js";
+import { resolveThinkingLevel, isThinkingLevelSupported } from "./core/thinking-level.js";
 import { PROMPT_COMMANDS } from "./core/prompt-commands.js";
 import {
   createRoutineRunner,
@@ -164,7 +165,7 @@ import { handleDictationRoutes } from "./app-sidecar/dictation-routes.js";
 import { handleRoutineRoutes } from "./app-sidecar/routine-routes.js";
 import { handleKeepAwakeRoutes } from "./app-sidecar/keep-awake-routes.js";
 import { handleBrainEditRoutes } from "./app-sidecar/brain-edit-routes.js";
-import { handleSessionRoutes } from "./app-sidecar/session-routes.js";
+import { handleSessionRoutes, thinkingPayload } from "./app-sidecar/session-routes.js";
 import { handleGoalRoutes } from "./app-sidecar/goal-routes.js";
 import {
   goalPhase,
@@ -863,11 +864,17 @@ async function createSession(
   // Kimi K3 on the OAuth coding endpoint starts at its declared default (high),
   // matching the official kimi-code CLI's plan-usage profile.
   const thinkEnabled = projectPrefs?.thinkingEnabled ?? saved.thinkingEnabled;
-  const thinkingLevel: ThinkingLevel | undefined = thinkEnabled
+  const requestedThinking: ThinkingLevel | undefined = thinkEnabled
     ? (projectPrefs?.thinkingLevel ??
       saved.thinkingLevel ??
       getDefaultThinkingLevel(model, { baseUrl: auth.getStoredBaseUrl(provider) }))
     : undefined;
+  const thinkingLevel = resolveThinkingLevel(
+    provider,
+    model,
+    requestedThinking,
+    auth.getModelAccess(),
+  );
 
   // ── SSE fan-out (declared before the session so plan callbacks can use it) ─
   const clients = new Set<SseClient>();
@@ -1406,10 +1413,7 @@ async function createSession(
     if (!level || st.provider !== "local") return;
     if (isThinkingLevelSupported(st.provider, st.model, level)) return;
     session.setThinkingLevel(undefined);
-    broadcast("thinking_change", {
-      thinkingLevel: null,
-      supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
-    });
+    broadcast("thinking_change", thinkingPayload(session, auth));
   }
 
   // Workspace extras (context window, git status, background tasks). Git state
@@ -1686,7 +1690,9 @@ async function createSession(
   session.eventBus.on("error", (d) => {
     broadcastError("error", "agent error", d.error);
   });
-  session.eventBus.on("model_change", (d) => broadcast("model_change", d));
+  session.eventBus.on("model_change", (d) =>
+    broadcast("model_change", { ...d, ...thinkingPayload(session, auth) }),
+  );
   // auth.json changed (a key's "not checked yet" mark is gone): every window's
   // provider list is stale.
   session.eventBus.on("key_confirmed", (d) => broadcastAll("auth_change", d));
@@ -1880,17 +1886,14 @@ async function createSession(
   // is pinned to his own model and GG Coder switches no longer touch him. A
   // stale persisted pin (model dropped from the registry / provider logged
   // out) validates to null so Ken degrades to following instead of erroring.
-  let kenModelOverride: KenModelPref | null = validateKenModelPref(await loadKenModelPref(cwd), {
-    modelExists: (id) => getModel(id) !== undefined,
-    providerConnected: () => true, // async auth checked below
-  });
-  if (kenModelOverride && !(await auth.hasProviderAuth(kenModelOverride.provider))) {
-    log("WARN", "app-sidecar", "ken model override provider not connected — following GG", {
-      provider: kenModelOverride.provider,
-      model: kenModelOverride.model,
-    });
-    kenModelOverride = null;
-  }
+  const savedKen = await loadKenModelPref(cwd);
+  const kenTarget =
+    savedKen && (await auth.hasProviderAuth(savedKen.provider))
+      ? resolveSavedModel(savedKen.provider, savedKen.model, auth.getModelAccess())
+      : undefined;
+  let kenModelOverride: KenModelPref | null = kenTarget
+    ? { provider: kenTarget.provider, model: kenTarget.id }
+    : null;
 
   /** The model Ken uses next turn: the pin when set, else GG Coder's. */
   // Ken never follows the chat onto a paid tier: he runs in the background, unwatched.

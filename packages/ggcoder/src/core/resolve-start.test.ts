@@ -1,7 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { Provider } from "@kleio/ai";
 import { getDefaultModel, registerRuntimeModels, clearRuntimeModels } from "./model-registry.js";
-import { resolveStartOrFallback, type ProviderAuthLookup } from "./resolve-start.js";
+import {
+  resolveHeadlessDefault,
+  resolveStartOrFallback,
+  type ProviderAuthLookup,
+} from "./resolve-start.js";
 
 const ALL: Provider[] = [
   "anthropic",
@@ -139,4 +143,82 @@ describe("resolveStartOrFallback", () => {
       }
     });
   });
+});
+
+describe("restoring a model against its active login", () => {
+  it.each(["gpt-6.1-sol", "gpt-6.1-terra-fast", "gpt-6-astra"])(
+    "keeps the working pin %s",
+    async (model) => {
+      expect((await resolveStartOrFallback(auth("openai"), ALL, "openai", model)).model).toBe(
+        model,
+      );
+    },
+  );
+  it("keeps public K3 past the Code cutoff and upgrades only retired selections", async () => {
+    const now = vi.spyOn(Date, "now");
+    try {
+      const start = async (kimiCode: boolean, saved: string) =>
+        (
+          await resolveStartOrFallback(
+            {
+              ...auth("moonshot"),
+              getModelAccess: () => ({
+                kimiCode,
+                storageKeys: kimiCode ? ["moonshot-oauth", "moonshot"] : ["moonshot"],
+              }),
+            },
+            ALL,
+            "moonshot",
+            saved,
+          )
+        ).model;
+      now.mockReturnValue(Date.parse("2026-12-18T11:59:59Z"));
+      expect(await start(true, "kimi-k3")).toBe("kimi-k3");
+      now.mockReturnValue(Date.parse("2026-12-18T12:00:00Z"));
+      expect(await start(true, "kimi-k3")).toBe("kimi-k3.1-pro");
+      expect(await start(false, "kimi-k3")).toBe("kimi-k3");
+      expect(await start(true, "kimi-for-coding")).toBe("kimi-for-coding");
+      expect(await start(false, "kimi-for-coding")).toBe("kimi-k3.1-pro");
+      expect(await start(false, "kimi-k2.7-code")).toBe("kimi-k3.1-pro");
+    } finally {
+      now.mockRestore();
+    }
+  });
+  it("does not infer a paid entitlement or restore a paid tier", async () => {
+    const free = { ...auth("openai"), getModelAccess: () => ({ openaiPlan: "free" }) };
+    expect((await resolveStartOrFallback(free, ALL, "openai", "gpt-6.3-astra-fast")).model).toBe(
+      "gpt-6-luna",
+    );
+    expect(
+      (await resolveStartOrFallback(auth("anthropic"), ALL, "anthropic", "claude-opus-5-5-fast"))
+        .model,
+    ).toBe("claude-opus-5-5");
+    expect(
+      (
+        await resolveStartOrFallback(
+          { ...auth("minimax"), getModelAccess: () => ({ minimaxPlan: true }) },
+          ALL,
+          "minimax",
+          "MiniMax-M3",
+        )
+      ).model,
+    ).toBe("MiniMax-M4");
+    expect(
+      (await resolveStartOrFallback(auth("minimax"), ALL, "minimax", "MiniMax-M3")).model,
+    ).toBe("MiniMax-M3");
+  });
+});
+
+it("loads the current plan before choosing the JSON and RPC default", async () => {
+  let loaded = false;
+  const login = {
+    hasProviderAuth: async () => {
+      loaded = true;
+      return true;
+    },
+    getModelAccess: () => ({ openaiPlan: loaded ? "free" : undefined }),
+  };
+  expect(await resolveHeadlessDefault(login, "openai")).toBe("gpt-6-luna");
+  expect(await resolveHeadlessDefault(auth("openai"), "openai")).toBe("gpt-6.2-sol");
+  expect(await resolveHeadlessDefault(auth("anthropic"), "anthropic")).toBe("claude-opus-5-5");
 });

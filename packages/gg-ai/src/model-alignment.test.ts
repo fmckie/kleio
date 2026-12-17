@@ -178,3 +178,102 @@ describe("model settings on the wire", () => {
     );
   });
 });
+
+describe("refreshed endpoints", () => {
+  it.each([
+    {
+      provider: "moonshot",
+      model: "kimi-k3.1-pro",
+      baseUrl: "https://api.moonshot.ai/v1",
+      expected: { model: "kimi-k3.1-pro", reasoning_effort: "max" },
+    },
+    {
+      provider: "moonshot",
+      model: "kimi-k3.1-pro",
+      baseUrl: "https://api.kimi.com/coding/v1/",
+      expected: { model: "k3.1-pro", thinking: { type: "enabled", effort: "max", keep: "all" } },
+    },
+    {
+      provider: "glm",
+      model: "glm-5.4",
+      baseUrl: undefined,
+      expected: {
+        model: "glm-5.4",
+        thinking: { type: "enabled", clear_thinking: false },
+        reasoning_effort: "max",
+      },
+    },
+  ] as const)(
+    "preserves required reasoning on $model at $baseUrl",
+    async ({ expected, ...route }) => {
+      const body = await captureRequest({
+        ...route,
+        maxTokens: 2345,
+        temperature: 0,
+        providerOptions: { thinking: { type: "disabled" } },
+        messages: [
+          ...messages,
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", text: "inspect" },
+              { type: "tool_call", name: "read", id: "a", args: {} },
+            ],
+          },
+          { role: "tool", content: [{ type: "tool_result", toolCallId: "a", content: "ok" }] },
+        ],
+      });
+      expect(body).toMatchObject({ ...expected, max_tokens: 2345 });
+      expect(body.thinking).not.toEqual({ type: "disabled" });
+      expect(body).not.toHaveProperty("temperature");
+      expect(body.messages).toContainEqual(
+        expect.objectContaining({ role: "assistant", reasoning_content: "inspect" }),
+      );
+    },
+  );
+  it.each(["Qwen/Qwen3-Coder-Next", "Qwen/Qwen3-Coder-480B-A35B-Instruct"])(
+    "omits stale efforts for %s",
+    async (model) => {
+      const body = await captureRequest({
+        provider: "huggingface",
+        model,
+        messages,
+        thinking: "high",
+        maxTokens: 4000,
+      });
+      expect(body).toMatchObject({ model, max_tokens: 4000 });
+      expect(body).not.toHaveProperty("reasoning_effort");
+    },
+  );
+  it.each([
+    [undefined, "none"],
+    ["low", "low"],
+    ["medium", "high"],
+    ["ultra", "xhigh"],
+  ] as const)("maps Qwen4 effort %s on both routers", async (thinking, effort) => {
+    const hf = await captureRequest({
+      provider: "huggingface",
+      model: "Qwen/Qwen4-35B-A3B",
+      thinking,
+      messages,
+    });
+    const router = await captureRequest({
+      provider: "openrouter",
+      model: "qwen/qwen4-max",
+      thinking,
+      messages,
+    });
+    expect(hf.reasoning_effort).toBe(effort);
+    expect(router.reasoning).toEqual({ effort });
+    expect(router).not.toHaveProperty("reasoning_effort");
+  });
+});
+
+it.each([
+  ["Qwen/Qwen4-35B-A3B:fastest", "medium", "high"],
+  ["Qwen/Qwen4-35B-A3B:auto", undefined, "none"],
+  ["openai/gpt-oss-120b:cheapest", "ultra", "high"],
+] as const)("keeps the Hugging Face route and effort for %s", async (model, thinking, effort) => {
+  const body = await captureRequest({ provider: "huggingface", model, messages, thinking });
+  expect(body).toMatchObject({ model, reasoning_effort: effort });
+});

@@ -1165,3 +1165,127 @@ it("validates and shares TLDR across Code windows, including reconnects", async 
     .sessionId as string;
   expect((await request("GET", "/state", { session: chat })).json).not.toHaveProperty("tldr");
 });
+
+describe("login-specific models", () => {
+  it("enforces the same login for the picker, explicit startup, main and Helper", async () => {
+    const session = await createSession();
+    const key = { accessToken: "offline", refreshToken: "", expiresAt: Date.now() + 86_400_000 };
+    const file = path.join(tmpHome, ".gg", "auth.json");
+    const login = {
+      moonshot: key,
+      minimax: {
+        ...key,
+        accessToken: "sk-cp-offline",
+        baseUrl: "https://api.minimax.io/anthropic",
+      },
+    };
+    await fs.writeFile(file, JSON.stringify(login));
+    const list = async () =>
+      ((await request("GET", "/models", { session })).json.models as { id: string }[]).map(
+        (m) => m.id,
+      );
+    const models = await list();
+    expect(models).toEqual(
+      expect.arrayContaining(["kimi-k3.1-pro", "kimi-k3", "MiniMax-M4", "MiniMax-M3.1-Flash"]),
+    );
+    for (const model of ["kimi-for-coding", "MiniMax-M3", "glm-5.4"]) {
+      expect(models).not.toContain(model);
+      for (const route of ["/model", "/ken/model"])
+        expect((await request("POST", route, { session, body: { model } })).status).toBe(409);
+      expect(
+        (await request("POST", "/session", { body: { mode: "chat", cwd: tmpProject, model } }))
+          .status,
+      ).toBe(409);
+    }
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        ...login,
+        "moonshot-oauth": {
+          ...key,
+          refreshToken: "mock",
+          baseUrl: "https://api.kimi.com/coding/v1",
+        },
+      }),
+    );
+    expect(await list()).toContain("kimi-for-coding");
+    const pin = await request("POST", "/ken/model", {
+      session,
+      body: { model: "kimi-for-coding" },
+    });
+    expect(pin.json).toMatchObject({ kenModel: "kimi-for-coding", kenModelOverride: true });
+    const events = await openEventStream(session);
+    const change = await request("POST", "/model", { session, body: { model: "kimi-k3.1-pro" } });
+    expect(change.json).toMatchObject({
+      requiresThinking: true,
+      thinkingLevel: "max",
+      supportedThinkingLevels: ["low", "high", "max"],
+    });
+    await waitFor(() => events.types.includes("model_change"));
+    expect(events.frames.find((f) => f.type === "model_change")?.data).toMatchObject({
+      requiresThinking: true,
+      model: "kimi-k3.1-pro",
+    });
+    expect((await request("POST", "/thinking", { session })).json).toMatchObject({
+      requiresThinking: true,
+      thinkingLevel: "low",
+    });
+    const state = (await request("GET", "/state", { session })).json;
+    expect(state).toMatchObject({ requiresThinking: true, kenModel: "kimi-for-coding" });
+    const reconnect = await openEventStream(session);
+    await waitFor(() => reconnect.types.includes("ready"));
+    expect(reconnect.frames.find((f) => f.type === "ready")?.data).toMatchObject({
+      requiresThinking: true,
+      thinkingLevel: "low",
+    });
+  }, 90_000);
+  it("resolves retired main and Helper picks without rewriting saved preferences", async () => {
+    await stopDaemon();
+    const pref = { provider: "moonshot", model: "kimi-k2.7-code", thinkingEnabled: false };
+    const file = path.join(tmpHome, ".gg", "gg-app.json");
+    const saved = JSON.stringify({
+      projectModels: { [path.resolve(tmpProject)]: pref },
+      kenModels: { [path.resolve(tmpProject)]: pref },
+    });
+    await fs.writeFile(file, saved);
+    await fs.writeFile(
+      path.join(tmpHome, ".gg", "auth.json"),
+      JSON.stringify({
+        moonshot: { accessToken: "offline", refreshToken: "", expiresAt: Date.now() + 86_400_000 },
+      }),
+    );
+    await startDaemon();
+    const session = await createSession();
+    expect((await request("GET", "/state", { session })).json).toMatchObject({
+      model: "kimi-k3.1-pro",
+      thinkingLevel: "max",
+      kenModel: "kimi-k3.1-pro",
+      kenModelOverride: true,
+    });
+    expect(await fs.readFile(file, "utf-8")).toBe(saved);
+  }, 90_000);
+});
+
+it("returns retryable model and Helper errors without stealing another settings writer's lock", async () => {
+  await fs.writeFile(
+    path.join(tmpHome, ".gg", "auth.json"),
+    JSON.stringify({
+      moonshot: { accessToken: "offline", refreshToken: "", expiresAt: Date.now() + 86_400_000 },
+    }),
+  );
+  const session = await createSession();
+  const lock = path.join(tmpHome, ".gg", "gg-app.json.lock");
+  const owner = JSON.stringify({ pid: process.pid, timestamp: Date.now() });
+  await fs.writeFile(lock, owner, { flag: "wx" });
+  const responses = await Promise.all(
+    ["/model", "/ken/model"].map((route) =>
+      request("POST", route, { session, body: { model: "kimi-k3.1-pro" } }),
+    ),
+  );
+  for (const response of responses) {
+    expect(response.status).toBe(503);
+    expect(response.json.error).toMatch(/try again/i);
+  }
+  expect(await fs.readFile(lock, "utf8")).toBe(owner);
+  expect((await request("GET", "/state", { session })).json.kenModelOverride).toBe(false);
+}, 90_000);
