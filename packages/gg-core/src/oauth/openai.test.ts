@@ -321,6 +321,7 @@ describe("ChatGPT plan sign-in", () => {
       );
       expect(params.get("client_id")).toBe("dynamic_agent_client");
       expect(params.get("agent_name_hint")).toBe("Kleio");
+      expect(params.has("originator")).toBe(false);
       expect(params.get("ext_agent_host_id")).toMatch(/^urn:uuid:/);
       expect(params.get("scope")?.split(" ")).toContain("chatgpt.tokens.use.direct");
       expect(params.get("redirect_uri")).toBe("http://127.0.0.1:1455/auth/callback");
