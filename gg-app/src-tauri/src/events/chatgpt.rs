@@ -277,11 +277,14 @@ mod tests {
                         .unwrap()
                         .unwrap();
                     let got = read_callback(&mut socket, &callback).await;
+                    // Each probe needs a fresh accept, just like the single-request callback server.
                     socket
-                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+                        )
                         .await
                         .unwrap();
-                    browser.await.unwrap();
+                    assert_eq!(browser.await.unwrap().status(), 200);
                     if host.starts_with("localhost:") {
                         assert_eq!(got.unwrap().as_str(), url);
                     } else {
