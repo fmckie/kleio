@@ -52,6 +52,7 @@ export function handleRunControlRoutes(
 ): boolean {
   if (method === "GET" && url === "/models") {
     void (async () => {
+      await ctx.auth.refreshModelAccess();
       const loggedIn: Provider[] = [];
       for (const p of ALL_PROVIDERS) {
         if (await ctx.auth.hasProviderAuth(p)) loggedIn.push(p);

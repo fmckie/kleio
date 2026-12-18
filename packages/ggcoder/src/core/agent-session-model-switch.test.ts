@@ -138,6 +138,41 @@ describe("AgentSession model switch", () => {
     });
   }
 
+  it("uses refreshed ChatGPT access, including the Fast tier, before mutating the session", async () => {
+    const session = await createSession();
+    try {
+      const auth = new AuthStorage(path.join(tempHome, ".gg", "auth.json"));
+      await auth.setCredentials("openai", {
+        accessToken: "offline",
+        refreshToken: "offline",
+        expiresAt: Date.now() + 60_000,
+        accountId: "chatgpt:one",
+        chatgpt: {
+          subject: "one",
+          clientId: "test",
+          scopes: ["chatgpt.tokens.use.direct"],
+          models: ["gpt-6-luna"],
+        },
+      });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          models: [
+            { slug: "gpt-6.2-astra", visibility: "list", additional_speed_tiers: ["fast"] },
+            { slug: "gpt-6.2-sol", visibility: "list" },
+          ],
+        }),
+      );
+      await session.switchModel("openai", "gpt-6.2-astra-fast");
+      await expect(session.switchModel("openai", "gpt-6.2-sol-fast")).rejects.toThrow(
+        /not available/,
+      );
+      await expect(session.switchModel("openai", "gpt-6-luna")).rejects.toThrow(/not available/);
+      expect(session.getState().model).toBe("gpt-6.2-astra-fast");
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("uses the login's Astra cap at initialization and after a login change", async () => {
     await login("plus");
     const session = await createSession("gpt-6.3-astra");

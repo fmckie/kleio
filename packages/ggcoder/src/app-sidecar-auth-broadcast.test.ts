@@ -562,6 +562,30 @@ describe("OAuth login across windows", () => {
     return stream;
   }
 
+  it("lets the user choose another ChatGPT account after disconnecting", async () => {
+    const session = await createSession();
+    const stream = await openEventStream(session);
+    const hostId = "urn:uuid:00000000-0000-4000-8000-000000000001";
+    await fs.writeFile(
+      path.join(tmpHome, ".gg", "auth.json.kleio-chatgpt"),
+      JSON.stringify({
+        hostId,
+        registrations: [{ clientId: "old-client", subject: "old-account" }],
+      }),
+    );
+    const started = await request("POST", "/auth/oauth/start", {
+      session,
+      body: { provider: "openai" },
+    });
+    expect(started.status).toBe(202);
+    await waitFor(() => stream.types.includes("auth_need_code"));
+    const params = new URL(String(stream.frames.find((f) => f.type === "auth_url")?.data?.url))
+      .searchParams;
+    expect(params.get("client_id")).toBe("dynamic_agent_client");
+    expect(params.get("ext_agent_host_id")).toBe(hostId);
+    await request("POST", "/auth/oauth/cancel", { session, body: { provider: "openai" } });
+  }, 90_000);
+
   it("keeps login progress in the window that started it", async () => {
     const windowA = await createSession();
     const windowB = await createSession();
@@ -1167,6 +1191,75 @@ it("validates and shares TLDR across Code windows, including reconnects", async 
 });
 
 describe("login-specific models", () => {
+  it("shares the refreshed ChatGPT catalog across paired clients, switch and reopen", async () => {
+    await stopDaemon();
+    const fixture = path.join(tmpHome, "models.cjs");
+    await fs.writeFile(
+      fixture,
+      `
+      globalThis.fetch = async (url, init) => {
+        if (String(url) !== "https://api.openai.com/v1/models") throw new Error("offline");
+        const fast = new Headers(init.headers).get("authorization") === "Bearer eligible";
+        return Response.json({ models: [
+          {slug: "gpt-6.2-astra", visibility: fast ? "list" : "hidden", service_tiers: [{id: "priority"}]},
+          {slug: "gpt-6.2-sol", visibility: "list"},
+        ] });
+      };
+    `,
+    );
+    await startDaemon({ NODE_OPTIONS: `--require "${fixture.replaceAll("\\", "/")}"` });
+    const a = await createSession();
+    const b = await createSession();
+    const file = path.join(tmpHome, ".gg", "auth.json");
+    const connect = (subject: string) =>
+      fs.writeFile(
+        file,
+        JSON.stringify({
+          openai: {
+            accountId: `chatgpt:${subject}`,
+            accessToken: subject,
+            refreshToken: "offline",
+            expiresAt: Date.now() + 3_600_000,
+            chatgpt: {
+              subject,
+              clientId: "test",
+              scopes: ["chatgpt.tokens.use.direct"],
+              models: ["gpt-6-luna"],
+            },
+          },
+        }),
+      );
+    const list = async (session: string) =>
+      (
+        (await request("GET", "/models", { session })).json.models as {
+          provider: string;
+          id: string;
+        }[]
+      )
+        .filter((m) => m.provider === "openai")
+        .map((m) => m.id);
+    const model = "gpt-6.2-astra-fast";
+    await connect("eligible");
+    const [first, second] = await Promise.all([list(a), list(b)]);
+    expect(first).toEqual(["gpt-6.2-astra", model, "gpt-6.2-sol"]);
+    expect(second).toEqual(first);
+    expect((await request("POST", "/model", { session: b, body: { model } })).status).toBe(200);
+    const reopened = await createSession();
+    expect((await request("GET", "/state", { session: reopened })).json.model).toBe(model);
+    await connect("restricted");
+    expect(await list(a)).toEqual(["gpt-6.2-sol"]);
+    expect(await list(b)).toEqual(["gpt-6.2-sol"]);
+    for (const id of [model, "gpt-6.2-astra", "gpt-6.2-sol-fast"]) {
+      expect((await request("POST", "/model", { session: b, body: { model: id } })).status).toBe(
+        409,
+      );
+      expect(
+        (await request("POST", "/session", { body: { mode: "code", cwd: tmpProject, model: id } }))
+          .status,
+      ).toBe(409);
+    }
+  }, 90_000);
+
   it("enforces the same login for the picker, explicit startup, main and Helper", async () => {
     const session = await createSession();
     const key = { accessToken: "offline", refreshToken: "", expiresAt: Date.now() + 86_400_000 };

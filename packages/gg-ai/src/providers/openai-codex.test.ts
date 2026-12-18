@@ -125,6 +125,8 @@ describe("streamOpenAICodex", () => {
     { model: "gpt-6.1-sol-fast", tier: "priority" },
     { model: "gpt-6.2-sol-fast", tier: "priority" },
     { model: "gpt-6.3-astra-fast", tier: "priority" },
+    { model: "gpt-6.2-astra-fast", tier: "priority" },
+    { model: "gpt-6.2-astra", tier: undefined },
     { model: "gpt-6.1-terra-fast", tier: "priority" },
     { model: "gpt-6-luna", tier: undefined },
   ])("sends Codex Fast mode as service_tier priority: $model", async ({ model, tier }) => {
@@ -1890,7 +1892,7 @@ describe("Codex code-mode only models", () => {
     input: 'text(await tools["read"]({"path":"file.ts"}))',
   };
   afterEach(() => vi.unstubAllGlobals());
-  it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])(
+  it.each(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"])(
     "round-trips a tool and encrypted reasoning on %s",
     async (model) => {
       const reasoning = { type: "reasoning", id: "rs_a", encrypted_content: "sealed", summary: [] };
@@ -2018,5 +2020,93 @@ describe("Codex code-mode only models", () => {
         messages: [{ role: "user", content: "hi" }],
       }).response,
     ).rejects.toThrow(/invalid or unavailable exec/);
+  });
+});
+
+describe("ChatGPT plan transport", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["gpt-6.2-astra", "gpt-6.2-astra-fast"])(
+    "uses the direct plan route with opt-in speed on %s",
+    async (model) => {
+      const send = vi
+        .fn()
+        .mockResolvedValue(createSseResponse([{ type: "response.completed", response: {} }]));
+      vi.stubGlobal("fetch", send);
+      await stream({
+        provider: "openai",
+        model,
+        accountId: "chatgpt:test",
+        apiKey: "offline",
+        providerOptions: { service_tier: "ultrafast", temperature: 1 },
+        tools: [{ name: "lookup", description: "Lookup", parameters: z.object({}) }],
+        messages: [{ role: "user", content: "Hello" }],
+      });
+      const [url, init] = send.mock.calls[0];
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({
+        model: "gpt-6.2-astra",
+        reasoning: { effort: "low" },
+        tools: [{ type: "namespace", name: "kleio" }],
+      });
+      expect(body.service_tier).toBe(model.endsWith("-fast") ? "priority" : undefined);
+      expect(body).not.toHaveProperty("temperature");
+      expect(body.reasoning).not.toHaveProperty("context");
+    },
+  );
+
+  it("sends plan tokens only to public Responses, even when a caller has an old base URL", async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValue(createSseResponse([{ type: "response.completed", response: {} }]));
+    vi.stubGlobal("fetch", send);
+    await stream({
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      apiKey: "test-token",
+      accountId: "chatgpt:test-subject",
+      baseUrl: "https://example.invalid",
+      responsesLite: true,
+      tools: [{ name: "lookup", description: "Lookup", parameters: z.object({}) }],
+      messages: [
+        { role: "system", content: "Instructions" },
+        { role: "user", content: "Hello" },
+        {
+          role: "assistant",
+          content: [{ type: "tool_call", id: "call_1|fc_1", name: "lookup", args: {} }],
+        },
+        {
+          role: "tool",
+          content: [{ type: "tool_result", toolCallId: "call_1|fc_1", content: "x".repeat(20000) }],
+        },
+      ],
+    });
+    expect(send).toHaveBeenCalledOnce();
+    const [url, init] = send.mock.calls[0];
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    expect(init.headers.Authorization).toBe("Bearer test-token");
+    for (const header of [
+      "chatgpt-account-id",
+      "originator",
+      "OpenAI-Beta",
+      "X-OpenAI-Internal-Codex-Responses-Lite",
+      "Content-Encoding",
+    ])
+      expect(init.headers).not.toHaveProperty(header);
+    const body = JSON.parse(init.body);
+    expect(body).toMatchObject({
+      store: false,
+      stream: true,
+      tools: [{ type: "namespace", name: "kleio", tools: [{ type: "function", name: "lookup" }] }],
+    });
+    expect(body.input[0]).toMatchObject({ role: "developer", content: "Instructions" });
+    expect(body.input[2]).toMatchObject({
+      type: "function_call",
+      namespace: "kleio",
+      name: "lookup",
+      call_id: "call_1",
+    });
+    expect(body.reasoning).not.toHaveProperty("context");
   });
 });

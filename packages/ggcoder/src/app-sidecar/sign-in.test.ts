@@ -87,3 +87,13 @@ describe("sign-in record", () => {
     await expect(waitForHandover([])).resolves.toBeUndefined();
   });
 });
+
+it("stops accepting pastes as soon as the browser returns", () => {
+  const signIn = createSignIn("openai");
+  const callbacks = signInCallbacks(signIn, () => true, vi.fn());
+  const done = new AbortController();
+  void callbacks.onPromptCode("Paste", done.signal);
+  expect(signIn.pendingCode).not.toBeNull();
+  done.abort();
+  expect(signIn.pendingCode).toBeNull();
+});

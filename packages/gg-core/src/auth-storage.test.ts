@@ -18,7 +18,10 @@ import { getAuthStorageKeys } from "./model-registry.js";
 import { isHiddenProvider } from "./hidden-providers.js";
 
 const refreshOpenAIToken = vi.hoisted(() => vi.fn());
-vi.mock("./oauth/openai.js", () => ({ refreshOpenAIToken }));
+vi.mock("./oauth/openai.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  refreshOpenAIToken,
+}));
 const refreshGeminiToken = vi.hoisted(() => vi.fn());
 vi.mock("./oauth/gemini.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -58,6 +61,111 @@ function oauthCreds(accessToken: string, refreshToken = `${accessToken}-refresh`
     expiresAt: Date.now() + 1_000_000,
   };
 }
+
+describe("ChatGPT model access", () => {
+  const plan = (subject: string) => ({
+    ...oauthCreds(`offline-${subject}`),
+    accountId: `chatgpt:${subject}`,
+    chatgpt: {
+      subject,
+      clientId: "test",
+      scopes: ["chatgpt.tokens.use.direct"],
+      models: ["gpt-6-luna"],
+    },
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shares a bounded read across sessions, keeps removals through failures and never writes auth", async () => {
+    const auth = await makeStorage();
+    const other = new AuthStorage(auth.path);
+    await auth.setCredentials("openai", plan("one"));
+    const before = await fs.readFile(auth.path, "utf8");
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({
+          models: [{ slug: "gpt-6.2-astra", visibility: "list", additional_speed_tiers: ["fast"] }],
+        }),
+      )
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(Response.json({ models: [] }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6-luna"]);
+    await Promise.all([auth.refreshModelAccess(), other.refreshModelAccess()]);
+    await auth.refreshModelAccess();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/models",
+      expect.objectContaining({ redirect: "error", signal: expect.any(AbortSignal) }),
+    );
+    expect(other.getModelAccess().openaiFastModels).toEqual(["gpt-6.2-astra"]);
+    clock.mockReturnValue(now + 61_000);
+    await auth.refreshModelAccess();
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6.2-astra"]);
+    clock.mockReturnValue(now + 122_000);
+    await other.refreshModelAccess();
+    clock.mockReturnValue(now + 183_000);
+    await auth.refreshModelAccess();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(auth.getModelAccess().openaiModels).toEqual([]);
+    expect(await fs.readFile(auth.path, "utf8")).toBe(before);
+    expect(refreshOpenAIToken).not.toHaveBeenCalled();
+  });
+
+  it("keeps the same account on 401 and retries on normal rotation without refreshing from the picker", async () => {
+    const auth = await makeStorage();
+    const first = plan("one");
+    await auth.setCredentials("openai", first);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(
+        Response.json({ models: [{ slug: "gpt-6.2-astra", visibility: "list" }] }),
+      );
+    await auth.refreshModelAccess();
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6-luna"]);
+    expect(refreshOpenAIToken).not.toHaveBeenCalled();
+    refreshOpenAIToken.mockResolvedValueOnce({
+      ...first,
+      accessToken: "renewed",
+      expiresAt: first.expiresAt + 60_000,
+    });
+    await auth.resolveCredentials("openai", { forceRefresh: true });
+    await auth.refreshModelAccess();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6.2-astra"]);
+  });
+
+  it("discards a late result across account changes and skips key and legacy logins", async () => {
+    const auth = await makeStorage();
+    const other = new AuthStorage(auth.path);
+    await auth.setCredentials("openai", plan("one"));
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockReturnValueOnce(pending)
+      .mockRejectedValue(new Error("offline"));
+    const first = auth.refreshModelAccess();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await other.setCredentials("openai", plan("two"));
+    finish(Response.json({ models: [{ slug: "gpt-6.2-astra", visibility: "list" }] }));
+    await first;
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6-luna"]);
+    await auth.refreshModelAccess();
+    expect(auth.getModelAccess().openaiModels).toEqual(["gpt-6-luna"]);
+    await other.setCredentials("openai", oauthCreds("key"));
+    await auth.refreshModelAccess();
+    await other.setCredentials("openai", { ...oauthCreds("legacy"), accountId: "legacy" });
+    await auth.refreshModelAccess();
+    expect(auth.getModelAccess().openaiModels).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("AuthStorage — shared-file concurrency", () => {
   it("preserves provider logins written by stale storage instances", async () => {

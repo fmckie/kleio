@@ -129,6 +129,7 @@ export async function cloudModelProblem(
   auth: AuthStorage,
   target: ModelInfo,
 ): Promise<string | undefined> {
+  if (target.provider === "openai") await auth.refreshModelAccess();
   if (!(await auth.hasProviderAuth(target.provider)))
     return `Provider ${target.provider} is not connected.`;
   return modelAccessProblem(target, auth.getModelAccess());

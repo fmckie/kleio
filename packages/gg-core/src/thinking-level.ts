@@ -1,4 +1,4 @@
-import type { Provider, ThinkingLevel } from "@kleio/ai";
+import { resolveFastModeModel, type Provider, type ThinkingLevel } from "@kleio/ai";
 import {
   getDefaultThinkingLevel,
   getMaxThinkingLevel,
@@ -120,12 +120,6 @@ export function getSupportedThinkingLevels(
   model: string,
   access?: ModelAccess,
 ): readonly ThinkingLevel[] {
-  if (
-    provider === "openai" &&
-    access?.openaiPlan === "plus" &&
-    /^gpt-6\.3-astra(-fast)?$/.test(model)
-  )
-    return ["low", "medium"];
   // Local models: reasoning support is per-model and probed, not assumed. A
   // non-reasoning local model must never be sent a reasoning_effort — Ollama
   // hard-400s (`"llama3.2" does not support thinking`) — so it offers no levels
@@ -190,7 +184,12 @@ export function getSupportedThinkingLevels(
       : OPENAI_GPT_THINKING_LEVELS;
   const maxIndex = levels.indexOf(maxLevel);
   if (maxIndex === -1) return ["medium"];
-  return levels.slice(0, maxIndex + 1);
+  const base = resolveFastModeModel(provider, model).model;
+  const supported = levels.slice(0, maxIndex + 1);
+  const efforts = access?.openaiEfforts?.[base];
+  if (efforts) return supported.filter((level) => efforts.includes(level));
+  if (access?.openaiPlan === "plus" && base === "gpt-6.3-astra") return ["low", "medium"];
+  return supported;
 }
 
 /**
@@ -233,7 +232,10 @@ export function resolveThinkingLevel(
   if (current && isSakanaModel(provider)) {
     return current === "low" || current === "medium" ? "high" : levels.at(-1);
   }
-  if (info.requiresThinking) return getDefaultThinkingLevel(model);
+  if (info.requiresThinking) {
+    const preferred = getDefaultThinkingLevel(model);
+    return levels.includes(preferred) ? preferred : levels[0];
+  }
   return current ? levels[0] : undefined;
 }
 

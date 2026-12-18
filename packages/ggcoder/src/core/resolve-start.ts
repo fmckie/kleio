@@ -2,6 +2,7 @@ import type { Provider } from "@kleio/ai";
 import {
   getDefaultModel,
   getModel,
+  modelAccessProblem,
   resolveSavedModel,
   type ModelAccess,
 } from "./model-registry.js";
@@ -21,6 +22,7 @@ export interface ResolvedStartResult extends ResolvedStart {
 
 /** Minimal auth surface needed to decide the startup provider (testable). */
 export interface ProviderAuthLookup {
+  refreshModelAccess?(): Promise<void>;
   getModelAccess?(): ModelAccess;
   hasProviderAuth(provider: string): Promise<boolean>;
 }
@@ -35,8 +37,15 @@ export async function resolveHeadlessDefault(
   auth: ProviderAuthLookup,
   provider: Provider,
 ): Promise<string> {
-  if (provider === "openai") await auth.hasProviderAuth(provider);
-  return headlessDefaultModel(provider, auth.getModelAccess?.());
+  if (provider === "openai" && (await auth.hasProviderAuth(provider)))
+    await auth.refreshModelAccess?.();
+  const access = auth.getModelAccess?.();
+  const id = headlessDefaultModel(provider, access);
+  if (provider === "openai" && access?.openaiModels) {
+    const problem = modelAccessProblem(getModel(id)!, access);
+    if (problem) throw new Error(problem);
+  }
+  return id;
 }
 
 /**
@@ -70,6 +79,11 @@ export async function resolveStartOrFallback(
 
   const loggedIn: Provider[] = [];
   for (const p of allProviders) {
+    if (p === "openai") {
+      await auth.refreshModelAccess?.();
+      const access = auth.getModelAccess?.();
+      if (access?.openaiModels && modelAccessProblem(getDefaultModel(p, access), access)) continue;
+    }
     if (await auth.hasProviderAuth(p)) loggedIn.push(p);
   }
 

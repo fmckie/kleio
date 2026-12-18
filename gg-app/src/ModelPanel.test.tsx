@@ -115,6 +115,28 @@ describe("ModelPanel — the list", () => {
 });
 
 describe("ModelPanel — review, then Cancel or Use model", () => {
+  it("selects only the host's Astra tiers and sends the exact Fast choice", () => {
+    const base = {
+      id: "gpt-6.2-astra",
+      name: "GPT-6.2 Astra",
+      provider: "openai",
+      requiresThinking: true,
+    };
+    const fast = {
+      ...base,
+      id: `${base.id}-fast`,
+      name: `${base.name} Fast`,
+      billing: { label: "2x plan usage", detail: "Uses more plan allowance", paid: false },
+    };
+    const { props, row, use, rerender } = open({ models: [base], currentModel: base.id });
+    expect(row(fast.id)).toBeNull();
+    rerender(<ModelPanel {...props} models={[base, fast]} />);
+    fireEvent.click(row(fast.id));
+    expect(props.onUseModel).not.toHaveBeenCalled();
+    fireEvent.click(use());
+    expect(props.onUseModel).toHaveBeenCalledWith(fast.id);
+  });
+
   it("stages a candidate against the current model without switching", () => {
     const { props, row, use, review } = open();
     fireEvent.click(row("gpt-6.1-sol"));

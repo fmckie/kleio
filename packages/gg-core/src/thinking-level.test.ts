@@ -325,6 +325,17 @@ describe("MiniMax thinking levels", () => {
 });
 
 describe("provider effort capabilities", () => {
+  it.each(["gpt-6.2-astra", "gpt-6.2-astra-fast"])(
+    "honors the connection's efforts on %s",
+    (model) => {
+      const access = { openaiEfforts: { "gpt-6.2-astra": ["medium", "high"] } };
+      expect(getSupportedThinkingLevels("openai", model, access)).toEqual(["medium", "high"]);
+      expect(resolveThinkingLevel("openai", model, "ultra", access)).toBe("medium");
+      expect(getNextThinkingLevel("openai", model, "high", access)).toBe("medium");
+      expect(resolveThinkingLevel("openai", model, undefined)).toBe("low");
+      expect(getSupportedThinkingLevels("openai", model)).toContain("ultra");
+    },
+  );
   it("caps a known Plus Astra login and leaves unknown plans to the provider", () => {
     for (const model of ["gpt-6.3-astra", "gpt-6.3-astra-fast"]) {
       expect(getSupportedThinkingLevels("openai", model, { openaiPlan: "plus" })).toEqual([

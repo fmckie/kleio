@@ -1,4 +1,4 @@
-import type { Provider, ThinkingLevel } from "@kleio/ai";
+import { resolveFastModeModel, type Provider, type ThinkingLevel } from "@kleio/ai";
 import { isKimiCodingEndpoint } from "./oauth/kimi.js";
 import { GEMINI_API_KEY, MOONSHOT_OAUTH_KEY, XIAOMI_CREDITS_KEY } from "./auth-storage.js";
 import { isHiddenProvider } from "./hidden-providers.js";
@@ -12,8 +12,7 @@ export interface ModelInfo {
   contextWindow: number;
   /**
    * ChatGPT Codex transport uses product-specific windows that can differ from
-   * the public API model window. OpenAI OAuth requests include an accountId and
-   * route through `/codex/responses`; API-key requests do not.
+   * the API-key window. Both ChatGPT transports include an accountId.
    */
   codexContextWindow?: number;
   maxOutputTokens: number;
@@ -120,7 +119,7 @@ function codexModels(
     contextWindow: 1_050_000,
     codexContextWindow,
     maxOutputTokens: 128_000,
-    ...(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(id)
+    ...(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(id)
       ? { requiresThinking: true }
       : {}),
     supportsThinking: true,
@@ -282,6 +281,7 @@ export const MODELS: ModelInfo[] = [
   // ── OpenAI (Codex) ─────────────────────────────────────
   // Codex product windows and Fast plan multipliers differ from the public API.
   ...codexModels("gpt-6.3-astra", "GPT-6.3 Astra", 272_000, "high", 2),
+  ...codexModels("gpt-6.2-astra", "GPT-6.2 Astra", 272_000, "high", 2),
   ...codexModels("gpt-6.2-sol", "GPT-6.2 Sol", 500_000, "medium", 2),
   ...codexModels("gpt-6.1-terra", "GPT-6.1 Terra", 500_000, "medium", 2.5),
   ...codexModels("gpt-6-astra", "GPT-6 Astra", 272_000, "high", 2.5),
@@ -898,6 +898,9 @@ export interface ModelAccess {
   kimiCode?: boolean;
   minimaxPlan?: boolean;
   openaiPlan?: string;
+  openaiModels?: readonly string[];
+  openaiFastModels?: readonly string[];
+  openaiEfforts?: Readonly<Record<string, readonly string[]>>;
 }
 
 function isFreeCodex(access?: ModelAccess): boolean {
@@ -918,8 +921,20 @@ export function modelAccessProblem(model: ModelInfo, access?: ModelAccess): stri
   }
   if (model.id === "MiniMax-M3" && access?.minimaxPlan)
     return "MiniMax M3 requires a pay-as-you-go key. Choose M4 or M3.1 Flash on M Plan.";
-  if (isFreeCodex(access) && /^(gpt-6\.3-astra|gpt-6\.2-sol)(-fast)?$/.test(model.id)) {
-    return `${model.name} is not included on the free ChatGPT plan.`;
+  if (model.provider === "openai") {
+    const { model: base, fast } = resolveFastModeModel("openai", model.id);
+    if (
+      access?.openaiModels &&
+      (!access.openaiModels.includes(base) || (fast && !access.openaiFastModels?.includes(base)))
+    ) {
+      return `${model.name} is not available through this ChatGPT connection.`;
+    }
+    if (
+      isFreeCodex(access) &&
+      (fast || ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"].includes(base))
+    ) {
+      return `${model.name} is not included on the free ChatGPT plan.`;
+    }
   }
   if (
     model.authStorageKeys &&
@@ -944,10 +959,22 @@ export function resolveSavedModel(
   ) {
     return getDefaultModel(provider, access);
   }
-  return model?.provider === provider && !modelAccessProblem(model, access) ? model : undefined;
+  if (model?.provider !== provider) return undefined;
+  if (!modelAccessProblem(model, access)) return model;
+  if (provider === "openai") {
+    const { model: base, fast } = resolveFastModeModel(provider, saved);
+    if (fast) return resolveSavedModel(provider, base, access);
+  }
+  return undefined;
 }
 
 export function getDefaultModel(provider: Provider, access?: ModelAccess): ModelInfo {
+  if (provider === "openai" && access?.openaiModels) {
+    const available = access.openaiModels
+      .map(getModel)
+      .find((m) => m?.provider === "openai" && !m.billing && !modelAccessProblem(m, access));
+    if (available) return available;
+  }
   if (provider === "openai" && isFreeCodex(access)) return getModel("gpt-6-luna")!;
   if (provider === "xiaomi") return MODELS.find((m) => m.id === "mimo-v2.6-pro")!;
   if (provider === "openai") return MODELS.find((m) => m.id === "gpt-6.2-sol")!;

@@ -36,6 +36,11 @@ import {
   toResponsesInput,
 } from "./responses-stream.js";
 
+// The account travels with every refreshed token, including callers without a base URL.
+export function isChatGPTPlan(accountId?: string): boolean {
+  return accountId?.startsWith("chatgpt:") === true;
+}
+
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api";
 // Astra requires at least 0.177.0. The server still decides account eligibility.
 export const CODEX_CLIENT_VERSION = "0.178.0";
@@ -132,15 +137,20 @@ async function* runStream(
   retriedWithoutReasoning = false,
 ): AsyncGenerator<StreamEvent, StreamResponse> {
   const baseUrl = (options.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
-  const url = `${baseUrl}/codex/responses`;
+  const plan = isChatGPTPlan(options.accountId);
+  const url = plan ? "https://api.openai.com/v1/responses" : `${baseUrl}/codex/responses`;
 
   const downgradedImages = downgradeUnsupportedImages(options.messages, options.supportsImages);
   // Codex (GPT OAuth) has no video support — always strip video to a placeholder.
   const downgraded = downgradeUnsupportedVideos(downgradedImages, options.supportsVideo);
-  const codeMode = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(options.model);
+  const codeMode =
+    !plan &&
+    ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(options.model);
   const { system, input } = toResponsesInput(downgraded, {
     supportsImages: options.supportsImages,
-    mapId: codeMode ? undefined : remapCodexId,
+    mapId: codeMode || plan ? undefined : remapCodexId,
+    minimalAssistantItems: plan,
+    toolNamespace: plan ? "kleio" : undefined,
     // Stamped reasoning belongs to another transport (e.g. Grok's) and would
     // be rejected here; Codex's own items are never stamped.
     keepReasoning: (part) => part.origin === undefined,
@@ -150,22 +160,30 @@ async function* runStream(
   // The lite request shape (header, single tool call per response, all-turns
   // reasoning context) is separately switchable: the server rejects
   // parallel_tool_calls under lite, so every tool call costs a model turn.
-  const liteShape = options.responsesLite ?? responsesLite;
+  const liteShape = !plan && (options.responsesLite ?? responsesLite);
   const body: Record<string, unknown> = {
     model: options.model,
     store: false,
     stream: true,
-    instructions: system,
-    input: codeMode ? input.map(codexExecInput) : input,
+    instructions: plan ? undefined : system,
+    input:
+      plan && system
+        ? [{ role: "developer", content: system }, ...input]
+        : codeMode
+          ? input.map(codexExecInput)
+          : input,
     tool_choice: toCodexToolChoice(options.toolChoice, options.tools),
     parallel_tool_calls: !liteShape,
     include: ["reasoning.encrypted_content"],
   };
 
   if (options.tools?.length) {
-    body.tools = codeMode
+    const wire = codeMode
       ? [codexExecTool(options.tools)]
       : toCodexTools(options.tools, options.strictTools ?? true);
+    body.tools = plan
+      ? [{ type: "namespace", name: "kleio", description: "Kleio project tools", tools: wire }]
+      : wire;
   }
   // Always set a prompt_cache_key. OpenAI uses this key to route requests
   // with the same prefix to the same cache shard — without it, the codex
@@ -177,7 +195,7 @@ async function* runStream(
   // accepted by the Codex backend — it returns 400 "Unsupported parameter".
   // Cache TTL on Codex is controlled server-side (~5-10 min in-memory).
   // The session_id + x-client-request-id headers below handle cache routing.
-  if (options.temperature != null && !options.thinking && !codeMode) {
+  if (!plan && options.temperature != null && !options.thinking && !codeMode) {
     body.temperature = options.temperature;
   }
   // Codex Fast mode: the Codex CLI sends `priority` on the wire (its
@@ -212,16 +230,20 @@ async function* runStream(
     "Content-Type": "application/json",
     Accept: "text/event-stream",
     Authorization: `Bearer ${options.apiKey}`,
-    "OpenAI-Beta": "responses=experimental",
-    originator: responsesLite ? "codex_cli_rs" : "ggcoder",
-    "User-Agent": responsesLite
-      ? `codex_cli_rs/${CODEX_CLIENT_VERSION}`
-      : `ggcoder (${os.platform()} ${os.release()}; ${os.arch()})`,
-    ...(responsesLite ? { version: CODEX_CLIENT_VERSION } : {}),
-    ...(liteShape ? { "X-OpenAI-Internal-Codex-Responses-Lite": "true" } : {}),
+    ...(plan
+      ? { "User-Agent": "KleioCoder/1.0" }
+      : {
+          "OpenAI-Beta": "responses=experimental",
+          originator: responsesLite ? "codex_cli_rs" : "ggcoder",
+          "User-Agent": responsesLite
+            ? `codex_cli_rs/${CODEX_CLIENT_VERSION}`
+            : `ggcoder (${os.platform()} ${os.release()}; ${os.arch()})`,
+          ...(responsesLite ? { version: CODEX_CLIENT_VERSION } : {}),
+          ...(liteShape ? { "X-OpenAI-Internal-Codex-Responses-Lite": "true" } : {}),
+        }),
   };
 
-  if (options.accountId) {
+  if (options.accountId && !plan) {
     headers["chatgpt-account-id"] = options.accountId;
   }
 
@@ -231,13 +253,24 @@ async function* runStream(
   // independent transport identity so sticky session state cannot bleed across.
   if (options.transportSessionId) {
     const transportSessionId = normalizePromptCacheKey(options.transportSessionId);
-    headers["session_id"] = transportSessionId;
-    headers["x-client-request-id"] = transportSessionId;
+    if (plan) {
+      if (/^[\x20-\x7e]+$/.test(transportSessionId)) headers["session-id"] = transportSessionId;
+    } else {
+      headers["session_id"] = transportSessionId;
+      headers["x-client-request-id"] = transportSessionId;
+    }
   }
 
-  const encodedRequest = await encodeCodexRequest(
-    mergeProviderOptions(body, options.providerOptions),
-  );
+  // Direct plan requests only use supported fields, never API-key overrides.
+  const request = plan ? body : mergeProviderOptions(body, options.providerOptions);
+  const encodedRequest = plan
+    ? {
+        body: JSON.stringify(request),
+        compressed: false,
+        rawBytes: undefined,
+        encodedBytes: undefined,
+      }
+    : await encodeCodexRequest(request);
   if (encodedRequest.compressed) headers["Content-Encoding"] = "zstd";
   providerDiag("codex_request_body", {
     rawBytes: encodedRequest.rawBytes,
@@ -249,6 +282,7 @@ async function* runStream(
     method: "POST",
     headers,
     body: encodedRequest.body,
+    ...(plan ? { redirect: "error" as const } : {}),
     signal: options.signal,
   });
 
@@ -328,7 +362,7 @@ async function* runStream(
     codeMode ? codexExecEvents(events, options.tools ?? []) : events,
     {
       provider: "openai",
-      label: "Codex",
+      label: plan ? "ChatGPT" : "Codex",
       diagPrefix: "codex",
       thinking: !!options.thinking,
       errorChunk: (errorObj, requestId) => codexUsageLimitError(errorObj, undefined, requestId),

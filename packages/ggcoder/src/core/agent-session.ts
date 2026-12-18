@@ -2889,6 +2889,7 @@ export class AgentSession {
     if (target && target.provider !== "local") {
       if (provider && provider !== target.provider)
         throw new Error(`Invalid provider for ${target.name}.`);
+      if (target.provider === "openai") await this.authStorage.refreshModelAccess();
       const key = await this.authStorage.pickStorageKey(
         target.authStorageKeys ?? providerStorageKeys(target.provider),
       );

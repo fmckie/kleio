@@ -98,7 +98,7 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
     value: "openai",
     label: "OpenAI",
     description:
-      "GPT-6.3 Astra, 6.3 Astra Fast, GPT-6.2 Sol, 6.2 Sol Fast, GPT-6.1 Terra, 6.1 Terra Fast, GPT-6 Astra, Astra Fast, GPT-6.1 Sol, 6.1 Sol Fast, GPT-6 Luna, Luna Fast",
+      "GPT-6.3 Astra, 6.3 Astra Fast, GPT-6.2 Astra, 6.2 Astra Fast, GPT-6.2 Sol, 6.2 Sol Fast, GPT-6.1 Terra, 6.1 Terra Fast, GPT-6 Astra, Astra Fast, GPT-6.1 Sol, 6.1 Sol Fast, GPT-6 Luna, Luna Fast",
     methods: ["oauth"],
   },
   {

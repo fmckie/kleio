@@ -1,3 +1,9 @@
+export interface ChatGPTCatalog {
+  models: string[];
+  fastModels?: string[];
+  efforts?: Record<string, string[]>;
+}
+
 export interface OAuthCredentials {
   accessToken: string;
   refreshToken: string;
@@ -6,7 +12,12 @@ export interface OAuthCredentials {
    *  scale the proactive-refresh threshold: short-lived tokens (e.g. Kimi's
    *  15-min access token) must refresh well before expiry, not 60s prior. */
   expiresIn?: number;
-  accountId?: string; // OpenAI chatgpt_account_id from JWT
+  accountId?: string; // Legacy Codex account or namespaced ChatGPT identity
+  chatgpt?: ChatGPTCatalog & {
+    clientId: string;
+    subject: string;
+    scopes: string[];
+  };
   projectId?: string; // Google Cloud/Code Assist project ID for Gemini OAuth
   baseUrl?: string; // Custom API base URL (e.g. Xiaomi token plan endpoint)
   /** ms timestamp until which this credential's usage window is exhausted.

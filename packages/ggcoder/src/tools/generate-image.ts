@@ -4,7 +4,7 @@ import path from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { z } from "zod";
 import { chatgptPlan } from "@kleio/core";
-import { CODEX_CLIENT_VERSION } from "@kleio/ai";
+import { CODEX_CLIENT_VERSION, isChatGPTPlan } from "@kleio/ai";
 import type { AgentTool, StructuredToolResult, ToolContext } from "@kleio/agent";
 import { resolvePath } from "./path-utils.js";
 import {
@@ -237,6 +237,9 @@ export function createGenerateImageTool(
         const creds = await auth.resolveCredentials("openai");
         token = creds.accessToken;
         accountId = creds.accountId;
+        if (isChatGPTPlan(accountId)) {
+          return "Image generation isn't available through this ChatGPT plan connection. No request was sent.";
+        }
       } catch {
         return (
           "OpenAI is not connected. The user needs to connect their OpenAI account " +

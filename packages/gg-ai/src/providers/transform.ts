@@ -1607,9 +1607,14 @@ export function toCodexReasoningEffort(
   model: string,
 ): Exclude<ThinkingLevel, "ultra"> {
   if (level !== "ultra") return level;
-  return ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"].includes(
-    model,
-  )
+  return [
+    "gpt-6-astra",
+    "gpt-6.1-sol",
+    "gpt-6.3-astra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+  ].includes(model)
     ? "xhigh"
     : "max";
 }

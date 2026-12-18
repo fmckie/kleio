@@ -154,6 +154,26 @@ describe("restoring a model against its active login", () => {
       );
     },
   );
+  it("restores eligible Fast pins, never promotes a default, and filters removed models", async () => {
+    const id = "gpt-6.2-astra";
+    const fast = `${id}-fast`;
+    let models = ["gpt-6-luna"];
+    const login = {
+      ...auth("openai"),
+      refreshModelAccess: async () => {
+        models = [id];
+      },
+      getModelAccess: () => ({ openaiModels: models, openaiFastModels: [id] }),
+    };
+    expect((await resolveStartOrFallback(login, ALL, "openai", fast)).model).toBe(fast);
+    expect((await resolveStartOrFallback(login, ALL, "openai", "gpt-6-luna")).model).toBe(id);
+    expect((await resolveStartOrFallback(login, ALL, "openai", undefined)).model).toBe(id);
+    const restricted = { ...login, getModelAccess: () => ({ openaiModels: [id] }) };
+    expect((await resolveStartOrFallback(restricted, ALL, "openai", fast)).model).toBe(id);
+    const empty = { ...login, getModelAccess: () => ({ openaiModels: [] }) };
+    expect((await resolveStartOrFallback(empty, ALL, "openai", fast)).loggedIn).toBe(false);
+    await expect(resolveHeadlessDefault(empty, "openai")).rejects.toThrow(/not available/);
+  });
   it("keeps public K3 past the Code cutoff and upgrades only retired selections", async () => {
     const now = vi.spyOn(Date, "now");
     try {

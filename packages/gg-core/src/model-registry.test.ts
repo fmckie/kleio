@@ -17,6 +17,7 @@ import {
   getSummaryModel,
   getToolResultCharLimit,
   isPaidModel,
+  modelAccessProblem,
   usesOpenAICodexTransport,
   withoutPaidTier,
 } from "./model-registry.js";
@@ -90,6 +91,7 @@ describe("model registry invariants", () => {
     expect(fastIds).toEqual([
       "claude-opus-5-5-fast",
       "gpt-6.3-astra-fast",
+      "gpt-6.2-astra-fast",
       "gpt-6.2-sol-fast",
       "gpt-6.1-terra-fast",
       "gpt-6-astra-fast",
@@ -337,7 +339,7 @@ describe("GPT-6.1 Sol", () => {
     expect(getModelsForProvider("openai")).toContain(model);
     expect(getModel("gpt-6-sol")).toBeUndefined();
     expect(getDefaultModel("openai").id).toBe("gpt-6.2-sol");
-    for (const id of ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"]) {
+    for (const id of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"]) {
       expect(getDefaultThinkingLevel(id)).toBe("low");
       expect(getModel(`${id}-fast`)?.billing).toMatchObject({
         paid: false,
@@ -348,9 +350,32 @@ describe("GPT-6.1 Sol", () => {
   });
 });
 
+it("requires the visible base and its own Fast tier, and never defaults to Fast", () => {
+  const id = "gpt-6.2-astra";
+  const base = getModel(id)!;
+  const fast = getModel(`${id}-fast`)!;
+  const access = { openaiModels: [id], openaiFastModels: [id] };
+  expect(base).toMatchObject({
+    name: "GPT-6.2 Astra",
+    requiresThinking: true,
+    maxOutputTokens: 128_000,
+  });
+  expect(getContextWindow(fast.id, { provider: "openai", accountId: "chatgpt:one" })).toBe(272_000);
+  expect(modelAccessProblem(fast, access)).toBeUndefined();
+  expect(modelAccessProblem(fast, { openaiModels: [id] })).toMatch(/not available/);
+  expect(modelAccessProblem(fast, { ...access, openaiFastModels: ["gpt-6.2-sol"] })).toMatch(
+    /not available/,
+  );
+  expect(modelAccessProblem(fast, { ...access, openaiModels: [fast.id] })).toMatch(/not available/);
+  expect(modelAccessProblem(base, { openaiModels: [] })).toMatch(/not available/);
+  expect(modelAccessProblem(fast, { openaiPlan: "free_workspace" })).toMatch(/free ChatGPT/);
+  expect(getDefaultModel("openai", { ...access, openaiModels: [fast.id, id] }).id).toBe(id);
+});
+
 describe("model registry context windows", () => {
   it.each([
     ["gpt-6-astra", 1_050_000],
+    ["gpt-6.2-astra", 1_050_000],
     ["gpt-6.1-sol", 1_050_000],
     ["gpt-6-luna", 1_050_000],
   ] as const)("uses the %s public API context window without an OAuth account", (model, limit) => {
@@ -360,6 +385,8 @@ describe("model registry context windows", () => {
   it.each([
     ["gpt-6-astra", 272_000],
     ["gpt-6.3-astra", 272_000],
+    ["gpt-6.2-astra", 272_000],
+    ["gpt-6.2-astra-fast", 272_000],
     ["gpt-6.2-sol", 500_000],
     ["gpt-6.1-terra", 500_000],
     ["gpt-6.1-sol", 500_000],
