@@ -100,13 +100,7 @@ export function resolveCacheTtl(input: CacheTtlInput): CacheTtlPolicy | null {
   return null;
 }
 
-/**
- * Prefix size below which the notice is not worth an interruption. At 40k
- * tokens a cold Anthropic re-read (1.25x write vs 0.1x cached read) costs ~12x
- * the warm request, roughly a dime on Sonnet-class pricing; below that the delta
- * is pennies — and compacting first itself re-reads the whole context once, so
- * on small chats "Compact first" saves nothing.
- */
+// Retain the diagnostic threshold for existing consumers, not as a compaction trigger.
 export const CACHE_EXPIRY_NOTICE_MIN_TOKENS = 40_000;
 
 export interface CacheTouch {
@@ -114,10 +108,12 @@ export interface CacheTouch {
   provider: string;
   model: string;
   policy: CacheTtlPolicy;
+  // The real request must reproduce the working prefix warmed on a copy.
+  prewarmPruneMinimum?: number;
 }
 
 export interface CacheExpiryStatus {
-  /** Owning session, so clients can key "dismissed once per expiry per chat". */
+  /** Owning session for diagnostics. */
   sessionId?: string;
   provider: string;
   ttlMs: number;
@@ -137,7 +133,7 @@ export interface CacheExpiryStatus {
   /** Tokens the next request would re-read (the current context). */
   prefixTokens: number;
   minTokens: number;
-  /** expired AND prefixTokens >= minTokens: worth showing the notice. */
+  /** Expired and at least minTokens in size. */
   notable: boolean;
   /** No authoritative pricing exists in Kleio (turn metric cost is "unavailable"). */
   estimatedExtraCostUsd: null;

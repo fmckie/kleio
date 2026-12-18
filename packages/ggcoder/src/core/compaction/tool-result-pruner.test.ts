@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ContentPart, Message, ToolCall, ToolResult } from "@kleio/ai";
-import { pruneStaleToolResults, shouldPruneToolResults } from "./tool-result-pruner.js";
+import {
+  pruneStaleToolResults,
+  shouldPruneToolResults,
+  toolPruneMinimum,
+} from "./tool-result-pruner.js";
 
 function toolTurn(
   id: string,
@@ -397,5 +401,19 @@ describe("shouldPruneToolResults", () => {
     expect(shouldPruneToolResults(117_000, 850_000)).toBe(false);
     expect(shouldPruneToolResults(425_000, 850_000)).toBe(true);
     expect(shouldPruneToolResults(160_000, 170_000)).toBe(true);
+  });
+});
+
+describe("cache-aware pruning", () => {
+  it("can discard stale output earlier when the prefix has expired", () => {
+    expect(toolPruneMinimum(159_000, 850_000, "cold")).toBe(20_000);
+    expect(toolPruneMinimum(159_000, 850_000, "unknown")).toBeUndefined();
+    expect(toolPruneMinimum(159_000, 850_000, "warm")).toBeUndefined();
+  });
+
+  it("protects warm history from small rewrites until close to compaction", () => {
+    expect(toolPruneMinimum(480_000, 850_000, "warm")).toBe(160_000);
+    expect(toolPruneMinimum(480_000, 850_000, "unknown")).toBe(20_000);
+    expect(toolPruneMinimum(840_000, 850_000, "warm")).toBe(20_000);
   });
 });

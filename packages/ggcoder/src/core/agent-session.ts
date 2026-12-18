@@ -161,7 +161,7 @@ import {
 import { extractPlanSteps, findCompletedMarkers } from "../utils/plan-steps.js";
 import { readFileSync } from "node:fs";
 import { clampThinkingForPlanMode } from "./thinking-level.js";
-import { pruneStaleToolResults, shouldPruneToolResults } from "./compaction/tool-result-pruner.js";
+import { pruneStaleToolResults, toolPruneMinimum } from "./compaction/tool-result-pruner.js";
 import { discoverAgents, type AgentDefinition } from "./agents.js";
 import { enhancePrompt, type EnhanceResult } from "../utils/prompt-enhancer.js";
 import { detectLanguages, detectProjectStack, type LanguageId } from "./language-detector.js";
@@ -2582,8 +2582,9 @@ export class AgentSession {
             // tokens to be worth a cache rewrite. In-place mutation preserves
             // anchors; drop the retained usage afterwards since it counted the
             // pruned content.
-            if (shouldPruneToolResults(activeTokens, policy.targetTokens)) {
-              const pruneResult = pruneStaleToolResults(messages);
+            const minimumTokens = this.pruneMinimum(activeTokens, policy.targetTokens);
+            if (minimumTokens !== undefined) {
+              const pruneResult = pruneStaleToolResults(messages, { minimumTokens });
               if (pruneResult.pruned) {
                 this.cacheDiagnostics.noteEdit("tool_prune", pruneResult.freedTokens);
                 this.providerContext = null;
@@ -3751,7 +3752,10 @@ export class AgentSession {
    * successful request, and how many tokens the next message would re-read at
    * full price. Null when the route has no known TTL or the chat is empty.
    */
-  getCacheExpiryStatus(now = Date.now()): CacheExpiryStatus | null {
+  getCacheExpiryStatus(
+    now = Date.now(),
+    prefixTokens = this.getContextUsage().used,
+  ): CacheExpiryStatus | null {
     const status = assessCacheExpiry({
       current: {
         provider: this.provider,
@@ -3766,10 +3770,25 @@ export class AgentSession {
       },
       lastTouch: this.cacheDiagnostics.lastCacheTouch(),
       now,
-      prefixTokens: this.getContextUsage().used,
+      prefixTokens,
       hasHistory: this.messages.some((m) => m.role === "user"),
     });
     return status && { ...status, sessionId: this.sessionId || this.transportSessionId };
+  }
+
+  private pruneMinimum(activeTokens: number, target: number): number | undefined {
+    const status = this.getCacheExpiryStatus(Date.now(), activeTokens);
+    if (status && !status.expired) {
+      return (
+        this.cacheDiagnostics.lastCacheTouch()?.prewarmPruneMinimum ??
+        toolPruneMinimum(activeTokens, target, "warm")
+      );
+    }
+    // Resuming a session or exceeding a minimum retention time is not proof of a miss.
+    const cold =
+      status?.reason === "identity_changed" ||
+      (status?.reason === "idle" && status.confidence === "expired");
+    return toolPruneMinimum(activeTokens, target, cold ? "cold" : "unknown");
   }
 
   getPlanMode(): boolean {
@@ -4569,6 +4588,9 @@ export class AgentSession {
     }
     if (this.runLoopDepth > 0) return { ok: false, reason: "run_active" };
     if (this.prewarmController) return { ok: false, reason: "in_flight" };
+    if (this.postTurnCompaction || this.deferredCompactionPending) {
+      return { ok: false, reason: "compaction_due" };
+    }
     const cacheRetention = this.isSpeedOptimized() ? "long" : "short";
     const ttlMs = (cacheRetention === "long" ? 60 : 5) * 60_000;
     const now = Date.now();
@@ -4582,6 +4604,27 @@ export class AgentSession {
     // The await above yields: re-check that no run or other prewarm began.
     if (this.runLoopDepth > 0) return { ok: false, reason: "run_active" };
     if (this.prewarmController) return { ok: false, reason: "in_flight" };
+    if (signal?.aborted) return { ok: false, reason: "aborted" };
+    let minimumTokens: number | undefined;
+    if (this.settingsManager.get("autoCompact")) {
+      const { used, size } = this.getContextUsage();
+      const policy = resolveCompactionPolicy({
+        provider: this.provider,
+        model: this.model,
+        contextWindow: size,
+        threshold: this.settingsManager.get("compactThreshold"),
+        accountId: this.lastAccountId,
+        approvedPlanPath: this.approvedPlanPath,
+      });
+      if (
+        this.postTurnCompaction ||
+        this.deferredCompactionPending ||
+        used >= policy.targetTokens
+      ) {
+        return { ok: false, reason: "compaction_due" };
+      }
+      minimumTokens = this.pruneMinimum(used, policy.targetTokens);
+    }
     // End at the last user/tool message: the next real turn appends a new user
     // message after the trailing assistant reply, and its cache lookback hits
     // the entry written at this boundary. A request must end on a user turn.
@@ -4590,6 +4633,9 @@ export class AgentSession {
     // The loop repairs tool pairing in place before every request; apply the
     // same repair to a copy so the warmed prefix is byte-identical to it.
     const messages = structuredClone(this.messages.slice(0, end));
+    // Typing may never lead to a send. Prune only the speculative copy.
+    const pruned =
+      minimumTokens !== undefined && pruneStaleToolResults(messages, { minimumTokens }).pruned;
     repairToolPairingAdjacent(messages);
     if (!messages.some((m) => m.role === "user" || m.role === "tool")) {
       return { ok: false, reason: "no_history" };
@@ -4655,6 +4701,7 @@ export class AgentSession {
           provider: this.provider,
           model: this.model,
           policy: warmedPolicy,
+          ...(pruned ? { prewarmPruneMinimum: minimumTokens } : {}),
         });
       }
       log("INFO", "prewarm", "Cache prewarm complete", {

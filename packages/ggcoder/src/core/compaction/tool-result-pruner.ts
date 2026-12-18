@@ -47,6 +47,21 @@ export function shouldPruneToolResults(activeTokens: number, compactionTarget: n
   return activeTokens >= compactionTarget * PRUNE_START_FRACTION;
 }
 
+export function toolPruneMinimum(
+  activeTokens: number,
+  target: number,
+  cache: "cold" | "warm" | "unknown",
+): number | undefined {
+  // An expired prefix must be read again anyway. Keep the usual batch size and recent tools.
+  if (cache === "cold" && activeTokens >= PRUNE_PROTECT_TOKENS) return PRUNE_MINIMUM_TOKENS;
+  if (!shouldPruneToolResults(activeTokens, target)) return undefined;
+  if (cache !== "warm") return PRUNE_MINIMUM_TOKENS;
+
+  // Avoid rewriting a warm prefix for a small gain, unless compaction is close.
+  const headroom = target - activeTokens;
+  return Math.max(PRUNE_MINIMUM_TOKENS, Math.min(Math.ceil(activeTokens / 3), headroom));
+}
+
 /** Tools whose output is instruction, not reproducible data — never pruned. */
 export const PRUNE_PROTECTED_TOOLS = new Set(["skill"]);
 

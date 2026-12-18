@@ -524,7 +524,12 @@ describe("on the iPhone, a Code session", () => {
       (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
     );
     expect(names).toEqual(expect.arrayContaining(["Back to this project's sessions", "New"]));
-    expect(phoneStyle(screen.getByRole("button", { name: "TLDR" }), "height")?.value).toBe("44px");
+    const tldr = screen.getByRole("button", { name: "TLDR" });
+    expect(phoneStyle(tldr, "height")?.value).toBe("44px");
+    const mark = tldr.querySelector("svg");
+    if (!mark) throw new Error("no TLDR mark");
+    expect(phoneStyle(mark, "width")?.value).toBe("16px");
+    expect(phoneStyle(mark, "height")?.value).toBe("16px");
     expect(nav.querySelector(".autopilot-toggle")).not.toBeNull();
     for (const gone of ["Notes", "Tasks", "Checklist", "Help"])
       expect(

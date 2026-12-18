@@ -6,10 +6,10 @@
 // viewport (390x844) with an iPhone user agent, so the app tags <html>
 // `platform-ios` and loads its phone layout. A fake Tauri IPC layer stands in
 // for the shell and records every command the webview invokes. It proves:
-//   1. the @help chip addresses the draft and focuses the input;
+//   1. typing @help addresses the draft and keeps the input focused;
 //   2. mid-run, the round button sends a @help question as a helper prompt
-//      (agent_ken_prompt) instead of stopping, and stays Stop for other drafts;
-//   3. with the on-screen keyboard up, Return still adds a line (no send);
+//      (agent_ken_prompt) instead of stopping, and offers Send for queueable drafts;
+//   3. on-screen Return adds a line when idle and queues a draft mid-run;
 //   4. with an empty draft, the round button still stops the run (agent_cancel);
 //   5. the @help highlight wraps like the textarea, so the caret lands at the
 //      end of the visible text (with a control showing the old 15px misses);
@@ -17,7 +17,8 @@
 //      circles centred on their line;
 //   7. a table wider than the phone keeps every word whole and scrolls
 //      sideways in its own card, never the page (with a control showing the
-//      old split words).
+//      old split words);
+//   8. a paired host still sending cache expiry never interrupts a draft.
 // Screenshots go to gg-app/.gg/phone-composer/ (git-ignored).
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -58,6 +59,15 @@ const responses = {
     supportedThinkingLevels: ["low", "medium", "high"],
     planMode: false,
     contextWindow: 200000,
+    // An iPhone can reconnect to a host that predates the quiet cache update.
+    cacheExpiry: {
+      expired: true,
+      notable: true,
+      reason: "idle",
+      confidence: "expired",
+      prefixTokens: 159_000,
+      minTokens: 40_000,
+    },
     gitBranch: "main",
     isGitRepo: true,
     autopilot: false,
@@ -89,6 +99,7 @@ const responses = {
 
 /** Runs in the page before the app: the Tauri shell, faked and recorded. */
 function fakeTauri({ responses }) {
+  localStorage.setItem("kleio-setup-seen", "1");
   const callbacks = new Map();
   const eventHandlers = new Map();
   const calls = [];
@@ -157,6 +168,8 @@ async function run(page) {
   const emit = (type, data = {}) => page.evaluate(([t, d]) => window.__ggEmit(t, d), [type, data]);
   const calls = () => page.evaluate(() => window.__ggCalls.map((c) => ({ ...c })));
   const callCount = async (cmd) => (await calls()).filter((c) => c.cmd === cmd).length;
+  const prompts = async () =>
+    (await calls()).filter((c) => c.cmd === "agent_prompt").map((c) => c.args.text);
   const roundButton = ".inputactions-trailing .icon-circle-primary";
   const roundTitle = () => page.getAttribute(roundButton, "title");
   const shot = async (name, options = {}) => {
@@ -172,7 +185,7 @@ async function run(page) {
     for (const target of [
       page.getByRole("button", { name: "Code", exact: true }),
       page.locator(".picker-item").first(),
-      page.getByText("+ New session").first(),
+      page.getByRole("button", { name: "+ New session", exact: true }).first(),
     ]) {
       await target
         .click({ timeout: 3000 })
@@ -190,15 +203,38 @@ async function run(page) {
     "the app should tag <html> platform-ios for an iPhone user agent",
   );
 
+  step("an older host's cache expiry neither interrupts a draft nor sends /compact");
+  const notice = page.getByText(/cache (?:may have )?expired|Compact first|Send anyway/i);
+  assert.equal(await notice.count(), 0, "no cache prompt when reconnecting");
+
+  step("with the keyboard up while idle, Return adds a line and sends nothing");
+  await textarea.tap();
+  await page.keyboard.type("@help is return still a new line?");
+  await page.evaluate(() => document.documentElement.classList.add("keyboard-open"));
+  await page.keyboard.press("Enter");
+  assert.equal(await textarea.inputValue(), "@help is return still a new line?\n");
+  assert.equal(await callCount("agent_ken_prompt"), 0, "Return did not send");
+  await page.evaluate(() => document.documentElement.classList.remove("keyboard-open"));
+
+  const draft = "Continue where we left off";
+  await textarea.fill(draft);
+  await emit("cache_expiry", responses.agent_state.cacheExpiry);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.equal(await notice.count(), 0, "no cache prompt after an expiry event");
+  assert.equal(await textarea.inputValue(), draft);
+  assert.equal(await callCount("agent_prompt"), 0);
+  assert.equal(await roundTitle(), "Send");
+
   // ── A run in flight, like the second screenshot ───────────────────────
   step("seed a run: long reply, four sub-agents, three tool rows");
-  await textarea.fill("Map the screens the new Kleio app really has, then retake the screenshots");
   await page.tap(roundButton);
   await page.waitForTimeout(250);
-  assert.equal(await callCount("agent_prompt"), 1, "an idle round button sends to the coder");
+  assert.deepEqual(await prompts(), [draft], "Send forwards only the unchanged draft to the coder");
   await emit("run_start");
   await emit("thinking_delta", { text: "…" });
-  // The last one is still working, so its dot (not a tick) is on screen.
+  // The last agent is still working.
   const agents = [
     ["specialists", 37800, 4900, 10500, 8, "closed"],
     ["groups", 43300, 45700, 6900, 10, "closed"],
@@ -263,18 +299,20 @@ async function run(page) {
       // One-line spans centre on their box; a block's first line on its line height.
       return r.height <= lh * 1.5 ? r.top + r.height / 2 : r.top + lh / 2;
     };
-    const dots = [
-      ...document.querySelectorAll(".assistant-dot, .tool-dot, .subagent-icon.is-dot"),
-    ].map((el) => {
-      const before = getComputedStyle(el, "::before");
+    const dots = [...document.querySelectorAll(".assistant-dot, .tool-dot")].map((el) => {
+      const style = getComputedStyle(el);
       const r = el.getBoundingClientRect();
-      const centre = r.top + parseFloat(before.top) + parseFloat(before.height) / 2;
+      const centre = r.top + r.height / 2;
       const text = el.nextElementSibling;
       return {
         kind: el.className,
-        glyphHidden: getComputedStyle(el).visibility === "hidden",
-        drawn: before.content === '""' && before.visibility === "visible",
-        size: `${before.width} × ${before.height}`,
+        glyphHidden: style.fontSize === "0px",
+        drawn:
+          style.borderRadius === "50%" &&
+          style.visibility === "visible" &&
+          (style.backgroundColor === style.color ||
+            style.backgroundImage.includes("linear-gradient")),
+        size: `${r.width}px × ${r.height}px`,
         offset: text ? Math.round((centre - lineCentre(text)) * 10) / 10 : null,
       };
     });
@@ -282,7 +320,7 @@ async function run(page) {
       scrollWidth: transcript.scrollWidth,
       clientWidth: transcript.clientWidth,
       overflowX: getComputedStyle(transcript).overflowX,
-      rowsPastEdge: [...transcript.querySelectorAll(".subagent-row, .tool-row, .assistant-msg")]
+      rowsPastEdge: [...transcript.querySelectorAll(".oly-row, .tool-row, .assistant-msg")]
         .filter((el) => el.getBoundingClientRect().right > box.right + 0.5)
         .map((el) => el.textContent.slice(0, 40)),
       dots,
@@ -295,16 +333,18 @@ async function run(page) {
   assert.deepEqual(layout.rowsPastEdge, [], "no row runs past the transcript's edge");
   assert.equal(layout.overflowX, "hidden");
   const kinds = new Set(layout.dots.map((d) => d.kind.split(" ")[0]));
-  for (const kind of ["assistant-dot", "tool-dot", "subagent-icon"]) {
+  assert.equal(await page.locator(".oly-row.is-done .oly-check").count(), agents.length - 1);
+  assert.equal(await page.locator(".oly-row.is-run .oly-rim").count(), 1);
+  for (const kind of ["assistant-dot", "tool-dot"]) {
     assert(kinds.has(kind), `expected a ${kind} on screen`);
   }
   for (const dot of layout.dots) {
     console.log(`  ${dot.kind}: ${dot.size}, ${dot.offset}px from its line's centre`);
     assert(dot.glyphHidden && dot.drawn, `${dot.kind} should draw a circle, not the ⏺ glyph`);
-    assert.equal(dot.size, "9px × 9px");
+    assert.equal(dot.size, dot.kind.includes("tool-dot blink") ? "12px × 12px" : "9px × 9px");
     if (dot.offset !== null) assert(Math.abs(dot.offset) <= 1.5, `${dot.kind} sits off its line`);
   }
-  await page.evaluate(() => document.querySelector(".subagents")?.scrollIntoView());
+  await page.evaluate(() => document.querySelector(".oly-rows").scrollIntoView());
   await page.waitForTimeout(150);
   await shot("0-transcript-rows");
 
@@ -374,17 +414,19 @@ async function run(page) {
     transcript.scrollTop = transcript.scrollHeight;
   });
 
-  // ── The @help chip ────────────────────────────────────────────────────
-  step("the @help chip addresses the draft and focuses the input");
+  // ── The @help mention ────────────────────────────────────────────────────
+  step("typing @help addresses the draft and keeps the input focused");
   assert.equal(await roundTitle(), "Stop the run", "an empty draft mid-run keeps Stop");
-  await page.tap(".helper-chip");
-  await page.waitForTimeout(100);
+  await textarea.tap();
+  await page.keyboard.type("@help ");
+  await page.locator(".ken-input-highlight").waitFor({ state: "visible" });
   assert.equal(await textarea.inputValue(), "@help ");
   assert(
     await page.evaluate(() => document.activeElement?.matches("textarea.input") ?? false),
-    "the chip should leave the cursor in the input",
+    "the helper mention should leave the cursor in the input",
   );
-  assert.equal(await roundTitle(), "Stop the run", "@help with nothing to ask yet keeps Stop");
+  assert.equal(await roundTitle(), "Send");
+  assert.equal(await callCount("agent_ken_prompt"), 0, "the mention alone asks nothing");
   await page.keyboard.type(QUESTION);
   await page.waitForTimeout(300);
 
@@ -516,21 +558,16 @@ async function run(page) {
   console.log(`  agent_ken_prompt ${JSON.stringify(kenPrompts[0].args)}`);
   await shot("3-after-muse-send");
 
-  step("a draft for the coder mid-run keeps Stop");
-  await textarea.fill("also retake the dark screenshots");
-  await page.waitForTimeout(100);
-  assert.equal(await roundTitle(), "Stop the run");
-  await textarea.fill("");
-
-  step("with the keyboard up, Return adds a line and sends nothing");
+  step("with the keyboard up mid-run, Return queues the draft without stopping");
+  const followUp = "also retake the dark screenshots";
+  await textarea.fill(followUp);
   await page.evaluate(() => document.documentElement.classList.add("keyboard-open"));
-  await page.tap(".helper-chip");
-  await page.keyboard.type("is return still a new line?");
+  assert.equal(await roundTitle(), "Send");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(200);
-  assert.equal(await callCount("agent_ken_prompt"), 1, "Return did not send");
-  assert.equal(await textarea.inputValue(), "@help is return still a new line?\n");
-  await textarea.fill("");
+  assert.deepEqual(await prompts(), [draft, followUp]);
+  assert.equal(await callCount("agent_cancel"), cancelsBefore);
+  assert.equal(await textarea.inputValue(), "");
   await page.evaluate(() => document.documentElement.classList.remove("keyboard-open"));
 
   // ── Empty draft still stops ───────────────────────────────────────────

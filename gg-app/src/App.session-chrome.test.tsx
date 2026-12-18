@@ -137,6 +137,21 @@ describe("the composer's trigger row and More", () => {
     return container;
   };
 
+  it("keeps the composer ready even when an older host reports an expired 159K prompt", async () => {
+    const legacy = {
+      ...STATE,
+      cacheExpiry: { expired: true, prefixTokens: 159_000, minTokens: 40_000, reason: "idle" },
+    };
+    const container = open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], legacy);
+    await screen.findByText("chrome");
+    const draft = container.querySelector<HTMLTextAreaElement>(".inputwrap textarea")!;
+    fireEvent.change(draft, { target: { value: "Continue where we left off" } });
+    expect(draft.value).toBe("Continue where we left off");
+    expect(screen.queryByRole("status", { name: "Prompt cache expired" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Compact first" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send anyway" })).toBeNull();
+  });
+
   it("ends the composer of a Code session with one trigger, More", async () => {
     const container = await openCode();
     const row = screen.getByRole("navigation", { name: "Composer panel entries" });

@@ -185,6 +185,73 @@ describe("AgentSession.prewarm", () => {
     }
   }, 30_000);
 
+  it("warms a reduced prefix after expiry without editing the chat on a keystroke", async () => {
+    await fs.writeFile(
+      path.join(tempHome, ".gg", "settings.json"),
+      JSON.stringify({ speedProfile: "baseline" }),
+    );
+    const session = await createSession(360_000);
+    const original = "a".repeat(150_000);
+    const messages = session.getMessages();
+    messages.push({ role: "user", content: "Check the latest version" });
+    for (const [id, file, content] of [
+      ["first", "a.ts", original],
+      ["second", "a.ts", "current"],
+      ["last", "b.ts", "also current"],
+    ]) {
+      messages.push(
+        {
+          role: "assistant",
+          content: [{ type: "tool_call", id, name: "read", args: { file_path: file } }],
+        },
+        { role: "tool", content: [{ type: "tool_result", toolCallId: id, content }] },
+      );
+    }
+    messages.push({ role: "assistant", content: "done" });
+    try {
+      expect((await session.prewarm()).ok).toBe(true);
+      const warm = vi.mocked(stream).mock.calls[0]![0].messages;
+      expect(JSON.stringify(warm)).toContain(original);
+      const now = Date.now;
+      vi.spyOn(Date, "now").mockImplementation(() => now() + 6 * 60_000);
+      expect((await session.prewarm()).ok).toBe(true);
+      const reduced = vi.mocked(stream).mock.calls[1]![0].messages;
+      expect(JSON.stringify(reduced)).toContain("superseded by a newer read");
+      expect(JSON.stringify(reduced)).not.toContain(original);
+      expect(JSON.stringify(reduced)).toContain("also current");
+      expect(JSON.stringify(session.getMessages())).toContain(original);
+
+      agentLoopMock.mockImplementation(async function* (history, options) {
+        const next = await options.transformContext(history, { pendingMessages: [] });
+        expect(next.slice(0, reduced.length)).toEqual(reduced);
+        yield { type: "agent_done" };
+      });
+      await session.prompt("Continue");
+      expect(agentLoopMock).toHaveBeenCalledOnce();
+      expect(JSON.stringify(session.getMessages())).not.toContain(original);
+    } finally {
+      await session.dispose();
+    }
+  }, 30_000);
+
+  it.each([true, false])(
+    "skips a prewarm only if compaction is due (autoCompact=%s)",
+    async (autoCompact) => {
+      await fs.writeFile(
+        path.join(tempHome, ".gg", "settings.json"),
+        JSON.stringify({ autoCompact, compactThreshold: 0.1 }),
+      );
+      const session = await createSession(560_000);
+      try {
+        const result = await session.prewarm();
+        expect(result.reason).toBe(autoCompact ? "compaction_due" : "warmed");
+        expect(vi.mocked(stream)).toHaveBeenCalledTimes(autoCompact ? 0 : 1);
+      } finally {
+        await session.dispose();
+      }
+    },
+  );
+
   it("skips below 4k estimated tokens", async () => {
     const session = await createSession(100);
     try {
