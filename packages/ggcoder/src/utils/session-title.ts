@@ -1,4 +1,5 @@
 import { stream, type Message, type Provider, type TextContent } from "@kleio/ai";
+import { getDefaultModel, getSummaryModel } from "../core/model-registry.js";
 
 const TITLE_PROMPT = `Generate an extremely short title (3-7 words) summarizing what the user is asking for. Just the title, nothing else. No quotes, no punctuation at the end.`;
 
@@ -26,16 +27,14 @@ export async function generateSessionTitle(opts: {
   }
 
   // Use the cheapest model for title generation
-  const model =
-    opts.provider === "anthropic"
-      ? "claude-haiku-4-5-20251001"
-      : opts.provider === "openai"
-        ? "gpt-5.1-codex-mini"
-        : opts.provider === "glm"
-          ? "glm-4.7-flash"
-          : opts.provider === "moonshot"
-            ? "kimi-k2.7-code"
-            : "claude-haiku-4-5-20251001";
+  const model = ["openai", "glm", "moonshot", "minimax", "openrouter", "huggingface"].includes(
+    opts.provider,
+  )
+    ? getSummaryModel(
+        opts.provider,
+        opts.provider === "minimax" ? "MiniMax-M3.1-Flash" : getDefaultModel(opts.provider).id,
+      ).id
+    : "claude-haiku-4-5-20251001";
 
   const messages: Message[] = [
     { role: "system", content: TITLE_PROMPT },

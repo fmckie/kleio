@@ -1,3 +1,4 @@
+import { isChatGPTPlan } from "@kleio/ai";
 import { kimiCodeBaseUrl, kimiCodingHeaders } from "./oauth/kimi.js";
 import type { OAuthCredentials } from "./oauth/types.js";
 
@@ -217,6 +218,9 @@ async function fetchCodexUsage(
   signal: AbortSignal,
   now: () => number,
 ): Promise<SubscriptionUsageSnapshot> {
+  if (isChatGPTPlan(credentials.accountId)) {
+    return { provider: "openai", displayName: "ChatGPT", windows: [], fetchedAt: now() };
+  }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${credentials.accessToken}`,
     Accept: "application/json",

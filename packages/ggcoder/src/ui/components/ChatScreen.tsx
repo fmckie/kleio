@@ -1,7 +1,7 @@
 import React from "react";
 import type { DOMElement } from "ink";
 import type { Provider, ThinkingLevel } from "@kleio/ai";
-import type { ContextWindowOptions } from "../../core/model-registry.js";
+import type { ContextWindowOptions, ModelAccess } from "../../core/model-registry.js";
 import type { TaskRecord } from "../../core/tasks-store.js";
 import type { SlashCommandInfo } from "./SlashCommandMenu.js";
 import type { ImageAttachment } from "../../utils/image.js";
@@ -98,6 +98,7 @@ interface ChatScreenProps {
   overlay: string | null;
   onModelSelect: (modelId: string) => void;
   onModelCancel: () => void;
+  access?: ModelAccess;
   loggedInProviders: Provider[];
   currentModel: string;
   currentProvider: Provider;
@@ -167,6 +168,7 @@ export function ChatScreen({
   overlay,
   onModelSelect,
   onModelCancel,
+  access,
   loggedInProviders,
   currentModel,
   currentProvider,
@@ -269,6 +271,7 @@ export function ChatScreen({
           overlay={overlay}
           onModelSelect={onModelSelect}
           onModelCancel={onModelCancel}
+          access={access}
           loggedInProviders={loggedInProviders}
           currentModel={currentModel}
           currentProvider={currentProvider}

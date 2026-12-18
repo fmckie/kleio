@@ -340,7 +340,7 @@ export interface StreamOptions {
    *  (grammar-constrained) schemas. Default true. Strict calls carry every
    *  optional field as null, which costs output tokens and latency per call. */
   strictTools?: boolean;
-  /** OpenAI ChatGPT account ID (from OAuth JWT) for codex endpoint */
+  /** Legacy Codex account ID or namespaced ChatGPT plan identity. */
   accountId?: string;
   /** Stable conversation identity for Codex transport headers. This is distinct from
    *  promptCacheKey: sessions with matching prefixes may share a cache key, but must

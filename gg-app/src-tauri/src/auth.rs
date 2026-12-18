@@ -108,7 +108,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
         value: "openai",
         label: "OpenAI",
         description:
-            "GPT-6 Astra, GPT-6 Astra Fast, GPT-6.1 Sol, GPT-6.1 Sol Fast, GPT-6 Luna, GPT-6 Luna Fast",
+            "GPT-6.3 Astra, 6.3 Astra Fast, GPT-6.2 Astra, 6.2 Astra Fast, GPT-6.2 Sol, 6.2 Sol Fast, GPT-6.1 Terra, 6.1 Terra Fast, GPT-6 Astra, Astra Fast, GPT-6.1 Sol, 6.1 Sol Fast, GPT-6 Luna, Luna Fast",
         methods: &["oauth"],
         oauth_key: None,
         oauth_label: None,
@@ -186,7 +186,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
         value: "moonshot",
         label: "Moonshot",
-        description: "Kimi K3, K2.8 Preview (Kimi sign-in), K2.7 Code · OAuth or API key",
+        description: "Kimi K3.1 Pro, K3 (public API), K2.8 Preview (Kimi sign-in)",
         methods: &["oauth", "apikey"],
         oauth_key: Some("moonshot-oauth"),
         oauth_label: Some("Kimi OAuth"),
@@ -214,7 +214,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
         value: "glm",
         label: "Z.AI (GLM)",
-        description: "GLM-5.3, GLM-5.3-Flash",
+        description: "GLM-5.4, GLM-5.3, GLM-5.3-Flash",
         methods: &["apikey"],
         oauth_key: None,
         oauth_label: None,
@@ -227,7 +227,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
         value: "minimax",
         label: "MiniMax",
-        description: "MiniMax M3.1 Flash, M3",
+        description: "MiniMax M4, M3.1 Flash, M3 (pay-as-you-go)",
         methods: &["apikey"],
         oauth_key: None,
         oauth_label: None,
@@ -293,7 +293,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
         value: "openrouter",
         label: "OpenRouter",
-        description: "Qwen3.8 Max · multi-provider gateway",
+        description: "Qwen4 Max, Qwen3.8 Max · multi-provider gateway",
         methods: &["apikey"],
         oauth_key: None,
         oauth_label: None,
@@ -306,7 +306,7 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
         value: "huggingface",
         label: "Hugging Face",
-        description: "Qwen3 Coder 480B, GPT-OSS 120B",
+        description: "Qwen3 Coder Next, Qwen4 35B A3B, Qwen3 Coder 480B, GPT-OSS 120B",
         methods: &["apikey"],
         oauth_key: None,
         oauth_label: None,

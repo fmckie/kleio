@@ -265,3 +265,14 @@ describe("fetchSubscriptionUsage", () => {
     );
   });
 });
+
+it("doesn't send ChatGPT plan tokens to the legacy Codex usage endpoint", async () => {
+  const fetchFn = vi.fn();
+  const snapshot = await fetchSubscriptionUsage(
+    "openai",
+    { accessToken: "test", accountId: "chatgpt:test" },
+    { fetchFn },
+  );
+  expect(snapshot.windows).toEqual([]);
+  expect(fetchFn).not.toHaveBeenCalled();
+});

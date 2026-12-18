@@ -6,6 +6,7 @@ import {
   getNextThinkingLevel,
   getSupportedThinkingLevels,
   isThinkingLevelSupported,
+  resolveThinkingLevel,
 } from "./thinking-level.js";
 import type { ThinkingLevel } from "@kleio/ai";
 
@@ -315,10 +316,65 @@ describe("MiniMax thinking levels", () => {
       "max",
     ]);
     expect(getNextThinkingLevel("minimax", "MiniMax-M3.1-Flash", "high")).toBe("xhigh");
-    expect(getNextThinkingLevel("minimax", "MiniMax-M3.1-Flash", "max")).toBeUndefined();
+    expect(getNextThinkingLevel("minimax", "MiniMax-M3.1-Flash", "max")).toBe("low");
   });
 
   it("keeps M3 as a plain on/off toggle", () => {
     expect(getSupportedThinkingLevels("minimax", "MiniMax-M3")).toEqual(["high"]);
   });
+});
+
+describe("provider effort capabilities", () => {
+  it.each(["gpt-6.2-astra", "gpt-6.2-astra-fast"])(
+    "honors the connection's efforts on %s",
+    (model) => {
+      const access = { openaiEfforts: { "gpt-6.2-astra": ["medium", "high"] } };
+      expect(getSupportedThinkingLevels("openai", model, access)).toEqual(["medium", "high"]);
+      expect(resolveThinkingLevel("openai", model, "ultra", access)).toBe("medium");
+      expect(getNextThinkingLevel("openai", model, "high", access)).toBe("medium");
+      expect(resolveThinkingLevel("openai", model, undefined)).toBe("low");
+      expect(getSupportedThinkingLevels("openai", model)).toContain("ultra");
+    },
+  );
+  it("caps a known Plus Astra login and leaves unknown plans to the provider", () => {
+    for (const model of ["gpt-6.3-astra", "gpt-6.3-astra-fast"]) {
+      expect(getSupportedThinkingLevels("openai", model, { openaiPlan: "plus" })).toEqual([
+        "low",
+        "medium",
+      ]);
+      expect(getNextThinkingLevel("openai", model, "medium", { openaiPlan: "plus" })).toBe("low");
+      expect(getSupportedThinkingLevels("openai", model)).toContain("ultra");
+    }
+  });
+  it.each([
+    ["moonshot", "kimi-k3.1-pro", ["low", "high", "max"]],
+    ["glm", "glm-5.4", ["low", "medium", "high", "xhigh", "max"]],
+    ["minimax", "MiniMax-M4", ["low", "medium", "high", "xhigh", "max"]],
+    ["huggingface", "openai/gpt-oss-120b", ["low", "medium", "high"]],
+  ] as const)("cycles %s %s without Off", (provider, model, levels) => {
+    expect(getSupportedThinkingLevels(provider, model)).toEqual(levels);
+    expect(getNextThinkingLevel(provider, model, levels.at(-1))).toBe("low");
+  });
+  it.each([
+    ["openrouter", "qwen/qwen4-max"],
+    ["huggingface", "Qwen/Qwen4-35B-A3B"],
+  ] as const)("offers only hosted Qwen efforts on %s", (provider, model) => {
+    expect(getSupportedThinkingLevels(provider, model)).toEqual(["low", "high", "xhigh"]);
+    expect(getNextThinkingLevel(provider, model, "xhigh")).toBeUndefined();
+  });
+  it("offers no efforts for Coder Next", () => {
+    expect(getSupportedThinkingLevels("huggingface", "Qwen/Qwen3-Coder-Next")).toEqual([]);
+  });
+});
+
+it.each([
+  ["deepseek", "deepseek-v4-pro", "xhigh", "max"],
+  ["deepseek", "deepseek-v4-pro", "medium", "high"],
+  ["moonshot", "kimi-k3", "xhigh", "max"],
+  ["moonshot", "kimi-k3.1-pro", "medium", "high"],
+  ["sakana", "fugu", "max", "xhigh"],
+  ["sakana", "fugu-max", "low", "high"],
+  ["sakana", "fugu-ultra", "ultra", "max"],
+] as const)("preserves saved %s %s effort %s", (provider, model, saved, expected) => {
+  expect(resolveThinkingLevel(provider, model, saved)).toBe(expected);
 });

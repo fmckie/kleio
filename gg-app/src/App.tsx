@@ -1688,6 +1688,7 @@ function App(): React.ReactElement {
               provider: res.provider,
               model: res.model,
               thinkingLevel: res.thinkingLevel,
+              requiresThinking: res.requiresThinking,
               supportedThinkingLevels: res.supportedThinkingLevels,
             }
           : s,
@@ -3411,6 +3412,7 @@ function App(): React.ReactElement {
             models={models}
             currentModel={state?.model ?? ""}
             thinkingLevel={state?.thinkingLevel ?? null}
+            requiresThinking={state?.requiresThinking}
             thinkingLevels={state?.supportedThinkingLevels ?? []}
             onUseModel={onSelectModel}
             onApplyThinking={(level) => {

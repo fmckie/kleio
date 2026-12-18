@@ -698,3 +698,14 @@ describe("generate_image — error handling", () => {
     expect(result).toContain("aborted");
   });
 });
+
+it("does not send a ChatGPT plan token to the legacy Codex image endpoint", async () => {
+  const send = vi.fn();
+  globalThis.fetch = send;
+  const { createGenerateImageTool } = await import("./generate-image.js");
+  const tool = createGenerateImageTool(tmpDir, {
+    resolveCredentials: async () => ({ accessToken: "test", accountId: "chatgpt:test" }),
+  });
+  expect(await tool.execute({ prompt: "an icon" }, ctx())).toContain("No request was sent");
+  expect(send).not.toHaveBeenCalled();
+});

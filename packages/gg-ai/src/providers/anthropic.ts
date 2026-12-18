@@ -337,8 +337,10 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     options.provider !== "minimax" &&
     isDirectAnthropicApi(options.baseUrl) &&
     !anthropicServerFallback.disabled.has(fallbackKey);
+  const isM4 = options.provider === "minimax" && options.model === "MiniMax-M4";
   const { system: rawSystem, messages } = toAnthropicMessages(downgradedMessages, cacheControl, {
     fallbackBlocks: useServerFallback,
+    allowUnsignedThinking: isM4,
   });
   // Fast mode (`speed: "fast"` + its beta) is a first-party-API feature; never
   // send it to Anthropic-compatible endpoints (MiniMax, gateways).
@@ -362,8 +364,9 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   let thinking: Anthropic.ThinkingConfigParam | undefined;
   let outputConfig: Record<string, unknown> | undefined;
 
-  if (options.thinking) {
-    const t = toAnthropicThinking(options.thinking, maxTokens, options.model);
+  const effort = options.thinking ?? (isM4 ? "max" : undefined);
+  if (effort) {
+    const t = toAnthropicThinking(effort, maxTokens, options.model);
     thinking = t.thinking;
     maxTokens = t.maxTokens;
     if (t.outputConfig) {
@@ -396,7 +399,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
       ? { output_config: outputConfig as unknown as Anthropic.MessageCreateParams["output_config"] }
       : {}),
     ...(options.temperature != null && !thinking ? { temperature: options.temperature } : {}),
-    ...(options.topP != null ? { top_p: options.topP } : {}),
+    ...(options.topP != null && !isM4 ? { top_p: options.topP } : {}),
     ...(options.stop ? { stop_sequences: options.stop } : {}),
     ...(options.tools?.length || options.serverTools?.length || options.webSearch
       ? (() => {
@@ -450,7 +453,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
 
   // Adaptive thinking models (Fable 5.2, Opus 5.5/5, Opus 4.8/4.7/4.6, Sonnet 5.5/5, Haiku 5.5)
   // don't need the interleaved-thinking beta — they have it built in.
-  const hasAdaptiveThinking = isAdaptiveThinkingModel(options.model);
+  const hasAdaptiveThinking = isM4 || isAdaptiveThinkingModel(options.model);
 
   const betaHeaders = [
     ...(isOAuth ? ["claude-code-20250219", "oauth-2025-04-20"] : []),

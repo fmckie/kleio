@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 
-const STALE_TIMEOUT_MS = 10_000; // Lock is stale after 10s
+const STALE_TIMEOUT_MS = 10_000; // Grace period for incomplete metadata
 const RETRY_INTERVAL_MS = 50; // Retry every 50ms
 const MAX_WAIT_MS = 5_000; // Give up after 5s
+
+export class FileLockTimeoutError extends Error {}
 
 interface LockInfo {
   pid: number;
@@ -36,31 +38,28 @@ async function acquireLock(lockPath: string): Promise<void> {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 
-      // Lock file exists — check if it's stale
+      let abandoned: boolean;
       try {
-        const content = await fs.readFile(lockPath, "utf-8");
-        const info = JSON.parse(content) as LockInfo;
-
-        // Check if the holding process is still alive
-        const isProcessAlive = isAlive(info.pid);
-        const isStale = Date.now() - info.timestamp > STALE_TIMEOUT_MS;
-
-        if (!isProcessAlive || isStale) {
-          // Stale lock — remove and retry
-          await fs.unlink(lockPath).catch(() => {});
-          continue;
-        }
-      } catch {
-        // Corrupt lock file — remove and retry
-        await fs.unlink(lockPath).catch(() => {});
+        const info = JSON.parse(await fs.readFile(lockPath, "utf-8")) as LockInfo;
+        abandoned = !isAlive(info.pid);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        if (!(error instanceof SyntaxError)) throw error;
+        // Exclusive creation precedes the metadata write: a fresh empty lock can be live.
+        const stat = await fs.stat(lockPath).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== "ENOENT") throw err;
+        });
+        if (!stat) continue;
+        abandoned = Date.now() - stat.mtimeMs > STALE_TIMEOUT_MS;
+      }
+      if (abandoned) {
+        await fs.unlink(lockPath).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== "ENOENT") throw err;
+        });
         continue;
       }
-
-      // Lock is held by a live process — wait and retry
       if (Date.now() - startTime > MAX_WAIT_MS) {
-        // Timeout — force break the lock (better than deadlocking)
-        await fs.unlink(lockPath).catch(() => {});
-        continue;
+        throw new FileLockTimeoutError(`Timed out waiting for lock: ${lockPath}`, { cause: err });
       }
 
       await setTimeout(RETRY_INTERVAL_MS);

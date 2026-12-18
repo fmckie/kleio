@@ -2,6 +2,9 @@
 
 use crate::*;
 
+#[cfg(desktop)]
+mod chatgpt;
+
 /// Emit one `agent-event` frame to EVERY window, matching the shape the SSE
 /// bridge produces. For global state changed natively, outside any session.
 pub(crate) fn broadcast_agent_event(
@@ -79,6 +82,8 @@ pub(crate) fn start_event_bridge(
     let epoch = app.state::<kleio::BridgeEpochs>().begin(&label);
     tauri::async_runtime::spawn(async move {
         let mut last_event_id: Option<u64> = None;
+        #[cfg(desktop)]
+        let mut callback = chatgpt::Receiver::default();
         // Still this window's bridge, for this window's active session?
         let speaks_for_window = |app: &tauri::AppHandle| -> bool {
             let state: State<Windows> = app.state();
@@ -171,6 +176,10 @@ pub(crate) fn start_event_bridge(
                                     {
                                         if !speaks_for_window(&app) {
                                             return;
+                                        }
+                                        #[cfg(desktop)]
+                                        if value["data"]["provider"] == "openai" && idle.is_some() {
+                                            callback.event(&value, &client, &session_id, port);
                                         }
                                         let _ = app.emit_to(
                                             EventTarget::webview_window(label.clone()),

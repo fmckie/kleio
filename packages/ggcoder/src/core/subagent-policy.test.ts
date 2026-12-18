@@ -39,3 +39,17 @@ describe("OpenAI skill-loading guidance", () => {
     );
   });
 });
+
+it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])(
+  "applies Ultra policy only on explicit Ultra for %s",
+  (model) => {
+    for (const id of [model, `${model}-fast`]) {
+      expect(applyAsyncSubagentPolicy("base", "openai", id, "ultra", TOOLS)).toContain(
+        "Proactively use spawn_agent",
+      );
+      expect(applyAsyncSubagentPolicy("base", "openai", id, "max", TOOLS)).toContain(
+        "explicitly request delegation",
+      );
+    }
+  },
+);

@@ -1084,6 +1084,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
               ? {
                   ...s,
                   thinkingLevel: (d.thinkingLevel as string | null) ?? null,
+                  requiresThinking: d.requiresThinking === true,
                   supportedThinkingLevels: (d.supportedThinkingLevels as string[]) ?? [],
                 }
               : s,

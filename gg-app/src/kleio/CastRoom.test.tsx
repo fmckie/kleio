@@ -248,6 +248,17 @@ describe("the room at rest", () => {
     expect(labels().slice(0, 2)).toEqual(["Mention Scout. Replied", "Mention Ledger. Replied"]);
   });
 
+  it("keeps the group draft free of horizontal scrollbars while long drafts scroll vertically", async () => {
+    render(<style>{castCss}</style>);
+    await draw(4, QUIET);
+    const field = draft();
+    expect(getComputedStyle(field).overflowX).toBe("hidden");
+    Object.defineProperty(field, "scrollHeight", { value: 440 });
+    fireEvent.change(field, { target: { value: "A line of text\n".repeat(20) } });
+    expect(getComputedStyle(field).overflowX).toBe("hidden");
+    expect(getComputedStyle(field).overflowY).toBe("auto");
+  });
+
   it("sends what you type, and only then", async () => {
     vi.mocked(sendGroupMessage).mockResolvedValue({} as GroupMessage);
     await draw(4, QUIET);

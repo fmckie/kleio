@@ -53,7 +53,7 @@ import { loadWorkspaceCustomCommands, type CustomCommand } from "./custom-comman
 import { expandPromptCommand } from "./prompt-command-expansion.js";
 import { SettingsManager } from "./settings-manager.js";
 import { AuthStorage } from "./auth-storage.js";
-import { dualAuthProvider, NotLoggedInError } from "@kleio/core";
+import { dualAuthProvider, NotLoggedInError, providerStorageKeys } from "@kleio/core";
 import { getClaudeCliUserAgent } from "./claude-code-version.js";
 import {
   runSideWebSearch,
@@ -91,6 +91,7 @@ import {
   getContextWindow,
   getListedModels,
   getModel,
+  modelAccessProblem,
 } from "./model-registry.js";
 import { discoverSkillsWithBlocked, type BlockedSkill, type Skill } from "./skills.js";
 import { ensureAppDirs } from "../config.js";
@@ -160,7 +161,11 @@ import {
 } from "./compaction/plan-step-policy.js";
 import { extractPlanSteps, findCompletedMarkers } from "../utils/plan-steps.js";
 import { readFileSync } from "node:fs";
-import { clampThinkingForPlanMode } from "./thinking-level.js";
+import {
+  clampThinkingForPlanMode,
+  getSupportedThinkingLevels,
+  resolveThinkingLevel,
+} from "./thinking-level.js";
 import { pruneStaleToolResults, toolPruneMinimum } from "./compaction/tool-result-pruner.js";
 import { discoverAgents, type AgentDefinition } from "./agents.js";
 import { enhancePrompt, type EnhanceResult } from "../utils/prompt-enhancer.js";
@@ -873,7 +878,7 @@ export class AgentSession {
     this.cwd = options.cwd;
     this.baseUrl = options.baseUrl;
     this.maxTokens = this.resolveMaxTokens(options.model);
-    this.thinkingLevel = options.thinkingLevel;
+    this.thinkingLevel = resolveThinkingLevel(this.provider, this.model, options.thinkingLevel);
     this.customSystemPrompt = options.systemPrompt;
     this.agentPrompt = options.agentPrompt;
   }
@@ -929,6 +934,12 @@ export class AgentSession {
 
     this.authStorage = new AuthStorage(paths.authFile);
     await this.authStorage.load();
+    this.thinkingLevel = resolveThinkingLevel(
+      this.provider,
+      this.model,
+      this.opts.thinkingLevel,
+      this.authStorage.getModelAccess(),
+    );
 
     // Session manager. Agent-specific roots keep chat and coder histories isolated.
     this.sessionManager = new SessionManager(this.opts.sessionRootDir ?? paths.sessionsDir);
@@ -2691,7 +2702,8 @@ export class AgentSession {
     // whose key it was and where to fix it.
     const setAsideRefusedApiKey = async (error: unknown): Promise<boolean> => {
       if (!isRefusedKeyError(error, this.provider)) return false;
-      if (!(await this.authStorage.isStaticApiKey(this.provider))) return false;
+      if (!(await this.authStorage.isStaticApiKey(this.provider, this.currentAuthStorageKeys())))
+        return false;
 
       // Whichever key actually resolved (the request may have used a
       // fallback key, not the model's first preference).
@@ -2755,6 +2767,11 @@ export class AgentSession {
         tierRefusal;
       if (
         dualAuth &&
+        // A Code-only pin or the new Kimi default must never retry on a metered key.
+        !(
+          this.provider === "moonshot" &&
+          (this.model === "kimi-for-coding" || this.model === "kimi-k3.1-pro")
+        ) &&
         !this.baseUrl &&
         onSubscriptionEndpoint &&
         oauthIsOut &&
@@ -2869,6 +2886,18 @@ export class AgentSession {
     if (target?.billing?.paid && options.confirmPaid !== true && model !== this.model) {
       throw new PaidModelConfirmationError(target.name, target.billing.detail);
     }
+    if (target && target.provider !== "local") {
+      if (provider && provider !== target.provider)
+        throw new Error(`Invalid provider for ${target.name}.`);
+      if (target.provider === "openai") await this.authStorage.refreshModelAccess();
+      const key = await this.authStorage.pickStorageKey(
+        target.authStorageKeys ?? providerStorageKeys(target.provider),
+      );
+      const problem = modelAccessProblem(target, this.authStorage.getModelAccess());
+      if (problem) throw new Error(problem);
+      if (!key) throw new NotLoggedInError(target.provider);
+      provider = target.provider;
+    }
     // The model-switch note is appended to `this.messages`; settle any
     // background compaction first so the note cannot be swapped out.
     await this.settlePostTurnCompaction();
@@ -2880,6 +2909,12 @@ export class AgentSession {
     const changed = model !== prevModel || (Boolean(provider) && provider !== prevProvider);
     if (provider) this.provider = provider as Provider;
     this.model = model;
+    this.thinkingLevel = resolveThinkingLevel(
+      this.provider,
+      model,
+      this.thinkingLevel,
+      this.authStorage.getModelAccess(),
+    );
     this.providerContext = null;
     // Keep host-provided option closures (notably chat delegation) aligned with
     // the live selection after an in-session model switch.
@@ -4544,6 +4579,10 @@ export class AgentSession {
     });
   }
 
+  getSupportedThinkingLevels(): readonly ThinkingLevel[] {
+    return getSupportedThinkingLevels(this.provider, this.model, this.authStorage.getModelAccess());
+  }
+
   /** Current reasoning/thinking level, or undefined when thinking is off. */
   getThinkingLevel(): ThinkingLevel | undefined {
     return this.thinkingLevel;
@@ -4552,7 +4591,12 @@ export class AgentSession {
   /** Set the reasoning/thinking level (undefined turns thinking off). Takes
    * effect on the next prompt, since the in-flight loop reads it at start. */
   setThinkingLevel(level: ThinkingLevel | undefined): void {
-    this.thinkingLevel = level;
+    this.thinkingLevel = resolveThinkingLevel(
+      this.provider,
+      this.model,
+      level,
+      this.authStorage.getModelAccess(),
+    );
     this.refreshSystemPromptTail();
   }
 

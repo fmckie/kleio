@@ -36,6 +36,18 @@ function goalStatePayload(ctx: SessionRouteContext) {
   };
 }
 
+export function thinkingPayload(
+  session: SessionRouteContext["session"],
+  auth: SessionRouteContext["auth"],
+) {
+  const { provider, model } = session.getState();
+  return {
+    thinkingLevel: session.getThinkingLevel() ?? null,
+    supportedThinkingLevels: getSupportedThinkingLevels(provider, model, auth.getModelAccess()),
+    requiresThinking: getModel(model)?.requiresThinking ?? false,
+  };
+}
+
 export function handleSessionRoutes(
   ctx: SessionRouteContext,
   req: http.IncomingMessage,
@@ -61,8 +73,7 @@ export function handleSessionRoutes(
       running: ctx.running,
       runState: ctx.runLifecycle.state,
       ready: true,
-      thinkingLevel: ctx.session.getThinkingLevel() ?? null,
-      supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
+      ...thinkingPayload(ctx.session, ctx.auth),
       supportsVideo: getModel(st.model)?.supportsVideo ?? false,
       tldr: ctx.tldr?.enabled,
       autopilot: ctx.autopilot,
@@ -174,8 +185,7 @@ export function handleSessionRoutes(
           // a plan still waiting on the user, regardless of earlier offers.
           pendingPlan: ctx.pendingPlanForHuman(-1),
           runState: ctx.runLifecycle.state,
-          thinkingLevel: ctx.session.getThinkingLevel() ?? null,
-          supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
+          ...thinkingPayload(ctx.session, ctx.auth),
           supportsVideo: getModel(st.model)?.supportsVideo ?? false,
           tldr: ctx.tldr?.enabled,
           autopilot: ctx.autopilot,

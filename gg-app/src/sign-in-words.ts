@@ -83,7 +83,7 @@ export function codePrompt(
   }
   if (provider.value === "openai") {
     return {
-      label: `Sign in to ${name} in your browser. It ends on a page that won't load: copy that page's address from the address bar and paste it here.`,
+      label: `Sign in to ${name} in your browser. If the page won't load or Kleio is still waiting, copy that page's address from the address bar and paste it here.`,
       placeholder: "Paste the address",
     };
   }

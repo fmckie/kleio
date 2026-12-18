@@ -133,19 +133,19 @@ describe("shouldCompact", () => {
     const estimated = estimateConversationTokens(messages);
 
     const opusContext = getContextWindow("claude-opus-5-5");
-    const kimiContext = getContextWindow("kimi-k2.7-code");
+    const coderContext = getContextWindow("Qwen/Qwen3-Coder-Next");
 
-    // Sanity: Opus has 1M, Kimi has 256k
+    // Sanity: Opus has 1M, Coder Next has 256k
     expect(opusContext).toBe(1_000_000);
-    expect(kimiContext).toBe(262_144);
+    expect(coderContext).toBe(262_144);
 
     // Under Opus (1M): conversation is under 80% threshold (800k) — no compaction
     expect(shouldCompact(messages, opusContext, 0.8)).toBe(false);
     expect(estimated).toBeLessThan(opusContext * 0.8);
 
-    // Under Kimi (256k): same conversation exceeds 80% threshold (~210k) — must compact
-    expect(shouldCompact(messages, kimiContext, 0.8)).toBe(true);
-    expect(estimated).toBeGreaterThan(kimiContext * 0.8);
+    // Under Coder Next (256k): same conversation exceeds 80% threshold (~210k) — must compact
+    expect(shouldCompact(messages, coderContext, 0.8)).toBe(true);
+    expect(estimated).toBeGreaterThan(coderContext * 0.8);
   });
 
   it("prefers actual API tokens over char-based estimate", () => {
@@ -250,7 +250,10 @@ describe("compaction thresholds across all models", () => {
 
   const openAITransportCases = [
     { id: "gpt-6-astra", publicWindow: 1_050_000, codexWindow: 272_000 },
-    { id: "gpt-6.1-sol", publicWindow: 1_050_000, codexWindow: 272_000 },
+    { id: "gpt-6.3-astra", publicWindow: 1_050_000, codexWindow: 272_000 },
+    { id: "gpt-6.2-sol", publicWindow: 1_050_000, codexWindow: 500_000 },
+    { id: "gpt-6.1-terra", publicWindow: 1_050_000, codexWindow: 500_000 },
+    { id: "gpt-6.1-sol", publicWindow: 1_050_000, codexWindow: 500_000 },
     { id: "gpt-6-luna", publicWindow: 1_050_000, codexWindow: 272_000 },
   ] as const;
 
@@ -816,6 +819,8 @@ describe("compact", () => {
 
   it.each([
     ["anthropic", "claude-opus-5-5", "claude-sonnet-5-5"],
+    ["openai", "gpt-6.2-sol", "gpt-6-luna"],
+    ["glm", "glm-5.4", "glm-5.3-flash"],
     ["openai", "gpt-6.1-sol", "gpt-6-luna"],
     ["glm", "glm-5.3", "glm-5.3-flash"],
     ["deepseek", "deepseek-v4-pro", "deepseek-flash"],
