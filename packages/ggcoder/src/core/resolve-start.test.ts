@@ -154,6 +154,24 @@ describe("restoring a model against its active login", () => {
       );
     },
   );
+  it("prefers standard 6.3 Astra over 6.2 only when available and no model is pinned", async () => {
+    const login = {
+      ...auth("openai"),
+      getModelAccess: () => ({
+        openaiModels: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"],
+        openaiFastModels: ["gpt-6.3-astra"],
+      }),
+    };
+    expect((await resolveStartOrFallback(login, ALL, "openai", undefined)).model).toBe(
+      "gpt-6.3-astra",
+    );
+    expect(await resolveHeadlessDefault(login, "openai")).toBe("gpt-6.3-astra");
+    expect((await resolveStartOrFallback(login, ALL, "openai", "gpt-6.2-sol")).model).toBe(
+      "gpt-6.2-sol",
+    );
+    const restricted = { ...login, getModelAccess: () => ({ openaiModels: ["gpt-6.2-sol"] }) };
+    expect(await resolveHeadlessDefault(restricted, "openai")).toBe("gpt-6.2-sol");
+  });
   it("restores eligible Fast pins, never promotes a default, and filters removed models", async () => {
     const id = "gpt-6.2-astra";
     const fast = `${id}-fast`;
@@ -239,6 +257,6 @@ it("loads the current plan before choosing the JSON and RPC default", async () =
     getModelAccess: () => ({ openaiPlan: loaded ? "free" : undefined }),
   };
   expect(await resolveHeadlessDefault(login, "openai")).toBe("gpt-6-luna");
-  expect(await resolveHeadlessDefault(auth("openai"), "openai")).toBe("gpt-6.2-sol");
+  expect(await resolveHeadlessDefault(auth("openai"), "openai")).toBe("gpt-6.3-astra");
   expect(await resolveHeadlessDefault(auth("anthropic"), "anthropic")).toBe("claude-opus-5-5");
 });

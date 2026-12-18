@@ -320,7 +320,7 @@ describe("getSummaryModel when the catalog changes", () => {
 });
 
 describe("GPT-6.1 Sol", () => {
-  it("keeps 6.1 Sol registered while defaulting to 6.2", () => {
+  it("keeps 6.1 Sol registered while defaulting to 6.3 Astra", () => {
     const model = getModel("gpt-6.1-sol");
     expect(model).toEqual({
       id: "gpt-6.1-sol",
@@ -338,7 +338,7 @@ describe("GPT-6.1 Sol", () => {
     });
     expect(getModelsForProvider("openai")).toContain(model);
     expect(getModel("gpt-6-sol")).toBeUndefined();
-    expect(getDefaultModel("openai").id).toBe("gpt-6.2-sol");
+    expect(getDefaultModel("openai").id).toBe("gpt-6.3-astra");
     for (const id of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"]) {
       expect(getDefaultThinkingLevel(id)).toBe("low");
       expect(getModel(`${id}-fast`)?.billing).toMatchObject({

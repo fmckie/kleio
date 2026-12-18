@@ -969,15 +969,15 @@ export function resolveSavedModel(
 }
 
 export function getDefaultModel(provider: Provider, access?: ModelAccess): ModelInfo {
-  if (provider === "openai" && access?.openaiModels) {
-    const available = access.openaiModels
-      .map(getModel)
+  if (provider === "openai") {
+    const preferred = getModel("gpt-6.3-astra")!;
+    if (!modelAccessProblem(preferred, access)) return preferred;
+    const available = access?.openaiModels
+      ?.map(getModel)
       .find((m) => m?.provider === "openai" && !m.billing && !modelAccessProblem(m, access));
-    if (available) return available;
+    return available ?? getModel("gpt-6-luna")!;
   }
-  if (provider === "openai" && isFreeCodex(access)) return getModel("gpt-6-luna")!;
   if (provider === "xiaomi") return MODELS.find((m) => m.id === "mimo-v2.6-pro")!;
-  if (provider === "openai") return MODELS.find((m) => m.id === "gpt-6.2-sol")!;
   if (provider === "gemini") return MODELS.find((m) => m.id === "gemini-3.1-flash-lite")!;
   if (provider === "glm") return MODELS.find((m) => m.id === "glm-5.4")!;
   if (provider === "moonshot") return MODELS.find((m) => m.id === "kimi-k3.1-pro")!;
