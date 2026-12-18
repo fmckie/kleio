@@ -2231,10 +2231,32 @@ html.platform-ios .app.app-session .chat-head .tldr-toggle::after {
 html.platform-ios .app.app-session .chat-head .tldr-toggle {
   height: 44px;
   margin-block: -4px;
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) {
-  column-gap: 5px;
   padding-inline: 8px;
+  gap: 8px;
+}
+html.platform-ios .app.app-session .chat-head .tldr-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+html.platform-ios .app.app-session .chat-head .tldr-toggle:active:not(:disabled) {
+  color: var(--kleio-lapis);
+}
+html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .autopilot-toggle {
+  margin-inline-start: auto;
+}
+html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-badge {
+  min-width: 36px;
+  padding-inline: 3px;
+}
+/* Save space inside the row, not in the gaps between the 44px tap targets. */
+@media (max-width: 359px) {
+  html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) {
+    padding-inline: 6px;
+  }
+  html.platform-ios .app.app-session .chat-head .tldr-toggle {
+    padding-inline: 0;
+    gap: 5px;
+  }
 }
 html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-name {
   display: none;

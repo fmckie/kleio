@@ -1,5 +1,5 @@
 /**
- * Session wiring for the cold-prompt-cache notice: `getCacheExpiryStatus`
+ * Session wiring for cache-aware pruning: `getCacheExpiryStatus`
  * anchors on the last successful cache-using request (here a prewarm) and
  * reports expiry against an injected clock.
  */

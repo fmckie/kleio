@@ -4695,54 +4695,6 @@ html:not(.platform-ios) .project-picker .picker-hide:hover {
   color: var(--kleio-lapis);
 }
 
-/* ── The cold-cache notice ── above the draft once the provider's cache has
-   lapsed (placeholder/CacheExpiryNotice.tsx): the words at the left, evenly
-   broken when they take two lines, and the two choices together at the right,
-   over a hairline. In a narrow window the pair drops under the words as one. */
-html:root .app.app-session > .inputwrap > .placeholder-cache {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 0 0 10px 6px;
-  border-bottom: 1px solid var(--kleio-rule);
-  font-size: 13px;
-  line-height: 1.45;
-}
-html:root .app.app-session > .inputwrap > .placeholder-cache > .placeholder-cache-text {
-  flex: 1 1 260px;
-  min-width: 0;
-  text-wrap: balance;
-}
-html:root .app.app-session > .inputwrap > .placeholder-cache > .placeholder-cache-actions {
-  display: flex;
-  flex: none;
-  gap: 6px;
-}
-html:root .app.app-session > .inputwrap > .placeholder-cache button {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-  font: 500 12.5px/1 var(--sans);
-  color: var(--kleio-text);
-  white-space: nowrap;
-  cursor: pointer;
-}
-html:root .app.app-session > .inputwrap > .placeholder-cache button:focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .inputwrap > .placeholder-cache button:hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .inputwrap > .placeholder-cache button:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-
 /* ── A session's last glass ── what the session's rows and dock still drew as
    glass: Motion's starting points, the buttons that jump down the transcript,
    the slash and @ menus above the box, and the chips for attached and named
@@ -5917,22 +5869,29 @@ html:root .app.app-session .chat-head-session {
 html:root .app.app-session .chat-head .tldr-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   height: 28px;
-  padding: 0 4px;
+  padding: 0 0 0 7px;
   font: inherit;
   font-size: 12px;
+  line-height: 1;
   background: none;
   color: var(--kleio-muted);
   border: none;
   cursor: pointer;
 }
-html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="false"] svg {
-  visibility: hidden;
-}
-html:not(.platform-ios) .app.app-session .chat-head .tldr-toggle:hover,
 html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] {
   color: var(--kleio-ink);
+}
+html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] rect {
+  fill: var(--kleio-lapis);
+  stroke: var(--kleio-lapis);
+}
+html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] path {
+  stroke: var(--kleio-surface);
+}
+html:not(.platform-ios) .app.app-session .chat-head .tldr-toggle:hover:not(:disabled) {
+  color: var(--kleio-lapis);
 }
 html:root .app.app-session .chat-head .tldr-toggle:focus-visible {
   outline: 2px solid var(--kleio-lapis);

@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction, JSX } from "react";
 import { useState } from "react";
-import { CheckIcon } from "@phosphor-icons/react";
 import { toast } from "./toast";
 import { MetalButton } from "./MetalButton";
 import {
@@ -130,7 +129,18 @@ export function WorkspaceHeaderActions({
                   }
                 }}
               >
-                TLDR <CheckIcon size={12} weight="bold" aria-hidden="true" />
+                TLDR
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 14 14"
+                  fill="none"
+                  stroke="currentColor"
+                >
+                  <rect x="0.5" y="0.5" width="13" height="13" />
+                  <path strokeWidth="1.5" d={state.tldr ? "M3 7l3 3 5-6" : "M3 4h8M3 7h6M3 10h4"} />
+                </svg>
               </button>
             )}
             {newSessionButton}

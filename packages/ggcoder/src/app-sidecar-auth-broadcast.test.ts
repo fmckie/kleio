@@ -306,12 +306,16 @@ describe("a model that spends real money", () => {
 
     // With confirmation it switches, but only this session: Ken stays on the
     // standard model and the saved default is never the paid tier.
+    const events = await openEventStream(session);
     const confirmed = await request("POST", "/model", {
       session,
       body: { model: "claude-opus-5-5-fast", confirmPaid: true },
     });
     expect(confirmed.status).toBe(200);
     const after = await request("GET", "/state", { session });
+    await waitFor(() => events.types.includes("model_change"));
+    expect(after.json).not.toHaveProperty("cacheExpiry");
+    expect(events.types).not.toContain("cache_expiry");
     expect(after.json.model).toBe("claude-opus-5-5-fast");
     expect(after.json.kenModel).toBe("claude-opus-5-5");
     const saved = JSON.parse(

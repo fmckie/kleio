@@ -7,7 +7,6 @@ import {
   type SlashCommand,
   type FileHit,
   type QueuedMessage,
-  type CacheExpiryStatus,
   type WorkspaceMode,
   type PromptSegment,
   openImageDataUrl,
@@ -16,7 +15,6 @@ import { focusesComposerOnOpen } from "./composer-refocus";
 import { returnSends } from "./phone-viewport";
 import { SlashMenu } from "./SlashMenu";
 import { QueuedBar } from "./QueuedBar";
-import { CacheExpiryNotice } from "./placeholder/CacheExpiryNotice";
 import { ScheduleHint } from "./ScheduleHint";
 import { FileMentionMenu } from "./FileMentionMenu";
 import { ReferencedFiles } from "./ReferencedFiles";
@@ -69,8 +67,6 @@ export function Composer({
   removeMentionChip,
   visibleQueuedMessages,
   handleCancelQueued,
-  cacheExpiry,
-  onCompactFirst,
   fileInputRef,
   addFiles,
   phoneComposer,
@@ -134,10 +130,6 @@ export function Composer({
   removeMentionChip: (p: string) => void;
   visibleQueuedMessages: readonly QueuedMessage[];
   handleCancelQueued: (id: string) => void;
-  /** Cold-prompt-cache status for this chat (sidecar /state + `cache_expiry`). */
-  cacheExpiry: CacheExpiryStatus | null | undefined;
-  /** "Compact first" on the cold-cache notice. */
-  onCompactFirst: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   addFiles: (files: FileList | File[]) => Promise<void>;
   phoneComposer: boolean;
@@ -211,7 +203,6 @@ export function Composer({
         onOpenImage={(src) => void openImageDataUrl(src)}
       />
       <ReferencedFiles paths={mentionedPaths} onRemove={removeMentionChip} />
-      <CacheExpiryNotice expiry={cacheExpiry} running={running} onCompact={onCompactFirst} />
       <QueuedBar messages={visibleQueuedMessages} onCancel={handleCancelQueued} />
       <div className="inputrow">
         <input
