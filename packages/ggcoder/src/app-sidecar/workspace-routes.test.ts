@@ -13,6 +13,14 @@ vi.mock("./app-settings.js", async (importOriginal) => ({
   loadAppSettings: vi.fn(async () => ({
     projectsRoot: "/home/u/gg-projects",
     projectRoots: ["/home/u/elsewhere"],
+    projectModels: {
+      [path.resolve("/home/u/gg-projects")]: {
+        provider: "local",
+        model: "local/ollama/pinned",
+        thinkingEnabled: true,
+      },
+      [path.resolve("/home/u/elsewhere")]: { provider: "openai", model: "code-model" },
+    },
     hiddenProjects: ["/home/u/gg-projects/old"],
   })),
 }));
@@ -42,6 +50,16 @@ function get(url: string, agentDir: string): Promise<{ status: number; body: unk
     );
   });
 }
+
+it("returns only the saved chat selection, even when its local model is offline", async () => {
+  const reply = await get("/settings", "/home/u/agent");
+  expect(reply.status).toBe(200);
+  expect(reply.body).toEqual({
+    projectsRoot: "/home/u/gg-projects",
+    configured: expect.any(Boolean),
+    chatModel: { provider: "local", model: "local/ollama/pinned" },
+  });
+});
 
 describe("GET /projects", () => {
   beforeEach(() => discoverProjects.mockClear());

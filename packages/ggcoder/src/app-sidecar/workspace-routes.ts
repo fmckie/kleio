@@ -8,6 +8,7 @@ import path from "node:path";
 import { goalsRoot } from "../core/goals-store.js";
 import {
   loadAppSettings,
+  projectModelPrefs,
   appSettingsFile,
   updateAppSettings,
   isValidProjectName,
@@ -17,6 +18,7 @@ import { resolveAppSettingsPaths, projectsWithin } from "../core/app-settings-pa
 import os from "node:os";
 import { discoverProjects } from "../core/project-discovery.js";
 import { log } from "../core/logger.js";
+import { loadSavedSettings } from "../config.js";
 import { listSidecarSessions } from "../app-sidecar-sessions.js";
 import { searchProjectFiles } from "./file-search.js";
 import { defaultExportFilename, sessionToMarkdown } from "../core/session-export.js";
@@ -85,9 +87,15 @@ export function handleWorkspaceRoutes(
       }
       // A folder the embedder chose is a choice too: nothing to set up first.
       configured ||= resolveAppSettingsPaths(process.env, os.homedir()).projectsRootFromEnv;
-      // Only projectsRoot + configured flag are webview-facing; the
-      // per-project model map is internal persistence, never shipped out.
-      json(res, 200, { projectsRoot: s.projectsRoot, configured });
+      // First chat needs the saved choice before session fallback, never the whole project map.
+      const saved =
+        projectModelPrefs(s, s.projectsRoot.trim()) ??
+        loadSavedSettings(ctx.paths.settingsFile, { localModels: true });
+      const chatModel =
+        typeof saved.provider === "string" && typeof saved.model === "string"
+          ? { provider: saved.provider, model: saved.model }
+          : undefined;
+      json(res, 200, { projectsRoot: s.projectsRoot, configured, chatModel });
     })();
     return true;
   }

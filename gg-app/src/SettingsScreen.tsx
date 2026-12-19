@@ -9,6 +9,10 @@ import {
   SquaresFourIcon,
   SyringeIcon,
 } from "@phosphor-icons/react";
+import { localStorageOrNull, markSetupSeen, shouldOpenSetup } from "./app-entry-view";
+import { FirstChatLaunch } from "./kleio/FirstChat";
+import { welcomeOwed } from "./kleio/overviewSeen";
+import { canHostHere } from "./kleio/thisMac";
 import { BackButton } from "./BackButton";
 import { ConnectionPage } from "./kleio/LazyConnectionPage";
 import { AppsPage } from "./kleio/LazyAppsPage";
@@ -58,6 +62,15 @@ export function SettingsScreen({
   onStartChat,
 }: Props): React.ReactElement {
   const [tab, setTab] = useState<SettingsTabId>(initialTab);
+  // App has already ruled out a restored workspace, a tray intent and secondary windows.
+  const [firstChat, setFirstChat] = useState(
+    () =>
+      initialTab === "setup" &&
+      !!onStartChat &&
+      canHostHere() &&
+      shouldOpenSetup(localStorageOrNull(), false) &&
+      welcomeOwed(localStorageOrNull()),
+  );
   // Once: coming back to the tab later must not reopen the window.
   const [providerToOpen, setProviderToOpen] = useState<string | null>(openProvider ?? null);
   const providerOpened = useCallback((): void => setProviderToOpen(null), []);
@@ -71,12 +84,13 @@ export function SettingsScreen({
   const [switched, setSwitched] = useState(false);
 
   useEffect(() => {
+    if (firstChat) return;
     void waitForReady()
       .then(() => getSteroidsStatus())
       .then(setSteroids)
       .catch(() => {});
     return onSteroidsChange(setSteroids);
-  }, []);
+  }, [firstChat]);
 
   const allTabs: SettingsTab<SettingsTabId>[] = [
     // kleio: first-run setup; a new device opens here once after pairing.
@@ -127,17 +141,24 @@ export function SettingsScreen({
     const attempt = new AbortController();
     opening.current = attempt;
     setChatNotice(pending);
-    void (modelId ? onStartChat(attempt.signal, modelId) : onStartChat(attempt.signal)).catch(
+    void (modelId ? onStartChat(attempt.signal, modelId) : onStartChat(attempt.signal)).then(
+      () => {
+        if (firstChat && !attempt.signal.aborted) markSetupSeen(localStorageOrNull());
+      },
       (error: unknown) => {
         if (attempt.signal.aborted) return;
         opening.current = null;
         setChatNotice(
           isSessionLost(error)
             ? "Your host restarted. Try starting the chat again."
-            : error instanceof Error &&
-                /projects folder|Connect AI|Couldn't select the model/.test(error.message)
-              ? error.message
-              : "Couldn't open a chat. Try again.",
+            : error instanceof Error && error.message.startsWith("Couldn't select the model")
+              ? "Couldn't select the model. Check your connection or choose another AI."
+              : error instanceof Error &&
+                  /^(Choose a projects folder in Settings first\.|Connect AI before starting a chat\.)$/.test(
+                    error.message,
+                  )
+                ? error.message
+                : "Couldn't open a chat. Try again.",
         );
       },
     );
@@ -146,8 +167,40 @@ export function SettingsScreen({
     cancelStart();
     setChatNotice("");
     setSwitched(true);
+    setFirstChat(false);
     setTab(id);
   }
+
+  if (firstChat)
+    return (
+      <main className="fc-launch first-chat">
+        <div className="kleio-gate-drag" data-tauri-drag-region />
+        <div className="fc-choice">
+          <FirstChatLaunch onStartChat={startChat} opening={chatNotice === pending} />
+          {chatNotice && (
+            <p role={chatNotice === pending ? "status" : "alert"}>
+              {chatNotice}
+              {chatNotice.includes("projects folder") && (
+                <button type="button" className="st-text-btn" onClick={() => selectTab("general")}>
+                  Open General
+                </button>
+              )}
+            </p>
+          )}
+          <button
+            type="button"
+            className="fc-remote"
+            onClick={() => {
+              cancelStart();
+              markSetupSeen(localStorageOrNull());
+              onClose();
+            }}
+          >
+            Go to Home
+          </button>
+        </div>
+      </main>
+    );
 
   return (
     <div className="picker settings-screen">

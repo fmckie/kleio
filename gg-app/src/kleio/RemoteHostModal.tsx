@@ -29,6 +29,7 @@ import { theme } from "../theme";
 import { kleioLink, useKleioLink, type TicketCheck } from "./kleioLink";
 import { LinkConfirm, takesPairingText, TicketPaste, TicketScan } from "./LinkPairing";
 import { ForgetHost } from "./ForgetHost";
+import { noteFirstPairing } from "../app-entry-view";
 import { shortHost } from "./host-name";
 import { type OfferEnd, PairingOffer, useWithdrawOnClose, withdrawOffer } from "./PairingOffer";
 import { readTicket } from "./pairTicket";
@@ -138,7 +139,14 @@ export function RemoteHostModal({
             )}
           </>
         ) : (
-          <PairPanel pending={pending} onPaired={refresh} onActive={onClose} />
+          <PairPanel
+            pending={pending}
+            onPaired={async () => {
+              if (!active) noteFirstPairing();
+              await refresh();
+            }}
+            onActive={onClose}
+          />
         )}
       </div>
     </Modal>

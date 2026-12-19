@@ -97,3 +97,20 @@ describe("DictationStatus", () => {
     expect(screen.getByRole("status").textContent).toBe("Preparing speech model…");
   });
 });
+
+it("explains the Mac download before asking for a microphone", () => {
+  document.documentElement.classList.add("platform-macos");
+  try {
+    const d = dictationIn("idle");
+    render(<DictateButton dictation={d} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    expect(screen.getByRole("dialog").textContent).toContain("download a speech model");
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(d.toggle).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dictating" }));
+    expect(d.toggle).toHaveBeenCalledOnce();
+  } finally {
+    document.documentElement.classList.remove("platform-macos");
+  }
+});

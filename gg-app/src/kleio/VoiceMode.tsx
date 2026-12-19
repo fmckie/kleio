@@ -29,6 +29,7 @@ import {
   QuestionIcon,
   XIcon,
 } from "@phosphor-icons/react";
+import { canHostHere } from "./thisMac";
 import { useDialogFocus } from "../dialog-focus";
 import { HomeDither } from "../HomeDither";
 import { useHomeBackgroundEnabled } from "../home-background";
@@ -55,6 +56,7 @@ import type { OrbMood } from "./VoiceOrb";
 import type { Shown } from "./voiceTools";
 
 // three.js loads with the first conversation, not with the app.
+const TalkPrompt = lazy(() => import("./VoiceCard").then((m) => ({ default: m.TalkPrompt })));
 const VoiceOrb = lazy(() => import("./VoiceOrb").then((m) => ({ default: m.VoiceOrb })));
 // The guide loads when first opened, keeping the app's first load small.
 const VoiceGuide = lazy(() => import("./VoiceGuide").then((m) => ({ default: m.VoiceGuide })));
@@ -104,6 +106,10 @@ export async function callKleio(): Promise<boolean> {
  * Call it straight from a tap, click or menu (the microphone asks then).
  */
 export async function talkToKleio(): Promise<void> {
+  if (canHostHere()) {
+    window.dispatchEvent(new Event("kleio-talk"));
+    return;
+  }
   const ready = voiceReady ?? (await refreshVoiceReady());
   if (ready) await startCall();
   else await briefMe();
@@ -394,7 +400,23 @@ export function VoiceMode(): React.ReactElement | null {
   // Going away mid-call ends it, so nobody is left on an invisible call that
   // holds the microphone and keeps the Mac awake.
   useEffect(() => () => resetCall(), []);
-  if (call.phase === "idle") return null;
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (call.phase !== "idle") return;
+    const ask = () => setAsking(true);
+    window.addEventListener("kleio-talk", ask);
+    return () => window.removeEventListener("kleio-talk", ask);
+  }, [call.phase]);
+  if (call.phase === "idle")
+    return asking ? (
+      <Suspense fallback={null}>
+        <TalkPrompt
+          onClose={() => setAsking(false)}
+          onCall={() => void startCall()}
+          onBrief={() => void briefMe()}
+        />
+      </Suspense>
+    ) : null;
   return <VoiceScreen call={call} />;
 }
 

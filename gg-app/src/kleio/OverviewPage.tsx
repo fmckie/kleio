@@ -1,5 +1,5 @@
 import { ConnectedMark, FirstChat } from "./FirstChat";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { isSessionLost, onSessionRenewed, reconnectingWords } from "../session-renewal";
 import {
   ArrowClockwiseIcon,
@@ -25,6 +25,7 @@ import {
 } from "../agent";
 import { localStorageOrNull, markSetupSeen } from "../app-entry-view";
 import type { SettingsTabId } from "../SettingsScreen";
+import { canHostHere } from "./thisMac";
 import { isPhone } from "../platform";
 import { hostRowWords } from "./AlwaysOn";
 import { connectionState } from "./connectionState";
@@ -65,7 +66,8 @@ import { VOICE_LABELS } from "./VoiceCard";
  * are quiet.
  */
 type Mark = "ok" | "fault" | "signin" | "unset" | "optional" | "waiting" | "unknown" | "checking";
-type RowId = "host" | "models" | "voice" | "apps" | "tools" | "dictation" | "brain" | "iphone";
+type RowId =
+  "groups" | "host" | "models" | "voice" | "apps" | "tools" | "dictation" | "brain" | "iphone";
 
 interface RowState {
   mark: Mark;
@@ -373,6 +375,7 @@ export function OverviewPage({
               }),
   };
 
+  const mac = canHostHere();
   const dictation_: Row = {
     id: "dictation",
     area: "Dictation",
@@ -391,7 +394,12 @@ export function OverviewPage({
                 ready: { mark: "ok", status: `Ready, on ${hostName}` },
                 downloading: { mark: "checking", status: "Downloading…" },
                 loading: { mark: "checking", status: "Getting ready…" },
-                absent: { mark: "optional", status: `Optional · runs privately on ${hostName}` },
+                absent: {
+                  mark: "optional",
+                  status: mac
+                    ? `Optional · speech model download on ${hostName}`
+                    : `Optional · runs privately on ${hostName}`,
+                },
                 failed: { mark: "fault", status: "The download didn't finish" },
                 unsupported: { mark: "unknown", status: `Not available on ${hostName}` },
               } satisfies Record<DictationSetup["state"], RowState>
@@ -410,14 +418,17 @@ export function OverviewPage({
       : memories instanceof Error || mems === null
         ? couldnt(memories instanceof Error ? memories : new Error("no answer"), [])
         : mems.length === 0
-          ? { mark: "optional", status: "Optional · introduce yourself" }
+          ? {
+              mark: mac ? "ok" : "optional",
+              status: mac ? "Brain is on. No memories saved yet" : "Optional · introduce yourself",
+            }
           : {
               mark: "ok",
               status: `${mems.length} ${mems.length === 1 ? "memory" : "memories"}, shared by every device`,
             }),
   };
 
-  const rows = [host_];
+  const rows = mac ? [host_, models_] : [host_];
   if (!isPhone() && remote?.active?.admin && !offline) {
     rows.push({
       id: "iphone",
@@ -429,7 +440,27 @@ export function OverviewPage({
       tab: "connection",
     });
   }
-  rows.push(models_, voice_, apps_, tools_, dictation_, brain_);
+  if (!mac) rows.push(models_);
+  rows.push(voice_, apps_, tools_, dictation_, brain_);
+  if (mac)
+    rows.push({
+      id: "groups",
+      area: "Group chats",
+      benefit: "Choose which specialist replies",
+      glyph: SquaresFourIcon,
+      tab: "kleio",
+      ...(offline
+        ? waiting
+        : setup === undefined
+          ? CHECKING
+          : setup instanceof Error
+            ? couldnt(setup)
+            : setup.keys.typesafe === "missing"
+              ? admin
+                ? { mark: "optional", status: "Optional. Simple turn-taking is on" }
+                : needsKey("a Typesafe key")
+              : { mark: "ok", status: "Typesafe Jev enabled" }),
+    });
   const required = [host_, models_];
   const done = required.filter((r) => r.mark === "ok").length;
   const settled = remote !== null && required.every((r) => !r.pending);
@@ -469,6 +500,9 @@ export function OverviewPage({
   } else if (models_.mark === "waiting") {
     headline = models_.status;
     sub = null;
+  } else if (mac && done === REQUIRED.length) {
+    headline = "Kleio is ready";
+    sub = needs ? `Chat works. Check ${needs.area} below.` : `Connected to ${hostName}.`;
   } else if (needs) {
     headline =
       needs.id === "tools"
@@ -584,29 +618,36 @@ export function OverviewPage({
           </button>
         }
       />
+      {mac && !left && <h3 className="st-label">Your setup</h3>}
       <ul id="ov-areas" hidden={left && !showAreas} className="ov-rows" aria-label="Areas">
         {listed.map((row) => (
-          <OverviewRow
-            key={row.id}
-            row={row}
-            quiet={Boolean(next)}
-            fresh={fresh(row)}
-            primary={!canChat && !next && row.id === firstFix}
-            onOpen={() => {
-              if (row.id === "iphone") leaveSettingsIntent("connection-pair");
-              onOpenTab(row.tab);
-            }}
-            onAct={() => {
-              // Connection opens on what was asked for: its steps, or Always on.
-              if (row.id === "host")
-                leaveSettingsIntent(row.extra ? "connection-always-on" : "connection-fix");
-              // Apps and Tools open on what needs fixing.
-              if (row.id === "apps") leaveSettingsIntent("apps-fix");
-              if (row.id === "tools") leaveSettingsIntent("tools-fix");
-              onOpenTab(row.tab);
-            }}
-            onRetry={() => again(true)}
-          />
+          <Fragment key={row.id}>
+            {mac && !left && row === listed[2] && (
+              <li>
+                <h3 className="st-label">Explore more</h3>
+              </li>
+            )}
+            <OverviewRow
+              row={row}
+              quiet={Boolean(next)}
+              fresh={fresh(row)}
+              primary={!canChat && !next && row.id === firstFix}
+              onOpen={() => {
+                if (row.id === "iphone") leaveSettingsIntent("connection-pair");
+                onOpenTab(row.tab);
+              }}
+              onAct={() => {
+                // Connection opens on what was asked for: its steps, or Always on.
+                if (row.id === "host")
+                  leaveSettingsIntent(row.extra ? "connection-always-on" : "connection-fix");
+                // Apps and Tools open on what needs fixing.
+                if (row.id === "apps") leaveSettingsIntent("apps-fix");
+                if (row.id === "tools") leaveSettingsIntent("tools-fix");
+                onOpenTab(row.tab);
+              }}
+              onRetry={() => again(true)}
+            />
+          </Fragment>
         ))}
       </ul>
     </div>

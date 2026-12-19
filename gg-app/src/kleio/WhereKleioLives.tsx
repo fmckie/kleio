@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRightIcon, LaptopIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import mark from "./assets/kleio-mark.png";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { noteFirstPairing } from "../app-entry-view";
 import { pairingNetworkFailure } from "./kleioLink";
 import { StepBadge } from "./StepBadge";
 import {
@@ -45,16 +46,6 @@ const STEPS: readonly { readonly step: SetupStep; readonly text: string }[] = [
 /** How long the app gets to reopen by itself before Open Kleio is offered. */
 export const REOPEN_WAIT_MS = 8000;
 
-const DESKTOP_LINE = "Keep this Mac awake while Kleio works.";
-
-export function thisMacLines(kind: MacKind | null): readonly string[] {
-  if (kind === null) return [];
-  if (kind === "laptop") {
-    return ["Keep the lid open. Work pauses while this Mac sleeps."];
-  }
-  return kind === "desktop" ? [DESKTOP_LINE] : [DESKTOP_LINE, "On a laptop, keep the lid open."];
-}
-
 /** What a failed install or pairing threw, in the words and with the kind the picker shows. */
 function shownError(e: unknown): SetupError {
   const error = setupError(e);
@@ -68,12 +59,29 @@ function shownError(e: unknown): SetupError {
 
 export function WhereKleioLives({
   onAlreadyHaveHost,
+  resume = null,
 }: {
+  resume?: "install" | "connect" | null;
   /** "Kleio on another computer": pair with it, as before. */
   onAlreadyHaveHost: () => void;
 }): React.ReactElement {
   const [kind, setKind] = useState<MacKind | null>(null);
-  const [phase, setPhase] = useState<Phase>({ kind: "choose" });
+  const [phase, setPhase] = useState<Phase>(() =>
+    resume
+      ? {
+          kind: "failed",
+          step: resume === "connect" ? "connecting" : "copying",
+          error: {
+            kind: "failed",
+            message:
+              resume === "connect"
+                ? "Kleio is installed. Finish connecting this Mac."
+                : "Setup stopped before it finished. Try again to continue.",
+          },
+          leaving: false,
+        }
+      : { kind: "choose" },
+  );
   // The run of setup under way, by the number Cancel names it with.
   const run = useRef(0);
   const cancelAsked = useRef(false);
@@ -104,12 +112,13 @@ export function WhereKleioLives({
   const backOut = async (): Promise<void> => {
     try {
       await thisMac.abandon();
-    } catch (e) {
-      console.warn("kleio: backing out of setting up this Mac", e);
+    } catch {
+      console.warn("kleio: could not back out of setting up this Mac");
     }
   };
 
   const setUp = async (alternate = false): Promise<void> => {
+    if (run.current) return;
     const id = newRun();
     run.current = id;
     cancelAsked.current = false;
@@ -120,9 +129,11 @@ export function WhereKleioLives({
       step = next;
       setPhase({ kind: "working", step: next, cancelling: cancelAsked.current });
     };
-    at("copying");
     try {
-      await thisMac.install(id, at, alternate);
+      if (phase.kind !== "failed" || phase.step !== "connecting") {
+        at("copying");
+        await thisMac.install(id, at, alternate);
+      }
       if (cancelAsked.current) throw { kind: "cancelled", message: "" } satisfies SetupError;
       at("connecting");
       await thisMac.pair(id);
@@ -138,6 +149,7 @@ export function WhereKleioLives({
       return;
     }
     // Paired, even if Cancel came too late to stop it.
+    noteFirstPairing();
     run.current = 0;
     setPhase({ kind: "done", stuck: false });
   };
@@ -148,7 +160,7 @@ export function WhereKleioLives({
     setPhase({ ...phase, cancelling: true });
     thisMac
       .cancel(run.current)
-      .catch((e: unknown) => console.warn("kleio: cancelling setting up this Mac", e));
+      .catch(() => console.warn("kleio: could not cancel setup on this Mac"));
   };
 
   const back = async (): Promise<void> => {
@@ -304,34 +316,30 @@ export function WhereKleioLives({
     );
   }
 
-  const lines = thisMacLines(kind);
   return (
-    <>
-      <h1 className="kleio-gate-title">Where should Kleio live?</h1>
-      <p className="kleio-gate-text">
-        Start chatting here. No other device needed.
-        {lines.map((line) => (
-          <span key={line}> {line}</span>
-        ))}
-      </p>
-      <button type="button" className="btn btn-primary" onClick={() => void setUp()}>
-        Use Kleio on this Mac
+    <div className="fc-gate fc-welcome">
+      <h1 className="kleio-gate-title">Your AI. Your rules. Anywhere.</h1>
+      <p className="kleio-gate-text">Create, automate and explore with AI.</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        aria-describedby="local-setup"
+        onClick={() => void setUp()}
+      >
+        Get started on this Mac
       </button>
-      <section className="kleio-where-host">
-        <h2>Set up a host</h2>
-        <p className="kleio-gate-text">
-          {kind === "desktop"
-            ? "Want work to continue while this Mac sleeps?"
-            : "Want work to continue when you close your laptop?"}{" "}
-          Use another Mac that stays awake, like a Mac mini. That Mac is your host.
+      <div id="local-setup" className="kleio-gate-text">
+        <p>No other device needed. Work pauses when this Mac sleeps.</p>
+        <p>
+          Kleio installs a background service that starts at login and keeps running when you quit.
+          It connects this Mac automatically and reopens the app.
         </p>
-        <p className="kleio-gate-text">
-          On that Mac, choose <strong>Use Kleio on this Mac</strong>. Then connect here.
-        </p>
-        <button type="button" className="btn" onClick={onAlreadyHaveHost}>
-          Connect to a host
-        </button>
-      </section>
-    </>
+        {kind === "laptop" && <p>Keep the lid open while Kleio works.</p>}
+        {kind === "unknown" && <p>On a laptop, keep the lid open.</p>}
+      </div>
+      <button type="button" className="fc-remote" onClick={onAlreadyHaveHost}>
+        Already use Kleio on another Mac? <span>Connect to it</span>
+      </button>
+    </div>
   );
 }

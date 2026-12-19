@@ -890,6 +890,19 @@ fn first_setup(root: &Path) -> PathBuf {
     root.join(FIRST_SETUP)
 }
 
+pub(super) fn setup_recovery(home: &Path) -> Option<&'static str> {
+    if INSTALLING.load(Ordering::Acquire) {
+        return Some("busy");
+    }
+    let root = host_code_root(home);
+    match first_setup(&root).try_exists() {
+        Ok(false) => None,
+        Err(_) => Some("unreadable"),
+        Ok(true) if read_current(&root).is_some() => Some("connect"),
+        Ok(true) => Some("install"),
+    }
+}
+
 fn mark_first_setup(root: &Path) -> io::Result<()> {
     fs::create_dir_all(root)?;
     fs::write(first_setup(root), "")
@@ -1346,6 +1359,7 @@ pub async fn kleio_this_mac_pair(
     app: AppHandle,
     run: Option<u64>,
 ) -> Result<store::HostRecord, InstallError> {
+    let _installing = Installing::take()?;
     let stop = Stop::of(run.unwrap_or(NO_RUN));
     let home = crate::home_dir();
     let root = host_code_root(&home);
@@ -2641,6 +2655,20 @@ mod tests {
             serde_json::to_string(&HostUpdate::NotInstalled).unwrap(),
             "\"notInstalled\""
         );
+    }
+
+    #[test]
+    fn interrupted_first_setup_resumes_at_the_recorded_step() {
+        let home = temp_dir("resume-setup");
+        let root = host_code_root(&home);
+        assert_eq!(setup_recovery(&home), None);
+        mark_first_setup(&root).unwrap();
+        assert_eq!(setup_recovery(&home), Some("install"));
+        record_current(&root, "2.3.0").unwrap();
+        assert_eq!(setup_recovery(&home), Some("connect"));
+        clear_first_setup(&root);
+        assert_eq!(setup_recovery(&home), None);
+        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

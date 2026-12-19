@@ -15,6 +15,8 @@ import { BackgroundTasksButton } from "./BackgroundTasksButton";
 import { ShimmerText } from "./ShimmerText";
 import { FooterSkeleton } from "./Skeleton";
 import { isPhone } from "./platform";
+import { canHostHere } from "./kleio/thisMac";
+import { providerLabel } from "./provider-labels";
 
 // Vertical divider between footer segments (mirrors the TUI's ` \u2502 ` in
 // border color). Rendered between adjacent groups, never leading/trailing.
@@ -77,6 +79,12 @@ export function AppFooter({
     previewLevel?: string | null;
   };
 }) {
+  const destination =
+    workspaceMode === "chat" && canHostHere() && state?.provider
+      ? state.provider === "local"
+        ? models.find((m) => m.id === state.model && m.provider === "local")?.endpoint
+        : providerLabel(state.provider)
+      : null;
   return (
     <div
       className={`footer${workspaceMode !== "code" ? " footer-chat" : ""}`}
@@ -186,7 +194,7 @@ export function AppFooter({
               })()}
             <span className="model-anchor">
               <span className="model-label" style={{ color: theme.text }}>
-                Kleio
+                {destination ? `Messages to ${destination}` : "Kleio"}
               </span>
               <ModelTrigger
                 models={models}

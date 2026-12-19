@@ -273,6 +273,10 @@ export function AppsShelf({
             Kleio and your specialists can use connected accounts. Sign-in happens in your browser.
           </p>
         )}
+        <p className="ap-caption">
+          Check the permissions before you approve. Kleio and your specialists can use the account
+          through Composio. The app and Composio receive requests, and your AI can see the results.
+        </p>
         {/* A later read that failed: what was there stays, and this says it may be stale. */}
         {listFailed && !silent && (
           <p className="ap-notice" role="status">

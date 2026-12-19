@@ -24,6 +24,7 @@ import {
 } from "./groupParts";
 import { KleioHead } from "./KleioChrome";
 import "./kleio-cast.css";
+import { canHostHere } from "./thisMac";
 import { isPhone } from "../platform";
 
 const footOf = (percent: number): React.CSSProperties =>
@@ -193,7 +194,14 @@ export function CastGroupForm({
                 <h2 className="cast-label">How it works</h2>
               </div>
               <ul className="kleio-howto">
-                {HOW_IT_WORKS.map((line) => (
+                {canHostHere() && (
+                  <li>
+                    Without an @mention, everyone can reply, most relevant first. To let AI choose
+                    who replies, open Group chats in Settings → Kleio. When enabled, Typesafe Jev
+                    receives specialist details and recent messages for turn decisions.
+                  </li>
+                )}
+                {HOW_IT_WORKS.slice(canHostHere() ? 1 : 0).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>

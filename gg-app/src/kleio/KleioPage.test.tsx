@@ -262,7 +262,7 @@ describe("KleioPage's voice", () => {
     await renderPage();
     expect(
       within(region("Voice")).getByText(
-        "A natural, two-way conversation, run by OpenAI with your own key, kept on your host. What she reads, including your memories, chats, files and project details, goes to OpenAI under that key. A typical day costs a few cents.",
+        "Two-way voice needs an OpenAI API key saved on your host, separate from ChatGPT sign-in. API use is billed separately. OpenAI receives your microphone audio, a work briefing, available Brain memories and preferences, and anything Kleio reads during the call, including chats, files and project details.",
       ),
     ).toBeTruthy();
   });
@@ -526,6 +526,9 @@ describe("KleioPage's group chats", () => {
     await renderPage();
     const fold = groups().querySelector("details");
     expect(fold?.open).toBe(false);
+    expect(groups().textContent).toContain("up to 19 replies and four earlier messages");
+    expect(groups().textContent).toContain("may be billed");
+    expect(setSetupKey).not.toHaveBeenCalled();
     expect(within(groups()).getByText("Add a Typesafe key")).toBeTruthy();
     expect(
       within(groups()).getByText(

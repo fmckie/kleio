@@ -29,6 +29,7 @@ interface Props {
   /** Opens the Hugging Face window, where a model is found and downloaded. */
   onFindModel?: () => void;
   onStarter?: (pull: HfPullState) => void;
+  initialAdd?: boolean;
   onStartChat?: (id: string) => void;
 }
 
@@ -97,12 +98,13 @@ export function LocalModelsModal({
   onFindModel,
   onStarter,
   onStartChat,
+  initialAdd = false,
 }: Props): React.ReactElement {
   const [local, setLocal] = useState<LocalModelsState>({ endpoints: [] });
   const endpoints = local.endpoints;
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(initialAdd);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -113,6 +115,11 @@ export function LocalModelsModal({
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState("");
   const latestRequest = useRef<symbol | null>(null);
+  const adding = useRef(false);
+  const dismiss = () => {
+    adding.current = false;
+    onClose();
+  };
   const scan = useCallback(
     async (quiet = false): Promise<void> => {
       const request = Symbol();
@@ -166,6 +173,7 @@ export function LocalModelsModal({
     return () => {
       live = false;
       latestRequest.current = null;
+      adding.current = false;
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
@@ -211,19 +219,39 @@ export function LocalModelsModal({
 
   async function add(): Promise<void> {
     if (busy) return;
+    if (
+      /[?#]|^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i.test(url.trim()) ||
+      (apiKey.trim() && url.includes(apiKey.trim()))
+    ) {
+      setAddError(
+        "Use the server address without credentials, a query or a fragment. Put the key in the API key field.",
+      );
+      return;
+    }
+    adding.current = true;
     setBusy(true);
     setAddError(null);
     try {
       const state = await addLocalEndpoint(url, label.trim() || undefined, apiKey || undefined);
+      if (!adding.current) return;
       setLocal(state);
       setUrl("");
       setLabel("");
       setApiKey("");
       setShowAdd(false);
       toast("Endpoint added.", "success");
+      // Return to the chooser, not the first Ollama model on a different server.
+      if (initialAdd) dismiss();
     } catch (e) {
-      setAddError(e instanceof Error ? e.message : String(e));
+      if (!adding.current) return;
+      setAddError(
+        e instanceof Error &&
+          /^Endpoint URL (is required|must use http or https|is missing a host)\.$/.test(e.message)
+          ? e.message
+          : "Couldn't add the server. Check its address and your connection, then try again.",
+      );
     } finally {
+      adding.current = false;
       setBusy(false);
     }
   }
@@ -272,15 +300,12 @@ export function LocalModelsModal({
   if (help) return <SetupHelp endpoint hostLabel={hostLabel} onClose={() => setHelp(false)} />;
 
   return (
-    <Modal className="fc-local" title="Local models" onClose={onClose}>
+    <Modal className="fc-local" title="Local models" onClose={dismiss}>
       {problem && <p role="alert">{problem}</p>}
       {!loading && !showAdd && (totalModels === 0 || empty) && (
         <div className="mcp-empty" role="status">
           {offerStarter ? (
-            <>
-              Start with Qwen3 0.6B for short chats on {hostLabel}. 639 MB, about 2 minutes at 50
-              Mbps.{" "}
-            </>
+            <>Start with Qwen3 0.6B for short chats on {hostLabel}. 639 MB from Hugging Face. </>
           ) : ollama === "ready" ? (
             "Ollama has no models with verified tool support. "
           ) : (
@@ -363,6 +388,10 @@ export function LocalModelsModal({
 
       {showAdd ? (
         <>
+          <p>
+            Only use a server you trust. It receives your messages and any API key you add. Charges
+            may apply. Keep secrets out of the URL.
+          </p>
           <div className="modal-label" style={{ color: theme.textMuted, marginTop: 4 }}>
             Endpoint URL {hint}
           </div>
@@ -402,7 +431,7 @@ export function LocalModelsModal({
             onChange={(e) => setApiKey(e.target.value)}
           />
           {addError && (
-            <div className="login-status" style={{ color: theme.error }}>
+            <div className="login-status" role="alert" style={{ color: theme.error }}>
               {addError}
             </div>
           )}
@@ -429,6 +458,8 @@ export function LocalModelsModal({
           className="modal-btn"
           style={{ marginRight: "auto" }}
           onClick={() => {
+            if (initialAdd) return dismiss();
+            adding.current = false;
             setAddError(null);
             setShowAdd((current) => !current);
           }}

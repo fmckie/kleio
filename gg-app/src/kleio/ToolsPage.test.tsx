@@ -137,7 +137,7 @@ describe("ToolsPage's words", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Paste the MCP add command from a server you trust. Its tools load after Kleio restarts.",
+        "Paste the MCP add command from a server you trust. Its tools load after Kleio restarts. A command can run code on your host. Tools receive the data Kleio passes them, and your AI sees their results.",
       ),
     ).toBeTruthy();
     expect(field().placeholder).toBe(

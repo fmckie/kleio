@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { canHostHere } from "./thisMac";
 import { rememberThisMacHost } from "./host-name";
 
 export interface ActiveRemote {
@@ -28,6 +29,7 @@ export interface RemoteStatus {
   paired: HostRecord | null;
   /** The `host` of the host on this Mac (absent from older builds, and off the Mac). */
   thisMacHost?: string | null;
+  setupRecovery?: "unreadable" | "busy" | "install" | "connect" | null;
 }
 
 export function pairingChanged(active: ActiveRemote | null, paired: HostRecord | null): boolean {
@@ -200,8 +202,11 @@ export function useKleioRemote(): { status: RemoteStatus | null; refresh: () => 
     try {
       setStatus(await kleio.status());
     } catch {
-      // Not in Tauri (vite dev in a browser): behave as local.
-      setStatus({ active: null, paired: null });
+      setStatus({
+        active: null,
+        paired: null,
+        ...(canHostHere() ? { setupRecovery: "unreadable" } : {}),
+      });
     }
   }, []);
   useEffect(() => {

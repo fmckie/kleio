@@ -522,6 +522,8 @@ export function ToolsPage(): React.ReactElement {
           </h2>
           <p className="tl-note">
             Paste the MCP add command from a server you trust. Its tools load after Kleio restarts.
+            A command can run code on your host. Tools receive the data Kleio passes them, and your
+            AI sees their results.
           </p>
           {scope === "project" && (
             <p className="tl-note">

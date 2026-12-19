@@ -1111,3 +1111,38 @@ describe("OverviewPage's re-read", () => {
     expect(headline()).toBe("Good evening.");
   });
 });
+
+it("explains who can add the group key without offering setup on a non-admin Mac", async () => {
+  document.documentElement.classList.add("platform-macos");
+  try {
+    vi.mocked(getSetupStatus).mockResolvedValue(setup({}, false));
+    await renderPage();
+    expect(status("groups")).toContain("from your admin device");
+    expect(within(row("groups")).queryByRole("button", { hidden: true })).toBeNull();
+  } finally {
+    document.documentElement.classList.remove("platform-macos");
+  }
+});
+
+it("separates working chat from unconfigured extras and keeps real failures visible on Mac", async () => {
+  document.documentElement.classList.add("platform-macos");
+  try {
+    firstRun();
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(true)], error: null });
+    vi.mocked(getDictationSetup).mockResolvedValue({
+      state: "failed",
+      bytes: 10,
+      reason: "offline",
+    });
+    await renderPage();
+    expect(headline()).toBe("Kleio is ready");
+    expect(screen.getByText("Explore more")).toBeTruthy();
+    expect(mark("dictation")).toBe("is-fault");
+    for (const id of ["voice", "apps", "groups"]) expect(mark(id)).toBe("is-optional");
+    expect(status("brain")).toContain("Brain is on");
+    expect(mark("brain")).toBe("is-ok");
+    expect(screen.queryByRole("button", { name: "Set up Brain" })).toBeNull();
+  } finally {
+    document.documentElement.classList.remove("platform-macos");
+  }
+});

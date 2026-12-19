@@ -90,7 +90,7 @@ describe("jev: the System One client", () => {
     expect(calls).toBe(0);
 
     const denied = await answering(401, { detail: "bad key" }).ask({}, { done: DONE });
-    expect(denied).toEqual({ ok: false, error: 'HTTP 401: {"detail":"bad key"}' });
+    expect(denied).toEqual({ ok: false, error: "HTTP 401" });
     const missing = await answering(200, { answers: {} }).ask({}, { done: DONE });
     expect(missing).toEqual({ ok: false, error: 'no valid answer to "done"' });
     const wrongType = await answering(200, {

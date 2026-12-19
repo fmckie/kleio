@@ -18,6 +18,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { ConfirmModal } from "../ConfirmModal";
 import { isPhone } from "../platform";
 import { isKleioDown, type LinkHealth } from "./connectionDiagnosis";
 import { activeLink, linkRetryMs, linkVerdict, rememberReached } from "./hostReach";
@@ -51,6 +52,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   const [overLink, setOverLink] = useState<OverLink | null>(null);
   // null until the person opens or closes the pairing window themselves.
   const [pairingAsked, setPairing] = useState<boolean | null>(null);
+  const [confirmPair, setConfirmPair] = useState(false);
   // Failed checks in a row, for how soon the link's next one comes.
   const misses = useRef(0);
   const inFlight = useRef(false);
@@ -59,7 +61,13 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   const host = active?.host ?? null;
   const device = isPhone() ? "iPhone" : pairsElsewhere() ? "computer" : "Mac";
   // Windows and Linux, never paired: pairing is the only way on, so it opens at once.
-  const neverPaired = status !== null && !active && !status.paired;
+  const recovery = canHostHere() && !active && !status?.paired ? status?.setupRecovery : null;
+  useEffect(() => {
+    if (recovery !== "busy") return;
+    const timer = window.setTimeout(() => void refresh(), 1000);
+    return () => window.clearTimeout(timer);
+  }, [recovery, refresh, status]);
+  const neverPaired = status !== null && !active && !status.paired && !recovery;
   const pairing = pairingAsked ?? (neverPaired && pairsElsewhere());
   // Closing recovery can leave the old host active until the next launch.
   const restart =
@@ -122,7 +130,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   useEffect(() => {
     if (reach !== "ok" || updateAsked.current || !canHostHere()) return;
     updateAsked.current = true;
-    thisMac.update().catch((e: unknown) => console.warn("kleio: updating this Mac's host", e));
+    thisMac.update().catch(() => console.warn("kleio: could not update this Mac's host"));
   }, [reach]);
 
   // Once the app is up it stays up; a later drop is handled inside the app.
@@ -136,9 +144,35 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
       </Suspense>
     );
   } else if (status === null || (active && reach === "checking")) {
-    body = <p className="kleio-gate-text">Connecting…</p>;
+    body = (
+      <p className="kleio-gate-text" role="status">
+        Connecting…
+      </p>
+    );
+  } else if (recovery === "unreadable") {
+    body = (
+      <>
+        <p className="kleio-gate-text" role="alert">
+          Couldn't check saved connections. Try again or reopen Kleio.
+        </p>
+        <div className="kleio-gate-actions">
+          <button type="button" className="btn btn-primary" onClick={() => void refresh()}>
+            Try again
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setConfirmPair(true)}>
+            Pair again
+          </button>
+        </div>
+      </>
+    );
+  } else if (recovery === "busy") {
+    body = (
+      <p className="kleio-gate-text" role="status">
+        Finishing setup on this Mac…
+      </p>
+    );
   } else if (!active && !status.paired && canHostHere()) {
-    body = <WhereKleioLives onAlreadyHaveHost={() => setPairing(true)} />;
+    body = <WhereKleioLives resume={recovery ?? null} onAlreadyHaveHost={() => setPairing(true)} />;
   } else if (!active) {
     body = (
       <>
@@ -198,10 +232,22 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   return (
     <div className="kleio-gate">
       <div className="kleio-gate-drag" data-tauri-drag-region />
-      <div className="kleio-gate-card" role="main" inert={pairing}>
+      <div className="kleio-gate-card" role="main" inert={pairing || confirmPair}>
         <KleioMark small />
         {body}
       </div>
+      {confirmPair && (
+        <ConfirmModal
+          title="Pair this Mac again?"
+          message="Completing a new pairing replaces the saved connection on this Mac. Your chats stay on the host."
+          confirmLabel="Continue to pairing"
+          onClose={() => setConfirmPair(false)}
+          onConfirm={() => {
+            setConfirmPair(false);
+            setPairing(true);
+          }}
+        />
+      )}
       {pairing && (
         <RemoteHostModal
           recovery={
@@ -212,8 +258,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
               : undefined
           }
           onClose={() => {
-            setPairing(false);
-            void refresh();
+            void refresh().finally(() => setPairing(false));
           }}
         />
       )}

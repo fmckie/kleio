@@ -2193,6 +2193,10 @@ html:root
 html:root .app.app-session > .footer > .footer-left {
   color: var(--kleio-muted) !important;
 }
+/* WebKit lets a native option's full text extend the window past the footer. */
+html:root .app.app-session > .footer .model-picker-native {
+  overflow: clip;
+}
 html:root .app.app-session > .footer .footer-sep {
   color: var(--kleio-rule-strong) !important;
 }

@@ -576,3 +576,33 @@ describe("what she shows, full size", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+it("keeps the Mac draft intact when voice setup is declined and never starts a call", async () => {
+  document.documentElement.classList.add("platform-macos");
+  try {
+    const { getVoiceStatus } = await import("./kleioApi");
+    const api = await import("./kleioApi");
+    const { talkToKleio } = await import("./VoiceMode");
+    vi.mocked(getVoiceStatus).mockResolvedValue({ ready: false } as never);
+    vi.spyOn(api, "getSetupStatus").mockResolvedValue({ admin: true } as never);
+    render(
+      <>
+        <textarea aria-label="Draft" defaultValue="Keep this draft" />
+        <VoiceMode />
+      </>,
+    );
+    expect(getVoiceStatus).not.toHaveBeenCalled();
+    await act(async () => {
+      await talkToKleio();
+    });
+    expect(await screen.findByRole("button", { name: "Set up voice" })).toBeDefined();
+    expect(screen.getByRole("dialog").textContent).toContain("billed separately");
+    expect(api.getSetupStatus).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Draft")).toHaveProperty("value", "Keep this draft");
+    expect(call.startCall).not.toHaveBeenCalled();
+  } finally {
+    document.documentElement.classList.remove("platform-macos");
+  }
+});
