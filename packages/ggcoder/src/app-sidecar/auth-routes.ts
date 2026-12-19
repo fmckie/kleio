@@ -211,8 +211,15 @@ export function handleAuthRoutes(
           let creds: OAuthCredentials;
           let storageKey = provider;
           if (provider === "anthropic") creds = await loginAnthropic(cb);
-          else if (provider === "openai") creds = await loginOpenAI(cb);
-          else if (provider === "gemini") creds = await loginGemini(cb);
+          else if (provider === "openai") {
+            const previous = await ctx.auth.getCredentials(provider);
+            creds = await loginOpenAI(cb, {
+              previous,
+              // A disconnect ends the account pin, not the host identity.
+              newAccount: !previous,
+              registrationFile: `${ctx.auth.path}.kleio-chatgpt`,
+            });
+          } else if (provider === "gemini") creds = await loginGemini(cb);
           else if (provider === "moonshot" || provider === "xai") {
             // Subscription OAuth (Kimi plan / SuperGrok-X Premium) stores under
             // a distinct key so it can coexist with the provider's API key.
@@ -279,15 +286,32 @@ export function handleAuthRoutes(
     void readBody(req, res).then((raw) => {
       if (raw === null) return;
       let code: string;
+      let browserState: unknown;
       try {
-        code = (JSON.parse(raw) as { code?: string }).code ?? "";
+        const body = JSON.parse(raw) as { code?: unknown; browserState?: unknown };
+        if (typeof body.code !== "string") {
+          json(res, 400, { error: "missing code" });
+          return;
+        }
+        code = body.code;
+        browserState = body.browserState;
       } catch {
         json(res, 400, { error: "invalid JSON body" });
         return;
       }
       const signIn = ctx.signIn;
       const deliver = signIn?.pendingCode;
-      if (!signIn || !deliver) {
+      // An automatic browser return must not consume a replacement sign-in's prompt.
+      if (
+        !signIn ||
+        !deliver ||
+        signIn.controller.signal.aborted ||
+        (browserState !== undefined &&
+          (signIn.provider !== "openai" ||
+            !signIn.browserState ||
+            browserState !== signIn.browserState ||
+            URL.parse(code)?.searchParams.get("state") !== browserState))
+      ) {
         json(res, 409, { error: "no login is awaiting a code" });
         return;
       }

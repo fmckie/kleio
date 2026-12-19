@@ -152,23 +152,34 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
 
   const client = createClient(options);
 
-  // Kimi K3's effort ladder is server-declared as low/high/max on both the
-  // public API (default max) and the Kimi For Coding OAuth endpoint (default
-  // high); unlisted efforts are rejected with a 400, and thinking can be fully
-  // disabled via the nested toggle on either endpoint. The public API takes
-  // top-level `reasoning_effort`; the managed endpoint keeps the official
-  // CLI's nested shape.
   const isLocal = options.provider === "local";
-  // K2.8 Preview (`kimi-for-coding`) shares K3's effort ladder and wire shape.
+  const isKimiPro =
+    providerName === "moonshot" &&
+    (options.model === "kimi-k3.1-pro" || options.model === "k3.1-pro");
   const isKimiK3 =
-    options.provider === "moonshot" &&
-    (options.model === "kimi-k3" || options.model === "kimi-for-coding");
+    isKimiPro ||
+    (providerName === "moonshot" &&
+      (options.model === "kimi-k3" || options.model === "kimi-for-coding"));
+  const endpoint = options.baseUrl?.replace(/\/+$/, "");
   const isManagedKimiK3 =
-    isKimiK3 && options.baseUrl?.replace(/\/+$/, "").endsWith("/coding/v1") === true;
-  // Clamp out-of-ladder levels to the official alias rungs — the session
-  // layer already restricts choices via getSupportedThinkingLevels, this is a
-  // safety net for stale saved settings.
-  const k3Effort = options.thinking ? toKimiK3Effort(options.thinking) : undefined;
+    isKimiK3 &&
+    !!endpoint &&
+    (endpoint.endsWith("/coding/v1") ||
+      endpoint === getEnvironment()?.KIMI_CODE_BASE_URL?.replace(/\/+$/, ""));
+  const isGlm54 = providerName === "glm" && options.model === "glm-5.4";
+  const hubId = providerName === "huggingface" ? options.model.split(":", 1)[0] : undefined;
+  const isCoder = hubId?.startsWith("Qwen/Qwen3-Coder-");
+  const isOss = hubId === "openai/gpt-oss-120b";
+  const isQwen4 =
+    hubId === "Qwen/Qwen4-35B-A3B" ||
+    (providerName === "openrouter" && options.model === "qwen/qwen4-max");
+  let model = options.model;
+  if (isKimiPro) model = isManagedKimiK3 ? "k3.1-pro" : "kimi-k3.1-pro";
+  else if (isManagedKimiK3 && model === "kimi-k3") model = "k3";
+  const effort = isCoder
+    ? undefined
+    : (options.thinking ?? (isKimiPro || isGlm54 ? "max" : isOss ? "medium" : undefined));
+  const k3Effort = effort ? toKimiK3Effort(effort) : undefined;
   const isKimiK27 = options.provider === "moonshot" && options.model.startsWith("kimi-k2.7-code");
   const hasFixedKimiSampling = isKimiK3 || isKimiK27;
   const usesThinkingParam =
@@ -200,7 +211,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     // keep assistant tool-call history wire-valid in that display mode. A
     // disabled K3 must NOT carry placeholder reasoning_content (mirrors the
     // official CLI: reasoning is preserved only while thinking is enabled).
-    thinking: isKimiK27 || !!options.thinking,
+    thinking: isKimiK27 || !!effort,
     supportsImages: options.supportsImages,
     reasoningField: getReasoningField(endpointKey),
   });
@@ -210,23 +221,25 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   const effectiveTemp = options.temperature ?? defaultTemp;
 
   const params: OpenAI.ChatCompletionCreateParams = {
-    model: options.model,
+    model,
     messages,
     stream: useStreaming,
     ...(options.maxTokens
       ? options.provider === "deepseek" ||
         options.provider === "glm" ||
-        options.provider === "moonshot"
+        options.provider === "moonshot" ||
+        options.provider === "huggingface" ||
+        isQwen4
         ? { max_tokens: options.maxTokens }
         : { max_completion_tokens: options.maxTokens }
       : {}),
-    ...(effectiveTemp != null && !options.thinking && !hasFixedKimiSampling
+    ...(effectiveTemp != null && !effort && !hasFixedKimiSampling
       ? { temperature: effectiveTemp }
       : {}),
     ...(options.topP != null && !hasFixedKimiSampling ? { top_p: options.topP } : {}),
     ...(options.stop ? { stop: options.stop } : {}),
-    ...(options.thinking && !usesThinkingParam && !isKimiK3 && !isKimiK27 && !isLocal
-      ? { reasoning_effort: toOpenAIReasoningEffort(options.thinking, options.model) }
+    ...(effort && !usesThinkingParam && !isKimiK3 && !isKimiK27 && !isLocal
+      ? { reasoning_effort: toOpenAIReasoningEffort(effort, options.model) }
       : {}),
     ...(options.tools?.length
       ? {
@@ -285,6 +298,24 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     (params as unknown as Record<string, unknown>).reasoning_effort = "max";
   }
 
+  if (isQwen4) {
+    const rung = !effort
+      ? "none"
+      : effort === "low"
+        ? "low"
+        : effort === "medium" || effort === "high"
+          ? "high"
+          : "xhigh";
+    if (providerName === "openrouter") {
+      delete params.reasoning_effort;
+      Object.assign(params, { reasoning: { effort: rung } });
+    } else {
+      params.reasoning_effort = rung;
+    }
+  } else if (isOss) {
+    params.reasoning_effort = effort === "medium" || effort === "low" ? effort : "high";
+  }
+
   // Fast mode on the public API is priority processing; an explicit tier wins.
   const serviceTier = options.serviceTier ?? (options.speed === "fast" ? "priority" : undefined);
   if (options.provider === "openai" && serviceTier) {
@@ -314,7 +345,13 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   // Inject the custom toggle for K2.6-era Kimi, DeepSeek, GLM, and Xiaomi. Public K3 uses
   // reasoning_effort, managed K3 has its endpoint-specific block above, and
   // K2.7 is always-thinking and rejects an explicit disabled toggle.
-  if (usesThinkingParam) {
+  if (isGlm54) {
+    Object.assign(params, {
+      thinking: { type: "enabled", clear_thinking: false },
+      reasoning_effort: toGlmReasoningEffort(effort ?? "max"),
+      ...(useStreaming ? { tool_stream: true } : {}),
+    });
+  } else if (usesThinkingParam) {
     if (options.thinking) {
       (params as unknown as Record<string, unknown>).thinking = { type: "enabled" };
       // GLM pairs the toggle with a real effort ladder (verified: an unknown
@@ -347,6 +384,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   // Caller-supplied provider-specific body fields (e.g. OpenRouter's `provider`
   // routing object). Merged last so they can only fill fields gg-ai left unset.
   const requestParams = mergeProviderOptions(params, options.providerOptions);
+  if (isKimiPro && !isManagedKimiK3) Reflect.deleteProperty(requestParams, "thinking");
 
   // Dump request body for stall diagnosis when GGAI_DUMP_REQUEST is set
   if (getEnvironment()?.GGAI_DUMP_REQUEST) {

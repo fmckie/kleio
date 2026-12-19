@@ -1176,25 +1176,6 @@
       "removeWhen": "Each package completes a coordinated repository path migration."
     },
     {
-      "id": "openai-oauth-originator",
-      "path": "packages/gg-core/src/oauth/openai.ts",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "literal": "ggcoder"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "compatibility",
-      "owner": "Provider integration owner",
-      "reason": "OpenAI OAuth validates and routes the legacy originator value.",
-      "removeWhen": "A live provider contract proves a branded originator is accepted safely."
-    },
-    {
       "id": "premiere-panel-package-coordinates",
       "path": "packages/gg-editor-premiere-panel/**",
       "scope": "content",
@@ -1710,23 +1691,39 @@
     },
     {
       "id": "packed-core-openai-originator",
-      "path": "packages/gg-core/dist/**",
+      "path": "packages/gg-core/dist/index.*js",
       "scope": "content",
       "targets": [
         "packed"
       ],
       "match": {
-        "regex": "originator[^\\n]{0,80}ggcoder|ggcoder[^\\n]{0,80}originator",
-        "flags": "giu"
+        "literal": "originator: \"ggcoder\""
       },
       "expectedOccurrences": {
-        "tracked": 0,
-        "packed": 11
+        "packed": 2
       },
       "bucket": "compatibility",
       "owner": "Provider integration owner",
-      "reason": "Packed Core OAuth output retains the OpenAI originator required by the live provider flow.",
-      "removeWhen": "A live provider contract proves a branded originator is accepted safely."
+      "reason": "The ESM and CommonJS bundles retain the legacy Codex usage header, not a ChatGPT sign-in parameter.",
+      "removeWhen": "The legacy Codex usage endpoint is retired or its header contract changes."
+    },
+    {
+      "id": "packed-core-codex-usage-header-maps",
+      "path": "packages/gg-core/dist/index.*js.map",
+      "scope": "content",
+      "targets": [
+        "packed"
+      ],
+      "match": {
+        "literal": "originator: \\\"ggcoder\\\",\\n    \\\"User-Agent\\\": \\\"ggcoder\\\""
+      },
+      "expectedOccurrences": {
+        "packed": 4
+      },
+      "bucket": "compatibility",
+      "owner": "Provider integration owner",
+      "reason": "Both Core source maps include the adjacent originator and User-Agent headers from the legacy Codex usage request.",
+      "removeWhen": "The legacy Codex usage endpoint is retired or its header contract changes."
     },
     {
       "id": "packed-core-gemini-environment-aliases",

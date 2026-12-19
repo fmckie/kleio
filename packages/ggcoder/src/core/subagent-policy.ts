@@ -1,4 +1,4 @@
-import { resolveFastModeModel } from "@kleio/ai";
+import { getMaxThinkingLevel } from "./model-registry.js";
 import type { Provider, ThinkingLevel } from "@kleio/ai";
 
 export const ASYNC_ORCHESTRATION_MARKER = "\n\n## Async subagent orchestration\n";
@@ -27,7 +27,7 @@ const OPENAI_SKILL_PROMPT =
 
 /**
  * Re-render the model-dependent end of a system prompt: OpenAI skill-loading
- * guidance, then Astra/Sol async-orchestration guidance. Anything after either
+ * guidance, then Ultra-capable models’ async-orchestration guidance. Anything after either
  * marker is replaced, so repeated calls (model switches) never stack copies.
  */
 export function applyAsyncSubagentPolicy(
@@ -45,12 +45,10 @@ export function applyAsyncSubagentPolicy(
     provider === "openai" && toolNames.includes("skill")
       ? stripped + OPENAI_SKILL_PROMPT
       : stripped;
-  // Fast-mode ids are the same model at a faster tier — same policy.
-  const baseModel = resolveFastModeModel(provider, model).model;
   const supportsPolicy =
     toolNames.includes("spawn_agent") &&
     provider === "openai" &&
-    (baseModel === "gpt-6-astra" || baseModel === "gpt-6.1-sol");
+    getMaxThinkingLevel(model) === "ultra";
   if (!supportsPolicy) return basePrompt;
   return (
     basePrompt +

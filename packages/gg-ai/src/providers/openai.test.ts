@@ -4,6 +4,7 @@ import type OpenAI from "openai";
 import type { Provider, ThinkingLevel } from "../types.js";
 import { ProviderError } from "../errors.js";
 import { streamOpenAI } from "./openai.js";
+import { stream } from "../stream.js";
 import { resetReasoningFieldCache } from "./reasoning-field.js";
 
 const createMock = vi.fn();
@@ -207,6 +208,7 @@ describe("streamOpenAI request shaping", () => {
 
     const params = createMock.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(params).toMatchObject({
+      model: "k3",
       thinking: { type: "enabled", effort: "max", keep: "all" },
       prompt_cache_key: "ggcoder",
     });
@@ -387,6 +389,24 @@ describe("streamOpenAI request shaping", () => {
     const params = createMock.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(params).toMatchObject({ prompt_cache_retention: "24h" });
     expect(params).not.toHaveProperty("prompt_cache_options");
+  });
+
+  it("keeps Astra Fast API keys on Chat Completions with public effort and tool settings", async () => {
+    createMock.mockResolvedValueOnce(createStreamingResult("{}"));
+    await stream({
+      provider: "openai",
+      model: "gpt-6.2-astra-fast",
+      messages: [{ role: "user", content: "hi" }],
+      apiKey: "offline",
+      thinking: "ultra",
+      tools: [{ name: "lookup", description: "Lookup", parameters: z.object({}) }],
+    });
+    expect(createMock.mock.calls[0]?.[0]).toMatchObject({
+      model: "gpt-6.2-astra",
+      reasoning_effort: "xhigh",
+      service_tier: "priority",
+      tools: [{ type: "function", function: { name: "lookup" } }],
+    });
   });
 
   it("passes xhigh reasoning effort through for OpenAI GPT models", async () => {

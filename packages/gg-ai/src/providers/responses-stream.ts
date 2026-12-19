@@ -556,6 +556,7 @@ export function toResponsesInput(
      * output-item shape, or of foreign ids like `toolu_*`, isn't guaranteed.
      */
     minimalAssistantItems?: boolean;
+    toolNamespace?: string;
   },
 ): { system: string | undefined; input: unknown[] } {
   const mapId = options.mapId ?? ((id: string) => id);
@@ -619,6 +620,7 @@ export function toResponsesInput(
             !options.minimalAssistantItems || (native && !!itemId && itemId !== "undefined");
           input.push({
             type: "function_call",
+            ...(options.toolNamespace ? { namespace: options.toolNamespace } : {}),
             ...(sendItemId ? { id: mapId(itemId ?? callId, idMap) } : {}),
             call_id: mapId(callId, idMap),
             name: part.name,

@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage, type KeyCheckResult } from "@kleio/core";
 import { handleAuthRoutes } from "./auth-routes.js";
+import { createSignIn, signInCallbacks } from "./sign-in.js";
 import type { SessionRouteContext } from "./route-context.js";
 
 /**
@@ -20,6 +21,7 @@ let base: string;
 let verdict: KeyCheckResult;
 const checkApiKey = vi.fn(async () => verdict);
 const broadcastAll = vi.fn();
+let ctx: SessionRouteContext;
 
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "gg-auth-routes-"));
@@ -28,7 +30,7 @@ beforeEach(async () => {
   verdict = { verdict: "accepted" };
   checkApiKey.mockClear();
   broadcastAll.mockClear();
-  const ctx = {
+  ctx = {
     auth,
     checkApiKey,
     broadcastAll,
@@ -228,4 +230,26 @@ describe("a key the provider refused, set aside on the host", () => {
     ).toBe(false);
     expect(Object.keys(await onDisk())).toEqual(["refused:glm"]);
   });
+});
+
+it("delivers a desktop ChatGPT callback only to its own sign-in and only once", async () => {
+  const signIn = createSignIn("openai");
+  ctx.signIn = signIn;
+  const callback = signInCallbacks(signIn, () => true, vi.fn());
+  callback.onOpenUrl("https://auth.openai.com/api/accounts/authorize?state=current");
+  const waiting = callback.onPromptCode("Paste");
+  const deliver = async (state: string, browserState = state) => {
+    const code = `http://127.0.0.1:1455/auth/callback?code=test&state=${state}`;
+    return (
+      await fetch(`${base}/auth/oauth/code`, {
+        method: "POST",
+        body: JSON.stringify({ code, browserState }),
+      })
+    ).status;
+  };
+  expect(await deliver("old")).toBe(409);
+  expect(await deliver("old", "current")).toBe(409);
+  expect(await deliver("current")).toBe(200);
+  expect(await waiting).toContain("code=test&state=current");
+  expect(await deliver("current")).toBe(409);
 });

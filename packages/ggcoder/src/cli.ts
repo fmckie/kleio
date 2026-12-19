@@ -102,11 +102,13 @@ import {
   getContextWindow,
   getDefaultModel,
   getDefaultThinkingLevel,
-  getModel,
+  resolveSavedModel,
+  modelAccessProblem,
   getModelsForProvider,
   isPaidModel,
 } from "./core/model-registry.js";
 import { MCPClientManager, getAllMcpServers } from "./core/mcp/index.js";
+import { headlessDefaultModel, resolveHeadlessDefault } from "./core/resolve-start.js";
 import { runPixel } from "./cli/pixel.js";
 import { runLogin, runLogout, runDoctor } from "./cli/auth.js";
 import { runMcp } from "./cli/mcp.js";
@@ -127,6 +129,7 @@ import { resolveCoderTelegramEnvironment } from "./cli/environment.js";
 import { checkAndAutoUpdate } from "./core/auto-update.js";
 
 import { routeCliCommandInput, type CliSubcommandName } from "./cli/command-routing.js";
+import { resolveThinkingLevel } from "./core/thinking-level.js";
 import { parseThinkingLevel } from "./cli/thinking-arg.js";
 
 const CODER_DISPLAY_NAME = KLEIO_PRODUCT_PROFILE.coder.displayName;
@@ -261,7 +264,7 @@ function createCliSubcommandHandlers(): Record<CliSubcommandName, () => void> {
   };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   if (process.argv.includes("--subagent-worker")) {
     void runSubagentWorkerMode().catch((error: unknown) => {
       process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
@@ -321,11 +324,17 @@ function main(): void {
     process.exit(0);
   }
 
+  const headlessModel = async (provider: Provider) => {
+    if (values.model != null) return values.model;
+    const paths = await ensureAppDirs();
+    return resolveHeadlessDefault(new AuthStorage(paths.authFile), provider);
+  };
+
   // JSON mode — used by sub-agents
   if (values.json) {
     const message = positionals[0] ?? "";
     const jsonProvider = (values.provider ?? "anthropic") as Provider;
-    const jsonModel = values.model ?? "claude-opus-5-5";
+    const jsonModel = await headlessModel(jsonProvider);
     const maxTurns = values["max-turns"] ? parseInt(values["max-turns"], 10) : undefined;
     const systemPrompt = values["system-prompt"];
     // An agent definition's body: composed with the Tools/context/Environment
@@ -380,7 +389,7 @@ function main(): void {
   // RPC mode — headless JSON-over-stdio for IDE integrations
   if (values.rpc) {
     const rpcProvider = (values.provider ?? "anthropic") as Provider;
-    const rpcModel = values.model ?? "claude-opus-5-5";
+    const rpcModel = await headlessModel(rpcProvider);
     const systemPrompt = values["system-prompt"];
     const cwd = process.cwd();
     runRpcMode({
@@ -401,23 +410,9 @@ function main(): void {
 
   const provider: Provider = saved.provider ?? "anthropic";
 
-  function getHardcodedDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
-    if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
-    if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
-    if (p === "deepseek") return "deepseek-v4-pro";
-    if (p === "huggingface") return "Qwen/Qwen3-Coder-480B-A35B-Instruct";
-    if (p === "openrouter") return "qwen/qwen3.8-max";
-    if (p === "sakana") return "fugu";
-    if (p === "xai") return "grok-4.7";
-    return "claude-opus-5-5";
-  }
-
-  const model: string = saved.model ?? getHardcodedDefault(provider);
+  const model = saved.model ?? cliDefaultModel(provider);
   // No saved level → follow the active credential's endpoint (Kimi K3 OAuth
-  // starts at its declared default, high). Sync read: main() is not async.
+  // starts at its declared default, high).
   const thinkingLevel: ThinkingLevel | undefined = saved.thinkingEnabled
     ? (saved.thinkingLevel ??
       getDefaultThinkingLevel(model, {
@@ -450,6 +445,12 @@ function main(): void {
 }
 
 // ── Ink TUI ───────────────────────────────────────────────
+
+function cliDefaultModel(provider: Provider): string {
+  if (["gemini", "deepseek", "sakana", "xai"].includes(provider))
+    return getDefaultModel(provider).id;
+  return headlessDefaultModel(provider);
+}
 
 async function runInkTUI(opts: {
   provider: Provider;
@@ -548,9 +549,12 @@ async function runInkTUI(opts: {
   const modelResolves = (p: Provider, modelId: string): boolean =>
     resolvedKeyFor(p, modelId) !== undefined;
   const resolvableModelFor = (p: Provider): string | undefined => {
-    const def = getDefaultModel(p).id;
+    const access = authStorage.getModelAccess();
+    const def = getDefaultModel(p, access).id;
     if (modelResolves(p, def)) return def;
-    return getModelsForProvider(p).find((m) => !isPaidModel(m.id) && modelResolves(p, m.id))?.id;
+    return getModelsForProvider(p).find(
+      (m) => !isPaidModel(m.id) && !modelAccessProblem(m, access) && modelResolves(p, m.id),
+    )?.id;
   };
 
   // Fall back if the preferred provider/model didn't resolve. The settings
@@ -588,6 +592,13 @@ async function runInkTUI(opts: {
       ),
     );
   }
+
+  opts.thinkingLevel = resolveThinkingLevel(
+    provider,
+    model,
+    opts.thinkingLevel,
+    authStorage.getModelAccess(),
+  );
 
   // Set model for token estimation accuracy (after provider is finalized)
   setEstimatorModel(model);
@@ -1079,20 +1090,7 @@ async function runSessions(): Promise<void> {
 
   const provider: Provider = saved2.provider ?? "anthropic";
 
-  function getDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
-    if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
-    if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
-    if (p === "deepseek") return "deepseek-v4-pro";
-    if (p === "huggingface") return "Qwen/Qwen3-Coder-480B-A35B-Instruct";
-    if (p === "sakana") return "fugu";
-    if (p === "xai") return "grok-4.7";
-    return "claude-opus-5-5";
-  }
-
-  const model = saved2.model ?? getDefault(provider);
+  const model = saved2.model ?? cliDefaultModel(provider);
   const thinkingLevel: ThinkingLevel | undefined = saved2.thinkingEnabled
     ? (saved2.thinkingLevel ??
       getDefaultThinkingLevel(model, {
@@ -1552,6 +1550,7 @@ async function resolveActiveProvider(
     "minimax",
     "deepseek",
     "openrouter",
+    "huggingface",
     "sakana",
     "xai",
   ];
@@ -1564,12 +1563,12 @@ async function resolveActiveProvider(
     throw new Error(`Not logged in to any provider. Run "${CODER_COMMAND} login" to authenticate.`);
   }
 
+  const access = authStorage.getModelAccess();
   if (loggedInProviders.includes(preferred)) {
-    const savedModelInfo = savedModel ? getModel(savedModel) : undefined;
+    const saved = resolveSavedModel(preferred, savedModel, access);
     return {
       provider: preferred,
-      model:
-        savedModelInfo?.provider === preferred ? savedModelInfo.id : getDefaultModel(preferred).id,
+      model: saved?.id ?? getDefaultModel(preferred, access).id,
       loggedInProviders,
     };
   }
@@ -1578,7 +1577,7 @@ async function resolveActiveProvider(
   // that is, and use that provider's default model (the saved model
   // belonged to a provider the user can no longer reach).
   const provider = loggedInProviders[0]!;
-  return { provider, model: getDefaultModel(provider).id, loggedInProviders };
+  return { provider, model: getDefaultModel(provider, access).id, loggedInProviders };
 }
 
 function extractText(content: string | Array<{ type: string; text?: string }>): string {
@@ -1766,5 +1765,8 @@ if (
   process.argv[1] &&
   fileURLToPath(import.meta.url) === fs.realpathSync(path.resolve(process.argv[1]))
 ) {
-  main();
+  main().catch((err: unknown) => {
+    process.stderr.write(formatUserError(err) + "\n");
+    process.exitCode = 1;
+  });
 }

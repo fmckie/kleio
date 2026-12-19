@@ -616,6 +616,28 @@ describe("ACP mode over stdio", () => {
     expect(afterModel.find((option) => option.id === "thinking")!.currentValue).toBe("high");
   });
 
+  it("offers only required Kimi efforts and rejects an explicit Off", async () => {
+    client = new AcpClient();
+    await client.handshake();
+    client.send({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "session/set_config_option",
+      params: { sessionId: "acp-fixture-session", configId: "model", value: "kimi-k3.1-pro" },
+    });
+    const options = (await client.until(3)).at(-1)!.result!.configOptions as ConfigOption[];
+    const thinking = options.find((option) => option.id === "thinking")!;
+    expect(thinking.currentValue).toBe("max");
+    expect(thinking.options.map((option) => option.value)).toEqual(["low", "high", "max"]);
+    client.send({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "session/set_config_option",
+      params: { sessionId: "acp-fixture-session", configId: "thinking", value: "off" },
+    });
+    expect((await client.until(4)).at(-1)!.error).toMatchObject({ code: -32602 });
+  });
+
   it("clamps a thinking level the newly selected model cannot reach", async () => {
     client = new AcpClient();
     await client.handshake();

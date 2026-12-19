@@ -1,6 +1,6 @@
 import React from "react";
 import type { Provider, ThinkingLevel } from "@kleio/ai";
-import type { ContextWindowOptions } from "../../core/model-registry.js";
+import type { ContextWindowOptions, ModelAccess } from "../../core/model-registry.js";
 import type { ThemeName } from "../theme/theme.js";
 import { Footer } from "./Footer.js";
 import { ModelSelector } from "./ModelSelector.js";
@@ -11,6 +11,7 @@ interface ChatFooterPaneProps {
   onModelSelect: (modelId: string) => void;
   onModelCancel: () => void;
   loggedInProviders: Provider[];
+  access?: ModelAccess;
   currentModel: string;
   currentProvider: Provider;
   onThemeSelect: (themeName: ThemeName) => void;
@@ -31,6 +32,7 @@ export function ChatFooterPane({
   onModelSelect,
   onModelCancel,
   loggedInProviders,
+  access,
   currentModel,
   currentProvider,
   onThemeSelect,
@@ -51,6 +53,7 @@ export function ChatFooterPane({
         onSelect={onModelSelect}
         onCancel={onModelCancel}
         loggedInProviders={loggedInProviders}
+        access={access}
         currentModel={currentModel}
         currentProvider={currentProvider}
       />

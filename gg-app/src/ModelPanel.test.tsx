@@ -115,6 +115,28 @@ describe("ModelPanel — the list", () => {
 });
 
 describe("ModelPanel — review, then Cancel or Use model", () => {
+  it("selects only the host's Astra tiers and sends the exact Fast choice", () => {
+    const base = {
+      id: "gpt-6.2-astra",
+      name: "GPT-6.2 Astra",
+      provider: "openai",
+      requiresThinking: true,
+    };
+    const fast = {
+      ...base,
+      id: `${base.id}-fast`,
+      name: `${base.name} Fast`,
+      billing: { label: "2x plan usage", detail: "Uses more plan allowance", paid: false },
+    };
+    const { props, row, use, rerender } = open({ models: [base], currentModel: base.id });
+    expect(row(fast.id)).toBeNull();
+    rerender(<ModelPanel {...props} models={[base, fast]} />);
+    fireEvent.click(row(fast.id));
+    expect(props.onUseModel).not.toHaveBeenCalled();
+    fireEvent.click(use());
+    expect(props.onUseModel).toHaveBeenCalledWith(fast.id);
+  });
+
   it("stages a candidate against the current model without switching", () => {
     const { props, row, use, review } = open();
     fireEvent.click(row("gpt-6.1-sol"));
@@ -421,6 +443,32 @@ describe("ModelPanel, opening", () => {
       const { panel } = open();
       expect(document.activeElement).not.toBe(panel.querySelector(".model-search input"));
       expect(panel.querySelectorAll(".model-option").length).toBeGreaterThan(0);
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+    }
+  });
+});
+
+describe("ModelPanel — required thinking", () => {
+  it.each([false, true])("omits Off and applies another valid level on phone=%s", (phone) => {
+    document.documentElement.classList.toggle("platform-ios", phone);
+    try {
+      const {
+        panel,
+        props,
+        use: applyButton,
+      } = open({
+        currentModel: "kimi-k3.1-pro",
+        models: [{ id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", provider: "moonshot" }],
+        requiresThinking: true,
+        thinkingLevels: ["low", "high", "max"],
+        thinkingLevel: "max",
+      });
+      expect(panel.querySelector('[value="off"]')).toBeNull();
+      expect(panel.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+      fireEvent.click(panel.querySelector('input[value="high"]')!);
+      fireEvent.click(applyButton());
+      expect(props.onApplyThinking).toHaveBeenCalledWith("high");
     } finally {
       document.documentElement.classList.remove("platform-ios");
     }

@@ -195,6 +195,7 @@ export interface AgentState {
   thinkingLevel?: string | null;
   /** Levels this provider/model supports, in cycle order. May be absent. */
   supportedThinkingLevels?: string[];
+  requiresThinking?: boolean;
   /** True while the agent is in read-only plan mode. */
   planMode?: boolean;
   /** Token budget for the active model — denominator for the context meter. */
@@ -466,6 +467,7 @@ export async function saveJiwa(
 export interface ThinkingState {
   thinkingLevel: string | null;
   supportedThinkingLevels: string[];
+  requiresThinking?: boolean;
 }
 
 export interface ModelOption {
@@ -482,6 +484,7 @@ export interface ModelOption {
   /** False when the local server didn't report a real context length (we guessed). */
   contextWindowKnown?: boolean;
   supportsThinking?: boolean;
+  requiresThinking?: boolean;
   /**
    * Set when picking this model changes what the user pays (fast modes,
    * MiMo UltraSpeed). `paid` means real money, never the plan;

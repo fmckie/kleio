@@ -81,7 +81,7 @@ providerRegistry.register("xiaomi", {
 
 providerRegistry.register("openai", {
   stream: (options) => {
-    // Use codex endpoint for OAuth tokens (have accountId)
+    // Both generations of ChatGPT credentials use Responses rather than Chat Completions.
     if (options.accountId) {
       return streamOpenAICodex(options);
     }

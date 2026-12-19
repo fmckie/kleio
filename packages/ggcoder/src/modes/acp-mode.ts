@@ -26,7 +26,13 @@ import { readFileSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { Message, MessageProvenance, Provider, ThinkingLevel } from "@kleio/ai";
 import { isAbortError, type ToolExecuteResult } from "@kleio/agent";
-import { getAllModels, getAppPaths, getMaxThinkingLevel, getModel } from "@kleio/core";
+import {
+  getAllModels,
+  getAppPaths,
+  getModel,
+  getSupportedThinkingLevels,
+  resolveThinkingLevel,
+} from "@kleio/core";
 import { AgentSession, type SessionAttachment } from "../core/agent-session.js";
 import type { ChildModelPick, SubAgentSnapshot } from "../core/subagent-manager.js";
 import {
@@ -208,6 +214,7 @@ export interface AcpAgentSession {
   getMessages(): Message[];
   switchModel(provider: string, model: string): Promise<void>;
   getThinkingLevel(): ThinkingLevel | undefined;
+  getSupportedThinkingLevels?(): readonly ThinkingLevel[];
   setThinkingLevel(level: ThinkingLevel | undefined): void;
   /** Plan mode is GG's session mode: read-only research until exit_plan. */
   getPlanMode(): boolean;
@@ -538,15 +545,6 @@ const MODE_PLAN = "plan";
 /** Thinking off is a real choice, so it needs a value id of its own. */
 const THINKING_OFF = "off";
 
-const THINKING_LADDER: readonly ThinkingLevel[] = [
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-  "ultra",
-];
-
 interface ConfigSelectOption {
   value: string;
   name: string;
@@ -569,14 +567,17 @@ interface ConfigOption {
  * Offering levels above the model's ceiling would let a phone pick a setting
  * that silently degrades to something else — a control that lies.
  */
-function thinkingOptionsFor(modelId: string): ConfigSelectOption[] {
-  const ceiling = getMaxThinkingLevel(modelId);
-  const top = THINKING_LADDER.indexOf(ceiling);
-  const levels = THINKING_LADDER.slice(0, top < 0 ? THINKING_LADDER.length : top + 1);
-  return [
-    { value: THINKING_OFF, name: "Off", description: "No extended reasoning" },
-    ...levels.map((level) => ({ value: level, name: level })),
-  ];
+function thinkingOptionsFor(session: AcpAgentSession): ConfigSelectOption[] {
+  const { provider, model } = session.getState();
+  const info = getModel(model);
+  const levels = info?.supportsThinking
+    ? (session.getSupportedThinkingLevels?.() ?? getSupportedThinkingLevels(provider, model))
+    : [];
+  const options: ConfigSelectOption[] = levels.map((level) => ({ value: level, name: level }));
+  if (!info?.requiresThinking) {
+    options.unshift({ value: THINKING_OFF, name: "Off", description: "No extended reasoning" });
+  }
+  return options;
 }
 
 /**
@@ -615,7 +616,7 @@ function configOptionsFor(session: AcpAgentSession): ConfigOption[] {
       // A model that cannot think reports `off`, which is the truth rather than
       // a level it would ignore.
       currentValue: getModel(model)?.supportsThinking ? (thinking ?? THINKING_OFF) : THINKING_OFF,
-      options: thinkingOptionsFor(model),
+      options: thinkingOptionsFor(session),
     },
     {
       id: MODE_CONFIG_ID,
@@ -2383,10 +2384,8 @@ export async function runAcpMode(options: AcpModeOptions): Promise<void> {
       // be above the new one's ceiling. Clamping here keeps the session's actual
       // effort equal to what the client is about to be told it is.
       const current = session.getThinkingLevel();
-      if (current) {
-        const allowed = thinkingOptionsFor(target.id).map((option) => option.value);
-        if (!allowed.includes(current)) session.setThinkingLevel(getMaxThinkingLevel(target.id));
-      }
+      const resolved = resolveThinkingLevel(target.provider, target.id, current);
+      if (current !== resolved) session.setThinkingLevel(resolved);
     } else if (configId === MODE_CONFIG_ID) {
       // Share the dedicated handler so both entry points behave identically.
       await handleSetMode({
@@ -2394,16 +2393,11 @@ export async function runAcpMode(options: AcpModeOptions): Promise<void> {
         modeId: value,
       });
     } else if (configId === THINKING_CONFIG_ID) {
-      if (value === THINKING_OFF) {
-        session.setThinkingLevel(undefined);
-      } else {
+      if (!thinkingOptionsFor(session).some((option) => option.value === value)) {
         const { model } = session.getState();
-        const allowed = thinkingOptionsFor(model).map((option) => option.value);
-        if (!allowed.includes(value)) {
-          throw new InvalidParams(`Model '${model}' does not support thinking level '${value}'.`);
-        }
-        session.setThinkingLevel(value as ThinkingLevel);
+        throw new InvalidParams(`Model '${model}' does not support thinking level '${value}'.`);
       }
+      session.setThinkingLevel(value === THINKING_OFF ? undefined : (value as ThinkingLevel));
     } else {
       throw new InvalidParams(`Unknown config option '${configId}'.`);
     }

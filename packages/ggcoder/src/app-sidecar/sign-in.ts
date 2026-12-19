@@ -29,6 +29,7 @@ export interface SignIn {
   silent?: boolean;
   /** Takes the pasted code, while the flow is waiting for one. */
   pendingCode: ((code: string) => void) | null;
+  browserState?: string;
   /** Resolves once the flow has let go of what it held (a poll, port 1455). */
   readonly settled: Promise<void>;
   /** Resolves `settled`. Called once, by the flow's own `finally`. */
@@ -114,15 +115,25 @@ export function signInCallbacks(
   const { provider } = signIn;
   return {
     onOpenUrl: (url) => {
-      if (live()) broadcast("auth_url", { provider, url });
+      if (!live()) return;
+      if (provider === "openai")
+        signIn.browserState = URL.parse(url)?.searchParams.get("state") ?? undefined;
+      broadcast("auth_url", { provider, url });
     },
     onStatus: (message) => {
       if (live()) broadcast("auth_status", { provider, message });
     },
-    onPromptCode: (message) =>
+    onPromptCode: (message, signal) =>
       new Promise<string>((resolve) => {
         if (!live()) return;
         signIn.pendingCode = resolve;
+        signal?.addEventListener(
+          "abort",
+          () => {
+            if (signIn.pendingCode === resolve) signIn.pendingCode = null;
+          },
+          { once: true },
+        );
         broadcast("auth_need_code", { provider, message });
       }),
     signal: signIn.controller.signal,

@@ -620,6 +620,15 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn native_dialog_plugin_loads_in_the_test_executable() {
+        use tauri::plugin::Plugin;
+
+        // Keep the native dialog handlers linked so Windows must resolve TaskDialogIndirect at startup.
+        let dialog = tauri_plugin_dialog::init::<tauri::Wry>();
+        assert_eq!(dialog.name(), "dialog");
+    }
+
     /// Guards the startup crash from the reqwest 0.13 bump: the shared client is
     /// built before anything else in `run()`, and without a rustls provider that
     /// build PANICS, so the packaged app died on launch with no error of its

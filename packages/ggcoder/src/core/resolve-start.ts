@@ -1,5 +1,11 @@
 import type { Provider } from "@kleio/ai";
-import { getDefaultModel, getModel } from "./model-registry.js";
+import {
+  getDefaultModel,
+  getModel,
+  modelAccessProblem,
+  resolveSavedModel,
+  type ModelAccess,
+} from "./model-registry.js";
 
 /** A resolved startup provider + model for an AgentSession. */
 export interface ResolvedStart {
@@ -16,7 +22,30 @@ export interface ResolvedStartResult extends ResolvedStart {
 
 /** Minimal auth surface needed to decide the startup provider (testable). */
 export interface ProviderAuthLookup {
+  refreshModelAccess?(): Promise<void>;
+  getModelAccess?(): ModelAccess;
   hasProviderAuth(provider: string): Promise<boolean>;
+}
+
+export function headlessDefaultModel(provider: Provider, access?: ModelAccess): string {
+  return ["openai", "glm", "moonshot", "minimax", "huggingface", "openrouter"].includes(provider)
+    ? getDefaultModel(provider, access).id
+    : "claude-opus-5-5";
+}
+
+export async function resolveHeadlessDefault(
+  auth: ProviderAuthLookup,
+  provider: Provider,
+): Promise<string> {
+  if (provider === "openai" && (await auth.hasProviderAuth(provider)))
+    await auth.refreshModelAccess?.();
+  const access = auth.getModelAccess?.();
+  const id = headlessDefaultModel(provider, access);
+  if (provider === "openai" && access?.openaiModels) {
+    const problem = modelAccessProblem(getModel(id)!, access);
+    if (problem) throw new Error(problem);
+  }
+  return id;
 }
 
 /**
@@ -50,6 +79,11 @@ export async function resolveStartOrFallback(
 
   const loggedIn: Provider[] = [];
   for (const p of allProviders) {
+    if (p === "openai") {
+      await auth.refreshModelAccess?.();
+      const access = auth.getModelAccess?.();
+      if (access?.openaiModels && modelAccessProblem(getDefaultModel(p, access), access)) continue;
+    }
     if (await auth.hasProviderAuth(p)) loggedIn.push(p);
   }
 
@@ -59,15 +93,16 @@ export async function resolveStartOrFallback(
     return { provider: preferred, model: getDefaultModel(preferred).id, loggedIn: false };
   }
 
+  const access = auth.getModelAccess?.();
   if (loggedIn.includes(preferred)) {
-    const saved = savedModel ? getModel(savedModel) : undefined;
+    const saved = resolveSavedModel(preferred, savedModel, access);
     return {
       provider: preferred,
-      model: saved?.provider === preferred ? saved.id : getDefaultModel(preferred).id,
+      model: saved?.id ?? getDefaultModel(preferred, access).id,
       loggedIn: true,
     };
   }
 
   const provider = loggedIn[0]!;
-  return { provider, model: getDefaultModel(provider).id, loggedIn: true };
+  return { provider, model: getDefaultModel(provider, access).id, loggedIn: true };
 }

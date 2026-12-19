@@ -1,335 +1,295 @@
-import http from "node:http";
 import crypto from "node:crypto";
+import { getAppPaths } from "../paths.js";
+import { KLEIO_PRODUCT_PROFILE } from "../product-profile.js";
+import { authorize } from "./openai-callback.js";
+import { chatgptHost, ISSUER, verifiedSubject } from "./openai-registration.js";
 import { generatePKCE } from "./pkce.js";
 import { oauthRequestSignal } from "./request-timeout.js";
-import { LoginCancelledError, raceCancel, throwIfCancelled } from "./cancel.js";
-import type { OAuthCredentials, OAuthLoginCallbacks } from "./types.js";
+import { throwIfCancelled } from "./cancel.js";
+import type { ChatGPTCatalog, OAuthCredentials, OAuthLoginCallbacks } from "./types.js";
 
-const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
-const AUTHORIZE_URL = "https://auth.openai.com/oauth/authorize";
-const TOKEN_URL = "https://auth.openai.com/oauth/token";
-const REDIRECT_URI = "http://localhost:1455/auth/callback";
-const SCOPE = "openid profile email offline_access api.connectors.read api.connectors.invoke";
 const JWT_CLAIM_PATH = "https://api.openai.com/auth";
-/** How long the loopback listener stays up before giving the paste route the floor. */
-const CALLBACK_TIMEOUT_MS = 120_000;
-/** Retries allowed on a mistyped/truncated paste before that route gives up. */
-const MAX_PASTE_ATTEMPTS = 3;
-/** Shortest plausible bare authorization code; below this it is a mis-paste. */
-const MIN_RAW_CODE_LENGTH = 10;
+const RESOURCE = "https://api.openai.com/v1";
+const REGISTER = "dynamic_agent_client";
+const PLAN_SCOPE = "chatgpt.tokens.use.direct";
+const PLAN_REQUIRED = "Allow Kleio to use your ChatGPT plan in the browser.";
 
-export async function loginOpenAI(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
-  throwIfCancelled(callbacks.signal);
-  const { verifier, challenge } = await generatePKCE();
-  const state = crypto.randomBytes(16).toString("hex");
-
-  const url = new URL(AUTHORIZE_URL);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", CLIENT_ID);
-  url.searchParams.set("redirect_uri", REDIRECT_URI);
-  url.searchParams.set("scope", SCOPE);
-  url.searchParams.set("code_challenge", challenge);
-  url.searchParams.set("code_challenge_method", "S256");
-  url.searchParams.set("state", state);
-  // Force account chooser / re-authentication so switching accounts actually works.
-  // Without this, the browser silently re-approves the cached session.
-  url.searchParams.set("prompt", "login");
-  url.searchParams.set("id_token_add_organizations", "true");
-  url.searchParams.set("codex_cli_simplified_flow", "true");
-  url.searchParams.set("originator", "ggcoder");
-
-  const code = await acquireAuthorizationCode(url.toString(), state, callbacks);
-
-  const creds = await raceCancel(exchangeOpenAICode(code, verifier), callbacks.signal);
-
-  const accountId = getAccountId(creds.accessToken);
-  if (!accountId) {
-    throw new Error("Failed to extract accountId from OpenAI token.");
-  }
-  creds.accountId = accountId;
-
-  return creds;
+interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  scope?: string;
+  id_token?: string;
 }
 
-function parseAuthorizationInput(input: string): { code?: string; state?: string } {
-  const value = input.trim();
-  if (!value) return {};
+class InvalidGrant extends Error {}
 
-  // Full URL
-  try {
-    const url = new URL(value);
-    return {
-      code: url.searchParams.get("code") ?? undefined,
-      state: url.searchParams.get("state") ?? undefined,
-    };
-  } catch {
-    // not a URL
-  }
-
-  // code#state
-  if (value.includes("#")) {
-    const [code, state] = value.split("#", 2);
-    return { code, state };
-  }
-
-  // Query string with code=
-  if (value.includes("code=")) {
-    const params = new URLSearchParams(value);
-    return {
-      code: params.get("code") ?? undefined,
-      state: params.get("state") ?? undefined,
-    };
-  }
-
-  // Raw code. Anything containing whitespace, or too short to be one, is a
-  // mis-paste (a stray clipboard, a shell prompt, half a URL). Treating it as a
-  // code would send it to the token endpoint and surface an opaque provider
-  // error instead of simply asking again.
-  if (/\s/.test(value) || value.length < MIN_RAW_CODE_LENGTH) return {};
-  return { code: value };
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  return signal ? AbortSignal.any([signal, oauthRequestSignal()]) : oauthRequestSignal();
 }
 
-function decodeJwt(token: string): Record<string, unknown> | null {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const decoded = atob(parts[1]);
-    return JSON.parse(decoded) as Record<string, unknown>;
-  } catch {
-    return null;
+async function tokenRequest(
+  fields: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<TokenResponse> {
+  const response = await fetch(`${ISSUER}/api/accounts/oauth/token`, {
+    method: "POST",
+    body: new URLSearchParams({ ...fields, resource: RESOURCE }),
+    redirect: "error",
+    signal: requestSignal(signal),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = typeof data?.error === "string" ? data.error : data?.error?.code;
+    if (reason === "invalid_grant")
+      throw new InvalidGrant("ChatGPT rejected this sign-in (invalid_grant).");
+    if (
+      fields.grant_type === "refresh_token" &&
+      [
+        "invalid_refresh_token",
+        "token_expired",
+        "refresh_token_expired",
+        "refresh_token_invalidated",
+        "refresh_token_reused",
+      ].includes(reason)
+    ) {
+      throw new InvalidGrant("Invalid ChatGPT refresh token. Sign in again.");
+    }
+    throw new Error(`ChatGPT token request failed: HTTP ${response.status}.`);
   }
+  if (
+    typeof data?.access_token !== "string" ||
+    !data.access_token ||
+    typeof data.refresh_token !== "string" ||
+    !data.refresh_token ||
+    !Number.isFinite(data.expires_in) ||
+    data.expires_in <= 0 ||
+    (data.scope !== undefined && typeof data.scope !== "string")
+  ) {
+    throw new Error("ChatGPT returned incomplete credentials.");
+  }
+  return data as TokenResponse;
+}
+
+function sessionTokens(data: TokenResponse) {
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresIn: data.expires_in,
+    expiresAt: Date.now() + data.expires_in * 1000,
+  };
+}
+
+function grantedScopes(scope = ""): string[] {
+  const scopes = scope.split(/\s+/).filter(Boolean);
+  if (!scopes.includes(PLAN_SCOPE)) throw new Error(PLAN_REQUIRED);
+  return scopes;
+}
+
+interface PlanModel {
+  slug?: string;
+  visibility?: string;
+  service_tiers?: { id?: string }[];
+  additional_speed_tiers?: string[];
+  supported_reasoning_levels?: { effort?: string }[];
+}
+
+export async function planModels(token: string, signal?: AbortSignal): Promise<ChatGPTCatalog> {
+  const response = await fetch(`${RESOURCE}/models`, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: "error",
+    signal: requestSignal(signal),
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    // A 401 can race normal token renewal; only a refusal revokes the catalog.
+    if (response.status === 403) return { models: [] };
+    throw new Error(`Couldn't confirm available ChatGPT models (HTTP ${response.status}).`);
+  }
+  const catalog = (await response.json().catch(() => null)) as { models?: PlanModel[] } | null;
+  if (!Array.isArray(catalog?.models)) throw new Error("Invalid ChatGPT models response.");
+  const models: string[] = [];
+  const fastModels: string[] = [];
+  const efforts: Record<string, string[]> = Object.create(null);
+  for (const entry of catalog.models) {
+    if (entry?.visibility !== "list" || typeof entry.slug !== "string" || !entry.slug) continue;
+    models.push(entry.slug);
+    if (
+      (Array.isArray(entry.service_tiers) &&
+        entry.service_tiers.some((tier) => tier?.id === "priority" || tier?.id === "fast")) ||
+      (Array.isArray(entry.additional_speed_tiers) && entry.additional_speed_tiers.includes("fast"))
+    ) {
+      fastModels.push(entry.slug);
+    }
+    if (Array.isArray(entry.supported_reasoning_levels)) {
+      const levels = entry.supported_reasoning_levels.flatMap((level) =>
+        typeof level?.effort === "string" ? [level.effort] : [],
+      );
+      if (levels.length) efforts[entry.slug] = levels;
+    }
+  }
+  return { models, fastModels, efforts };
+}
+
+export async function loginOpenAI(
+  callbacks: OAuthLoginCallbacks,
+  options: {
+    registrationFile?: string;
+    previous?: OAuthCredentials;
+    newAccount?: boolean;
+  } = {},
+): Promise<OAuthCredentials> {
+  const { signal } = callbacks;
+  throwIfCancelled(signal);
+  const file = options.registrationFile ?? `${getAppPaths().authFile}.kleio-chatgpt`;
+  const host = await chatgptHost(file);
+  const saved = options.newAccount
+    ? undefined
+    : (options.previous?.chatgpt ?? host.registrations[0]);
+  let clientId = saved?.clientId;
+  for (let attempt = 0; ; attempt++) {
+    throwIfCancelled(signal);
+    const { verifier, challenge } = await generatePKCE();
+    const state = crypto.randomBytes(32).toString("hex");
+    const nonce = crypto.randomBytes(32).toString("hex");
+    const url = new URL(`${ISSUER}/api/accounts/authorize`);
+    url.search = new URLSearchParams({
+      client_id: clientId ?? REGISTER,
+      ...(!clientId ? { agent_name_hint: KLEIO_PRODUCT_PROFILE.brandName } : {}),
+      ext_agent_host_id: host.hostId,
+      response_type: "code",
+      scope: `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`,
+      resource: RESOURCE,
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    }).toString();
+    const callback = await authorize(url, state, callbacks, attempt > 0);
+    throwIfCancelled(signal);
+    if (callback.has("error")) {
+      throw new Error(
+        callback.get("error") === "access_denied"
+          ? PLAN_REQUIRED
+          : "ChatGPT sign-in failed in the browser.",
+      );
+    }
+    const code = callback.get("code");
+    const issued = callback.get("client_id");
+    if (!code) throw new Error("No authorization code returned by ChatGPT.");
+    if (clientId && issued !== null && issued !== clientId)
+      throw new Error("ChatGPT returned a different client registration.");
+    clientId ??= issued ?? undefined;
+    if (!clientId || clientId === REGISTER || !/^[A-Za-z0-9._-]{1,256}$/.test(clientId)) {
+      throw new Error(
+        "ChatGPT didn't finish registering Kleio. Use the full address from the browser.",
+      );
+    }
+    let tokens: TokenResponse;
+    try {
+      tokens = await tokenRequest(
+        {
+          grant_type: "authorization_code",
+          client_id: clientId,
+          code,
+          redirect_uri: url.searchParams.get("redirect_uri")!,
+          code_verifier: verifier,
+        },
+        signal,
+      );
+    } catch (error) {
+      if (attempt === 0 && error instanceof InvalidGrant) continue;
+      throw error;
+    }
+    if (!tokens.id_token || typeof tokens.id_token !== "string")
+      throw new Error("ChatGPT didn't return an identity token.");
+    const subject = await verifiedSubject(tokens.id_token, clientId, nonce, signal);
+    throwIfCancelled(signal);
+    if (saved && saved.subject !== subject)
+      throw new Error("Sign in with the original ChatGPT account for this connection.");
+    const scopes = grantedScopes(tokens.scope);
+    const catalog = await planModels(tokens.access_token, signal);
+    throwIfCancelled(signal);
+    if (!catalog.models.length)
+      throw new Error("No chat models are available on this ChatGPT plan.");
+    await chatgptHost(file, { clientId, subject });
+    throwIfCancelled(signal);
+    return {
+      ...sessionTokens(tokens),
+      accountId: `chatgpt:${subject}`,
+      baseUrl: RESOURCE,
+      chatgpt: { clientId, subject, scopes, ...catalog },
+    };
+  }
+}
+
+/**
+ * The ChatGPT plan from the access token's auth claim (`chatgpt_plan_type`), or
+ * undefined when the token is not a readable JWT. Only the plan name is read;
+ * nothing from the token is logged or returned.
+ */
+export function chatgptPlan(token: string): string | undefined {
+  const payload = token.split(".")[1];
+  if (!payload) return undefined;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+    const auth = claims[JWT_CLAIM_PATH];
+    if (auth && typeof auth === "object" && "chatgpt_plan_type" in auth) {
+      const plan = (auth as { chatgpt_plan_type?: unknown }).chatgpt_plan_type;
+      return typeof plan === "string" ? plan : undefined;
+    }
+  } catch {
+    // Not a JWT we can read; fall through to the generic message.
+  }
+  return undefined;
 }
 
 function getAccountId(accessToken: string): string | null {
-  const payload = decodeJwt(accessToken);
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
   const auth = payload?.[JWT_CLAIM_PATH] as { chatgpt_account_id?: string } | undefined;
   const accountId = auth?.chatgpt_account_id;
   return typeof accountId === "string" && accountId.length > 0 ? accountId : null;
 }
 
-/**
- * Obtain the authorization code, running both routes at once.
- *
- * The local listener only completes when a browser on *this* machine hits the
- * callback. Over SSH the bind succeeds — port 1455 is free on the server — so
- * waiting on it alone means a two-minute silence ending in a misleading "could
- * not start local server" (#20). Detecting "headless" up front is unreliable:
- * DISPLAY, SSH_TTY and friends all disagree in containers, WSL and tmux.
- *
- * So offer both and take whichever arrives first. A desktop user completes the
- * browser round-trip and never touches the prompt; a remote user pastes the
- * callback URL. The login only fails if *both* routes fail, so a listener that
- * cannot bind (port in use) degrades to paste instead of aborting.
- */
-async function acquireAuthorizationCode(
-  authUrl: string,
-  expectedState: string,
-  callbacks: OAuthLoginCallbacks,
-): Promise<string> {
-  callbacks.onOpenUrl(authUrl);
-  callbacks.onStatus("Waiting for browser callback...");
-
-  const done = new AbortController();
-  const cancel = callbacks.signal;
-  let onCancel: (() => void) | undefined;
-
-  try {
-    return await new Promise<string>((resolve, reject) => {
-      let serverFailed = false;
-      let pasteError: unknown;
-
-      // The caller gave up: end now, so `finally` frees port 1455 at once
-      // instead of holding it until the listener's own two-minute backstop.
-      onCancel = (): void => reject(new LoginCancelledError());
-      if (cancel?.aborted) {
-        onCancel();
-        return;
-      }
-      cancel?.addEventListener("abort", onCancel, { once: true });
-
-      // Only when BOTH routes are out is the login actually unrecoverable.
-      // Report the paste-side reason: it is the one the operator can act on,
-      // whereas the listener's is invariably a generic close.
-      const failIfExhausted = (): void => {
-        if (!serverFailed || pasteError === undefined) return;
-        reject(
-          pasteError instanceof Error
-            ? pasteError
-            : new Error("Could not obtain an authorization code."),
-        );
-      };
-
-      listenForCallback(expectedState, done.signal).then(resolve, () => {
-        serverFailed = true;
-        failIfExhausted();
-      });
-
-      promptForCode(expectedState, callbacks, done.signal).then(resolve, (err: unknown) => {
-        // A state mismatch means the pasted code belongs to a different login
-        // attempt. That is worth stopping for immediately rather than sitting
-        // on the listener until it lapses: the operator has to start over.
-        if (err instanceof FatalLoginError) {
-          reject(err);
-          return;
-        }
-        pasteError = err;
-        failIfExhausted();
-      });
+export async function refreshOpenAIToken(
+  refreshToken: string,
+  previous?: OAuthCredentials,
+): Promise<OAuthCredentials> {
+  if (previous?.chatgpt) {
+    const tokens = await tokenRequest({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: previous.chatgpt.clientId,
     });
-  } finally {
-    if (onCancel) cancel?.removeEventListener("abort", onCancel);
-    // Tear down the losing route: close the listener, cancel the prompt.
-    done.abort();
+    const scopes = grantedScopes(tokens.scope ?? previous.chatgpt.scopes.join(" "));
+    return { ...previous, ...sessionTokens(tokens), chatgpt: { ...previous.chatgpt, scopes } };
   }
-}
-
-/** A failure that should end the whole login rather than defer to the other route. */
-class FatalLoginError extends Error {}
-
-/** Wait for a pasted code or callback URL, validating state when one is present. */
-async function promptForCode(
-  expectedState: string,
-  callbacks: OAuthLoginCallbacks,
-  signal: AbortSignal,
-): Promise<string> {
-  let message =
-    "If the browser is on another machine (SSH/headless), paste the callback URL or code here:";
-
-  // A fumbled paste is common — the code is long and easily truncated — and it
-  // must not end the login, so re-ask. Bounded, because a caller that cannot
-  // actually collect input (non-interactive stdin) would otherwise spin here
-  // and this route could never fail.
-  for (let attempt = 0; attempt < MAX_PASTE_ATTEMPTS; attempt++) {
-    if (signal.aborted) throw new Error("Authorization code already received.");
-    const raw = await callbacks.onPromptCode(message, signal);
-    if (signal.aborted) throw new Error("Authorization code already received.");
-
-    const parsed = parseAuthorizationInput(raw);
-    // A raw code carries no state to check. When the operator pastes the whole
-    // callback URL the state IS present, and a mismatch means the code belongs
-    // to a different login attempt — the same check the listener enforces.
-    if (parsed.code && parsed.state && parsed.state !== expectedState) {
-      throw new FatalLoginError("Authorization state mismatch — start the login again.");
-    }
-    if (parsed.code) return parsed.code;
-
-    message = "That didn't contain an authorization code. Paste the full callback URL:";
-  }
-
-  throw new Error("No authorization code found in input.");
-}
-
-/** Serve the loopback callback until a matching code arrives or `signal` aborts. */
-async function listenForCallback(expectedState: string, signal: AbortSignal): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    let receivedCode: string | null = null;
-
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url || "", "http://localhost");
-
-      if (url.pathname !== "/auth/callback") {
-        res.statusCode = 404;
-        res.end("Not found");
-        return;
-      }
-
-      if (url.searchParams.get("state") !== expectedState) {
-        res.statusCode = 400;
-        res.end("State mismatch");
-        return;
-      }
-
-      receivedCode = url.searchParams.get("code");
-
-      res.writeHead(200, { "Content-Type": "text/html" });
-      res.end("<html><body><h1>Login successful!</h1><p>You can close this tab.</p></body></html>");
-
-      server.close();
-    });
-
-    server.on("error", (err) => {
-      // Usually EADDRINUSE. Not fatal on its own: the paste route is still live.
-      reject(err);
-    });
-
-    server.listen(1455, "127.0.0.1");
-
-    // Backstop so this route always terminates: without it, a login where the
-    // callback never arrives AND the paste route has given up would hang
-    // forever rather than reporting a failure.
-    const timeout = setTimeout(() => {
-      if (!receivedCode) server.close();
-    }, CALLBACK_TIMEOUT_MS);
-    timeout.unref();
-
-    // The paste route winning (or a caller giving up) closes the listener.
-    const onAbort = (): void => {
-      server.close();
-      // An idle keep-alive socket from the browser would otherwise hold the
-      // close back, and the next sign-in could not bind the port.
-      server.closeAllConnections();
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-
-    server.on("close", () => {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", onAbort);
-      if (receivedCode) {
-        resolve(receivedCode);
-      } else {
-        reject(new Error("Server closed without receiving code"));
-      }
-    });
-  });
-}
-
-async function exchangeOpenAICode(code: string, verifier: string): Promise<OAuthCredentials> {
-  const response = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: CLIENT_ID,
-      code,
-      redirect_uri: REDIRECT_URI,
-      code_verifier: verifier,
-    }),
-    signal: oauthRequestSignal(),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`OpenAI token exchange failed (${response.status}): ${text}`);
-  }
-
-  const data = (await response.json()) as {
-    access_token: string;
-    refresh_token: string;
-    expires_in: number;
-  };
-
-  return {
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    expiresAt: Date.now() + data.expires_in * 1000,
-  };
-}
-
-export async function refreshOpenAIToken(refreshToken: string): Promise<OAuthCredentials> {
-  const response = await fetch(TOKEN_URL, {
+  // Only existing Codex sessions use this grant. Never mix registrations.
+  const response = await fetch("https://auth.openai.com/oauth/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "refresh_token",
       refresh_token: refreshToken,
-      client_id: CLIENT_ID,
+      client_id: "app_EMoamEEZ73f0CkXaXp7hrann",
     }),
     signal: oauthRequestSignal(),
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`OpenAI token refresh failed (${response.status}): ${text}`);
+    const reason = await response.json().catch(() => null);
+    const invalid = reason?.error === "invalid_grant" || reason?.error === "invalid_token";
+    throw new Error(
+      `OpenAI token refresh failed (${response.status})${invalid ? ": invalid_grant" : ""}`,
+    );
   }
 
   const data = (await response.json()) as {

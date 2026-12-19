@@ -1,8 +1,8 @@
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import crypto from "node:crypto";
+import { atomicWriteFile } from "./private-file.js";
 import { getAppPaths } from "./paths.js";
-import type { OAuthCredentials } from "./oauth/types.js";
+import type { ChatGPTCatalog, OAuthCredentials } from "./oauth/types.js";
 import {
   checkApiKey,
   canCheckKey,
@@ -10,9 +10,9 @@ import {
   type KeyCheckResult,
 } from "./key-check.js";
 import { refreshAnthropicToken } from "./oauth/anthropic.js";
-import { refreshOpenAIToken } from "./oauth/openai.js";
+import { chatgptPlan, planModels, refreshOpenAIToken } from "./oauth/openai.js";
 import { refreshGeminiToken } from "./oauth/gemini.js";
-import { refreshKimiToken } from "./oauth/kimi.js";
+import { isKimiCodingEndpoint, refreshKimiToken } from "./oauth/kimi.js";
 import { refreshXaiToken } from "./oauth/xai.js";
 import { withFileLock } from "./file-lock.js";
 import { log } from "./logger.js";
@@ -270,6 +270,18 @@ const STATIC_API_KEY_PROVIDERS = new Set([
   "local",
 ]);
 
+interface CachedCatalog {
+  subject: string;
+  clientId: string;
+  catalog?: ChatGPTCatalog;
+  credentialExpiry: number;
+  retryAt: number;
+  pending?: Promise<void>;
+}
+
+// A daemon and its sessions have separate AuthStorage instances for the same file.
+const planCatalogs = new Map<string, CachedCatalog>();
+
 export class AuthStorage {
   private data: AuthData = {};
   private filePath: string;
@@ -393,11 +405,13 @@ export class AuthStorage {
    * refresh mechanism. For a dual-auth provider this is only true when its OAuth
    * credential is absent or sidelined (a live OAuth credential is refreshable).
    */
-  async isStaticApiKey(provider: string): Promise<boolean> {
+  async isStaticApiKey(provider: string, storageKeys?: readonly string[]): Promise<boolean> {
     await this.ensureFresh();
     const dual = dualAuthProvider(provider);
     const oauthCreds = dual ? this.data[dual.oauthKey] : undefined;
     if (dual && oauthCreds) {
+      // An explicit OAuth-first list bypasses the provider's exhaustion fallback.
+      if (storageKeys?.find((key) => this.data[key]) === dual.oauthKey) return false;
       // A usage-exhausted OAuth credential with an API key configured means
       // the API key is what actually resolves right now — treat it as the
       // static key it is (so a 401 clears the key instead of pointlessly
@@ -419,6 +433,70 @@ export class AuthStorage {
    */
   getStoredBaseUrl(provider: string): string | undefined {
     return activeBaseUrlEntry(this.data, provider)?.baseUrl;
+  }
+
+  private cachedCatalog(): CachedCatalog | undefined {
+    const login = this.data.openai?.chatgpt;
+    const entry = planCatalogs.get(this.filePath);
+    return login && entry && entry.subject === login.subject && entry.clientId === login.clientId
+      ? entry
+      : undefined;
+  }
+
+  async refreshModelAccess(): Promise<void> {
+    await this.ensureFresh();
+    const openai = this.data.openai;
+    const login = openai?.chatgpt;
+    if (!login || openai.accountId !== `chatgpt:${login.subject}` || openai.expiresAt <= Date.now())
+      return;
+    const cached = this.cachedCatalog();
+    const entry: CachedCatalog =
+      cached?.credentialExpiry === openai.expiresAt
+        ? cached
+        : {
+            subject: login.subject,
+            clientId: login.clientId,
+            credentialExpiry: openai.expiresAt,
+            catalog: cached?.catalog,
+            retryAt: 0,
+          };
+    if (Date.now() < entry.retryAt) return;
+    if (!entry.pending) {
+      planCatalogs.set(this.filePath, entry);
+      // This read must never refresh tokens or write the sign-in snapshot.
+      entry.pending = planModels(openai.accessToken, AbortSignal.timeout(2500))
+        .then(
+          (catalog) => {
+            entry.catalog = catalog;
+            entry.retryAt = Date.now() + 60_000;
+          },
+          () => {
+            // Keep even an empty last-known catalog, not an older grant from login.
+            entry.retryAt = Date.now() + 5_000;
+          },
+        )
+        .finally(() => {
+          entry.pending = undefined;
+        });
+    }
+    await entry.pending;
+    await this.ensureFresh();
+  }
+
+  // Only non-secret hints from the loaded snapshot; no refresh or network requests.
+  getModelAccess() {
+    const openai = this.data.openai;
+    const catalog = this.cachedCatalog()?.catalog ?? openai?.chatgpt;
+    return {
+      storageKeys: Object.keys(this.data).filter((key) => !key.startsWith(REFUSED_KEY_PREFIX)),
+      kimiCode: isKimiCodingEndpoint(this.getStoredBaseUrl("moonshot")),
+      minimaxPlan: this.data.minimax?.accessToken?.startsWith("sk-cp-"),
+      openaiPlan:
+        openai?.accountId && !openai.chatgpt ? chatgptPlan(openai.accessToken) : undefined,
+      openaiModels: catalog ? (catalog.models ?? []) : undefined,
+      openaiFastModels: catalog?.fastModels,
+      openaiEfforts: catalog?.efforts,
+    };
   }
 
   async load(): Promise<void> {
@@ -560,6 +638,7 @@ export class AuthStorage {
       // A new key replaces the one that was set aside.
       delete latest[refusedStorageKey(provider)];
     });
+    if (provider === "openai") planCatalogs.delete(this.filePath);
   }
 
   /**
@@ -611,7 +690,8 @@ export class AuthStorage {
     options: { status?: number; rejectedToken?: string } = {},
   ): Promise<boolean> {
     if (storageKey.startsWith(LOCAL_AUTH_KEY_PREFIX)) return false;
-    if (storageKey.startsWith(REFUSED_KEY_PREFIX)) return false;
+    if (storageKey.startsWith(REFUSED_KEY_PREFIX) || dualAuthProviderByOAuthKey(storageKey))
+      return false;
     let moved = false;
     await this.mutateLatest((latest) => {
       const creds = latest[storageKey];
@@ -697,6 +777,7 @@ export class AuthStorage {
       delete latest[provider];
       delete latest[refusedStorageKey(provider)];
     });
+    if (provider === "openai") planCatalogs.delete(this.filePath);
   }
 
   /**
@@ -951,7 +1032,10 @@ export class AuthStorage {
                 : refreshOpenAIToken;
       let refreshed: OAuthCredentials;
       try {
-        refreshed = await refreshFn(latestCreds.refreshToken);
+        refreshed =
+          provider === "openai" && latestCreds.chatgpt
+            ? await refreshOpenAIToken(latestCreds.refreshToken, latestCreds)
+            : await refreshFn(latestCreds.refreshToken);
       } catch (err) {
         // Refresh token revoked / expired / invalid → the stored creds are
         // unusable. Delete only this provider from the latest snapshot so a
@@ -1032,21 +1116,6 @@ async function readAuthData(filePath: string): Promise<AuthData> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw error;
-  }
-}
-
-/**
- * Atomic file write using temp file + rename pattern.
- * Prevents partial/corrupt data if the process crashes mid-write.
- */
-async function atomicWriteFile(filePath: string, content: string): Promise<void> {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomUUID().slice(0, 8)}.tmp`;
-  try {
-    await fs.writeFile(tmpPath, content, { encoding: "utf-8", mode: 0o600 });
-    await fs.rename(tmpPath, filePath);
-  } catch (err) {
-    await fs.unlink(tmpPath).catch(() => {});
-    throw err;
   }
 }
 

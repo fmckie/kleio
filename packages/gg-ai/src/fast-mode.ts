@@ -16,11 +16,19 @@ export const FAST_MODE_SUFFIX = "-fast";
  *  - OpenAI: `service_tier: "priority"` (what the Codex CLI sends for Fast mode;
  *    the ChatGPT backend rejects the literal "fast"). Every model listed here
  *    advertises the priority tier in openai/codex models.json; on a ChatGPT
- *    plan it draws included limits at 2.5x the standard rate.
+ *    plan it draws included limits at the model-specific Fast rate.
  */
 const FAST_MODE_BASE_MODELS: Readonly<Partial<Record<Provider, readonly string[]>>> = {
   anthropic: ["claude-opus-5-5"],
-  openai: ["gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"],
+  openai: [
+    "gpt-6.3-astra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+    "gpt-6-astra",
+    "gpt-6.1-sol",
+    "gpt-6-luna",
+  ],
 };
 
 export interface FastModeResolution {

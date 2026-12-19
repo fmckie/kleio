@@ -1,5 +1,10 @@
-import type { Provider, ThinkingLevel } from "@kleio/ai";
-import { getMaxThinkingLevel, getModel } from "./model-registry.js";
+import { resolveFastModeModel, type Provider, type ThinkingLevel } from "@kleio/ai";
+import {
+  getDefaultThinkingLevel,
+  getMaxThinkingLevel,
+  getModel,
+  type ModelAccess,
+} from "./model-registry.js";
 
 const OPENAI_GPT_THINKING_LEVELS: readonly ThinkingLevel[] = ["medium", "high", "xhigh"];
 // GPT-5.6 and GPT-6.x (gpt-6-*, plus point releases like gpt-6.1-sol) share the
@@ -82,7 +87,10 @@ function isXaiModel(provider: Provider): boolean {
 
 // K3 and K2.8 Preview (`kimi-for-coding`) declare the same low/high/max ladder.
 function isMoonshotK3Model(provider: Provider, model: string): boolean {
-  return provider === "moonshot" && (model === "kimi-k3" || model === "kimi-for-coding");
+  return (
+    provider === "moonshot" &&
+    (model === "kimi-k3.1-pro" || model === "kimi-k3" || model === "kimi-for-coding")
+  );
 }
 
 function isGlmModel(provider: Provider): boolean {
@@ -90,7 +98,7 @@ function isGlmModel(provider: Provider): boolean {
 }
 
 function isMiniMaxEffortModel(provider: Provider, model: string): boolean {
-  return provider === "minimax" && model.startsWith("MiniMax-M3.1");
+  return provider === "minimax" && (model === "MiniMax-M4" || model.startsWith("MiniMax-M3.1"));
 }
 
 function isAnthropicXhighModel(provider: Provider, model: string): boolean {
@@ -110,6 +118,7 @@ function isAnthropicAdaptiveModel(provider: Provider, model: string): boolean {
 export function getSupportedThinkingLevels(
   provider: Provider,
   model: string,
+  access?: ModelAccess,
 ): readonly ThinkingLevel[] {
   // Local models: reasoning support is per-model and probed, not assumed. A
   // non-reasoning local model must never be sent a reasoning_effort — Ollama
@@ -126,6 +135,14 @@ export function getSupportedThinkingLevels(
       ? LOCAL_THINKING_LEVELS.slice(0, 3)
       : LOCAL_THINKING_LEVELS.slice(0, maxIndex + 1);
   }
+  if (provider === "huggingface" && getModel(model)?.supportsThinking === false) return [];
+  if (provider === "huggingface" && model === "openai/gpt-oss-120b")
+    return ["low", "medium", "high"];
+  if (
+    (provider === "openrouter" && model === "qwen/qwen4-max") ||
+    (provider === "huggingface" && model === "Qwen/Qwen4-35B-A3B")
+  )
+    return ["low", "high", "xhigh"];
   const maxLevel = getMaxThinkingLevel(model);
   if (isAnthropicAdaptiveModel(provider, model)) {
     const levels = isAnthropicXhighModel(provider, model)
@@ -167,7 +184,12 @@ export function getSupportedThinkingLevels(
       : OPENAI_GPT_THINKING_LEVELS;
   const maxIndex = levels.indexOf(maxLevel);
   if (maxIndex === -1) return ["medium"];
-  return levels.slice(0, maxIndex + 1);
+  const base = resolveFastModeModel(provider, model).model;
+  const supported = levels.slice(0, maxIndex + 1);
+  const efforts = access?.openaiEfforts?.[base];
+  if (efforts) return supported.filter((level) => efforts.includes(level));
+  if (access?.openaiPlan === "plus" && base === "gpt-6.3-astra") return ["low", "medium"];
+  return supported;
 }
 
 /**
@@ -193,34 +215,44 @@ export function isThinkingLevelSupported(
   return getSupportedThinkingLevels(provider, model).includes(level);
 }
 
+export function resolveThinkingLevel(
+  provider: Provider,
+  model: string,
+  current: ThinkingLevel | undefined,
+  access?: ModelAccess,
+): ThinkingLevel | undefined {
+  const info = getModel(model);
+  if (!info) return current;
+  const levels = getSupportedThinkingLevels(provider, model, access);
+  if (levels.length === 0) return undefined;
+  if (current && levels.includes(current)) return current;
+  if (current && (provider === "deepseek" || isMoonshotK3Model(provider, model))) {
+    return current === "medium" ? "high" : "max";
+  }
+  if (current && isSakanaModel(provider)) {
+    return current === "low" || current === "medium" ? "high" : levels.at(-1);
+  }
+  if (info.requiresThinking) {
+    const preferred = getDefaultThinkingLevel(model);
+    return levels.includes(preferred) ? preferred : levels[0];
+  }
+  return current ? levels[0] : undefined;
+}
+
 export function getNextThinkingLevel(
   provider: Provider,
   model: string,
   current: ThinkingLevel | undefined,
+  access?: ModelAccess,
 ): ThinkingLevel | undefined {
-  const supportedLevels = getSupportedThinkingLevels(provider, model);
-  const shouldCycleLevels =
-    isOpenAIGptModel(provider, model) ||
-    isAnthropicAdaptiveModel(provider, model) ||
-    isSakanaModel(provider) ||
-    isXaiModel(provider) ||
-    isMoonshotK3Model(provider, model) ||
-    isGlmModel(provider) ||
-    isMiniMaxEffortModel(provider, model) ||
-    provider === "deepseek" ||
-    // Local servers take a real effort level, not just on/off: Ollama accepts
-    // low/medium/high on `reasoning_effort` (verified against 0.32) and the
-    // other OpenAI-compatible servers use the same three. A model that can't
-    // reason at all already has no supported levels, so it never gets here.
-    provider === "local";
-  if (!shouldCycleLevels) {
-    return current ? undefined : supportedLevels[0];
-  }
-
+  const supportedLevels = getSupportedThinkingLevels(provider, model, access);
   if (!current) return supportedLevels[0];
   const index = supportedLevels.indexOf(current);
   if (index === -1) return supportedLevels[0];
-  return supportedLevels[index + 1];
+  return (
+    supportedLevels[index + 1] ??
+    (getModel(model)?.requiresThinking ? supportedLevels[0] : undefined)
+  );
 }
 
 /**
