@@ -2,60 +2,36 @@
 
 use crate::*;
 
-/// Resolve the Node runtime used to run the sidecar.
-///
-/// Dev (debug build, or `GG_NODE_BIN` set): use `GG_NODE_BIN`, else bare
-/// `"node"` from PATH — matches the workspace developer flow.
-///
-/// Bundled (release): use the per-platform Node staged as a Tauri `externalBin`,
-/// which Tauri places next to the app executable named `ggnode` (`.exe` on
-/// Windows). This removes any dependency on a Node install on the user's PATH
-/// (a Finder/Dock-launched `.app` gets a minimal PATH without nvm/homebrew).
-pub(crate) fn resolve_node(_app: &tauri::AppHandle) -> PathBuf {
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()));
+pub(crate) fn resolve_node() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok();
     pick_node(
         std::env::var("GG_NODE_BIN").ok(),
         cfg!(debug_assertions),
-        exe_dir.as_deref(),
+        exe.as_deref().and_then(Path::parent),
     )
 }
 
-/// Pure node-path decision (testable without an AppHandle).
-/// - `env_override` (GG_NODE_BIN) always wins.
-/// - dev build → bare `"node"` from PATH.
-/// - bundled → `ggnode(.exe)` next to the executable if present, else `"node"`.
 pub(crate) fn pick_node(
     env_override: Option<String>,
     is_dev: bool,
     exe_dir: Option<&Path>,
-) -> PathBuf {
+) -> Option<PathBuf> {
     if let Some(p) = env_override {
-        return PathBuf::from(p);
+        return Some(PathBuf::from(p));
     }
     if is_dev {
-        return PathBuf::from("node");
+        return Some(PathBuf::from("node"));
     }
     let name = if cfg!(target_os = "windows") {
         "ggnode.exe"
     } else {
         "ggnode"
     };
-    match exe_dir.map(|d| d.join(name)) {
-        Some(p) if p.exists() => p,
-        _ => PathBuf::from("node"),
-    }
+    let node = exe_dir?.join(name);
+    node.is_file().then_some(node)
 }
 
-/// Resolve the built sidecar JS.
-///
-/// Dev (debug build, or `GG_SIDECAR_PATH` set): use `GG_SIDECAR_PATH`, else the
-/// workspace `dist/app-sidecar.js` relative to this crate.
-///
-/// Bundled (release): resolve the single-file ESM sidecar shipped under
-/// `bundle.resources` via the Tauri resource directory.
-pub(crate) fn resolve_sidecar(app: &tauri::AppHandle) -> PathBuf {
+pub(crate) fn resolve_sidecar(app: &tauri::AppHandle) -> Option<PathBuf> {
     let resource = app
         .path()
         .resolve(
@@ -70,30 +46,36 @@ pub(crate) fn resolve_sidecar(app: &tauri::AppHandle) -> PathBuf {
     )
 }
 
-/// Path to the workspace dev sidecar, relative to this crate.
-pub(crate) fn workspace_sidecar() -> PathBuf {
+// rustc remaps source locations, not a manifest path embedded by env!.
+fn dev_root() -> PathBuf {
+    #[cfg(any(debug_assertions, test))]
+    return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    #[cfg(not(any(debug_assertions, test)))]
+    PathBuf::new()
+}
+
+#[cfg(any(debug_assertions, test))]
+fn workspace_sidecar() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/ggcoder/dist/app-sidecar.js")
 }
 
-/// Pure sidecar-path decision (testable without an AppHandle).
-/// - `env_override` (GG_SIDECAR_PATH) always wins.
-/// - dev build → workspace `dist/app-sidecar.js`.
-/// - bundled → the resolved bundle resource, falling back to the workspace path.
 pub(crate) fn pick_sidecar(
     env_override: Option<String>,
     is_dev: bool,
     resource: Option<&Path>,
-) -> PathBuf {
+) -> Option<PathBuf> {
     if let Some(p) = env_override {
-        return PathBuf::from(p);
+        return Some(PathBuf::from(p));
     }
     if is_dev {
-        return workspace_sidecar();
+        #[cfg(any(debug_assertions, test))]
+        return Some(workspace_sidecar());
+        #[cfg(not(any(debug_assertions, test)))]
+        return None;
     }
-    match resource {
-        Some(p) => p.to_path_buf(),
-        None => workspace_sidecar(),
-    }
+    resource
+        .filter(|path| path.is_file())
+        .map(Path::to_path_buf)
 }
 
 /// Default working directory for the main window. Override with GG_APP_CWD;
@@ -104,7 +86,7 @@ pub(crate) fn default_cwd() -> PathBuf {
     let raw = pick_cwd(
         std::env::var("GG_APP_CWD").ok(),
         cfg!(debug_assertions),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        dev_root(),
         home_dir(),
     );
     strip_extended_prefix(std::fs::canonicalize(&raw).unwrap_or(raw))
@@ -254,10 +236,10 @@ mod tests {
 
     #[test]
     fn pick_node_env_override_wins() {
-        let got = pick_node(Some("/opt/node".into()), true, None);
+        let got = pick_node(Some("/opt/node".into()), true, None).unwrap();
         assert_eq!(got, PathBuf::from("/opt/node"));
         // ...even in bundled mode with a present exe dir.
-        let got = pick_node(Some("/opt/node".into()), false, Some(Path::new("/app")));
+        let got = pick_node(Some("/opt/node".into()), false, Some(Path::new("/app"))).unwrap();
         assert_eq!(got, PathBuf::from("/opt/node"));
     }
 
@@ -287,7 +269,7 @@ mod tests {
 
     #[test]
     fn pick_node_dev_uses_path() {
-        let got = pick_node(None, true, Some(Path::new("/app")));
+        let got = pick_node(None, true, Some(Path::new("/app"))).unwrap();
         assert_eq!(got, PathBuf::from("node"));
     }
 
@@ -302,46 +284,48 @@ mod tests {
         };
         let staged = tmp.join(name);
         std::fs::write(&staged, b"").unwrap();
-        let got = pick_node(None, false, Some(&tmp));
+        let got = pick_node(None, false, Some(&tmp)).unwrap();
         assert_eq!(got, staged);
         std::fs::remove_dir_all(&tmp).ok();
     }
 
     #[test]
-    fn pick_node_bundled_falls_back_when_missing() {
-        let got = pick_node(None, false, Some(Path::new("/nonexistent-dir-xyz")));
-        assert_eq!(got, PathBuf::from("node"));
+    fn pick_node_bundled_never_searches_path_when_missing() {
+        assert_eq!(pick_node(None, false, None), None);
+        let missing = Path::new("/nonexistent-dir-xyz");
+        assert_eq!(pick_node(None, false, Some(missing)), None);
     }
 
     #[test]
     fn pick_sidecar_env_override_wins() {
-        let got = pick_sidecar(Some("/x/side.mjs".into()), true, None);
+        let got = pick_sidecar(Some("/x/side.mjs".into()), true, None).unwrap();
         assert_eq!(got, PathBuf::from("/x/side.mjs"));
         let got = pick_sidecar(
             Some("/x/side.mjs".into()),
             false,
             Some(Path::new("/res/sidecar/app-sidecar.mjs")),
-        );
+        )
+        .unwrap();
         assert_eq!(got, PathBuf::from("/x/side.mjs"));
     }
 
     #[test]
     fn pick_sidecar_dev_uses_workspace() {
         let got = pick_sidecar(None, true, Some(Path::new("/res/app-sidecar.mjs")));
-        assert_eq!(got, workspace_sidecar());
+        assert_eq!(got, Some(workspace_sidecar()));
     }
 
     #[test]
     fn pick_sidecar_bundled_uses_resource() {
-        let res = Path::new("/res/sidecar/app-sidecar.mjs");
-        let got = pick_sidecar(None, false, Some(res));
-        assert_eq!(got, res.to_path_buf());
+        let res = std::env::current_exe().unwrap();
+        assert_eq!(pick_sidecar(None, false, Some(&res)), Some(res));
     }
 
     #[test]
-    fn pick_sidecar_bundled_falls_back_without_resource() {
-        let got = pick_sidecar(None, false, None);
-        assert_eq!(got, workspace_sidecar());
+    fn pick_sidecar_bundled_never_searches_the_checkout() {
+        assert_eq!(pick_sidecar(None, false, None), None);
+        let missing = Path::new("/nonexistent-dir-xyz/sidecar.mjs");
+        assert_eq!(pick_sidecar(None, false, Some(missing)), None);
     }
 
     #[test]

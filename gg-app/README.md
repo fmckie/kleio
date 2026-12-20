@@ -11,15 +11,10 @@ release workflow is disabled in the fork by a repository guard.
 
 ## Develop
 
-```bash
-pnpm install                              # from the repo root
-pnpm --filter @kleio/coder build    # build the sidecar first
-pnpm --filter gg-app tauri dev
-```
-
-Webview edits hot-reload through Vite. **Restart the app** after Rust or sidecar changes,
-and rebuild `@kleio/coder` any time you touch `packages/ggcoder/src/app-sidecar.ts`.
-Its route modules in `app-sidecar/` need the same rebuild.
+For Kleio on macOS 14+, follow [the isolated development workflow](../docs/kleio-development.md).
+With dependencies ready, run `node gg-app/scripts/kleio/cli.mjs dev` from the repo root or
+`kleio dev` after approved setup. Check `kleio status` first and keep one session running for
+Vite HMR, native restarts and backend recompilation. Sign in separately. Plain Tauri dev uses the production identity.
 
 ```bash
 pnpm --filter gg-app check    # tsc --noEmit

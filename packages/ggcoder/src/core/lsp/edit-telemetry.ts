@@ -47,6 +47,7 @@ function resolveLogPath(): string {
  * every error is swallowed.
  */
 export function recordEditRegression(entry: EditRegression): void {
+  if (process.env.KLEIO_DEV_SESSION === "1") return;
   try {
     const file = resolveLogPath();
     fs.mkdirSync(path.dirname(file), { recursive: true });

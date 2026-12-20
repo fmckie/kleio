@@ -24,10 +24,14 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checkBuildPaths, relocateMacShim } from "./macos-portability.mjs";
+
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const sidecarEntry = join(repoRoot, "packages", "ggcoder", "dist", "app-sidecar.js");
-const outDir = join(here, "..", "src-tauri", "sidecar");
+const outDir = join(stageRoot(join(here, "..", "src-tauri")), "sidecar");
 const outFile = join(outDir, "app-sidecar.mjs");
 const nodeModulesOut = join(outDir, "node_modules");
 const bundledSkillsSource = join(repoRoot, "packages", "ggcoder", "assets", "skills");
@@ -364,6 +368,14 @@ async function main() {
   pruneForeignNativePayloads();
   pruneBrowserOnnxPayloads();
   stripSourceMaps();
+  if (process.platform === "darwin") {
+    walk(nodeModulesOut, (path, entry) => {
+      if (entry.isFile() && dirname(path).endsWith("/node_modules/.bin")) {
+        relocateMacShim(outDir, path);
+      }
+    });
+    checkBuildPaths(outDir);
+  }
   console.log(
     `bundled sidecar → ${outFile}\ncopied ${copied.size} external packages → ${nodeModulesOut}`,
   );

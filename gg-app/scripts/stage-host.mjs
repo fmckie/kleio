@@ -37,12 +37,16 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { portableRustEnv } from "./macos-portability.mjs";
+
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = join(here, "..");
 const repoRoot = join(appRoot, "..");
 const hostPackage = join(repoRoot, "packages", "kleio-host");
 const linkManifest = join(repoRoot, "packages", "kleio-link", "Cargo.toml");
-export const HOST_OUT = join(appRoot, "src-tauri", "host");
+export const HOST_OUT = join(stageRoot(join(appRoot, "src-tauri")), "host");
 
 /** `--link-bin <path>` and `--no-capture`; anything else is a mistake. */
 export function parseArgs(argv) {
@@ -112,7 +116,7 @@ function main() {
     return;
   }
   const options = parseArgs(process.argv.slice(2));
-  const run = (cmd, args) => execFileSync(cmd, args, { cwd: repoRoot, stdio: "inherit" });
+  const run = (cmd, args, env) => execFileSync(cmd, args, { cwd: repoRoot, stdio: "inherit", env });
   run("pnpm", ["--filter", "@kleio/host", "build"]);
   // After the host build: it empties dist/, where the helper goes.
   if (options.capture) run("sh", [join(hostPackage, "scripts", "build-capture.sh")]);
@@ -120,19 +124,23 @@ function main() {
   if (!linkBin) {
     const triple = execFileSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).trim();
     // As deploy-mini.sh builds it for the mini.
-    run("cargo", [
-      "build",
-      "--release",
-      "--locked",
-      "--features",
-      "host",
-      "--bin",
-      "kleio-link-host",
-      "--target",
-      triple,
-      "--manifest-path",
-      linkManifest,
-    ]);
+    run(
+      "cargo",
+      [
+        "build",
+        "--release",
+        "--locked",
+        "--features",
+        "host",
+        "--bin",
+        "kleio-link-host",
+        "--target",
+        triple,
+        "--manifest-path",
+        linkManifest,
+      ],
+      portableRustEnv(),
+    );
     const target =
       process.env.CARGO_TARGET_DIR || join(repoRoot, "packages", "kleio-link", "target");
     linkBin = join(resolve(repoRoot, target), triple, "release", "kleio-link-host");

@@ -240,6 +240,23 @@ describe("KleioGate on a Mac", () => {
   const updates = (): number =>
     invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_host_update").length;
 
+  it("never requests host deployment in an isolated session", async () => {
+    vi.stubEnv("KLEIO_ISOLATED", "1");
+    try {
+      document.documentElement.classList.add("platform-macos");
+      answerMac({ active: ACTIVE, paired: null }, async () => ({ status: 200 }));
+      render(
+        <KleioGate>
+          <p>isolated app</p>
+        </KleioGate>,
+      );
+      expect(await screen.findByText("isolated app")).toBeDefined();
+      expect(updates()).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("asks where Kleio should live when it isn't paired", async () => {
     document.documentElement.classList.add("platform-macos");
     answerMac({ active: null, paired: null }, async () => ({ status: 200 }));
@@ -487,5 +504,37 @@ describe("Mac setup recovery", () => {
     expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toContain("kleio_this_mac_pair");
     expect(invokeMock.mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_host_install");
     await screen.findByRole("alert");
+  });
+});
+
+describe("local launch acknowledgement", () => {
+  it.each([200, 503])("waits for the health check and rendered outcome (%i)", async (status) => {
+    let finish!: (result: { status: number }) => void;
+    const response = new Promise<{ status: number }>((resolve) => {
+      finish = resolve;
+    });
+    answer({ active: ACTIVE, paired: null }, () => response);
+    render(
+      <KleioGate ready={<span>ready</span>}>
+        <p>the app</p>
+      </KleioGate>,
+    );
+    expect(screen.queryByText("ready")).toBeNull();
+    await waitFor(() => expect(probes()).toBe(1));
+    expect(screen.queryByText("ready")).toBeNull();
+    finish({ status });
+    expect(await screen.findByText("ready")).toBeDefined();
+    expect(screen.getByText(status === 200 ? "the app" : "Can't reach your host")).toBeDefined();
+  });
+  it("allows a settled pairing screen without a reachable host", async () => {
+    answer({ active: null, paired: null }, async () => ({ status: 503 }));
+    render(
+      <KleioGate ready={<span>ready</span>}>
+        <p>the app</p>
+      </KleioGate>,
+    );
+    expect(await screen.findByText("ready")).toBeDefined();
+    expect(screen.getByText("Connect to your host")).toBeDefined();
+    expect(screen.queryByText("the app")).toBeNull();
   });
 });

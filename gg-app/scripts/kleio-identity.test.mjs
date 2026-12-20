@@ -52,3 +52,15 @@ describe("Kleio Desktop identity", () => {
     for (const url of endpoints) expect(url).toContain("github.com/fmckie/");
   });
 });
+
+it("isolates the debug context, both desktop windows and staged resources", () => {
+  const native = join(root, "src-tauri");
+  const dev = JSON.parse(readFileSync(join(native, "tauri.dev.conf.json"), "utf8"));
+  expect(dev.identifier).toBe("com.kleio.app.dev");
+  expect(dev.bundle.resources).toEqual([]);
+  expect(dev.bundle.externalBin).toEqual([]);
+  expect(readFileSync(join(native, "dev-context/Info.plist"), "utf8")).toContain(dev.identifier);
+  expect(
+    readFileSync(join(native, "src/windows.rs"), "utf8").match(/data_store_identifier/g),
+  ).toHaveLength(2);
+});

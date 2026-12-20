@@ -243,6 +243,7 @@ async function api(base, method, path, { token, body } = {}) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
@@ -274,7 +275,7 @@ async function offer(base, adminToken, admin) {
  * The desktop app's device: the one in app.env when the host still knows it
  * (a reused --dir), else a new ordinary device paired over loopback.
  */
-async function appDevice(base, adminToken, appEnvFile) {
+export async function appDevice(base, adminToken, appEnvFile) {
   let saved = null;
   try {
     saved = readFileSync(appEnvFile, "utf8").match(/^KLEIO_DEVICE_TOKEN=([A-Za-z0-9_-]{32,})$/m);
@@ -301,7 +302,7 @@ async function appDevice(base, adminToken, appEnvFile) {
 }
 
 /** Writes the app's URL and token to `file` (0600), whole or not at all. */
-function writeAppEnv(file, url, token) {
+export function writeAppEnv(file, url, token) {
   const tmp = `${file}.tmp-${process.pid}`;
   writeFileSync(
     tmp,
@@ -374,7 +375,7 @@ function publishedSidecarPid(hostHome) {
  * On macOS and Linux it runs in a process group of its own, so a Ctrl-C in
  * the terminal reaches only dev-host, which then stops the jobs in order.
  */
-function startJob({ name, args, env, logFile, onGiveUp }) {
+export function startJob({ name, args, env, logFile, onGiveUp, cli = CLI, restart = true }) {
   const log = createWriteStream(logFile, { flags: "a", mode: 0o600 });
   const listeners = new Set();
   const exits = [];
@@ -407,7 +408,7 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
     };
   };
   const launch = () => {
-    const child = spawn(process.execPath, [CLI, ...args], {
+    const child = spawn(process.execPath, [cli, ...args], {
       cwd: env.HOME,
       env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -427,7 +428,7 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
       const now = Date.now();
       exits.push(now);
       while (exits.length > 0 && now - (exits[0] ?? now) > 60_000) exits.shift();
-      if (exits.length >= 5) {
+      if (!restart || exits.length >= 5) {
         onGiveUp(job);
         return;
       }
@@ -442,9 +443,16 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
 }
 
 /** Resolves on the first line from `job` that matches `pattern`. */
-function waitForLine(job, pattern, ms, what) {
+export function waitForLine(job, pattern, ms, what, signal) {
   return new Promise((done, fail) => {
+    signal?.throwIfAborted();
+    const cancel = () => {
+      clearTimeout(timer);
+      off();
+      fail(signal.reason);
+    };
     const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
       off();
       fail(new Error(`${what}: timed out after ${ms / 1000} s\n${tail(job.logFile)}`));
     }, ms);
@@ -452,8 +460,10 @@ function waitForLine(job, pattern, ms, what) {
       if (!pattern.test(line)) return;
       clearTimeout(timer);
       off();
+      signal?.removeEventListener("abort", cancel);
       done(line);
     });
+    signal?.addEventListener("abort", cancel, { once: true });
   });
 }
 
@@ -1270,14 +1280,7 @@ async function main() {
     jobs.push(serve);
     await waitForLine(serve, /\[host\] listening/, 30_000, "the host's start");
 
-    let health = null;
-    for (let tries = 0; tries < 20 && health?.sidecar !== "up"; tries += 1) {
-      if (tries > 0) await sleep(500);
-      health = (await api(base, "GET", "/kleio/health").catch(() => ({ body: null }))).body;
-    }
-    if (health?.ok !== true || health.sidecar !== "up") {
-      throw new Error(`the host isn't healthy: ${JSON.stringify(health)}`);
-    }
+    await waitForHealth(base);
 
     const adminToken = readFileSync(
       join(env.KLEIO_HOST_HOME, "secure", "admin.token"),
@@ -1399,4 +1402,14 @@ if (invokedPath === import.meta.url) {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });
+}
+
+export async function waitForHealth(base, signal) {
+  for (let tries = 0; tries < 20; tries++) {
+    signal?.throwIfAborted();
+    const health = (await api(base, "GET", "/kleio/health").catch(() => null))?.body;
+    if (health?.ok === true && health.sidecar === "up") return;
+    await sleep(500);
+  }
+  throw new Error("Kleio host or sidecar not ready");
 }

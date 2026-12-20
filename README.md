@@ -215,11 +215,14 @@ You need Node.js 22, pnpm 10 and the [Tauri prerequisites](https://v2.tauri.app/
 git clone https://github.com/fmckie/kleio.git
 cd kleio
 pnpm install
-pnpm --filter @kleio/coder build   # build the sidecar first
-cd gg-app && pnpm tauri dev
+node gg-app/scripts/kleio/cli.mjs dev  # trusted ~/kleio checkout, macOS 14+
 ```
 
-A debug build can use a host on the same Mac: see
+For daily work, use [the isolated Mac workflow](docs/kleio-development.md): `kleio status` to
+check the active session and storage, `kleio dev` to edit, `kleio clean` to review storage,
+and `kleio install` only for explicit local promotion. Use `kleio install --check` to check
+prerequisites without changing the installed app.
+For throwaway first-run testing, see
 [Develop against a local host](packages/kleio-host/README.md#develop-against-a-local-host).
 
 ```bash

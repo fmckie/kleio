@@ -4,6 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.17.1",
   "scripts": {
+    "kleio:setup": "node gg-app/scripts/kleio/setup.mjs",
     "build": "pnpm -r build",
     "check": "pnpm -r check",
     "lint": "eslint \"packages/*/src/**/*.{ts,tsx}\" && pnpm --filter gg-app lint",

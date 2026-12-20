@@ -157,6 +157,7 @@ export async function resolveEnrichedPath(
  * Idempotent and safe to call once at startup. No-op on Windows.
  */
 export async function enrichProcessPath(): Promise<void> {
+  if (process.env.KLEIO_DEV_SESSION === "1") return;
   if (process.platform === "win32") return;
   const before = process.env.PATH ?? "";
   const enriched = await resolveEnrichedPath(before);

@@ -196,8 +196,12 @@ pub(crate) fn emit_daemon_error(app: &tauri::AppHandle, message: &str) {
 /// one group-kill — no orphans on quit.
 pub(crate) fn spawn_daemon(app: tauri::AppHandle, is_respawn: bool) {
     let started_at = std::time::Instant::now();
-    let script = resolve_sidecar(&app);
-    let node = resolve_node(&app);
+    let Some(script) = resolve_sidecar(&app) else {
+        return fail_daemon(&app, "The bundled agent script is missing.".into());
+    };
+    let Some(node) = resolve_node() else {
+        return fail_daemon(&app, "The bundled Node runtime is missing.".into());
+    };
     log::info!("spawning daemon: {} {}", node.display(), script.display());
 
     let mut cmd = Command::new(node);

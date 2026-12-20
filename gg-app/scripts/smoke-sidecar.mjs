@@ -14,8 +14,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
-const srcTauri = join(here, "..", "src-tauri");
+const srcTauri = stageRoot(join(here, "..", "src-tauri"));
 const binDir = join(srcTauri, "binaries");
 const sidecar = join(srcTauri, "sidecar", "app-sidecar.mjs");
 const complianceSkill = join(srcTauri, "sidecar", "skills", "compliance-guard", "SKILL.md");

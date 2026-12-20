@@ -116,7 +116,11 @@ static BOOT: Once = Once::new();
 /// connect screen). Once `Some`, it never changes for the life of the process.
 pub fn remote() -> Option<&'static Remote> {
     BOOT.call_once(|| {
-        if let Some(r) = from_env().or_else(from_paired) {
+        #[cfg(kleio_dev)]
+        let selected = crate::dev_session::device();
+        #[cfg(not(kleio_dev))]
+        let selected = from_env().or_else(from_paired);
+        if let Some(r) = selected {
             let _ = REMOTE.set(r);
         }
     });
@@ -267,7 +271,11 @@ pub struct ActiveRemote {
 #[tauri::command]
 pub fn kleio_remote_status() -> RemoteStatus {
     let home = crate::home_dir();
-    let paired = paired_now(&home);
+    let paired = if crate::dev_session::ACTIVE {
+        None
+    } else {
+        paired_now(&home)
+    };
     #[cfg(target_os = "macos")]
     let setup_recovery = if remote().is_some() || paired.is_some() {
         None
@@ -292,7 +300,11 @@ pub fn kleio_remote_status() -> RemoteStatus {
         #[cfg(target_os = "macos")]
         setup_recovery,
         #[cfg(target_os = "macos")]
-        this_mac_host: host_install::this_mac_host(&crate::home_dir()),
+        this_mac_host: if crate::dev_session::ACTIVE {
+            None
+        } else {
+            host_install::this_mac_host(&crate::home_dir())
+        },
         #[cfg(not(target_os = "macos"))]
         this_mac_host: None,
     }

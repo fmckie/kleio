@@ -48,7 +48,13 @@ function errorOf(body: unknown): unknown {
   return typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
 }
 
-export function KleioGate({ children }: { children: ReactNode }): React.ReactElement {
+export function KleioGate({
+  children,
+  ready,
+}: {
+  children: ReactNode;
+  ready?: ReactNode;
+}): React.ReactElement {
   const { status, refresh } = useKleioRemote();
   const [reach, setReach] = useState<Reach>("checking");
   const [overLink, setOverLink] = useState<OverLink | null>(null);
@@ -135,14 +141,29 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   }, [active, reach, overLink, probe, restart]);
 
   useEffect(() => {
-    if (reach !== "ok" || updateAsked.current || !canHostHere()) return;
+    if (
+      import.meta.env.KLEIO_ISOLATED ||
+      import.meta.env.KLEIO_LOCAL ||
+      reach !== "ok" ||
+      updateAsked.current ||
+      !canHostHere()
+    )
+      return;
     updateAsked.current = true;
     thisMac.update().catch(() => console.warn("kleio: could not update this Mac's host"));
   }, [reach]);
 
   // Once the app is up it stays up; a later drop is handled inside the app.
-  if (!restart && active && reach === "ok") return <>{children}</>;
+  if (!restart && active && reach === "ok")
+    return (
+      <>
+        {children}
+        {ready}
+      </>
+    );
 
+  const checking = status === null || (active && reach === "checking");
+  const choosing = mac && !active && !status?.paired;
   let body: React.ReactElement;
   if (restart) {
     body = (
@@ -150,7 +171,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
         <RestartNotice what={status?.paired ? "New pairing saved." : "You just forgot the host."} />
       </Suspense>
     );
-  } else if (status === null || (active && reach === "checking")) {
+  } else if (checking) {
     body = mac ? (
       <>
         <h1 className="kleio-gate-title">
@@ -193,8 +214,14 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
         Finishing setup on this Mac…
       </p>
     );
-  } else if (!active && !status.paired && canHostHere()) {
-    body = <WhereKleioLives resume={recovery ?? null} onAlreadyHaveHost={() => setPairing(true)} />;
+  } else if (choosing) {
+    body = (
+      <WhereKleioLives
+        ready={ready}
+        resume={recovery ?? null}
+        onAlreadyHaveHost={() => setPairing(true)}
+      />
+    );
   } else if (!active) {
     body = (
       <>
@@ -273,6 +300,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
           <p className="fr-host">{shortHost(active.host)}</p>
         )}
         {body}
+        {!checking && !choosing && !restart && ready}
       </div>
       {confirmPair && (
         <ConfirmModal

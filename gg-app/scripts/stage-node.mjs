@@ -28,8 +28,10 @@ import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
-const srcTauri = join(here, "..", "src-tauri");
+const srcTauri = stageRoot(join(here, "..", "src-tauri"));
 const binDir = join(srcTauri, "binaries");
 
 // Stay on 22.x: native addons are built for its ABI (127). 22.23.5 keeps that

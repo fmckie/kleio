@@ -37,6 +37,9 @@ impl Secret {
 
 #[cfg(target_os = "macos")]
 pub fn put(host: &str, which: Secret, value: &str) -> Result<(), String> {
+    if crate::dev_session::ACTIVE {
+        return Err("Keychain disabled in Kleio Dev".into());
+    }
     security_framework::passwords::set_generic_password(
         SERVICE,
         &which.account(host),
@@ -166,6 +169,9 @@ mod this_device {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub fn get(host: &str, which: Secret) -> Result<Option<String>, String> {
+    if crate::dev_session::ACTIVE {
+        return Err("Keychain disabled in Kleio Dev".into());
+    }
     match security_framework::passwords::get_generic_password(SERVICE, &which.account(host)) {
         Ok(bytes) => String::from_utf8(bytes)
             .map(Some)
@@ -178,6 +184,9 @@ pub fn get(host: &str, which: Secret) -> Result<Option<String>, String> {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub fn delete(host: &str, which: Secret) -> Result<(), String> {
+    if crate::dev_session::ACTIVE {
+        return Err("Keychain disabled in Kleio Dev".into());
+    }
     match security_framework::passwords::delete_generic_password(SERVICE, &which.account(host)) {
         Ok(()) => Ok(()),
         Err(e) if e.code() == -25300 => Ok(()),

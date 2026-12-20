@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const isolated = process.env.KLEIO_DEV_SESSION === "1";
 const host = process.env.TAURI_DEV_HOST;
 
 // Split big libraries so no chunk exceeds Vite's 500 kB advisory. Groups keep
@@ -28,6 +29,11 @@ const VENDOR_CHUNKS = [
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [react()],
+  envDir: isolated || process.env.KLEIO_LOCAL_BUILD ? false : undefined,
+  define: {
+    "import.meta.env.KLEIO_ISOLATED": JSON.stringify(isolated),
+    "import.meta.env.KLEIO_LOCAL": JSON.stringify(Boolean(process.env.KLEIO_LOCAL_BUILD)),
+  },
   // Scan only the app's own entry for dependencies. Without this Vite also scans every .html under gg-app, including
   // the bundled Motion previews in src-tauri/sidecar (they import three from a CDN map), the scan fails, deps are found
   // late, and the dev page reloads mid-load with "504 Outdated Optimize Dep".
@@ -47,16 +53,18 @@ export default defineConfig(async () => ({
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
-    port: 1420,
+    port: isolated ? 21420 : 1420,
     strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
+    host: isolated ? "127.0.0.1" : host || false,
+    hmr: isolated
+      ? { host: "127.0.0.1", clientPort: 21420 }
+      : host
+        ? {
+            protocol: "ws",
+            host,
+            port: 1421,
+          }
+        : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],

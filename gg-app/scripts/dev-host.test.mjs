@@ -30,6 +30,7 @@ import {
 import {
   appEnv,
   appEnvProblems,
+  devEnvironment,
   fingerprint,
   fingerprintChanges,
   freePorts,
@@ -580,4 +581,28 @@ describe("the app's Keychain items", () => {
     }
     expect(LOOPBACK_ACCOUNTS).toEqual(["control-credential:127.0.0.1", "device-token:127.0.0.1"]);
   });
+});
+
+it("constructs fresh dev homes without importing login, Git, dotenv or provider configuration", () => {
+  const root = temp("dev-env-");
+  const { app, host } = devEnvironment(
+    root,
+    { api: 51001, preview: 51002, link: 51003 },
+    join(root, "sidecar.js"),
+  );
+  expect(app.HOME).not.toBe(host.HOME);
+  for (const env of [app, host]) {
+    expect(env.CFFIXED_USER_HOME).toBe(env.HOME);
+    expect(env.XDG_CONFIG_HOME.startsWith(root)).toBe(true);
+    for (const key of [
+      "NODE_OPTIONS",
+      "GIT_DIR",
+      "SSH_AUTH_SOCK",
+      "KLEIO_DEVICE_TOKEN",
+      "OPENAI_API_KEY",
+      "KLEIO_HOST_URL",
+      "CARGO_TARGET_DIR",
+    ])
+      expect(env[key]).toBeUndefined();
+  }
 });

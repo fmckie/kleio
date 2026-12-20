@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -168,4 +168,21 @@ describe("the Mac app's resources", () => {
     expect(read("tauri.macos.conf.json").bundle.resources).toEqual([...base, "host/"]);
     expect(base).not.toContain("host/");
   });
+});
+
+it("stages a local host separately without sharing an updater or distribution bundle", async () => {
+  const fixture = built();
+  const { appConfig } = await import("./kleio/install.mjs");
+  const { stageRoot } = await import("./kleio/stage.mjs");
+  const payload = dirname(fixture.outDir);
+  expect(stageRoot(srcTauri, {})).toBe(srcTauri);
+  expect(() => stageRoot(srcTauri, { KLEIO_LOCAL_STAGE: payload })).toThrow();
+  const { bundle } = appConfig(payload);
+  expect(bundle.targets).toEqual(["app"]);
+  expect(isAbsolute(bundle.externalBin[0])).toBe(false);
+  expect(resolve(srcTauri, bundle.externalBin[0])).toBe(join(payload, "binaries/ggnode"));
+  expect(bundle.createUpdaterArtifacts).toBe(false);
+  expect(bundle.resources[fixture.outDir]).toBe("host/");
+  stageHost({ ...fixture, version: VERSION });
+  expect(readFileSync(join(fixture.outDir, "dist/bin/kleio-capture"), "utf8")).toBe("capture\n");
 });

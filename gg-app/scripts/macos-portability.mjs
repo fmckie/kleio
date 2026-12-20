@@ -1,0 +1,101 @@
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { isMachO } from "./macos-release-checks.mjs";
+
+const workspace = fileURLToPath(new URL("../../", import.meta.url));
+
+function buildRoots(env) {
+  const home = homedir();
+  const roots = [home, workspace, env.CARGO_HOME, env.RUSTUP_HOME, env.CARGO_TARGET_DIR];
+  const paths = new Set();
+  for (const root of roots.filter(Boolean)) {
+    const path = resolve(workspace, root);
+    paths.add(path);
+    if (existsSync(path)) paths.add(realpathSync(path));
+  }
+  return [...paths].filter((path) => path !== sep).sort((a, b) => a.length - b.length);
+}
+
+// Cargo's encoded form keeps a path with spaces in one rustc argument.
+export function portableRustEnv(env = process.env) {
+  const flags =
+    env.CARGO_ENCODED_RUSTFLAGS || env.RUSTFLAGS?.split(/\s+/).filter(Boolean).join("\x1f");
+  const remap = buildRoots(env).map((path) => `--remap-path-prefix=${path}=/kleio-build`);
+  // The Mach-O debug map also records absolute object paths from native dependencies.
+  const args = [flags, ...remap, "-Clink-arg=-Wl,-S"];
+  return { ...env, CARGO_ENCODED_RUSTFLAGS: args.filter(Boolean).join("\x1f") };
+}
+
+export function checkBuildPaths(root, env = process.env) {
+  const prefixes = buildRoots(env).map((path) => Buffer.from(path + sep));
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    const bytes = readFileSync(path);
+    if (prefixes.some((prefix) => bytes.includes(prefix))) {
+      throw new Error(`Local build path in ${relative(root, path)}`);
+    }
+  }
+}
+
+// pnpm's shims point into its virtual store, not the flattened payload.
+export function relocateMacShim(sidecar, shim) {
+  const source = readFileSync(shim, "utf8");
+  if (!source.startsWith("#!/bin/sh\nbasedir=$(dirname ")) {
+    if (source.startsWith("#!") && /NODE_PATH=|\.pnpm\//.test(source)) {
+      throw new Error(`Unsupported package launcher: ${basename(shim)}`);
+    }
+    return;
+  }
+  const dir = dirname(shim);
+  const target = source.match(/"\$basedir\/(\.\.\/[^"\n]+)"\s+"\$@"/)?.[1];
+  const modules = join(sidecar, "node_modules");
+  const pkg = target?.includes("/node_modules/")
+    ? resolve(modules, target.split("/node_modules/").at(-1))
+    : resolve(dir, target ?? "");
+  const name = relative(modules, pkg);
+  if (
+    !target ||
+    !/^[\w@./+-]+$/.test(name) ||
+    name.startsWith("../") ||
+    !existsSync(pkg) ||
+    !realpathSync(pkg).startsWith(realpathSync(modules) + sep)
+  ) {
+    throw new Error(`Unresolved pnpm launcher: ${basename(shim)}`);
+  }
+  const bytes = readFileSync(pkg);
+  const native = isMachO(bytes);
+  if (
+    native
+      ? !(statSync(pkg).mode & 0o111)
+      : !bytes.toString("utf8", 0, 32).startsWith("#!/usr/bin/env node\n")
+  ) {
+    throw new Error(`Unsupported pnpm target: ${name}`);
+  }
+  // The same sidecar runs from Contents/Resources and the installed host-code tree.
+  const runtime = native
+    ? ""
+    : `case "$sidecar" in
+  */Contents/Resources/sidecar) node="$sidecar/../../MacOS/ggnode" ;;
+  *) node="$sidecar/../bin/ggnode" ;;
+esac
+`;
+  writeFileSync(
+    shim,
+    `#!/bin/sh
+set -eu
+sidecar=$(CDPATH= cd -P "$(dirname "$0")/${relative(dir, sidecar)}" && pwd)
+${runtime}exec ${native ? "" : '"$node" '}"$sidecar/node_modules/${name}" "$@"
+`,
+  );
+}

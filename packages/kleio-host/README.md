@@ -260,6 +260,10 @@ what it always did.
 
 ## Develop against a local host
 
+For daily Mac work use [kleio dev](../../docs/kleio-development.md#daily-work-kleio-dev).
+It runs a private host and sidecar without launchd, a production pairing or a deployment. Do not
+reuse a real home or credentials. The manual harness below is for throwaway first-run testing.
+
 `gg-app/scripts/dev-host.mjs` runs the real host and sidecar from this checkout on the laptop, in a
 throwaway sandbox, for the desktop app to talk to. It never goes near the mini.
 

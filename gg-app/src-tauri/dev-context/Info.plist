@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>com.kleio.app.dev</string>
+  <key>CFBundleName</key><string>Kleio Dev</string>
+  <key>NSMicrophoneUsageDescription</key><string>Kleio Dev uses the microphone for dictation.</string>
+  <key>NSCameraUsageDescription</key><string>Kleio Dev uses the camera for local testing.</string>
+</dict></plist>

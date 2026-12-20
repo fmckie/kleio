@@ -294,7 +294,7 @@ async function main(): Promise<void> {
 
   // Daily malicious-package feed (OSV MAL-, npm + PyPI): deferred, background,
   // fail-silent; at most one sync a day (core/threat-feed.ts).
-  startThreatFeedSync();
+  if (process.env.KLEIO_DEV_SESSION !== "1") startThreatFeedSync();
 
   const auth = new AuthStorage(paths.authFile);
   await auth.load();
@@ -494,6 +494,13 @@ async function main(): Promise<void> {
 
     if (req.headers["x-gg-token"] !== authToken) {
       daemonJson(res, 401, { error: "unauthorized" });
+      return;
+    }
+
+    if (process.env.KLEIO_DEV_SESSION === "1" && method === "GET" && url === "/__kleio_dev_busy") {
+      daemonJson(res, 200, {
+        busy: signIns.size > 0 || [...sessions.values()].some((ctx) => ctx.isBusy()),
+      });
       return;
     }
 

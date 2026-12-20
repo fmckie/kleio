@@ -9,6 +9,13 @@ not authorize signing, downloads of system runtimes, publication, or deployment.
 Kleio's own Mac releases are built on one Mac with `publish:update`, described in
 [Kleio releases from this Mac](#kleio-releases-from-this-mac-publishupdate).
 
+## Local promotion is separate
+
+Use [kleio install](../docs/kleio-development.md#local-promotion-and-recovery) only for an
+explicit local app swap. It uses separate staging and Cargo targets, no updater artifacts or
+publication, and two verified rollback slots. `publish:update --dry-run` is **not** a substitute.
+`kleio dev` bypasses packaged resources entirely; staging instructions below describe distribution.
+
 ## The bundling model
 
 A packaged gg-app must launch from Finder / Explorer / a file manager with **no

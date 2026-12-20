@@ -1474,6 +1474,9 @@ async fn this_mac_keep_awake(home: &Path) -> Option<String> {
 /// a run is going on there. Nothing when the app never installed one.
 #[tauri::command]
 pub async fn kleio_host_update(app: AppHandle) -> Result<HostUpdate, String> {
+    if option_env!("KLEIO_LOCAL_BUILD").is_some() || crate::dev_session::ACTIVE {
+        return Ok(HostUpdate::NotInstalled);
+    }
     let home = crate::home_dir();
     let current = read_current(&host_code_root(&home));
     if current.is_none() {
