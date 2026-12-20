@@ -9,7 +9,8 @@
 // words for most cases, this device being offline here, and a ticket that
 // isn't one in readTicket. LinkPairing.test.tsx checks no two are the same.
 
-import { QrCodeIcon, XIcon } from "@phosphor-icons/react";
+import { Modal } from "../Modal";
+import { QrCodeIcon, ShieldCheckIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isPhone } from "../platform";
@@ -129,12 +130,16 @@ export function takesPairingText(link: LinkStatus): boolean {
  */
 export function TicketPaste({
   primary = false,
+  actions,
+  onBack,
   busy,
   onTicket,
 }: {
   busy: boolean;
   onTicket: (text: string) => void;
   primary?: boolean;
+  actions?: React.ReactNode;
+  onBack?: () => void;
 }): React.ReactElement {
   const [text, setText] = useState("");
   // On the iPhone, only a debug build has it.
@@ -160,23 +165,30 @@ export function TicketPaste({
         spellCheck={false}
         disabled={busy}
       />
-      <div className="modal-row">
-        <span className="modal-hint kleio-inline-hint">
-          {primary ? (
-            "Approve only if the device codes match."
-          ) : phone ? (
-            <>
-              The pairing text <code>kleio-host pair</code> prints, in place of scanning its QR
-              code.
-            </>
-          ) : (
-            <>
-              Copy it from Pair a device, in Settings → Connection on your admin device, or from
-              what <code>kleio-host pair</code> prints on your host. It pairs over Kleio&apos;s
-              link, with no Tailscale needed.
-            </>
-          )}
-        </span>
+      {actions}
+      <div className={onBack ? "modal-actions" : "modal-row"}>
+        {onBack ? (
+          <button type="button" className="btn" disabled={busy} onClick={onBack}>
+            Back
+          </button>
+        ) : (
+          <span className="modal-hint kleio-inline-hint">
+            {primary ? (
+              "Approve only if the device codes match."
+            ) : phone ? (
+              <>
+                The pairing text <code>kleio-host pair</code> prints, in place of scanning its QR
+                code.
+              </>
+            ) : (
+              <>
+                Copy it from Pair a device, in Settings → Connection on your admin device, or from
+                what <code>kleio-host pair</code> prints on your host. It pairs over Kleio&apos;s
+                link, with no Tailscale needed.
+              </>
+            )}
+          </span>
+        )}
         <button
           type="button"
           className={primary ? "btn btn-primary" : "btn btn-sm"}
@@ -206,7 +218,9 @@ export function LinkConfirm({
   onLabel,
   onBack,
   onPaired,
+  onDismiss,
 }: {
+  onDismiss?: () => void;
   ticket: string;
   check: TicketCheck;
   label: string;
@@ -271,7 +285,7 @@ export function LinkConfirm({
       // Still waiting: say why it couldn't stop.
       cancelled.current = false;
       setCancelling(false);
-      setError(explainError(e));
+      setError(onDismiss ? "Couldn’t cancel the request. Try again." : explainError(e));
     });
   };
   const spoken = !busy
@@ -280,45 +294,86 @@ export function LinkConfirm({
       ? pairStageText(stage, device)
       : `${pairStageText(stage, device)} Device code ${waitingCode}.`;
 
-  return (
+  if (onDismiss && !busy && error) {
+    return (
+      <Modal
+        key="pairing-problem"
+        className="fr-sheet"
+        title={
+          <>
+            <WarningIcon aria-hidden="true" />
+            Request a new code
+          </>
+        }
+        onClose={onBack}
+      >
+        <p role="alert">{pairingProblem(error)}</p>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onDismiss}>
+            Back
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-modal-initial-focus
+            onClick={onBack}
+          >
+            Try again
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  const confirming = !onDismiss || waitingCode === null;
+  const form = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (onDismiss && busy) return;
         void pair();
       }}
     >
-      <p className="modal-hint">
-        Pair over the Kleio link with this host? Check the pair code matches the one shown with the
-        QR code or pairing text.
-      </p>
-      <dl className="kleio-facts">
-        <dt>Host</dt>
-        <dd>{check.name}</dd>
-        <dt>Host key</dt>
-        <dd>
-          <code>{check.keyPrefix}…</code>
-        </dd>
-        <dt>Relay</dt>
-        <dd>
-          <code>{check.relayHost}</code>
-        </dd>
-        <dt>Pair code</dt>
-        <dd>
-          <code className="kleio-code">{check.code}</code>
-        </dd>
-      </dl>
-      <label className="modal-label" htmlFor="kleio-link-label">
-        This device&apos;s name
-      </label>
-      <input
-        id="kleio-link-label"
-        className="modal-input"
-        placeholder={isPhone() ? "iPhone" : "Laptop"}
-        value={label}
-        onChange={(e) => onLabel(e.target.value)}
-        maxLength={64}
-        disabled={busy}
-      />
+      {confirming && (
+        <>
+          <p className="modal-hint">
+            Pair over the Kleio link with this host? Check the pair code matches the one shown with
+            the QR code or pairing text.
+          </p>
+          <dl className="kleio-facts">
+            <dt>Host</dt>
+            <dd>{check.name}</dd>
+            <dt>Host key</dt>
+            <dd>
+              <code>{check.keyPrefix}…</code>
+            </dd>
+            <dt>Relay</dt>
+            <dd>
+              <code>{check.relayHost}</code>
+            </dd>
+            <dt>Pair code</dt>
+            <dd>
+              <code className="kleio-code">{check.code}</code>
+            </dd>
+          </dl>
+          <label className="modal-label" htmlFor="kleio-link-label">
+            This device&apos;s name
+          </label>
+          <input
+            id="kleio-link-label"
+            className="modal-input"
+            placeholder={isPhone() ? "iPhone" : "Laptop"}
+            value={label}
+            onChange={(e) => onLabel(e.target.value)}
+            maxLength={64}
+            disabled={busy}
+          />
+          {onDismiss && (
+            <p className="fr-caption">
+              If the codes don’t match, go back. Don’t request a connection.
+            </p>
+          )}
+        </>
+      )}
       {waitingCode !== null && (
         <div className="kleio-pair-wait">
           <p>{pairStageText(stage, device)}</p>
@@ -355,11 +410,51 @@ export function LinkConfirm({
               Back
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? pairStageText(stage, device) : "Pair"}
+              {busy ? pairStageText(stage, device) : onDismiss ? "Request connection" : "Pair"}
             </button>
           </>
         )}
       </div>
     </form>
   );
+  if (!onDismiss) return form;
+  return (
+    <Modal
+      className="fr-sheet"
+      title={
+        <>
+          <ShieldCheckIcon aria-hidden="true" />
+          {confirming ? "Check the other Mac" : `Approve on ${check.name}`}
+        </>
+      }
+      onClose={() => {
+        if (!busy) onDismiss();
+        else if (waitingCode !== null && !cancelling) cancel();
+      }}
+    >
+      {form}
+    </Modal>
+  );
+}
+
+// Pairing failures cross the native boundary as text, which may contain pasted input.
+export function pairingProblem(message: string, manual = false): string {
+  const fresh = manual
+    ? "Get a new pair code on the host."
+    : "Copy new pairing text from the other Mac.";
+  if (/didn't allow|denied|declined/i.test(message))
+    return `The other Mac declined this request. ${fresh}`;
+  if (/nobody allowed|expired|timed? out/i.test(message))
+    return `The pairing request expired. ${fresh}`;
+  if (/already used|already waiting|newer QR|another device|isn't waiting/i.test(message))
+    return `This code is no longer available. ${fresh}`;
+  if (/out of date|update Kleio|test build/i.test(message))
+    return `Update Kleio on the other Mac. ${fresh}`;
+  if (/invalid|not recognised|doesn't match|wrong|isn't a Kleio/i.test(message))
+    return `The code wasn’t recognised. ${fresh}`;
+  if (/offline|reach|relay|network|connect/i.test(message))
+    return "Check that both Macs are online and the host is awake. Then try again.";
+  return manual
+    ? "Couldn’t pair. Check the host address and pair code, then try again."
+    : `Couldn’t pair with the other Mac. ${fresh}`;
 }

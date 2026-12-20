@@ -252,9 +252,7 @@ describe("KleioGate on a Mac", () => {
     expect(screen.getByText(/No other device needed/)).toBeDefined();
     expect(screen.queryByText("Connect to your host")).toBeNull();
     expect(screen.queryByText("the app")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Already use Kleio on another Mac? Connect to it" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Connect to another Mac" }));
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
     expect(updates()).toBe(0);
   });

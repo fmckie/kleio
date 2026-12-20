@@ -406,6 +406,63 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     expect((screen.getByLabelText("Pair code") as HTMLInputElement).value).toBe("");
   });
 
+  it.each([
+    ["This QR code has expired", "expired"],
+    ["Your host didn't allow this device", "declined"],
+    ["Invalid code", "recognised"],
+  ])("first-run pairing discards stale tickets: %s", async (reason, detail) => {
+    routes({
+      kleio_remote_status: () => ({ active: null, paired: null }),
+      kleio_link_status: () => NO_LINK,
+      kleio_link_check_ticket: () => CHECKED,
+      kleio_link_pair: () => {
+        throw new Error(`${reason}: ${TICKET}`);
+      },
+    });
+    render(<RemoteHostModal firstRun onClose={vi.fn()} />);
+    await screen.findByLabelText(/Paste pairing text/);
+    paste(TICKET);
+    fireEvent.click(await screen.findByRole("button", { name: "Request connection" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(detail);
+    expect(document.body.textContent).not.toContain(TICKET);
+    expect(screen.queryByText(CHECKED.code)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      ((await screen.findByLabelText(/Paste pairing text/)) as HTMLTextAreaElement).value,
+    ).toBe("");
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_link_pair")).toHaveLength(1);
+  });
+
+  it("first-run Escape cancels device approval without submitting the ticket twice", async () => {
+    let rejectPair!: (reason: string) => void;
+    routes({
+      kleio_remote_status: () => ({ active: null, paired: null }),
+      kleio_link_status: () => NO_LINK,
+      kleio_link_check_ticket: () => CHECKED,
+      kleio_link_pair: (args) => {
+        (args?.onStage as Channel<unknown>).onmessage({ waiting: { deviceCode: "582 319" } });
+        return new Promise((_, reject) => {
+          rejectPair = reject;
+        });
+      },
+      kleio_link_pair_cancel: () => rejectPair("Pairing was cancelled."),
+    });
+    const close = vi.fn();
+    render(<RemoteHostModal firstRun onClose={close} />);
+    await screen.findByLabelText(/Paste pairing text/);
+    paste(TICKET);
+    await screen.findByText(CHECKED.code);
+    expect(invokeMock).not.toHaveBeenCalledWith("kleio_link_pair", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Request connection" }));
+    await screen.findByText("582 319");
+    expect(screen.queryByText(CHECKED.code)).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await screen.findByLabelText(/Paste pairing text/);
+    expect(invokeMock).toHaveBeenCalledWith("kleio_link_pair_cancel");
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_link_pair")).toHaveLength(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it("a pasted link ticket shows the host to confirm, then pairs over the link", async () => {
     let paired = false;
     routes({

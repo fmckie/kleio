@@ -23,6 +23,8 @@ import { isPhone } from "../platform";
 import { isKleioDown, type LinkHealth } from "./connectionDiagnosis";
 import { activeLink, linkRetryMs, linkVerdict, rememberReached } from "./hostReach";
 import type { LinkStatus } from "./kleioLink";
+import { FirstRunBackdrop } from "./FirstRun";
+import { shortHost } from "./host-name";
 import { KleioMark } from "./KleioMark";
 import { RemoteHostModal } from "./LazyRemoteHostModal";
 import { WhereKleioLives } from "./LazyWhereKleioLives";
@@ -59,6 +61,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   const updateAsked = useRef(false);
   const active = status?.active ?? null;
   const host = active?.host ?? null;
+  const mac = canHostHere();
   const device = isPhone() ? "iPhone" : pairsElsewhere() ? "computer" : "Mac";
   // Windows and Linux, never paired: pairing is the only way on, so it opens at once.
   const recovery = canHostHere() && !active && !status?.paired ? status?.setupRecovery : null;
@@ -69,6 +72,10 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   }, [recovery, refresh, status]);
   const neverPaired = status !== null && !active && !status.paired && !recovery;
   const pairing = pairingAsked ?? (neverPaired && pairsElsewhere());
+  const opener = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!pairing && !confirmPair) opener.current?.focus();
+  }, [pairing, confirmPair]);
   // Closing recovery can leave the old host active until the next launch.
   const restart =
     pairingAsked === false && active && pairingChanged(active, status?.paired ?? null);
@@ -144,7 +151,21 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
       </Suspense>
     );
   } else if (status === null || (active && reach === "checking")) {
-    body = (
+    body = mac ? (
+      <>
+        <h1 className="kleio-gate-title">
+          {active ? `Reconnecting to ${shortHost(active.host)}` : "Checking this Mac"}
+        </h1>
+        <p className="kleio-gate-text">
+          {active
+            ? "Kleio is checking the saved connection."
+            : "Kleio is looking for an existing connection."}
+        </p>
+        <p className="fr-busy" role="status">
+          Connecting…
+        </p>
+      </>
+    ) : (
       <p className="kleio-gate-text" role="status">
         Connecting…
       </p>
@@ -152,6 +173,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   } else if (recovery === "unreadable") {
     body = (
       <>
+        <h1 className="kleio-gate-title">Saved connection unavailable</h1>
         <p className="kleio-gate-text" role="alert">
           Couldn't check saved connections. Try again or reopen Kleio.
         </p>
@@ -230,10 +252,26 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
   }
 
   return (
-    <div className="kleio-gate">
+    <div className={mac ? "kleio-gate fr-root" : "kleio-gate"}>
+      {mac && <FirstRunBackdrop paused={pairing || confirmPair} />}
       <div className="kleio-gate-drag" data-tauri-drag-region />
-      <div className="kleio-gate-card" role="main" inert={pairing || confirmPair}>
+      <div
+        className="kleio-gate-card"
+        role="main"
+        inert={pairing || confirmPair}
+        onClickCapture={
+          mac
+            ? (event) => {
+                if (event.target instanceof Element)
+                  opener.current = event.target.closest("button");
+              }
+            : undefined
+        }
+      >
         <KleioMark small />
+        {mac && active && reach === "down" && !restart && (
+          <p className="fr-host">{shortHost(active.host)}</p>
+        )}
         {body}
       </div>
       {confirmPair && (
@@ -250,6 +288,7 @@ export function KleioGate({ children }: { children: ReactNode }): React.ReactEle
       )}
       {pairing && (
         <RemoteHostModal
+          firstRun={mac}
           recovery={
             active && reach === "down"
               ? overLink?.link.refusal

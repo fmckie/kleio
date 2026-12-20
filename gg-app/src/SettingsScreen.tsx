@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   GearSixIcon,
+  HouseIcon,
   InfoIcon,
   KeyIcon,
   ListChecksIcon,
@@ -173,7 +174,7 @@ export function SettingsScreen({
 
   if (firstChat)
     return (
-      <main className="fc-launch first-chat">
+      <main className="fc-launch first-chat fr-root">
         <div className="kleio-gate-drag" data-tauri-drag-region />
         <div className="fc-choice">
           <FirstChatLaunch onStartChat={startChat} opening={chatNotice === pending} />
@@ -196,7 +197,7 @@ export function SettingsScreen({
               onClose();
             }}
           >
-            Go to Home
+            <HouseIcon size={15} aria-hidden="true" /> Go to Home
           </button>
         </div>
       </main>

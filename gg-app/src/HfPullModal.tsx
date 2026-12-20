@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { DownloadSimpleIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { theme } from "./theme";
 import { Modal } from "./Modal";
 import { providerLogo } from "./provider-logos";
@@ -21,11 +22,23 @@ import { OllamaNotice } from "./OllamaNotice";
 import { ollamaRunning, ollamaState } from "./ollama-state";
 
 interface Props {
+  firstRun?: boolean;
   onClose: () => void;
   onStartChat?: (id: string) => void;
   initialPull?: HfPullState;
   /** The host Ollama runs on, as people know it ("this Mac", "mac-mini"). */
   hostLabel?: string;
+}
+
+function downloadProblem(error = "") {
+  if (/cancel/i.test(error)) return "Download cancelled.";
+  if (/upgrade Ollama|version|manifest bug/i.test(error))
+    return "Update Ollama on the host before trying again.";
+  if (/space|storage|disk/i.test(error))
+    return "Check available space on the host before downloading again.";
+  if (/changed|size|file/i.test(error))
+    return "Check the latest file and download size before trying again.";
+  return "The download stopped. Check the connection and make sure Ollama is running before trying again.";
 }
 
 function formatSize(bytes: number): string {
@@ -113,6 +126,7 @@ function formatCount(n: number): string {
  * reopening (or any later open) reattaches to the running pull.
  */
 export function HfPullModal({
+  firstRun = false,
   onClose,
   hostLabel = "your host",
   initialPull,
@@ -135,6 +149,8 @@ export function HfPullModal({
     onStartChat(id);
   });
   const [starting, setStarting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
   // What Ollama is doing on the host. A download goes into Ollama, so with
   // Ollama missing or stopped there is nothing to search for yet. `null` until
   // the host has answered once.
@@ -294,7 +310,11 @@ export function HfPullModal({
           ?.models.find((m) => m.rawId.toLowerCase().replace(/:latest$/, "") === id);
         if (!model?.supportsTools) {
           setVerifyError(
-            "Downloaded, but Ollama hasn’t confirmed tool support. Check Local models or choose another model.",
+            !firstRun
+              ? "Downloaded, but Ollama hasn’t confirmed tool support. Check Local models or choose another model."
+              : model?.supportsTools === false
+                ? "The model downloaded, but Ollama reports it doesn’t support Kleio’s tools."
+                : "The model downloaded, but Ollama hasn’t confirmed it can use Kleio’s tools.",
           );
           return;
         }
@@ -302,28 +322,68 @@ export function HfPullModal({
         startIfRequested(completed, model.id);
       })
       .catch(() => {
-        if (live) setVerifyError("Couldn't verify the download. Check Local models again.");
+        if (!live) return;
+        setVerifyError(
+          firstRun
+            ? "The model downloaded, but Kleio couldn’t check tool support with Ollama."
+            : "Couldn't verify the download. Check Local models again.",
+        );
       });
     return () => {
       live = false;
     };
-  }, [completed]);
+  }, [completed, firstRun]);
 
   function searchAgain(): void {
     startRequested.current = undefined;
     setVerified(null);
     setVerifyError("");
     setSelected(null);
+    setCancelFailed(false);
     setPull(null);
     setQuery("");
     setResults(null);
   }
 
+  const firstRunRecovery = firstRun && (failed || (done && !!verifyError));
+  const reviewing = firstRun && !pull && !needsOllama && !!selected;
+  const reviewBack = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (reviewing) reviewBack.current?.focus();
+  }, [reviewing]);
+  const title = pull
+    ? failed
+      ? "Download interrupted"
+      : done
+        ? verified
+          ? "Model available"
+          : verifyError
+            ? "Tool support not confirmed"
+            : "Checking the downloaded model"
+        : "Downloading model"
+    : reviewing
+      ? `Download ${selected.id}?`
+      : "Find a model";
   return (
     <Modal
-      title={installing ? "Downloading model" : "Add a Hugging Face model"}
+      title={
+        firstRun ? (
+          <>
+            {pull || reviewing ? (
+              <DownloadSimpleIcon aria-hidden="true" />
+            ) : (
+              <MagnifyingGlassIcon aria-hidden="true" />
+            )}
+            {title}
+          </>
+        ) : installing ? (
+          "Downloading model"
+        ) : (
+          "Add a Hugging Face model"
+        )
+      }
       onClose={onClose}
-      className="hf-modal"
+      className={firstRun ? "hf-modal fr-sheet" : "hf-modal"}
     >
       {!pull && ollama === null && <ListSkeleton rows={2} />}
 
@@ -336,83 +396,129 @@ export function HfPullModal({
 
       {!pull && ollama !== null && !needsOllama && (
         <>
-          <div className="modal-label" style={{ color: theme.textMuted }}>
-            Chat models with tools. Select one to review before downloading.
-          </div>
-          <input
-            className="modal-input"
-            style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
-            value={query}
-            placeholder="qwen3 coder, smollm2, llama…"
-            autoFocus
-            role="combobox"
-            aria-expanded={!selected && results !== null && results.length > 0}
-            aria-controls="hf-search-results"
-            aria-activedescendant={
-              !selected && results && results.length > 0 ? `hf-result-${highlight}` : undefined
-            }
-            aria-autocomplete="list"
-            aria-label="Search Hugging Face models"
-            disabled={starting}
-            onChange={(e) => {
-              setSelected(null);
-              setResults(null);
-              setSearchError(null);
-              setQuery(e.target.value);
-            }}
-            onKeyDown={selected ? undefined : onKeyDown}
-          />
-
+          {!reviewing && (
+            <>
+              {firstRun && (
+                <p>
+                  Search Hugging Face for chat models with tools that work with Ollama on{" "}
+                  {hostLabel}.
+                </p>
+              )}
+              <div className="modal-label" style={{ color: theme.textMuted }}>
+                {firstRun
+                  ? "Search models"
+                  : "Chat models with tools. Select one to review before downloading."}
+              </div>
+              <input
+                className="modal-input"
+                style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
+                value={query}
+                placeholder="qwen3 coder, smollm2, llama…"
+                autoFocus
+                role="combobox"
+                aria-expanded={!selected && results !== null && results.length > 0}
+                aria-controls="hf-search-results"
+                aria-activedescendant={
+                  !selected && results && results.length > 0 ? `hf-result-${highlight}` : undefined
+                }
+                aria-autocomplete="list"
+                aria-label="Search Hugging Face models"
+                disabled={starting}
+                onChange={(e) => {
+                  setSelected(null);
+                  setResults(null);
+                  setSearchError(null);
+                  setQuery(e.target.value);
+                }}
+                onKeyDown={selected ? undefined : onKeyDown}
+              />
+            </>
+          )}
           {searching && <ListSkeleton rows={3} />}
 
           {!searching && searchError && (
             <div className="login-status" style={{ color: theme.error }} role="alert">
-              {searchError}
+              {firstRun
+                ? selected
+                  ? downloadProblem(searchError)
+                  : "Couldn’t search Hugging Face. Check the connection and try again."
+                : searchError}
             </div>
           )}
 
           {!searching && results && results.length === 0 && !searchError && (
-            <div className="hf-empty" style={{ color: theme.textDim }}>
+            <div
+              className="hf-empty"
+              role={firstRun ? "status" : undefined}
+              style={{ color: theme.textDim }}
+            >
               No chat models with tools matched. Try a shorter search.
             </div>
           )}
 
           {selected && (
             <div className="fc-selection">
-              <strong>{selected.id}</strong>
+              {firstRun ? (
+                <p>Check the publisher and how much space the model needs.</p>
+              ) : (
+                <strong>{selected.id}</strong>
+              )}
               {selected.sizeBytes && selected.tag !== undefined ? (
-                <details>
-                  <summary>Model details</summary>
-                  <dl>
-                    <dt>Publisher</dt>
-                    <dd>{selected.id.split("/")[0]}</dd>
-                    <dt>File format</dt>
-                    <dd>GGUF {selected.tag}</dd>
-                    <dt>Runs with</dt>
-                    <dd>Ollama on {hostLabel}</dd>
-                    <dt>Transfer time</dt>
-                    <dd>
-                      About {Math.max(1, Math.round(selected.sizeBytes / 375000000))} min at 50 Mbps
-                    </dd>
-                    <dt>Best for</dt>
-                    <dd>
-                      {selected.sizeBytes < 1e9
-                        ? "Short chats and simple drafts"
-                        : "Chat and tool use"}
-                    </dd>
-                    <dt>Limitations</dt>
-                    <dd>
-                      {selected.sizeBytes < 1e9
-                        ? "May struggle with long tasks"
-                        : "Speed depends on available memory"}
-                    </dd>
-                    <dt>On the Hub</dt>
-                    <dd>
-                      {formatCount(selected.downloads)} downloads, {formatCount(selected.likes)}{" "}
-                      likes
-                    </dd>
-                  </dl>
-                </details>
+                <>
+                  {firstRun && (
+                    <>
+                      <dl>
+                        <dt>Publisher</dt>
+                        <dd>{selected.id.split("/")[0]}</dd>
+                        <dt>Source</dt>
+                        <dd>Hugging Face via Ollama</dd>
+                        <dt>Download</dt>
+                        <dd>
+                          {formatSize(selected.sizeBytes)} · GGUF {selected.tag}
+                        </dd>
+                        <dt>Runs on</dt>
+                        <dd>{hostLabel}</dd>
+                      </dl>
+                      <p className="fr-caption">
+                        Kleio checks tool support after download. Running a model uses memory. Tools
+                        and connected apps can still send data out.
+                      </p>
+                    </>
+                  )}
+                  <details>
+                    <summary>Model details</summary>
+                    <dl>
+                      <dt>Publisher</dt>
+                      <dd>{selected.id.split("/")[0]}</dd>
+                      <dt>File format</dt>
+                      <dd>GGUF {selected.tag}</dd>
+                      <dt>Runs with</dt>
+                      <dd>Ollama on {hostLabel}</dd>
+                      <dt>Transfer time</dt>
+                      <dd>
+                        About {Math.max(1, Math.round(selected.sizeBytes / 375000000))} min at 50
+                        Mbps
+                      </dd>
+                      <dt>Best for</dt>
+                      <dd>
+                        {selected.sizeBytes < 1e9
+                          ? "Short chats and simple drafts"
+                          : "Chat and tool use"}
+                      </dd>
+                      <dt>Limitations</dt>
+                      <dd>
+                        {selected.sizeBytes < 1e9
+                          ? "May struggle with long tasks"
+                          : "Speed depends on available memory"}
+                      </dd>
+                      <dt>On the Hub</dt>
+                      <dd>
+                        {formatCount(selected.downloads)} downloads, {formatCount(selected.likes)}{" "}
+                        likes
+                      </dd>
+                    </dl>
+                  </details>
+                </>
               ) : (
                 <p role="alert">
                   Update Kleio on {hostLabel} to check the file size and tool support before
@@ -460,7 +566,22 @@ export function HfPullModal({
         </>
       )}
 
-      {pull && installing && <DownloadProgress pull={pull} />}
+      {pull &&
+        installing &&
+        (firstRun &&
+        (pull.phase !== "downloading" || !(pull.sizeBytes > 0 && Number.isFinite(pull.percent))) ? (
+          <div className="fr-busy" role="status">
+            {pull.phase === "verifying"
+              ? "Verifying download"
+              : pull.phase === "preparing"
+                ? "Preparing download"
+                : "Downloading"}{" "}
+            on {hostLabel}…
+          </div>
+        ) : (
+          <DownloadProgress pull={pull} />
+        ))}
+      {installing && cancelFailed && <p role="alert">Couldn’t cancel the download. Try again.</p>}
       {pull && !installing && (
         <div aria-live="polite">
           <div className="hf-install-name" style={{ color: theme.text }}>
@@ -473,7 +594,7 @@ export function HfPullModal({
 
           {done && (
             <div
-              className="login-status"
+              className={firstRun && !verified && !verifyError ? "fr-busy" : "login-status"}
               role={verifyError ? "alert" : "status"}
               style={{
                 color: verifyError ? theme.error : verified ? theme.success : theme.textMuted,
@@ -488,7 +609,10 @@ export function HfPullModal({
 
           {failed && (
             <div className="login-status" style={{ color: theme.error }} role="alert">
-              {pull.error ?? "The download failed."}
+              {firstRun ? downloadProblem(pull.error) : (pull.error ?? "The download failed.")}
+              {firstRun &&
+                !needsOllama &&
+                " Search for the same model and select it to review the download."}
             </div>
           )}
           {failed && needsOllama && ollama && (
@@ -504,6 +628,7 @@ export function HfPullModal({
           <button
             type="button"
             className="modal-btn"
+            ref={reviewBack}
             disabled={starting}
             onClick={() => {
               setSelected(null);
@@ -517,22 +642,46 @@ export function HfPullModal({
           <button
             className="modal-btn"
             style={{ marginRight: "auto", color: theme.error }}
-            onClick={() => void hfPullCancel()}
+            disabled={firstRun && cancelling}
+            onClick={() => {
+              if (!firstRun) return void hfPullCancel();
+              startRequested.current = undefined;
+              setCancelFailed(false);
+              setCancelling(true);
+              void hfPullCancel()
+                .catch(() => setCancelFailed(true))
+                .finally(() => setCancelling(false));
+            }}
           >
-            Cancel download
+            {cancelling ? "Cancelling…" : "Cancel download"}
           </button>
         )}
         {/* Another download can only work with Ollama up: until it is, the
             step offered is the one that gets it there. */}
-        {(done || failed) && !needsOllama && (
+        {!needsOllama && (firstRun ? done && verified : done || failed) && (
           <button className="modal-btn" style={{ marginRight: "auto" }} onClick={searchAgain}>
             Download another
           </button>
         )}
         {/* modal-btn-close: it does what the head's × does (kleio-phone.css). */}
-        <button className="modal-btn modal-btn-close" onClick={onClose}>
-          {done ? "Done" : installing ? "Hide" : "Close"}
-        </button>
+        {!reviewing && (
+          <button className="modal-btn modal-btn-close" onClick={onClose}>
+            {installing || (firstRun && done && !verified && !verifyError)
+              ? "Hide"
+              : firstRunRecovery
+                ? "Close"
+                : done
+                  ? "Done"
+                  : firstRun
+                    ? "Back"
+                    : "Close"}
+          </button>
+        )}
+        {firstRunRecovery && !needsOllama && (
+          <button type="button" className="modal-btn primary" autoFocus onClick={searchAgain}>
+            {failed ? "Back to models" : "Choose another model"}
+          </button>
+        )}
         {!pull && !needsOllama && !!selected?.sizeBytes && selected.tag !== undefined && (
           <button
             type="button"

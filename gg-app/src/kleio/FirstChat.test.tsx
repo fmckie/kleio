@@ -107,8 +107,8 @@ describe("Mac hand-off after pairing", () => {
     await choose();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getByRole("button", { name: "Use a model on this Mac" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use an API key or another server" })).toBeTruthy();
-    expect(screen.getByText("More AI providers")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "API key or server" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "More providers" })).toBeTruthy();
     expect(native.getSteroidsStatus).not.toHaveBeenCalled();
     expect(native.authOAuthStart).not.toHaveBeenCalled();
     expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(["kleio_remote_status"]);
@@ -263,4 +263,27 @@ describe("Mac hand-off after pairing", () => {
     await waitFor(() => expect(start).toHaveBeenCalledWith(expect.any(AbortSignal), local.id));
     expect(native.authOAuthStart).not.toHaveBeenCalled();
   });
+});
+
+it("returns keyboard focus after cancelling a first-run sign-in and keeps the pairing", async () => {
+  launch();
+  await choose();
+  const login = screen.getByRole("button", { name: "Continue with ChatGPT" });
+  expect(login.textContent).toContain("Messages go to OpenAI");
+  login.focus();
+  fireEvent.click(login);
+  await waitFor(() => expect(native.authOAuthStart).toHaveBeenCalledWith("openai"));
+  expect(screen.getByRole("dialog").classList.contains("fr-sheet")).toBe(true);
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  const close = screen.getByRole("button", { name: "Close" });
+  expect(document.activeElement).toBe(cancel);
+  fireEvent.keyDown(cancel, { key: "Tab" });
+  expect(document.activeElement).toBe(close);
+  fireEvent.keyDown(close, { key: "Tab" });
+  expect(document.activeElement).toBe(cancel);
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(login));
+  expect(native.authOAuthCancel).toHaveBeenCalledExactlyOnceWith("openai");
+  expect(shouldOpenSetup(localStorage, false)).toBe(true);
+  expect(start).not.toHaveBeenCalled();
 });

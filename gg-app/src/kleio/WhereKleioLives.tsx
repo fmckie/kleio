@@ -7,8 +7,17 @@
 // buy for Kleio, or a server, aren't offered yet.
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRightIcon, LaptopIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import mark from "./assets/kleio-mark.png";
+import {
+  ArrowRightIcon,
+  CaretRightIcon,
+  CheckIcon,
+  LaptopIcon,
+  LinkIcon,
+  WarningIcon,
+} from "@phosphor-icons/react";
+import { HelpButton } from "./FirstRun";
+import { SetupHelp } from "./SetupHelp";
+import { THIS_MAC } from "./host-name";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { noteFirstPairing } from "../app-entry-view";
 import { pairingNetworkFailure } from "./kleioLink";
@@ -53,8 +62,15 @@ function shownError(e: unknown): SetupError {
   if (navigator.onLine === false && pairingNetworkFailure(error.message)) {
     return { kind: "offline", message: OFFLINE };
   }
-  const message = error.message.trim() || "Kleio couldn't set up this Mac. Try again.";
-  return { kind: error.kind, message };
+  // Installer stderr can include a private log path or a pairing payload.
+  const message = error.message.trim().split("What happened is in ")[0].trim();
+  const sensitive =
+    /[\r\n{}]|\/Users\/|:\/\/|\b(?:token|password|secret|bearer|api[-_ ]?key)\b|[a-z0-9_-]{40,}/i;
+  return {
+    kind: error.kind,
+    message:
+      message && !sensitive.test(message) ? message : "Kleio couldn't set up this Mac. Try again.",
+  };
 }
 
 export function WhereKleioLives({
@@ -65,6 +81,7 @@ export function WhereKleioLives({
   /** "Kleio on another computer": pair with it, as before. */
   onAlreadyHaveHost: () => void;
 }): React.ReactElement {
+  const [help, setHelp] = useState(false);
   const [kind, setKind] = useState<MacKind | null>(null);
   const [phase, setPhase] = useState<Phase>(() =>
     resume
@@ -203,20 +220,14 @@ export function WhereKleioLives({
         <p className="kleio-gate-text" role="alert">
           Another app is using the one Kleio normally uses. You can leave that app open.
         </p>
-        <div className="fc-conflict">
-          <div className="fc-path" aria-hidden="true">
-            <LaptopIcon size={26} />
-            <span />
-            <WarningCircleIcon size={21} />
-            <span />
-            <img src={mark} alt="" />
-          </div>
-          <p>Kleio can find a free connection on this Mac.</p>
-          <details>
-            <summary>Connection details</summary>
-            {phase.error.message}
-          </details>
+        <div className="fr-note">
+          <LaptopIcon size={19} aria-hidden="true" />
+          Kleio can find a free connection on this Mac. This won’t change which Mac runs your work.
         </div>
+        <details>
+          <summary>Connection details</summary>
+          {phase.error.message}
+        </details>
         <div className="kleio-gate-actions">
           <button
             type="button"
@@ -240,12 +251,35 @@ export function WhereKleioLives({
     );
   }
 
+  if (phase.kind === "working" && phase.cancelling) {
+    return (
+      <>
+        <h1 className="kleio-gate-title">Cancelling setup</h1>
+        <p className="kleio-gate-text">Kleio is checking what it needs to undo.</p>
+        <div role="status">
+          <button disabled type="button" className="fr-busy">
+            Cancelling…
+          </button>
+        </div>
+      </>
+    );
+  }
+
   if (phase.kind === "working" || phase.kind === "failed") {
     const current = STEPS.findIndex((s) => s.step === phase.step);
     const failed = phase.kind === "failed" ? phase : null;
     return (
       <>
-        <h1 className="kleio-gate-title">Setting up Kleio on this Mac</h1>
+        <h1 className="kleio-gate-title">
+          {failed ? "Kleio couldn’t finish setup" : "Setting up Kleio on this Mac"}
+        </h1>
+        {failed ? (
+          <p className="kleio-gate-text" role="alert">
+            {failed.error.message}
+          </p>
+        ) : (
+          <p className="kleio-gate-text">Kleio will reopen when it’s ready.</p>
+        )}
         <ol className="kleio-where-steps" aria-live="polite">
           {STEPS.map((s, i) => (
             <li
@@ -253,6 +287,15 @@ export function WhereKleioLives({
               className="kleio-where-step"
               aria-current={i === current ? "step" : undefined}
             >
+              <span className="fr-step" aria-hidden="true">
+                {i < current ? (
+                  <CheckIcon size={17} />
+                ) : i === current && failed ? (
+                  <WarningIcon size={17} />
+                ) : (
+                  <span />
+                )}
+              </span>
               <span>{s.text}</span>
               {i < current && <StepBadge mark="done" />}
               {i === current && <StepBadge mark={failed ? "failed" : "working"} />}
@@ -261,27 +304,30 @@ export function WhereKleioLives({
         </ol>
         {phase.kind === "working" && (
           <>
-            {(phase.step === "checking" || phase.step === "connecting") && (
-              <p className="kleio-gate-text">This can take a minute.</p>
-            )}
+            <p className="fr-wait">
+              {(phase.step === "checking" || phase.step === "connecting") && (
+                <span>This can take a minute.</span>
+              )}{" "}
+              Keep this Mac awake.
+            </p>
             <div className="kleio-gate-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={phase.cancelling}
-                onClick={cancel}
-              >
-                {phase.cancelling ? "Cancelling…" : "Cancel"}
+              <button type="button" className="btn btn-ghost" onClick={cancel}>
+                Cancel
               </button>
             </div>
           </>
         )}
         {failed && (
           <>
-            <p className="kleio-gate-text" role="alert">
-              {failed.error.message}
-            </p>
             <div className="kleio-gate-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={failed.leaving}
+                onClick={() => void back()}
+              >
+                Back
+              </button>
               {failed.error.kind === "otherHost" ? (
                 <button
                   type="button"
@@ -301,14 +347,6 @@ export function WhereKleioLives({
                   Try again
                 </button>
               )}
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={failed.leaving}
-                onClick={() => void back()}
-              >
-                Back
-              </button>
             </div>
           </>
         )}
@@ -319,7 +357,6 @@ export function WhereKleioLives({
   return (
     <div className="fc-gate fc-welcome">
       <h1 className="kleio-gate-title">Your AI. Your rules. Anywhere.</h1>
-      <p className="kleio-gate-text">Create, automate and explore with AI.</p>
       <button
         type="button"
         className="btn btn-primary"
@@ -327,19 +364,24 @@ export function WhereKleioLives({
         onClick={() => void setUp()}
       >
         Get started on this Mac
+        <ArrowRightIcon size={18} aria-hidden="true" />
       </button>
       <div id="local-setup" className="kleio-gate-text">
-        <p>No other device needed. Work pauses when this Mac sleeps.</p>
+        <strong>Kleio sets itself up and reopens. No other device needed.</strong>
         <p>
-          Kleio installs a background service that starts at login and keeps running when you quit.
-          It connects this Mac automatically and reopens the app.
+          Kleio installs a background service. It starts at login and runs after you quit. Work
+          pauses when this Mac sleeps.
         </p>
         {kind === "laptop" && <p>Keep the lid open while Kleio works.</p>}
         {kind === "unknown" && <p>On a laptop, keep the lid open.</p>}
       </div>
       <button type="button" className="fc-remote" onClick={onAlreadyHaveHost}>
-        Already use Kleio on another Mac? <span>Connect to it</span>
+        <LinkIcon size={18} aria-hidden="true" />
+        Connect to another Mac
+        <CaretRightIcon size={14} aria-hidden="true" />
       </button>
+      <HelpButton onClick={() => setHelp(true)} />
+      {help && <SetupHelp welcome hostLabel={THIS_MAC} onClose={() => setHelp(false)} />}
     </div>
   );
 }

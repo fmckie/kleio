@@ -18,6 +18,7 @@ import "./kleio/kleio-chrome.css";
 // Last: the iPhone's fit of all of the above, scoped to html.platform-ios (inert on the desktop).
 import "./kleio/kleio-phone.css";
 import "./kleio/first-chat.css";
+import "./kleio/first-run.css";
 import { ZoomController } from "./ZoomController";
 import { TooltipLayer } from "./TooltipLayer";
 import { WhatsNewModal } from "./WhatsNewModal";

@@ -3,7 +3,11 @@ import { onSessionRenewed } from "../session-renewal";
 import { keyRefused } from "../provider-state";
 import { kleio } from "./useKleioRemote";
 import {
+  CaretRightIcon,
+  HardDrivesIcon,
   CheckCircleIcon,
+  InfoIcon,
+  SquaresFourIcon,
   CloudIcon,
   KeyIcon,
   LaptopIcon,
@@ -29,6 +33,8 @@ import { ollamaRunning, ollamaState, ollamaTileWords } from "../ollama-state";
 import { Modal } from "../Modal";
 import { ProviderLoginModal } from "../ProviderLoginModal";
 import { atStart, shortHost, THIS_MAC } from "./host-name";
+import { FirstRunBackdrop, HelpButton } from "./FirstRun";
+import { KleioMark } from "./KleioMark";
 import { SetupHelp } from "./SetupHelp";
 import mark from "./assets/kleio-mark.png";
 
@@ -210,7 +216,15 @@ export function FirstChatLaunch({
 }
 
 type Step =
-  "help" | "local" | "server" | "search" | "oauth" | "apikey" | Connection | { pull: HfPullState };
+  | "privacy"
+  | "help"
+  | "local"
+  | "server"
+  | "search"
+  | "oauth"
+  | "apikey"
+  | Connection
+  | { pull: HfPullState };
 interface Props {
   visible: boolean;
   overview?: boolean;
@@ -236,6 +250,14 @@ export function FirstChat({
   more,
 }: Props) {
   const [step, setStep] = useState<Step | null>(null);
+
+  const opener = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (launch && visible && !step && opener.current) {
+      opener.current.focus();
+      opener.current = null;
+    }
+  }, [launch, visible, step]);
 
   const changed = useRef<Connection | undefined>(undefined);
   const close = () => {
@@ -280,36 +302,32 @@ export function FirstChat({
     const name = accountName(provider);
     const guidance = provider.methodGuidance?.find((m) => m.method === "oauth");
     return (
-      <div key={provider.value}>
-        <button
-          type="button"
-          className="fc-action"
-          aria-describedby={`fc-${provider.value}`}
-          onClick={() => setStep({ provider, method: "oauth" })}
-        >
-          {logo(provider.value)} Continue with {name}
-        </button>
-        <p id={`fc-${provider.value}`}>
-          Messages go to {provider.value === "gemini" ? "Google" : provider.label}.{" "}
-          {guidance?.billing}{" "}
-          {provider.connectedMethods?.includes("apikey") && provider.priorityNote}
-        </p>
-      </div>
+      <button
+        key={provider.value}
+        type="button"
+        className="fr-provider"
+        aria-label={`Continue with ${name}`}
+        aria-describedby={`fc-${provider.value}`}
+        onClick={() => setStep({ provider, method: "oauth" })}
+      >
+        {logo(provider.value)}
+        <span>
+          <strong>{name}</strong>
+          <span id={`fc-${provider.value}`}>
+            Messages go to {provider.value === "gemini" ? "Google" : provider.label}
+            {guidance?.billing &&
+              guidance.billing !== "Uses your existing plan with this provider." && (
+                <>. {guidance.billing}</>
+              )}
+            {provider.connectedMethods?.includes("apikey") && <> {provider.priorityNote}</>}
+          </span>
+        </span>
+        <CaretRightIcon size={16} aria-hidden="true" />
+      </button>
     );
   };
   const keyList = (
     <section aria-label="API keys">
-      {launch && (
-        <>
-          <button type="button" className="fc-action" onClick={() => setStep("server")}>
-            Add another server
-          </button>
-          <p>
-            That server receives your messages and any key you supply. Only use a server you trust.
-            Its charges may apply.
-          </p>
-        </>
-      )}
       {keys.length > 0 && (
         <p>
           {launch
@@ -322,24 +340,34 @@ export function FirstChat({
           Sign in without a key (OAuth)
         </button>
       )}
-      <ul className="pv-add-list">
+      <ul className={launch ? "fr-list fr-keys" : "pv-add-list"}>
         {keys.map((provider) => {
           const name = provider.apiKeyLabel ?? provider.label;
           const url = provider.apiKeyUrl;
           return (
-            <li key={provider.value} className="pv-key-item">
+            <li key={provider.value} className={launch ? "fr-key" : "pv-key-item"}>
               <button
                 type="button"
-                className="pv-add-row"
+                className={launch ? "fr-provider" : "pv-add-row"}
                 aria-label={`Paste an API key for ${name}`}
                 onClick={() => setStep({ provider, method: "apikey" })}
               >
-                {logo(provider.value)} {name}
+                {logo(provider.value)}{" "}
+                {launch ? (
+                  <>
+                    <span>
+                      <strong>{name}</strong>Connect with an API key
+                    </span>
+                    <CaretRightIcon size={16} aria-hidden="true" />
+                  </>
+                ) : (
+                  name
+                )}
               </button>
               {url?.startsWith("https://") && (
                 <button
                   type="button"
-                  className="pv-key-link"
+                  className={launch ? "fr-link" : "pv-key-link"}
                   aria-label={`Get a key from ${name}`}
                   onClick={() => void openUrl(url)}
                 >
@@ -350,6 +378,22 @@ export function FirstChat({
           );
         })}
       </ul>
+      {launch && (
+        <div className="fr-list fr-server">
+          <button
+            type="button"
+            className="fr-provider"
+            aria-label="Another server"
+            onClick={() => setStep("server")}
+          >
+            <HardDrivesIcon size={25} aria-hidden="true" />
+            <span>
+              <strong>Another server</strong>LM Studio or a compatible endpoint
+            </span>
+            <CaretRightIcon size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </section>
   );
   const localButton = (
@@ -359,15 +403,21 @@ export function FirstChat({
   );
   return (
     <>
-      {visible &&
+      {launch && <FirstRunBackdrop paused={!!step} />}
+      {(visible || launch) &&
         (launch ? (
-          <section aria-label="Chat setup">
-            <ConnectedMark hostLabel={hostLabel} />
-            <h1 className="ov-headline">Choose your AI</h1>
-            <p>
-              Kleio runs on {hostLabel}. Brain can save memories there and share them with your
-              chosen AI in later chats. Review them in Settings → Kleio.
-            </p>
+          <section
+            inert={!visible || !!step}
+            className="fr-chooser"
+            aria-label="Chat setup"
+            onClickCapture={(event) => {
+              if (event.target instanceof Element) opener.current = event.target.closest("button");
+            }}
+          >
+            <div className="fr-steel fr-connection">Connected to {hostLabel}</div>
+            <KleioMark small />
+            <h1>Choose your AI</h1>
+            {signIns.length > 0 && <p>Sign in with an account you already use.</p>}
             {launch.length > 0 && (
               <div className="fc-accounts">
                 {launch
@@ -398,33 +448,31 @@ export function FirstChat({
             )}
             {signIns.length > 0 && (
               <>
-                <p>
-                  Sign in with an eligible account. Plan limits apply and you may need a paid plan.
-                </p>
-                <div className="fc-accounts">
-                  {signIns.slice(0, 2).map(signIn)}
-                  {signIns.length > 2 && (
-                    <details>
-                      <summary>More AI providers</summary>
-                      {signIns.slice(2).map(signIn)}
-                    </details>
-                  )}
-                </div>
+                <div className="fr-providers">{signIns.slice(0, 2).map(signIn)}</div>
+                <p className="fr-plans">Plan limits apply. You may need a paid plan.</p>
               </>
             )}
-            <div className="fc-alternatives">
-              <button type="button" className="fc-remote" onClick={() => setStep("local")}>
+            <div className="fr-options">
+              {signIns.length > 2 && (
+                <button type="button" className="fr-steel" onClick={() => setStep("oauth")}>
+                  <SquaresFourIcon size={16} aria-hidden="true" />
+                  More providers
+                </button>
+              )}
+              <button type="button" className="fr-steel fr-local" onClick={() => setStep("local")}>
+                <LaptopIcon size={16} aria-hidden="true" />
                 Use a model on {hostLabel}
               </button>
-              {help}
-              <p>
-                Downloaded models run on {hostLabel} without a subscription. Downloads can be large
-                and need space and memory. Tools can still send data out.
-              </p>
-              <button type="button" className="fc-remote" onClick={() => setStep("apikey")}>
-                {keys.length ? "Use an API key or another server" : "Use another server"}
+              <button type="button" className="fr-steel" onClick={() => setStep("apikey")}>
+                <KeyIcon size={16} aria-hidden="true" />
+                {keys.length ? "API key or server" : "Use another server"}
               </button>
             </div>
+            <button type="button" className="fr-privacy" onClick={() => setStep("privacy")}>
+              <InfoIcon size={16} aria-hidden="true" />
+              Brain can save memories on {hostLabel} and share them with your AI.
+            </button>
+            <HelpButton onClick={() => setStep("help")} />
           </section>
         ) : overview ? (
           <section className="first-chat" aria-label="Chat setup">
@@ -523,16 +571,63 @@ export function FirstChat({
             )}
           </div>
         ))}
-      {step === "help" && <SetupHelp hostLabel={hostLabel} onClose={() => setStep(null)} />}
+      {step === "privacy" && (
+        <Modal
+          className="fr-sheet"
+          title={
+            <>
+              <InfoIcon aria-hidden="true" />
+              Brain and privacy
+            </>
+          }
+          onClose={() => setStep(null)}
+        >
+          <p>Brain can save details from your conversations on {hostLabel}.</p>
+          <dl className="kleio-facts">
+            <dt>Saved on</dt>
+            <dd>{atStart(hostLabel)}</dd>
+            <dt>Shared with</dt>
+            <dd>Your chosen AI</dd>
+          </dl>
+          <p className="fr-caption">
+            Kleio may include relevant memories in later messages. Review or remove them in{" "}
+            <strong>Settings → Kleio</strong>.
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="modal-btn"
+              data-modal-initial-focus
+              onClick={() => setStep(null)}
+            >
+              Got it
+            </button>
+          </div>
+        </Modal>
+      )}
+      {step === "help" && (
+        <SetupHelp firstRun={!!launch} hostLabel={hostLabel} onClose={() => setStep(null)} />
+      )}
       {(step === "oauth" || step === "apikey") && (
         <Modal
-          className="fc-dialog first-chat"
+          className={launch ? "fr-sheet fc-dialog" : "fc-dialog first-chat"}
           title={
-            step === "oauth"
-              ? "Choose your account"
-              : launch
-                ? "Use an API key or another server"
-                : "Use an API key"
+            step === "oauth" ? (
+              launch ? (
+                <>
+                  <SquaresFourIcon aria-hidden="true" /> More providers
+                </>
+              ) : (
+                "Choose your account"
+              )
+            ) : launch ? (
+              <>
+                <KeyIcon aria-hidden="true" />{" "}
+                {keys.length ? "API key or server" : "Use another server"}
+              </>
+            ) : (
+              "Use an API key"
+            )
           }
           onClose={() => setStep(null)}
         >
@@ -542,19 +637,44 @@ export function FirstChat({
                 Sign in through your browser (OAuth). No API key needed. Your provider may require a
                 paid plan.
               </p>
-              {accountList}
+              {launch ? (
+                <>
+                  <div className="fr-list">{signIns.slice(2).map(signIn)}</div>
+                  <button type="button" className="fr-link" onClick={() => setStep("apikey")}>
+                    {keys.length ? "Use an API key or server" : "Use another server"}
+                  </button>
+                </>
+              ) : (
+                accountList
+              )}
             </>
           ) : (
             keyList
+          )}
+          {launch && (
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="modal-btn"
+                data-modal-initial-focus
+                onClick={() => setStep(null)}
+              >
+                Back
+              </button>
+            </div>
           )}
         </Modal>
       )}
       {step && typeof step === "object" && "provider" in step && (
         <ProviderLoginModal
+          firstRun={!!launch}
           provider={step.provider}
           initialMethod={step.method}
           hostLabel={hostLabel}
-          onClose={close}
+          onClose={() => {
+            if (launch && !changed.current && step.method === "apikey") setStep("apikey");
+            else close();
+          }}
           onChanged={() => {
             if (launch) changed.current = step;
             else refresh();
@@ -565,6 +685,8 @@ export function FirstChat({
       <Suspense fallback={null}>
         {(step === "local" || step === "server") && (
           <LocalModelsModal
+            firstRun={!!launch}
+            {...(launch && step === "server" ? { onBack: () => setStep("apikey") } : {})}
             initialAdd={step === "server"}
             hostLabel={hostLabel}
             onFindModel={openSearch}
@@ -575,6 +697,7 @@ export function FirstChat({
         )}
         {(step === "search" || (step && typeof step === "object" && "pull" in step)) && (
           <HfPullModal
+            firstRun={!!launch}
             hostLabel={hostLabel}
             onClose={close}
             {...(step !== "search" ? { initialPull: step.pull } : {})}

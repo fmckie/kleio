@@ -21,13 +21,19 @@
 // builds, which have no link, show none of it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DesktopIcon, DeviceMobileIcon } from "@phosphor-icons/react";
+import { DesktopIcon, DeviceMobileIcon, LinkIcon } from "@phosphor-icons/react";
 import { Badge } from "../Badge";
 import { Modal } from "../Modal";
 import { isPhone } from "../platform";
 import { theme } from "../theme";
 import { kleioLink, useKleioLink, type TicketCheck } from "./kleioLink";
-import { LinkConfirm, takesPairingText, TicketPaste, TicketScan } from "./LinkPairing";
+import {
+  LinkConfirm,
+  pairingProblem,
+  takesPairingText,
+  TicketPaste,
+  TicketScan,
+} from "./LinkPairing";
 import { ForgetHost } from "./ForgetHost";
 import { noteFirstPairing } from "../app-entry-view";
 import { shortHost } from "./host-name";
@@ -54,7 +60,9 @@ export function RemoteHostModal({
   onClose,
   initialTab = "host",
   recovery,
+  firstRun = false,
 }: {
+  firstRun?: boolean;
   recovery?: "revoked" | "offline";
   onClose: () => void;
   /** Where it opens. Devices shows only to an admin; anyone else gets Host. */
@@ -68,6 +76,18 @@ export function RemoteHostModal({
   const canAdmin = Boolean(active?.admin && !pending && !recovery);
   const [review, setReview] = useState(false);
   const repair = recovery === "revoked" && paired && !pending;
+  const unpaired = (
+    <PairPanel
+      {...(firstRun ? { onDismiss: onClose } : {})}
+      pending={pending}
+      onPaired={async () => {
+        if (!active) noteFirstPairing();
+        await refresh();
+      }}
+      onActive={onClose}
+    />
+  );
+  if (firstRun && status && !paired && !pending) return unpaired;
 
   return (
     <Modal
@@ -103,7 +123,7 @@ export function RemoteHostModal({
         </span>
       }
       onClose={onClose}
-      className="kleio-modal"
+      className={firstRun ? "kleio-modal fr-sheet" : "kleio-modal"}
     >
       <div
         id="kleio-panel"
@@ -139,14 +159,7 @@ export function RemoteHostModal({
             )}
           </>
         ) : (
-          <PairPanel
-            pending={pending}
-            onPaired={async () => {
-              if (!active) noteFirstPairing();
-              await refresh();
-            }}
-            onActive={onClose}
-          />
+          unpaired
         )}
       </div>
     </Modal>
@@ -160,7 +173,9 @@ function PairPanel({
   onPaired,
   onActive,
   onReview,
+  onDismiss,
 }: {
+  onDismiss?: () => void;
   onReview?: () => void;
   pending: boolean;
   onPaired: () => Promise<void>;
@@ -196,13 +211,13 @@ function PairPanel({
         try {
           setLinkTicket({ ticket: route.ticket, check: await kleioLink.checkTicket(route.ticket) });
         } catch (e) {
-          setError(explainError(e));
+          setError(onDismiss ? pairingProblem(explainError(e)) : explainError(e));
         } finally {
           setBusy(false);
         }
       }
     },
-    [link],
+    [link, onDismiss],
   );
 
   const submit = useCallback(async () => {
@@ -214,16 +229,17 @@ function PairPanel({
       await onPaired();
       if (activation === "active") onActive?.();
     } catch (e) {
-      setError(explainError(e));
+      setError(onDismiss ? pairingProblem(explainError(e), true) : explainError(e));
     } finally {
       setBusy(false);
     }
-  }, [baseUrl, code, label, onPaired, onActive]);
+  }, [baseUrl, code, label, onPaired, onActive, onDismiss]);
 
   if (pending) return <RestartNotice what="You just forgot the host." />;
   if (linkTicket) {
     return (
       <LinkConfirm
+        {...(onDismiss ? { onDismiss } : {})}
         ticket={linkTicket.ticket}
         check={linkTicket.check}
         label={label}
@@ -268,18 +284,97 @@ function PairPanel({
         onCode={setCode}
         onLabel={setLabel}
         busy={busy}
-        initialFocus={!link}
+        initialFocus={!!onDismiss || !link}
       />
       {link && isPhone() && takesPairingText(link) && (
         <TicketPaste busy={busy} onTicket={(text) => void openTicket(text)} />
       )}
+      {onDismiss && (
+        <>
+          <p className="fr-note">Only pair with a Mac you trust. Your work will run there.</p>
+          {error && <p role="alert">{error}</p>}
+        </>
+      )}
       <div className="modal-actions">
+        {onDismiss && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              if (!link) return onDismiss();
+              setError(null);
+              setManual(false);
+            }}
+          >
+            Back
+          </button>
+        )}
         <button type="submit" className="btn btn-primary" disabled={busy || !baseUrl || !code}>
           {busy ? "Pairing…" : "Pair"}
         </button>
       </div>
     </form>
   );
+  if (onDismiss) {
+    const address = manual || !link;
+    return (
+      <Modal
+        key={address ? "address" : "text"}
+        className="fr-sheet"
+        onClose={() => {
+          if (!busy) onDismiss();
+        }}
+        title={
+          <>
+            <LinkIcon aria-hidden="true" />
+            {address ? "Pair with an address" : "Connect to another Mac"}
+          </>
+        }
+      >
+        {address ? (
+          byAddress
+        ) : (
+          <>
+            <p>
+              Your work will run on the other Mac. Keep it awake. Approve only if the device codes
+              match.
+            </p>
+            <ol className="fr-guide">
+              <li>
+                On that Mac, open <strong>Settings → Connection → Pair a device</strong>.
+              </li>
+              <li>
+                Choose <strong>Show pairing QR</strong>, then <strong>Copy pairing text</strong>.
+              </li>
+            </ol>
+            <TicketPaste
+              primary
+              busy={busy}
+              onTicket={(text) => void openTicket(text)}
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className="fr-link"
+                    disabled={busy}
+                    onClick={() => {
+                      setManual(true);
+                      setError(null);
+                    }}
+                  >
+                    Use an address and code instead
+                  </button>
+                  {error && <p role="alert">{error}</p>}
+                </>
+              }
+              onBack={onDismiss}
+            />
+          </>
+        )}
+      </Modal>
+    );
+  }
   return (
     <>
       {link && !isPhone() ? (

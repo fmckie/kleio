@@ -5,19 +5,80 @@ import {
   LockKeyIcon,
   ShieldCheckIcon,
   PlugsIcon,
+  QuestionIcon,
 } from "@phosphor-icons/react";
 import { Modal } from "../Modal";
 import { THIS_MAC } from "./host-name";
 
 export function SetupHelp({
+  firstRun = false,
+  welcome = false,
   endpoint = false,
   hostLabel,
   onClose,
 }: {
+  firstRun?: boolean;
+  welcome?: boolean;
   endpoint?: boolean;
   hostLabel: string;
   onClose: () => void;
 }) {
+  if (welcome || (firstRun && !endpoint))
+    return (
+      <Modal
+        className="fr-sheet"
+        title={
+          <>
+            <QuestionIcon aria-hidden="true" />{" "}
+            {welcome ? "Which Mac should I use?" : "Which AI should I use?"}
+          </>
+        }
+        onClose={onClose}
+      >
+        {welcome ? (
+          <>
+            <p>One Mac is enough.</p>
+            <ol className="fr-guide">
+              <li>
+                <strong>Use this Mac</strong> to get started here. Work pauses while it sleeps.
+              </li>
+              <li>
+                <strong>Connect to another Mac</strong> if it already runs Kleio and can stay awake.
+                Your work runs there.
+              </li>
+            </ol>
+            <p className="fr-footnote">
+              You’ll choose your AI separately. A cloud AI still receives the messages you send to
+              it.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>Where Kleio runs and where your messages go are separate choices.</p>
+            <ol className="fr-guide">
+              <li>
+                <strong>Existing account.</strong> Your AI provider receives your messages. Plan
+                limits or charges may apply.
+              </li>
+              <li>
+                <strong>Local model.</strong> Download a model to {hostLabel}. Start small and check
+                storage, memory and tool support. Web tools and connected apps can still send data
+                out.
+              </li>
+              <li>
+                <strong>Server or API key.</strong> Connect a provider or server you trust. Separate
+                charges may apply.
+              </li>
+            </ol>
+          </>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="modal-btn" data-modal-initial-focus onClick={onClose}>
+            Got it
+          </button>
+        </div>
+      </Modal>
+    );
   const lines = endpoint
     ? [
         {
@@ -56,7 +117,7 @@ export function SetupHelp({
       ];
   return (
     <Modal
-      className="fc-dialog"
+      className={firstRun ? "fc-dialog fr-sheet" : "fc-dialog"}
       title={endpoint ? "What’s an endpoint?" : "What’s a local model?"}
       onClose={onClose}
     >
@@ -76,7 +137,12 @@ export function SetupHelp({
         </div>
       ))}
       <div className="modal-actions">
-        <button type="button" className="modal-btn primary" onClick={onClose}>
+        <button
+          type="button"
+          className={firstRun ? "modal-btn" : "modal-btn primary"}
+          data-modal-initial-focus={firstRun || undefined}
+          onClick={onClose}
+        >
           Got it
         </button>
       </div>
