@@ -4,7 +4,9 @@
 // transcription live in useDictation.ts.
 
 import { CircleNotchIcon, MicrophoneIcon, SquareIcon } from "@phosphor-icons/react";
-import type React from "react";
+import { useState } from "react";
+import { ConfirmModal } from "./ConfirmModal";
+import { canHostHere } from "./kleio/thisMac";
 import { formatElapsed } from "./dictation-recorder";
 import type { UseDictation } from "./useDictation";
 
@@ -23,26 +25,48 @@ export function DictateButton({
   disabled?: boolean;
 }): React.ReactElement {
   const recording = dictation.phase === "recording";
+  const [ask, setAsk] = useState(false);
+  const [explained, setExplained] = useState(false);
   return (
-    <button
-      type="button"
-      className={`icon-circle dictate-btn${recording ? " is-recording" : ""}`}
-      aria-label={recording ? "Stop dictating" : "Dictate"}
-      aria-pressed={recording}
-      // Mid-start and mid-transcribe a tap does nothing; `disabled` would dim
-      // the spinner, so those states are only announced as busy.
-      aria-disabled={dictation.phase === "starting" || dictation.phase === "transcribing"}
-      disabled={disabled}
-      onClick={dictation.toggle}
-    >
-      {recording ? (
-        <SquareIcon size={12} weight="fill" aria-hidden="true" />
-      ) : dictation.phase === "transcribing" ? (
-        <CircleNotchIcon className="kleio-spin" size={16} weight="bold" aria-hidden="true" />
-      ) : (
-        <MicrophoneIcon size={17} aria-hidden="true" />
+    <>
+      <button
+        type="button"
+        className={`icon-circle dictate-btn${recording ? " is-recording" : ""}`}
+        aria-label={recording ? "Stop dictating" : "Dictate"}
+        aria-pressed={recording}
+        // Mid-start and mid-transcribe a tap does nothing; `disabled` would dim
+        // the spinner, so those states are only announced as busy.
+        aria-disabled={dictation.phase === "starting" || dictation.phase === "transcribing"}
+        disabled={disabled}
+        onClick={() => {
+          if (canHostHere() && !explained && dictation.phase === "idle") setAsk(true);
+          else dictation.toggle();
+        }}
+      >
+        {recording ? (
+          <SquareIcon size={12} weight="fill" aria-hidden="true" />
+        ) : dictation.phase === "transcribing" ? (
+          <CircleNotchIcon className="kleio-spin" size={16} weight="bold" aria-hidden="true" />
+        ) : (
+          <MicrophoneIcon size={17} aria-hidden="true" />
+        )}
+      </button>
+      {ask && (
+        <ConfirmModal
+          title="Dictate a message"
+          message="Kleio uses your microphone and sends the recording to the Mac running Kleio. That Mac may need to download a speech model first. It turns speech into an editable draft, not a voice call. Only send when you’re ready."
+          confirmLabel="Start dictating"
+          cancelLabel="Not now"
+          busy={disabled}
+          onClose={() => setAsk(false)}
+          onConfirm={() => {
+            setAsk(false);
+            setExplained(true);
+            dictation.toggle();
+          }}
+        />
       )}
-    </button>
+    </>
   );
 }
 

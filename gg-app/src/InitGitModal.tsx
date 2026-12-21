@@ -64,7 +64,8 @@ export function InitGitModal({ defaultName, onClose, onInitialize }: Props): Rea
   return (
     <Modal title="Initialize Git" onClose={onClose}>
       <div className="modal-hint" style={{ color: theme.textSecondary }}>
-        Sets up git for this project, creates a GitHub repository, and configures CI for its stack.
+        Creates a GitHub repository and uploads this project using the GitHub account on the Mac
+        running Kleio. This can be different from your browser account. Check it before publishing.
       </div>
 
       <label className="modal-label" style={{ color: theme.textMuted }}>
@@ -129,7 +130,7 @@ export function InitGitModal({ defaultName, onClose, onInitialize }: Props): Rea
           Cancel
         </button>
         <button className="modal-btn primary" disabled={!canInit} onClick={initialize}>
-          Initialize
+          Create and publish
         </button>
       </div>
     </Modal>

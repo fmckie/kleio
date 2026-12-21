@@ -9,13 +9,48 @@
 // Run AFTER `stage:node` + `bundle:sidecar`. Exits non-zero on any failure so
 // it can gate CI.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
-const srcTauri = join(here, "..", "src-tauri");
+const [layout, path, ...extra] = process.argv.slice(2);
+const folder = path && resolve(path);
+if (
+  layout &&
+  (!["--mac-contents", "--host-code"].includes(layout) ||
+    process.platform !== "darwin" ||
+    !folder ||
+    extra.length)
+) {
+  fail("expected --mac-contents <Contents> or --host-code <directory>");
+}
+if (layout) {
+  // A relocated smoke must never inherit a real profile, login settings or a developer PATH.
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "kleio-packaged-")));
+  if (scratch.startsWith(`${userInfo().homedir}/`))
+    fail("use a disposable TMPDIR outside the login home");
+  process.chdir(scratch);
+  process.env = {
+    HOME: scratch,
+    USERPROFILE: scratch,
+    CFFIXED_USER_HOME: scratch,
+    TMPDIR: scratch,
+    KLEIO_DEV_SESSION: "1",
+    KLEIO_HOST_HOME: join(scratch, "host"),
+    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+    LANG: "en_US.UTF-8",
+    npm_config_offline: "true",
+    HF_HUB_OFFLINE: "1",
+  };
+}
+const contents = layout === "--mac-contents";
+const srcTauri = layout
+  ? resolve(folder, contents ? "Resources" : ".")
+  : stageRoot(join(here, "..", "src-tauri"));
 const binDir = join(srcTauri, "binaries");
 const sidecar = join(srcTauri, "sidecar", "app-sidecar.mjs");
 const complianceSkill = join(srcTauri, "sidecar", "skills", "compliance-guard", "SKILL.md");
@@ -27,6 +62,11 @@ function fail(msg) {
 
 /** Locate the staged ggnode binary (named with the host target triple). */
 function nodeBin() {
+  if (layout) {
+    const packaged = resolve(folder, contents ? "MacOS" : "bin", "ggnode");
+    if (!existsSync(packaged)) fail("packaged ggnode missing");
+    return packaged;
+  }
   const triple = execFileSync("rustc", ["--print", "host-tuple"], {
     encoding: "utf8",
   }).trim();
@@ -301,12 +341,35 @@ function smokeLeanPayload() {
   console.log("smoke: bundled payload is lean (no source maps, no browser onnx wasm)");
 }
 
+function smokeMacLayout(node) {
+  const dir = dirname(sidecar);
+  const run = (args) =>
+    execFileSync(node, args, { cwd: dir, encoding: "utf8", timeout: 30_000 }).trim();
+  const probe = `
+    import sharp from "sharp";
+    const png = await sharp({create:{width:1,height:1,channels:3,background:"red"}}).png().toBuffer();
+    if ((await sharp(png).metadata()).format !== "png") throw Error("sharp round trip failed");
+    if (process.versions.modules !== "127") throw Error("unexpected Node ABI");
+    console.log(import.meta.resolve("sharp"));`;
+  if (
+    !run(["--input-type=module", "-e", probe]).startsWith(
+      pathToFileURL(join(dir, "node_modules") + "/").href,
+    )
+  )
+    fail("sharp was loaded outside the sidecar");
+  const cli = join(srcTauri, contents ? "host" : ".", "dist/cli.js");
+  if (run([cli, "schema"]) !== "authority-v2") fail("unexpected packaged host schema");
+  console.log("smoke: packaged host schema, Node ABI and local sharp round trip passed");
+}
+
 async function main() {
   if (!existsSync(sidecar)) fail(`bundled sidecar missing: ${sidecar}`);
-  if (!existsSync(complianceSkill)) fail(`bundled compliance-guard skill missing: ${complianceSkill}`);
+  if (!existsSync(complianceSkill))
+    fail(`bundled compliance-guard skill missing: ${complianceSkill}`);
   const node = nodeBin();
   console.log(`smoke: ${node} ${sidecar}`);
 
+  if (layout) smokeMacLayout(node);
   smokeTypescriptLanguageServer(node);
   smokeOpenSrc(node);
   smokeSandboxRuntime(node);
@@ -365,6 +428,7 @@ async function main() {
   });
 
   if (handshake === LOADED_BUT_UNAUTHED) {
+    if (layout) fail("packaged daemon did not reach the session protocol");
     console.log("smoke: bundle loaded cleanly (sidecar reached auth check; no credentials on CI)");
     console.log("SMOKE PASS");
     process.exit(0);
@@ -411,6 +475,10 @@ async function main() {
     fail(`GET /state returned ${res.status}`);
   }
   const body = await res.json();
+  if (layout && body.ready !== true) {
+    child.kill("SIGKILL");
+    fail("packaged session not ready");
+  }
   if (!("ready" in body)) {
     child.kill("SIGKILL");
     fail(`/state body missing "ready": ${JSON.stringify(body)}`);
@@ -458,8 +526,10 @@ async function main() {
   const exited = new Promise((resolve) => child.on("exit", resolve));
   child.kill(process.platform === "win32" ? "SIGKILL" : "SIGTERM");
   const exitTimer = setTimeout(() => child.kill("SIGKILL"), 8000);
-  await exited;
+  const code = await exited;
   clearTimeout(exitTimer);
+  // installTerminationHandlers exits with 128 + SIGTERM after teardown.
+  if (layout && code !== 143) fail(`unexpected daemon shutdown (${code})`);
 
   console.log("SMOKE PASS");
   process.exit(0);

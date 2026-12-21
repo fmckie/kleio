@@ -27,7 +27,7 @@
 // over the link is turned away as `claimed`, and off the link the code is no
 // use (`unauthorized`). The Mac app pairs itself with its own host this way.
 
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   formatDeviceCode,
   isRedemptionNonce,
@@ -53,6 +53,7 @@ export const MAX_RETIRED_CODES = 16;
 export const MAX_LABEL_LENGTH = 64;
 
 export interface PairOffer {
+  readonly offerId: string;
   /** The plaintext code, for display on the host only. */
   readonly code: string;
   readonly expiresAt: number;
@@ -152,6 +153,7 @@ export interface ForKey {
 }
 
 export interface OfferOptions {
+  readonly valid?: (id?: string) => boolean;
   readonly admin?: boolean;
   /** Only this device may use the code, over the link, with no Allow asked. */
   readonly forKey?: ForKey;
@@ -165,6 +167,7 @@ export type PayloadMinter = (
   label: string | undefined,
   via: RedeemVia,
   allowedBy: string | null,
+  valid: () => boolean,
 ) => Promise<PairingPayload>;
 
 export interface PairOfferStore {
@@ -188,8 +191,9 @@ export interface PairOfferStore {
    * code: only if it's the one with `deviceCode`, when that's given. Allow
    * lets its next request pair; Deny retires the code as `denied`.
    */
-  decide(allow: boolean, by: string, deviceCode?: string): PairDecideOutcome;
+  decide(allow: boolean, by: string, deviceCode?: string, valid?: () => boolean): PairDecideOutcome;
   peek(): PairOfferState;
+  withdraw(offerId: string): boolean;
   /** Take the live code away. A device waiting on it is turned down (`denied`). */
   revoke(): void;
 }
@@ -273,6 +277,9 @@ interface Claim {
 }
 
 interface LiveOffer {
+  readonly offerId: string;
+  readonly valid?: OfferOptions["valid"];
+  decisionValid?: () => boolean;
   readonly code: string;
   readonly mint: PayloadMinter;
   readonly admin: boolean;
@@ -358,6 +365,13 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
    */
   function reap(at: number): "expired" | "none" {
     if (!live) return "none";
+    if (
+      live.valid?.(live.redeemed?.payload.deviceId) === false ||
+      live.decisionValid?.() === false
+    ) {
+      retireLive("denied", at);
+      return "none";
+    }
     if (live.redeemed) {
       if (at >= live.redeemed.expiresAt) retireLive("used", at);
       return "none";
@@ -383,7 +397,11 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
     if (offer.minting) {
       return { ok: false, reason: "unauthorized" };
     }
-    offer.minting = offer.mint(label, via, allowedBy);
+    offer.minting = offer.mint(label, via, allowedBy, () => {
+      if (live !== offer) return false;
+      reap(now());
+      return live === offer;
+    });
     let payload: PairingPayload;
     try {
       payload = await offer.minting;
@@ -393,7 +411,11 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
       offer.minting = null;
       return { ok: false, reason: "unauthorized" };
     }
-    if (live !== offer) {
+    if (
+      live !== offer ||
+      offer.valid?.(payload.deviceId) === false ||
+      offer.decisionValid?.() === false
+    ) {
       // Revoked or replaced while minting; do not hand out a token for a
       // dead offer. The minted device stays in the registry for the admin to
       // see and revoke; leaking it would be worse than an orphan record.
@@ -415,8 +437,10 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
       retireLive("replaced", at);
       const code = mint();
       live = {
+        offerId: randomUUID(),
         code,
         mint: mintPayload,
+        valid: options.valid,
         admin: options.admin === true,
         forKey: options.forKey ?? null,
         expiresAt: at + PAIR_OFFER_TTL_MS,
@@ -426,7 +450,7 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
         claim: null,
         settled: new AbortController(),
       };
-      return { code, expiresAt: live.expiresAt };
+      return { code, offerId: live.offerId, expiresAt: live.expiresAt };
     },
 
     async redeem(
@@ -541,7 +565,7 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
       return mintFor(offer, claim.label, redemptionNonce, via, claim.decision.by);
     },
 
-    decide(allow, by, deviceCode): PairDecideOutcome {
+    decide(allow, by, deviceCode, valid): PairDecideOutcome {
       const at = now();
       reap(at);
       const claim = live?.claim;
@@ -552,6 +576,7 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
         return { ok: false, reason: "changed" };
       }
       if (allow) {
+        if (!claim.decision) live.decisionValid = valid;
         claim.decision ??= { by, at };
         live.settled.abort();
       } else {
@@ -580,6 +605,18 @@ export function createPairOfferStore(deps: PairOfferStoreDeps = {}): PairOfferSt
             }
           : null,
       };
+    },
+
+    withdraw(offerId): boolean {
+      // Compare before reaping: a stale close must not interrupt a slow mint, even at expiry.
+      if (!live || live.offerId !== offerId || live.minting || live.redeemed) return false;
+      if (live.forKey || live.claim?.decision) return false;
+      const at = now();
+      reap(at);
+      if (!live) return false;
+      if (live.claim) retireLive("denied", at);
+      else live = null;
+      return true;
     },
 
     revoke(): void {

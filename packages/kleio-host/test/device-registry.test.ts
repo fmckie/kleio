@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { legacyRecords } from "../src/authority-migration.js";
 import type { SecretLock } from "../src/acl.js";
 import {
   atomicWrite,
@@ -189,7 +190,19 @@ describe("device registry", () => {
       ),
       { mode: 0o600 },
     );
-    const reg = registry();
+    await expect(registry().init()).rejects.toThrow(/schema is invalid/);
+    const rows = legacyRecords(readFileSync(storePath));
+    const copy = join(home, "secure", "customer-copy.json");
+    writeFileSync(
+      copy,
+      JSON.stringify({
+        version: 2,
+        installation: "standalone",
+        devices: rows.map((row) => ({ ...row, origin: "customer" })),
+      }),
+      { mode: 0o600 },
+    );
+    const reg = registry({ storePath: copy });
     await reg.init();
     expect(reg.list()).toEqual([
       {

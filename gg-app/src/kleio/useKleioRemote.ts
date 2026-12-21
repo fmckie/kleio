@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { canHostHere } from "./thisMac";
 import { rememberThisMacHost } from "./host-name";
 
 export interface ActiveRemote {
@@ -28,6 +29,7 @@ export interface RemoteStatus {
   paired: HostRecord | null;
   /** The `host` of the host on this Mac (absent from older builds, and off the Mac). */
   thisMacHost?: string | null;
+  setupRecovery?: "unreadable" | "busy" | "install" | "connect" | null;
 }
 
 export function pairingChanged(active: ActiveRemote | null, paired: HostRecord | null): boolean {
@@ -60,6 +62,7 @@ export function isNewDevice(device: Device, selfId: string | null, now: number):
 }
 
 export interface PairOffer {
+  offerId?: string | null;
   display: string;
   /** Epoch milliseconds (the host's `expiresAt`, passed through by Rust). */
   expiresAt: number;
@@ -150,17 +153,16 @@ export const kleio = {
   devices: (quiet = false) => invoke<Device[]>("kleio_devices", { quiet }),
   revoke: (deviceId: string) => invoke<Device[]>("kleio_revoke", { deviceId }),
   offer: (admin: boolean) => invoke<PairOffer>("kleio_offer", { admin }),
-  /** Who's waiting on the live pairing code. Touch ID once, then not while
+  /** Who's waiting on the live pairing code. Confirm once, then not while
    *  the admin unlock is open. */
-  pairState: () => invoke<PairState>("kleio_pair_state"),
+  pairState: (quiet = false) => invoke<PairState>("kleio_pair_state", { quiet }),
   /** Allow or Deny the device waiting with `deviceCode`, and only that one:
    *  an error of kind "changed" if another took its place, "none_waiting" if
    *  none is waiting. */
   decide: (allow: boolean, deviceCode: string) =>
     invoke<Decided>("kleio_pair_decide", { allow, deviceCode }),
-  /** Takes the live pairing code away. A device waiting on it is denied. */
-  cancelOffer: () => invoke<void>("kleio_pair_cancel"),
-  /** The devices paired in the last week, newest first. No Touch ID. */
+  cancelOffer: (offerId: string) => invoke<void>("kleio_pair_cancel", { offerId }),
+  /** The devices paired in the last week, newest first. No prompt. */
   recentPairings: () => invoke<RecentPairing[]>("kleio_recent_pairings"),
   adminState: () => invoke<AdminState>("kleio_admin_state"),
   adminLock: () => invoke<void>("kleio_admin_lock"),
@@ -200,8 +202,11 @@ export function useKleioRemote(): { status: RemoteStatus | null; refresh: () => 
     try {
       setStatus(await kleio.status());
     } catch {
-      // Not in Tauri (vite dev in a browser): behave as local.
-      setStatus({ active: null, paired: null });
+      setStatus({
+        active: null,
+        paired: null,
+        ...(canHostHere() ? { setupRecovery: "unreadable" } : {}),
+      });
     }
   }, []);
   useEffect(() => {
@@ -210,8 +215,26 @@ export function useKleioRemote(): { status: RemoteStatus | null; refresh: () => 
   return { status, refresh };
 }
 
-/** "Denied" errors from the Rust gate are `denied:<reason>`; everything else is a message. */
+export const pairingIntro =
+  "Pair an iPhone or Mac without sharing your password. The one-time code expires in minutes. The device stays paired unless you revoke access or disconnect it.";
+
+export function authorityProblem(kind: unknown): string | null {
+  switch (kind) {
+    case "recoveryRequired":
+    case "recovery_required":
+      return "Host administration needs independent recovery. Unlocking Kleio cannot replace the host key.";
+    case "reconciliationRequired":
+    case "reconciliation_required":
+      return "This Mac may already be paired. Ask an administrator to check Devices before pairing again.";
+    case "incompatible":
+      return "This host needs a reviewed upgrade. Its existing devices and services were left alone.";
+    default:
+      return null;
+  }
+}
 export function explainError(e: unknown): string {
+  const problem = authorityProblem(typeof e === "object" && e !== null && "kind" in e ? e.kind : e);
+  if (problem) return problem;
   // An admin command's error (Rust `AdminError`) arrives as {kind, message}:
   // its message, rather than "[object Object]".
   if (
@@ -226,7 +249,7 @@ export function explainError(e: unknown): string {
   // with an "Error: " prefix. Match the marker anywhere so both forms work.
   const s = String(e);
   if (s.includes("denied:unavailable"))
-    return "Touch ID isn't available on this Mac, so admin actions are locked.";
-  if (s.includes("denied:denied")) return "Touch ID was cancelled or didn't match.";
+    return "Authentication is unavailable. Unlock this device and try again, or use another admin device.";
+  if (s.includes("denied:denied")) return "Authentication was cancelled or failed. Try again.";
   return s.replace(/^Error:\s*/, "");
 }

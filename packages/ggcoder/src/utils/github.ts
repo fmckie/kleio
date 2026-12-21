@@ -13,7 +13,9 @@ export function parseGitHubSlug(remoteUrl: string): string | null {
     /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(
       trimmed,
     ) ?? /^[^@/\s]+@github\.com:([^/]+)\/([^/]+?)(?:\.git)?$/i.exec(trimmed);
-  if (!match) return null;
+  // Only a slug may reach shared session metadata and background GitHub requests.
+  if (!match || !match.slice(1).every((part) => /^[\w.-]+$/.test(part) && !/^\.{1,2}$/.test(part)))
+    return null;
   return `${match[1]}/${match[2]}`;
 }
 
@@ -22,6 +24,7 @@ export async function getGitHubRepoSlug(cwd: string): Promise<string | null> {
   try {
     const { stdout } = await runBackgroundGit(["remote", "get-url", "origin"], {
       cwd,
+      passive: true,
       timeoutMs: 2000,
     });
     return parseGitHubSlug(stdout);

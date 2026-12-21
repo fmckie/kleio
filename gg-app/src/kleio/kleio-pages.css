@@ -1541,6 +1541,104 @@ html.platform-ios .conn-disclosure-summary {
 .conn-link-events span {
   overflow-wrap: anywhere;
 }
+.conn-pair,
+.kleio-device-list .conn-device,
+.cx-device-list,
+.cx-page .st-danger-hint,
+.pairing-notice-text {
+  overflow-wrap: anywhere;
+}
+.conn-pair-toggle {
+  justify-self: start;
+}
+.kleio-offer,
+.conn-next-device {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.kleio-offer-row,
+.modal-actions.conn-forget {
+  flex-wrap: wrap;
+}
+.conn-access,
+.conn-forget-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.conn-access > strong,
+.conn-forget-copy > strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.conn-forget-copy p {
+  margin: 0;
+}
+.conn-forget-more,
+.conn-device-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+.conn-power-options > summary,
+.conn-forget-more > summary,
+.conn-device-info > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 500;
+}
+.conn-steps > li:has(> .conn-power-options) {
+  list-style: none;
+}
+.conn-power-options > div {
+  margin-top: 6px;
+}
+.conn-forget-more[open] > summary,
+.conn-device-info[open] > summary {
+  margin-bottom: 6px;
+}
+.conn-pair-ask > .conn-access,
+.kleio-offer .conn-access,
+.conn-pair-text > .conn-access {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 10px;
+}
+.kleio-device-list .conn-device {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 5px;
+}
+.kleio-device-list .conn-device > .btn {
+  grid-area: 1 / 3;
+}
+.kleio-device-list .conn-device > :is(.modal-hint, .conn-inline-confirm) {
+  grid-column: 1 / -1;
+}
+.kleio-device-list .conn-device-info {
+  grid-column: 2 / -1;
+}
+.conn-device-info[open] > .conn-access {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.conn-device-meta {
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+@media (max-width: 520px) {
+  .kleio-device-list .conn-device > .btn {
+    grid-area: auto / 1 / auto / -1;
+  }
+  .kleio-device-list .conn-device-info[open] {
+    grid-column: 1 / -1;
+  }
+}
 .conn-pair {
   display: flex;
   gap: 20px;
@@ -1608,8 +1706,12 @@ html.platform-ios .conn-disclosure-summary {
 }
 .conn-pair-ticket {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+}
+.conn-pair-ticket > :is(.conn-pair-label, .kleio-ticket) {
+  flex-basis: 100%;
   min-width: 0;
 }
 .conn-pair-ticket .kleio-ticket {

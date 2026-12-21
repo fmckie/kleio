@@ -61,7 +61,7 @@ interface World {
   readonly mini: string;
   readonly laptopHome: string;
   readonly log: string;
-  health(state: "up" | "down"): void;
+  health(state: "up" | "down" | "timeout"): void;
   /** Whether kleio-link-host, started, writes its state. */
   link(state: "up" | "down"): void;
   /** The macOS version the mini's sw_vers reports. */
@@ -70,11 +70,12 @@ interface World {
   arch(machine: string): void;
   calls(): string[];
   clearCalls(): void;
+  unload(): void;
 }
 
 /**
  * A checkout with the two scripts and something built to deploy ("new"), and
- * a mini running an older host ("old") with state, ~/.gg and its two jobs,
+ * a mini with an unloaded older host ("old") with state, ~/.gg and its two jobs,
  * from before Kleio's link.
  */
 function world(): World {
@@ -102,7 +103,7 @@ function world(): World {
   write(join(repo, "gg-app/src-tauri/sidecar/app-sidecar.mjs"), "new sidecar\n");
   write(join(repo, "gg-app/src-tauri/sidecar/node_modules/dep/index.js"), "new dep\n");
   write(join(repo, LINK_BUILT), "new link host\n", 0o755);
-  // Stands in for install-mini.sh: new plists, then the three jobs restarted.
+  // Stands in for install-mini.sh: new plists, then the three unloaded jobs started.
   write(
     join(repo, "packages/kleio-host/scripts/install-mini.sh"),
     `#!/bin/sh
@@ -111,9 +112,7 @@ set -eu
 AGENTS="$HOME/Library/LaunchAgents"
 ${JOBS.map((l) => `cat > "$AGENTS/${l}.plist" <<'PL'\n${plist(l, "new")}PL`).join("\n")}
 for label in ${JOBS.join(" ")}; do
-  launchctl bootout "gui/$(id -u)/$label" || true
   launchctl bootstrap "gui/$(id -u)" "$AGENTS/$label.plist"
-  launchctl kickstart -k "gui/$(id -u)/$label"
 done
 `,
   );
@@ -126,14 +125,14 @@ done
   write(join(mini, "kleio-host/install-mini.sh"), "# old installer\n", 0o755);
   write(join(mini, "kleio-host/package.json"), '{ "type": "module" }\n');
   write(join(mini, STATE, "secure/device-registry.json"), '{"devices":["phone"]}\n', 0o600);
-  write(join(mini, STATE, "secure/admin.token"), "admin-token\n", 0o600);
+  write(join(mini, STATE, "secure/operator-1.key"), "fixture key\n", 0o600);
+  write(join(mini, `${STATE}.installation`), "fixture installation\n", 0o600);
   chmodSync(join(mini, STATE, "secure"), 0o700);
   write(join(mini, STATE, "sessions.json"), "{}\n", 0o600);
   write(join(mini, STATE, "rings/s1.jsonl"), '{"seq":1}\n');
   write(join(mini, ".gg/auth.json"), '{"anthropic":"signed in"}\n', 0o600);
   write(join(mini, ".gg/chat-sessions/general/a.jsonl"), '{"role":"user"}\n');
   for (const l of LABELS) write(join(mini, "Library/LaunchAgents", `${l}.plist`), plist(l, "old"));
-  for (const l of LABELS) writeFileSync(join(state, "loaded", l), "");
 
   const shim = (name: string, body: string): void =>
     write(join(bin, name), `#!/bin/sh\n${body}`, 0o755);
@@ -181,7 +180,8 @@ case "$1" in
   bootout) rm -f '${state}/loaded/'"$(basename "$2")" ;;
   bootstrap) start "$(basename "$3" .plist)" ;;
   kickstart) [ ! -e '${state}/loaded/'"$(basename "$3")" ] || start "$(basename "$3")" ;;
-  print) [ -e '${state}/loaded/'"$(basename "$2")" ] || exit 113
+  print) [ ! -f '${state}/unknown' ] || exit 1
+    [ -e '${state}/loaded/'"$(basename "$2")" ] || exit 113
     printf '%s = {\\n\\tstate = running\\n\\tpid = %s\\n}\\n' "$2" "$(cat '${state}/loaded/'"$(basename "$2")")" ;;
 esac
 `,
@@ -189,11 +189,27 @@ esac
   shim(
     "curl",
     `printf 'curl %s\\n' "$*" >> '${log}'
+if [ "$(cat '${state}/health')" = timeout ]; then echo 600 > '${state}/clock'; fi
 [ "$(cat '${state}/health')" = up ] || exit 7
 printf '{"ok":true,"sidecar":"up","devices":1,"offer":false,"sessions":[]}'
 `,
   );
-  shim("sleep", "exit 0\n");
+  shim(
+    "node",
+    `case "$2" in schema|preflight) grep -q incompatible "$1" && exit 1; echo authority-v2; if grep -q "fail-$2" "$1"; then exit 1; fi;; *) exit 1;; esac\n`,
+  );
+  // Match the fake sleep: health polls advance fixture time, not the runner's wall clock.
+  shim(
+    "date",
+    `if [ "$1" != +%s ]; then exec /bin/date "$@"; fi
+if [ ! -f '${state}/clock' ]; then echo 0 > '${state}/clock'; fi
+cat '${state}/clock'
+`,
+  );
+  shim(
+    "sleep",
+    `if [ "$1" = 1 ]; then echo $(( $(cat '${state}/clock') + 1 )) > '${state}/clock'; fi\n`,
+  );
   shim("sw_vers", `[ "$1" = -productVersion ] && cat '${state}/macos'\n`);
   shim("uname", `if [ "$1" = -m ]; then cat '${state}/arch'; else echo Darwin; fi\n`);
 
@@ -208,6 +224,9 @@ printf '{"ok":true,"sidecar":"up","devices":1,"offer":false,"sessions":[]}'
     arch: (m) => writeFileSync(join(state, "arch"), `${m}\n`),
     calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []),
     clearCalls: () => rmSync(log, { force: true }),
+    unload: () => {
+      for (const name of JOBS) rmSync(join(state, "loaded", name), { force: true });
+    },
   };
   w.health("up");
   w.link("up");
@@ -268,6 +287,70 @@ const nextSecond = (): Promise<void> => new Promise((done) => setTimeout(done, 1
 const posixOnly = describe.skipIf(process.platform === "win32");
 
 posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
+  it.each(["loaded", "unknown", "interrupted"])(
+    "preserves code, state and prior copies when %s",
+    (reason) => {
+      const w = world();
+      expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
+      if (reason !== "loaded") w.unload();
+      if (reason === "unknown") write(join(w.mini, "../state/unknown"), "unknown");
+      if (reason === "interrupted") {
+        write(join(w.mini, "kleio-host/.prev.new/prior"), "keep");
+        write(join(w.mini, "kleio-host/.rollback-dist/prior"), "keep");
+      }
+      w.clearCalls();
+      const before = tree(w.mini);
+      for (const outcome of [
+        run(w, "deploy-mini.sh", "--force", "--no-build"),
+        run(w, "rollback-mini.sh"),
+      ]) {
+        expect(outcome.status).not.toBe(0);
+        expect(outcome.out).toContain(reason === "interrupted" ? "Unfinished" : "host_busy");
+      }
+      expect(tree(w.mini)).toEqual(before);
+      expect(
+        w.calls().some((c) => /^(launchctl (bootout|bootstrap|kickstart)|rsync) /.test(c)),
+      ).toBe(false);
+    },
+  );
+  it.each(["local", "installed", "previous"])(
+    "refuses a %s probe that prints success and then fails",
+    (target) => {
+      const w = world();
+      if (target === "previous") {
+        expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
+        w.clearCalls();
+        write(join(w.mini, "kleio-host/.prev/dist/cli.js"), "fail-preflight");
+      } else if (target === "installed") {
+        write(join(w.mini, "kleio-host/dist/cli.js"), "fail-preflight");
+      } else {
+        write(join(w.repo, "packages/kleio-host/dist/cli.js"), "fail-schema");
+      }
+      const before = tree(w.mini);
+      const result =
+        target === "previous"
+          ? run(w, "rollback-mini.sh")
+          : run(w, "deploy-mini.sh", "--no-build", "--force");
+      expect(result.status).not.toBe(0);
+      expect(result.out).toContain("incompatible");
+      expect(tree(w.mini)).toEqual(before);
+      expect(w.calls().some((c) => /^(launchctl|rsync) /.test(c))).toBe(false);
+    },
+  );
+
+  it("does not force an upgrade or rollback through a schema mismatch", () => {
+    const w = world();
+    write(join(w.mini, "kleio-host/dist/cli.js"), "incompatible");
+    const before = tree(w.mini);
+    expect(run(w, "deploy-mini.sh", "--no-build", "--force").status).not.toBe(0);
+    expect(tree(w.mini)).toEqual(before);
+    write(join(w.mini, "kleio-host/dist/cli.js"), "old cli\n");
+    expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
+    write(join(w.mini, "kleio-host/.prev/dist/cli.js"), "incompatible");
+    const after = tree(w.mini);
+    expect(run(w, "rollback-mini.sh").status).not.toBe(0);
+    expect(tree(w.mini)).toEqual(after);
+  });
   it("keeps the old code in .prev and the state in a snapshot, then deploys", () => {
     const w = world();
     const stateBefore = tree(join(w.mini, STATE));
@@ -292,6 +375,8 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(mode(join(w.mini, "kleio-backups"))).toBe(0o700);
     expect(mode(snap)).toBe(0o700);
     expect(tree(join(snap, "state"))).toEqual(stateBefore);
+    expect(mode(join(snap, "state.installation"))).toBe(0o600);
+    expect(readFileSync(join(snap, "manifest.txt"), "utf8")).toContain("NOT a recovery point");
     expect(tree(join(snap, "gg"))).toEqual(tree(join(w.mini, ".gg")));
     expect(mode(join(snap, "state/secure"))).toBe(0o700);
     expect(mode(join(snap, "state/secure/device-registry.json"))).toBe(0o600);
@@ -422,6 +507,16 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(w.calls().some((c) => c.startsWith("rsync"))).toBe(false);
   });
 
+  it("stops polling after a slow first request consumes the full health budget", () => {
+    const w = world();
+    w.health("timeout");
+    const result = run(w, "deploy-mini.sh", "--no-build");
+    expect(result.status).not.toBe(0);
+    expect(result.out).toContain("Not healthy after 2 s on port 8443");
+    expect(w.calls().filter((c) => c.startsWith("curl"))).toHaveLength(1);
+    expect(read(w, "kleio-host/.deploy-in-progress")).toContain("code_changed=1");
+  });
+
   it("keeps the mark and prints the rollback when the host isn't healthy after", () => {
     const w = world();
     w.health("down");
@@ -449,6 +544,7 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     w.health("up");
     w.clearCalls();
 
+    w.unload();
     const r = run(w, "rollback-mini.sh");
 
     expect(r.status, r.out).toBe(0);
@@ -485,14 +581,8 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
         c.replace(/gui\/\d+/, "gui/UID").replace(join(w.mini, "Library/LaunchAgents/"), ""),
       );
     expect(restarts).toEqual([
-      // Stopped, and not started again.
-      "launchctl bootout gui/UID/com.kleio.host.link",
-      "launchctl bootout gui/UID/com.kleio.host.sidecar",
       "launchctl bootstrap gui/UID com.kleio.host.sidecar.plist",
-      "launchctl kickstart -k gui/UID/com.kleio.host.sidecar",
-      "launchctl bootout gui/UID/com.kleio.host.serve",
       "launchctl bootstrap gui/UID com.kleio.host.serve.plist",
-      "launchctl kickstart -k gui/UID/com.kleio.host.serve",
     ]);
     expect(existsSync(join(w.mini, "kleio-host/.deploy-in-progress"))).toBe(false);
     expect(r.out).toContain(
@@ -501,10 +591,19 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(tree(join(w.mini, STATE))).toEqual(stateBefore);
   });
 
+  it("blocks incompatible state before deployment changes or launchctl", () => {
+    const w = world();
+    write(join(w.mini, "kleio-host/dist/cli.js"), "incompatible");
+    const before = tree(w.mini);
+    expect(run(w, "deploy-mini.sh", "--no-build").status).not.toBe(0);
+    expect(tree(w.mini)).toEqual(before);
+    expect(w.calls().some((c) => c.startsWith("launchctl"))).toBe(false);
+  });
   it("refuses to roll back without a .prev, and changes nothing", () => {
     const w = world();
     const before = tree(w.mini);
 
+    w.unload();
     const r = run(w, "rollback-mini.sh");
 
     expect(r.status).not.toBe(0);
@@ -586,6 +685,7 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(run(w, "deploy-mini.sh", "--no-build").status).not.toBe(0);
     write(join(w.repo, "packages/kleio-host/dist/cli.js"), "newer cli\n");
     w.health("up");
+    w.unload();
     await nextSecond();
 
     const refused = run(w, "deploy-mini.sh", "--no-build");
@@ -605,6 +705,7 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
     const [first] = backups(w);
     write(join(w.repo, "packages/kleio-host/dist/cli.js"), "newer cli\n");
+    w.unload();
     await nextSecond();
 
     const r = run(w, "deploy-mini.sh", "--no-build");
@@ -620,6 +721,7 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     const w = world();
     expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
     write(join(w.repo, LINK_BUILT), "newer link host\n", 0o755);
+    w.unload();
     await nextSecond();
     const second = run(w, "deploy-mini.sh", "--no-build");
     expect(second.status, second.out).toBe(0);
@@ -631,6 +733,7 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
     expect(read(w, "kleio-host/bin/kleio-link-host")).toBe("newer link host\n");
     w.clearCalls();
 
+    w.unload();
     const r = run(w, "rollback-mini.sh");
 
     expect(r.status, r.out).toBe(0);
@@ -653,12 +756,14 @@ posixOnly("deploy-mini.sh and rollback-mini.sh", () => {
   it("keeps the mark when the kleio-link-host it rolled back to doesn't come up", async () => {
     const w = world();
     expect(run(w, "deploy-mini.sh", "--no-build").status).toBe(0);
+    w.unload();
     await nextSecond();
     w.health("down");
     expect(run(w, "deploy-mini.sh", "--no-build").status).not.toBe(0);
     w.health("up");
     w.link("down");
 
+    w.unload();
     const r = run(w, "rollback-mini.sh");
 
     expect(r.status).not.toBe(0);

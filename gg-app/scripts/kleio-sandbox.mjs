@@ -350,3 +350,38 @@ export function fingerprintChanges(before, after) {
     return [{ path, change }];
   });
 }
+
+// Never merge the interactive shell into a persistent development session.
+export function devEnvironment(
+  sandbox,
+  ports,
+  sidecarPath,
+  nodeBin = process.execPath,
+  onboarding = false,
+) {
+  const profile = (home) => ({
+    HOME: home,
+    USERPROFILE: home,
+    CFFIXED_USER_HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local/share"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    XDG_STATE_HOME: join(home, ".local/state"),
+    XDG_RUNTIME_DIR: join(home, "run"),
+    TMPDIR: join(home, "tmp"),
+    LANG: "en_US.UTF-8",
+    KLEIO_DEV_SESSION: "1",
+    PATH: `${dirname(nodeBin)}:/usr/bin:/bin:/usr/sbin:/sbin`,
+  });
+  if (onboarding) return { app: profile(join(sandbox, "onboarding")), host: null };
+  const host = sandboxEnv({
+    sandbox,
+    baseEnv: {},
+    apiPort: ports.api,
+    previewPort: ports.preview,
+    linkPort: ports.link,
+    sidecarPath,
+    nodeBin,
+  });
+  return { host: { ...host, ...profile(host.HOME) }, app: profile(join(sandbox, "app")) };
+}

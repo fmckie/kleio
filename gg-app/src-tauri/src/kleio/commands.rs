@@ -13,12 +13,12 @@
 //!   admin (device token + control macaroon):
 //!     GET  /kleio/devices                → {devices:[...]}
 //!     POST /kleio/devices/:id/revoke     → {devices:[...]}
-//!     POST /kleio/pair/offer {admin?}    → {code, display, expiresAt, admin}
+//!     POST /kleio/pair/offer {admin?}    → {code, display, expiresAt, admin, offerId?}
 //!     GET  /kleio/pair                   → {active, expiresAt, redeemed, admin, claim}
 //!     POST /kleio/pair/decide {allow, deviceCode}
 //!                                        → {ok:true, label, deviceCode}
 //!                                          409 {ok:false, error: none_waiting|changed}
-//!     POST /kleio/pair/revoke            → {ok:true}
+//!     POST /kleio/pair/withdraw {offerId} → {withdrawn:true} or 409 changed
 
 use super::biometric::{reason_for, BiometricGate, Denied};
 use super::{keychain, store, CONTROL_HEADER, DEVICE_TOKEN_HEADER};
@@ -635,17 +635,26 @@ pub struct AdminError {
 
 fn gated(gate: &BiometricGate, op: &str) -> Result<(), AdminError> {
     gate.ensure_unlocked(&reason_for(Some(op)), false)
-        .map_err(|d| AdminError {
-            kind: match d {
-                Denied::Unavailable => "unavailable",
-                Denied::Denied => "denied",
-            },
-            message: match d {
-                Denied::Unavailable => {
-                    "Touch ID isn't available on this Mac, so admin actions are locked.".into()
-                }
-                Denied::Denied => "Touch ID was cancelled or didn't match.".into(),
-            },
+        .map_err(|d| {
+            let message = match d {
+                Denied::Unavailable if cfg!(target_os = "ios") =>
+                    "Authentication is unavailable. Check Face ID or Touch ID in Settings, or use another admin device.",
+                Denied::Unavailable =>
+                    "Authentication is unavailable. Unlock your Mac and try again, or use another admin device.",
+                Denied::Lockout =>
+                    "Biometrics are locked. Unlock this device with your password or passcode, then try again.",
+                Denied::Cancelled => "Authentication was cancelled. Try again when you're ready.",
+                Denied::Rejected => "Authentication failed. Try again or use another admin device.",
+                Denied::Timeout => "Authentication timed out. Try again and complete the system prompt.",
+                Denied::Locked => "Admin access was locked. Try again to unlock it.",
+            };
+            AdminError {
+                kind: match d {
+                    Denied::Unavailable | Denied::Lockout => "unavailable",
+                    _ => "denied",
+                },
+                message: message.into(),
+            }
         })
 }
 
@@ -826,6 +835,7 @@ pub async fn kleio_revoke(
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Offer {
+    pub offer_id: Option<String>,
     pub display: String,
     pub expires_at: u64,
     pub admin: bool,
@@ -843,6 +853,7 @@ pub struct Offer {
 fn offer_from(body: &serde_json::Value) -> Offer {
     let text = |key: &str| body.get(key).and_then(|v| v.as_str()).map(str::to_string);
     Offer {
+        offer_id: text("offerId"),
         display: text("display").unwrap_or_default(),
         expires_at: body.get("expiresAt").and_then(|v| v.as_u64()).unwrap_or(0),
         admin: body.get("admin").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -947,11 +958,18 @@ fn pair_state_from(body: &serde_json::Value) -> PairState {
 }
 
 /// Who's waiting on the live pairing code, for Pair a device to ask about.
-/// Touch ID once, then not while the admin unlock is open.
+/// Confirm once, then not while the admin unlock is open.
 #[tauri::command]
-pub async fn kleio_pair_state(gate: State<'_, BiometricGate>) -> Result<PairState, AdminError> {
+pub async fn kleio_pair_state(
+    gate: State<'_, BiometricGate>,
+    quiet: Option<bool>,
+) -> Result<PairState, AdminError> {
     let r = admin_remote()?;
-    gated(&gate, "see who's pairing")?;
+    if quiet == Some(true) {
+        pairing_unlocked(&gate)?;
+    } else {
+        gated(&gate, "see who's pairing")?;
+    }
     let body = admin_json(admin_client(r)?.get(format!("{}/kleio/pair", r.base))).await?;
     Ok(pair_state_from(&body))
 }
@@ -1029,14 +1047,60 @@ pub async fn kleio_pair_decide(
     decided_from(status, &body)
 }
 
-/// Takes the live pairing code away, as Done and closing Pair a device do.
-/// A device waiting on it is denied.
-#[tauri::command]
-pub async fn kleio_pair_cancel(gate: State<'_, BiometricGate>) -> Result<(), AdminError> {
-    let r = admin_remote()?;
-    gated(&gate, "cancel a pair code")?;
-    admin_json(admin_client(r)?.post(format!("{}/kleio/pair/revoke", r.base))).await?;
+// Closing a view must not prompt if the unlock expired during a network call.
+fn pairing_unlocked(gate: &BiometricGate) -> Result<(), AdminError> {
+    if !gate.state().unlocked {
+        return Err(AdminError {
+            kind: "locked",
+            message: "Admin access is locked.".into(),
+        });
+    }
     Ok(())
+}
+
+fn withdrawal_from(
+    status: reqwest::StatusCode,
+    body: &serde_json::Value,
+) -> Result<(), AdminError> {
+    if status == 409 && body["error"] == "changed" {
+        return Err(AdminError {
+            kind: "changed",
+            message: "This invitation is no longer pending.".into(),
+        });
+    }
+    if !status.is_success() {
+        return Err(admin_error(status, body));
+    }
+    if body["withdrawn"] != true {
+        return Err(AdminError {
+            kind: "host",
+            message: "The host did not confirm withdrawal.".into(),
+        });
+    }
+    Ok(())
+}
+
+// Never fall back to the unconditional revoke route on an older host.
+#[tauri::command]
+pub async fn kleio_pair_cancel(
+    gate: State<'_, BiometricGate>,
+    offer_id: String,
+) -> Result<(), AdminError> {
+    let r = admin_remote()?;
+    if !matches!(uuid::Uuid::parse_str(&offer_id), Ok(id) if id.to_string() == offer_id) {
+        return Err(AdminError {
+            kind: "bad_request",
+            message: "Invalid invitation ID.".into(),
+        });
+    }
+    pairing_unlocked(&gate)?;
+    let (status, body) = admin_answer(
+        admin_client(r)?
+            .post(format!("{}/kleio/pair/withdraw", r.base))
+            .json(&serde_json::json!({ "offerId": offer_id })),
+    )
+    .await?;
+    withdrawal_from(status, &body)
 }
 
 /// How far back the "New device paired" notice looks.
@@ -1077,8 +1141,8 @@ fn recent_pairings(devices: Vec<Device>, now: u64) -> Vec<RecentPairing> {
 }
 
 /// The devices paired lately, for the "New device paired" notice on an
-/// admin device. Unlike `kleio_devices`, no Touch ID: the notice reads only
-/// names and times, and revoking one still asks for it.
+/// admin device. Unlike `kleio_devices`, no prompt: the notice reads only
+/// names and times, and revoking one still requires confirmation.
 #[tauri::command]
 pub async fn kleio_recent_pairings() -> Result<Vec<RecentPairing>, AdminError> {
     let r = admin_remote()?;
@@ -1425,7 +1489,9 @@ mod tests {
     #[test]
     fn an_offer_carries_the_hosts_ticket_or_why_it_has_none() {
         let ticket = r#"{"v":4,"type":"kleio-pair","code":"ABC-DEF"}"#;
+        let offer_id = "6ab3be14-8659-485a-bbf2-685f7201f309";
         let with = offer_from(&serde_json::json!({
+            "offerId": offer_id,
             "code": "ABCDEF",
             "display": "ABC-DEF",
             "expiresAt": 1_792_000_000_000_u64,
@@ -1436,6 +1502,7 @@ mod tests {
         assert_eq!(
             with,
             Offer {
+                offer_id: Some(offer_id.into()),
                 display: "ABC-DEF".into(),
                 expires_at: 1_792_000_000_000,
                 admin: false,
@@ -1446,6 +1513,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&with).expect("serializes"),
             serde_json::json!({
+                "offerId": offer_id,
                 "display": "ABC-DEF",
                 "expiresAt": 1_792_000_000_000_u64,
                 "admin": false,
@@ -1470,6 +1538,7 @@ mod tests {
             "expiresAt": 1_792_000_000_000_u64,
             "admin": false,
         }));
+        assert_eq!(before.offer_id, None);
         assert_eq!((before.ticket, before.ticket_error), (None, None));
     }
 
@@ -2210,6 +2279,23 @@ mod tests {
         ] {
             assert!(check_route(m, p, Some("sess-1")).is_err(), "{m} {p}");
         }
+    }
+
+    #[test]
+    fn withdrawal_needs_explicit_confirmation_and_is_not_a_product_route() {
+        use reqwest::StatusCode;
+        use serde_json::json;
+        for path in ["/kleio/pair/withdraw", "/kleio/pair/revoke"] {
+            assert!(check_route("POST", path, None).is_err());
+            assert!(check_route("POST", path, Some("s1")).is_err());
+        }
+        assert!(withdrawal_from(StatusCode::OK, &json!({"withdrawn":true})).is_ok());
+        assert!(withdrawal_from(StatusCode::OK, &json!({"ok":true})).is_err());
+        let changed = json!({"error":"changed"});
+        let refusal = withdrawal_from(StatusCode::CONFLICT, &changed).unwrap_err();
+        assert_eq!(refusal.kind, "changed");
+        let forbidden = withdrawal_from(StatusCode::FORBIDDEN, &changed).unwrap_err();
+        assert_eq!(forbidden.kind, "forbidden");
     }
 
     #[test]

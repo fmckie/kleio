@@ -148,7 +148,7 @@ pub(crate) fn build_desktop_window(
     visible: bool,
 ) -> Result<WebviewWindow, String> {
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-        .title("Kleio")
+        .title(crate::dev_session::NAME)
         .inner_size(1024.0, 720.0)
         .min_inner_size(480.0, 360.0)
         .background_color(APP_BG)
@@ -162,7 +162,24 @@ pub(crate) fn build_desktop_window(
     if matches!(window_chrome(), WindowChrome::MacOverlay) {
         builder = apply_mac_overlay(builder);
     }
-    builder.build().map_err(|e| e.to_string())
+    #[cfg(kleio_dev)]
+    let builder = if dev_session::onboarding() {
+        builder
+            .data_store_identifier(*b"KleioDevSetup001")
+            .initialization_script(
+                "Object.defineProperty(window, '__KLEIO_OFFLINE__', {value:true})",
+            )
+            .on_navigation(|url| url.origin().ascii_serialization() == "http://127.0.0.1:21420")
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+    } else {
+        builder.data_store_identifier(*b"KleioDevStore001")
+    };
+    let window = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(kleio_dev)]
+    window
+        .set_badge_label(Some("DEV".into()))
+        .map_err(|e| e.to_string())?;
+    Ok(window)
 }
 
 pub(crate) fn build_app_window(
@@ -266,9 +283,12 @@ pub(crate) async fn open_whatsnew_window(app: tauri::AppHandle) -> Result<(), St
     .transparent(true)
     .always_on_top(true)
     .skip_taskbar(true)
-    .center()
-    .build()
-    .map_err(|e| e.to_string())?;
+    .center();
+    #[cfg(kleio_dev)]
+    let win = win
+        .data_store_identifier(*b"KleioDevStore001")
+        .title("Kleio Dev — What’s new");
+    let win = win.build().map_err(|e| e.to_string())?;
     let _ = win.set_focus();
     Ok(())
 }

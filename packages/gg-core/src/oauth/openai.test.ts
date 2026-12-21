@@ -493,3 +493,18 @@ describe("ChatGPT plan sign-in", () => {
     });
   });
 });
+
+it("does not open a browser or adopt an occupied callback in Kleio Dev", async () => {
+  const busy = net.createServer();
+  busy.listen(1455, "127.0.0.1");
+  await once(busy, "listening");
+  vi.stubEnv("KLEIO_DEV_SESSION", "1");
+  try {
+    const holder = callbacksWithPaste(async () => "");
+    await expect(loginOpenAI(holder.callbacks)).rejects.toMatchObject({ code: "EADDRINUSE" });
+    expect(opened).toHaveLength(0);
+  } finally {
+    vi.unstubAllEnvs();
+    busy.close();
+  }
+});

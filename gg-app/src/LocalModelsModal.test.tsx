@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   addLocalEndpoint,
   getLocalModels,
@@ -213,6 +213,45 @@ describe("LocalModelsModal", () => {
     fireEvent.click(screen.getByText("Save"));
 
     expect(await screen.findByText("Endpoint URL must use http or https.")).toBeTruthy();
+  });
+
+  it("keeps credentials out of the server address and returns to model choice without selecting Ollama", async () => {
+    const onClose = vi.fn();
+    const onStartChat = vi.fn();
+    addLocalEndpointMock.mockResolvedValue(STATE);
+    render(<LocalModelsModal initialAdd onClose={onClose} onStartChat={onStartChat} />);
+    const address = await screen.findByLabelText("Endpoint URL");
+    fireEvent.change(address, { target: { value: "https://example.invalid/v1?key=fixture" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(screen.getByRole("alert").textContent).toContain("API key field");
+    expect(addLocalEndpointMock).not.toHaveBeenCalled();
+    fireEvent.change(address, { target: { value: "https://example.invalid/v1" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(addLocalEndpointMock).toHaveBeenCalledOnce();
+    expect(onStartChat).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late server save after the user cancels and opens another dialog", async () => {
+    let finish!: (state: LocalModelsState) => void;
+    addLocalEndpointMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const onClose = vi.fn();
+    const first = render(<LocalModelsModal initialAdd onClose={onClose} />);
+    fireEvent.change(await screen.findByLabelText("Endpoint URL"), {
+      target: { value: "https://example.invalid/v1" },
+    });
+    fireEvent.click(screen.getByText("Save"));
+    expect(addLocalEndpointMock).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByText("Cancel"));
+    first.unmount();
+    render(<LocalModelsModal initialAdd onClose={onClose} />);
+    await act(async () => finish(STATE));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalledWith("Endpoint added.", "success");
   });
 
   it("only offers removal for user-added endpoints", async () => {

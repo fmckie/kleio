@@ -245,9 +245,10 @@ describe("GET /kleio/setup", () => {
 
   it("reports admin and each key's state, without any key", async () => {
     const phone = await call("GET", "/kleio/setup", P);
-    expect(phone).toEqual({
-      status: 200,
-      body: { admin: false, keys: { openai: "missing", composio: "missing", typesafe: "missing" } },
+    expect(phone).toEqual({ status: 403, body: { error: "forbidden" } });
+    expect((await call("GET", "/kleio/setup", A)).body).toEqual({
+      admin: true,
+      keys: { openai: "missing", composio: "missing", typesafe: "missing" },
     });
     writeFileSync(keyFile("composio"), `${KEY}\n`);
     writeFileSync(keyFile("typesafe"), "  \n");
@@ -258,7 +259,7 @@ describe("GET /kleio/setup", () => {
       keys: { openai: "env", composio: "saved", typesafe: "missing" },
     });
     await startHost({ jev: { apiKey: KEY2 }, composio: { apiKey: KEY2 } });
-    expect((await call("GET", "/kleio/setup", P)).body.keys).toEqual({
+    expect((await call("GET", "/kleio/setup", A)).body.keys).toEqual({
       openai: "missing",
       composio: "env",
       typesafe: "env",
@@ -479,16 +480,21 @@ describe("GET/POST /kleio/setup/dictation", () => {
     expect(sidecar.dictationCalls).toEqual([]);
   });
 
-  it("tells any paired device where the host's speech model is", async () => {
-    expect(await call("GET", PATH, P)).toEqual({ status: 200, body: { dictation: ABSENT } });
+  it("denies standard devices the download and setup state", async () => {
+    expect((await call("POST", PATH, P)).status).toBe(403);
+    expect((await call("GET", PATH, P)).status).toBe(403);
+  });
+
+  it("tells a paired owner device where the host's speech model is", async () => {
+    expect(await call("GET", PATH, A)).toEqual({ status: 200, body: { dictation: ABSENT } });
     expect(sidecar.dictationCalls).toEqual(["GET /dictation"]);
   });
 
-  it("lets any paired device start the download, and logs it once", async () => {
+  it("lets a paired owner device start the download, and logs it once", async () => {
     const downloading = { state: "downloading", loaded: 0, bytes: ABSENT.bytes };
     sidecar.dictationPrepared = downloading;
 
-    expect(await call("POST", PATH, P)).toEqual({ status: 200, body: { dictation: downloading } });
+    expect(await call("POST", PATH, A)).toEqual({ status: 200, body: { dictation: downloading } });
     // Asked again mid-download, it joins the run: nothing new to log.
     expect(await call("POST", PATH, A)).toEqual({ status: 200, body: { dictation: downloading } });
 
@@ -499,19 +505,19 @@ describe("GET/POST /kleio/setup/dictation", () => {
       "POST /dictation/prepare",
     ]);
     expect(logs.filter((l) => l.includes("dictation"))).toEqual([
-      "[setup] Phone started the dictation download",
+      "[setup] Admin Mac started the dictation download",
     ]);
   });
 
   it("is 405 with allow: GET, POST for any other method", async () => {
     for (const method of ["PUT", "DELETE", "PATCH"]) {
-      expect(await allowOf(method, PATH, P)).toEqual({ status: 405, allow: "GET, POST" });
+      expect(await allowOf(method, PATH, A)).toEqual({ status: 405, allow: "GET, POST" });
     }
     expect(sidecar.dictationCalls).toEqual([]);
   });
 
   it("refuses a body over 1 KB without asking the sidecar", async () => {
-    expect(await call("POST", PATH, P, "x".repeat(1025))).toEqual({
+    expect(await call("POST", PATH, A, "x".repeat(1025))).toEqual({
       status: 413,
       body: { error: "too_large" },
     });
@@ -538,15 +544,15 @@ describe("GET/POST /kleio/setup/dictation", () => {
     ],
   ])("is 503 engine_unavailable when the sidecar %s", async (_label, answer) => {
     sidecar.dictation = answer;
-    expect(await call("GET", PATH, P)).toEqual(UNAVAILABLE);
-    expect(await call("POST", PATH, P)).toEqual(UNAVAILABLE);
+    expect(await call("GET", PATH, A)).toEqual(UNAVAILABLE);
+    expect(await call("POST", PATH, A)).toEqual(UNAVAILABLE);
     expect(logs.filter((l) => l.includes("dictation"))).toEqual([]);
   });
 
   it("is 503 engine_unavailable when the sidecar can't be reached", async () => {
     await sidecar.close();
-    expect(await call("GET", PATH, P)).toEqual(UNAVAILABLE);
-    expect(await call("POST", PATH, P)).toEqual(UNAVAILABLE);
+    expect(await call("GET", PATH, A)).toEqual(UNAVAILABLE);
+    expect(await call("POST", PATH, A)).toEqual(UNAVAILABLE);
   });
 
   it("passes on only the fields it knows: no raw errors, paths or extras", async () => {
@@ -560,7 +566,7 @@ describe("GET/POST /kleio/setup/dictation", () => {
         dir: "/Users/me/.gg/models",
       },
     };
-    expect(await call("GET", PATH, P)).toEqual({
+    expect(await call("GET", PATH, A)).toEqual({
       status: 200,
       body: { dictation: { state: "failed", reason: "offline", bytes: 5 } },
     });
@@ -574,7 +580,7 @@ describe("GET/POST /kleio/setup/dictation", () => {
         stack: "Error: dlopen(/x/onnxruntime_binding.node)",
       },
     };
-    expect(await call("POST", PATH, P)).toEqual({
+    expect(await call("POST", PATH, A)).toEqual({
       status: 200,
       body: { dictation: { state: "unsupported", os: "darwin", arch: "x64", bytes: 5 } },
     });
@@ -701,6 +707,25 @@ describe("GET /kleio/host", () => {
     }
   });
 
+  it("uses the newly published engine while the previous one still answers", async () => {
+    await startHost({ hostInfo: { platform: "darwin", run: fakePmset().run } });
+    sidecar.keepAwake = { status: 200, body: { enabled: true, holding: true } };
+    expect((await call("GET", PATH, P)).body.keepAwake).toBe("holding");
+    const previous = sidecar;
+    sidecar = await fakeSidecar();
+    try {
+      writeFileSync(
+        join(home, "sidecar.json"),
+        JSON.stringify({ port: sidecar.port, token: sidecar.token, pid: 2, startedAt: "y" }),
+      );
+      expect((await call("GET", PATH, P)).body.keepAwake).toBe("idle");
+      expect(previous.seen.filter((s) => s.url === "/keep-awake")).toHaveLength(1);
+      expect(sidecar.seen.some((s) => s.url === "/keep-awake")).toBe(true);
+    } finally {
+      await previous.close();
+    }
+  });
+
   it("follows the engine to its new port after a restart", async () => {
     await startHost({ hostInfo: { platform: "darwin", run: fakePmset().run } });
     sidecar.keepAwake = { status: 200, body: { enabled: true, holding: true } };
@@ -727,7 +752,8 @@ describe("GET /kleio/host", () => {
 
   it("is 405 with allow: GET for any other method", async () => {
     for (const method of ["POST", "PUT", "DELETE"]) {
-      expect(await allowOf(method, PATH, P)).toEqual({ status: 405, allow: "GET" });
+      expect((await allowOf(method, PATH, P)).status).toBe(403);
+      expect(await allowOf(method, PATH, A)).toEqual({ status: 405, allow: "GET" });
     }
   });
 

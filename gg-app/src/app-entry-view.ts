@@ -1,3 +1,5 @@
+import { canHostHere } from "./kleio/thisMac";
+
 // kleio: "kleio" is Kleio's own screen (Blobs, Groups, Apps).
 export type EntryView = "home" | "projects" | "goals" | "chats" | "motion" | "settings" | "kleio";
 
@@ -19,9 +21,21 @@ type SeenStorage = Pick<Storage, "getItem">;
 export function shouldOpenSetup(storage: SeenStorage | null, isSecondaryWindow: boolean): boolean {
   if (isSecondaryWindow || !storage) return false;
   try {
-    return storage.getItem(SETUP_SEEN_KEY) !== "1";
+    const seen = storage.getItem(SETUP_SEEN_KEY);
+    // An upgrade or lost preferences alone must never open a new chat.
+    return typeof document !== "undefined" && canHostHere() ? seen === "paired" : seen !== "1";
   } catch {
     return false;
+  }
+}
+
+export function noteFirstPairing(): void {
+  const storage = localStorageOrNull();
+  try {
+    if (canHostHere() && storage && storage.getItem(SETUP_SEEN_KEY) === null)
+      storage.setItem(SETUP_SEEN_KEY, "paired");
+  } catch {
+    // With no reliable marker, leave normal navigation alone.
   }
 }
 

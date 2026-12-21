@@ -6,6 +6,16 @@ import type { ChangelogEntry } from "./changelog";
 
 export const KLEIO_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.4.0",
+    date: "2026-12-21",
+    items: [
+      "Kleio is for your own devices. On a 2.4 host, standard devices can check connection status and disconnect. For chat and remote coding, grant admin access only to a device you own. Admin devices can run commands and use the host Mac’s files and signed-in accounts, including GitHub.",
+      "Update the host before pairing. Updating a client alone does not restrict an older host. Review existing devices and revoke any you no longer trust. Kleio does not automatically promote standard devices.",
+      "Host setup keeps older installations in place and stops if it cannot verify your saved state. If setup asks for recovery, keep your original Mac and files. Do not reset the host or delete its locks.",
+      "Ordinary chat no longer checks Git on startup outside a worktree. Creating a GitHub repository now explains which Mac publishes your project.",
+    ],
+  },
+  {
     version: "2.3.0",
     date: "2026-11-30",
     items: [

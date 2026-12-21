@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { error as logError, attachConsole } from "@tauri-apps/plugin-log";
 import App from "./App";
@@ -18,6 +19,7 @@ import "./kleio/kleio-chrome.css";
 // Last: the iPhone's fit of all of the above, scoped to html.platform-ios (inert on the desktop).
 import "./kleio/kleio-phone.css";
 import "./kleio/first-chat.css";
+import "./kleio/first-run.css";
 import { ZoomController } from "./ZoomController";
 import { TooltipLayer } from "./TooltipLayer";
 import { WhatsNewModal } from "./WhatsNewModal";
@@ -54,6 +56,14 @@ function captureReactError(culprit: string, error: unknown, componentStack?: str
   void logError(`${culprit}: ${String(error)}${componentStack ? `\n${componentStack}` : ""}`);
 }
 
+function LocalReady() {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => void invoke("local_webview_ready"));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return null;
+}
+
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement, {
   onUncaughtError: (error, info) => captureReactError("react.uncaught", error, info.componentStack),
   onCaughtError: (error, info) => captureReactError("react.caught", error, info.componentStack),
@@ -80,7 +90,9 @@ if (new URLSearchParams(window.location.search).get("whatsnew") === "1") {
   // amplifying state-updater impurity. A desktop webview gains nothing from it.
   root.render(
     <>
-      <KleioGate>
+      <KleioGate
+        ready={(import.meta.env.KLEIO_ISOLATED || import.meta.env.KLEIO_LOCAL) && <LocalReady />}
+      >
         {/* Keeps checking the Mac mini after the gate's launch check, so the
             home screen says Disconnected when Tailscale drops. */}
         <HostReachProvider>

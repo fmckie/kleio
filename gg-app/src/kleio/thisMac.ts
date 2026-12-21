@@ -1,7 +1,7 @@
 // "On this Mac": this Mac as Kleio's host, macOS only (kleio/host_install.rs).
 // The app installs the host it carries, pairs itself with it as admin, and
 // updates it after an app update. Setup can be cancelled, and backing out of
-// a first setup removes what it installed.
+// a first setup preserves the host once it has state.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { HostRecord } from "./useKleioRemote";
@@ -12,7 +12,16 @@ export type InstallStep = "copying" | "starting" | "checking";
 /** Setup's four steps: the install's three, then pairing this Mac with its host. */
 export type SetupStep = InstallStep | "connecting";
 /** Why setup stopped (host_install.rs `ErrorKind`): the picker picks its buttons from this. */
-export type SetupErrorKind = "otherHost" | "portBusy" | "offline" | "cancelled" | "failed";
+export type SetupErrorKind =
+  | "otherHost"
+  | "portBusy"
+  | "offline"
+  | "cancelled"
+  | "failed"
+  | "busy"
+  | "incompatible"
+  | "recoveryRequired"
+  | "reconciliationRequired";
 /** What the install and the pairing fail with (host_install.rs `InstallError`). */
 export interface SetupError {
   kind: SetupErrorKind;
@@ -25,7 +34,17 @@ export type HostUpdate = "notInstalled" | "upToDate" | "waiting" | "update";
 export const OFFLINE =
   "Kleio needs the internet once to finish setting up. Connect this Mac, then try again.";
 
-const KINDS: readonly string[] = ["otherHost", "portBusy", "offline", "cancelled", "failed"];
+const KINDS: readonly string[] = [
+  "otherHost",
+  "portBusy",
+  "offline",
+  "cancelled",
+  "failed",
+  "busy",
+  "incompatible",
+  "recoveryRequired",
+  "reconciliationRequired",
+];
 
 /** What a failed install or pairing threw, as a SetupError: anything else is a plain failure. */
 export function setupError(e: unknown): SetupError {
@@ -76,8 +95,7 @@ export const thisMac = {
   /** Cancel: stops run `run`'s install or pairing, which then fails as `cancelled`. */
   cancel: (run: number) => invoke<void>("kleio_host_install_cancel", { run }),
   /**
-   * Backing out: removes the host a first setup installed, if this Mac never paired
-   * with it. True when it removed one; a host in use is left as it is.
+   * Cancel uncommitted setup only. Never infer ownership from the setup marker.
    */
   abandon: () => invoke<boolean>("kleio_this_mac_abandon"),
   /** Once a launch: updates the host this app installed, if the app carries a newer one. */

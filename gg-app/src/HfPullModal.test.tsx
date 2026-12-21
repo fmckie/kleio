@@ -515,3 +515,110 @@ describe("HfPullModal without Ollama", () => {
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
 });
+
+it("requires download consent and keeps the first-run review on the chosen host", async () => {
+  hfSearchMock.mockResolvedValue([
+    { ...PULL, id: PULL.repo, downloads: 12, likes: 3, updatedAt: null },
+  ]);
+  render(<HfPullModal firstRun hostLabel="studio" onClose={vi.fn()} />);
+  const field = await screen.findByRole("combobox");
+  fireEvent.change(field, { target: { value: "smol" } });
+  fireEvent.click(await screen.findByRole("option"));
+  expect(screen.getByText("studio")).toBeTruthy();
+  expect(screen.getByText("86 MB · GGUF Q4_K_M")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Back" }));
+  expect(hfPullMock).not.toHaveBeenCalled();
+  hfPullMock.mockResolvedValue(PULL);
+  fireEvent.click(screen.getByRole("button", { name: "Download 86 MB" }));
+  expect(await screen.findByRole("status")).toBeTruthy();
+  expect(hfPullMock).toHaveBeenCalledExactlyOnceWith(PULL.repo, {
+    sizeBytes: PULL.sizeBytes,
+    tag: PULL.tag,
+  });
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("shows a safe first-run alert if the host cannot cancel a download", async () => {
+  hfPullCancelMock.mockRejectedValueOnce(new Error("private detail"));
+  render(<HfPullModal firstRun initialPull={PULL} onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel download" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Couldn’t cancel the download. Try again.",
+  );
+  expect(document.body.textContent).not.toContain("private detail");
+  expect(hfPullCancelMock).toHaveBeenCalledOnce();
+});
+
+describe("first-run download recovery", () => {
+  it.each([
+    ["success", "Tool support not confirmed", "Choose another model"],
+    ["error", "Download interrupted", "Back to models"],
+  ])(
+    "returns from %s to a fresh search without pulling or opening chat",
+    async (phase, title, action) => {
+      const onClose = vi.fn();
+      const onStartChat = vi.fn();
+      hfSearchMock.mockResolvedValue([
+        { ...PULL, id: PULL.repo, downloads: 12, likes: 3, updatedAt: null },
+      ]);
+      render(
+        <HfPullModal
+          firstRun
+          initialPull={PULL}
+          hostLabel="studio"
+          onClose={onClose}
+          onStartChat={onStartChat}
+        />,
+      );
+      await emit("hf_pull", { ...PULL, phase, error: "disk full: private detail" });
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+      expect(screen.getByText(PULL.model)).toBeTruthy();
+      const warning = screen.getByRole("alert").textContent;
+      expect(warning).not.toContain("private detail");
+      expect(warning).not.toContain("Check Local models");
+      if (phase === "error") {
+        expect(warning).toContain("available space");
+        expect(warning).toContain("Search for the same model");
+      } else {
+        expect(warning).toContain("Ollama hasn’t confirmed");
+      }
+      const choose = screen.getByRole("button", { name: action });
+      expect(document.activeElement).toBe(choose);
+      expect(document.querySelectorAll(".modal-actions .primary")).toHaveLength(1);
+      expect(choose.classList.contains("primary")).toBe(true);
+      expect(screen.getByText("Close").classList.contains("primary")).toBe(false);
+      fireEvent.click(choose);
+      const field = screen.getByRole("combobox");
+      expect(document.activeElement).toBe(field);
+      expect(hfSearchMock).not.toHaveBeenCalled();
+      fireEvent.change(field, { target: { value: "smol" } });
+      fireEvent.click(await screen.findByRole("option"));
+      expect(
+        screen.getByText("HuggingFaceTB", { selector: ".fc-selection > dl > dd" }),
+      ).toBeTruthy();
+      expect(screen.getByText("86 MB · GGUF Q4_K_M")).toBeTruthy();
+      expect(screen.getByText("studio")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Download 86 MB" })).toBeTruthy();
+      expect(hfPullMock).not.toHaveBeenCalled();
+      expect(onStartChat).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("only dismisses after a capability scan fails on a reattached pull", async () => {
+    const onClose = vi.fn();
+    const onStartChat = vi.fn();
+    hfPullStatusMock.mockResolvedValue(PULL);
+    render(<HfPullModal firstRun onClose={onClose} onStartChat={onStartChat} />);
+    await screen.findByRole("button", { name: "Hide" });
+    scanLocalModelsMock.mockRejectedValueOnce(new Error("private detail"));
+    await emit("hf_pull", { ...PULL, phase: "success" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The model downloaded, but Kleio couldn’t check tool support with Ollama.",
+    );
+    fireEvent.click(screen.getByText("Close"));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(hfPullMock).not.toHaveBeenCalled();
+    expect(onStartChat).not.toHaveBeenCalled();
+  });
+});

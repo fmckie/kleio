@@ -17,10 +17,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   appModeProblems,
+  appDevice,
+  writeAppEnv,
   KEYCHAIN_SERVICE,
   launchLine,
   LOOPBACK_ACCOUNTS,
@@ -30,6 +32,7 @@ import {
 import {
   appEnv,
   appEnvProblems,
+  devEnvironment,
   fingerprint,
   fingerprintChanges,
   freePorts,
@@ -579,5 +582,79 @@ describe("the app's Keychain items", () => {
       expect(source).toContain(`format!("${kind}:{host}")`);
     }
     expect(LOOPBACK_ACCOUNTS).toEqual(["control-credential:127.0.0.1", "device-token:127.0.0.1"]);
+  });
+});
+
+it("constructs fresh dev homes without importing login, Git, dotenv or provider configuration", () => {
+  const root = temp("dev-env-");
+  const { app, host } = devEnvironment(
+    root,
+    { api: 51001, preview: 51002, link: 51003 },
+    join(root, "sidecar.js"),
+  );
+  expect(app.HOME).not.toBe(host.HOME);
+  for (const env of [app, host]) {
+    expect(env.CFFIXED_USER_HOME).toBe(env.HOME);
+    expect(env.XDG_CONFIG_HOME.startsWith(root)).toBe(true);
+    for (const key of [
+      "NODE_OPTIONS",
+      "GIT_DIR",
+      "SSH_AUTH_SOCK",
+      "KLEIO_DEVICE_TOKEN",
+      "OPENAI_API_KEY",
+      "KLEIO_HOST_URL",
+      "CARGO_TARGET_DIR",
+    ])
+      expect(env[key]).toBeUndefined();
+  }
+});
+
+describe("private Dev device role", () => {
+  const base = "http://127.0.0.1:40123";
+  const token = "X".repeat(43);
+  afterEach(() => vi.unstubAllGlobals());
+  it("checks status for standard tokens and never mints over rejected or mismatched saved devices", async () => {
+    const saved = join(temp("kleio-device-"), "app.env");
+    writeAppEnv(saved, base, token);
+    const mint = vi.fn();
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 403 }))
+      .mockResolvedValueOnce(new Response("{}"));
+    vi.stubGlobal("fetch", request);
+    await expect(appDevice(base, mint, saved)).resolves.toEqual({ token, reused: true });
+    for (const status of [401, 403, 503]) {
+      request.mockResolvedValueOnce(new Response("{}", { status }));
+      await expect(appDevice(base, mint, saved, true)).rejects.toThrow(/no replacement/);
+    }
+    request.mockResolvedValueOnce(Response.json({ admin: true }));
+    await expect(appDevice(base, mint, saved)).rejects.toThrow(/no replacement/);
+    request.mockResolvedValueOnce(Response.json({ admin: true }));
+    await expect(appDevice(base, mint, saved, true)).resolves.toEqual({ token, reused: true });
+    expect(mint).not.toHaveBeenCalled();
+  });
+  it("honours cancellation before redemption and rejects the wrong grant", async () => {
+    const saved = join(temp("kleio-device-"), "owner.env");
+    const mint = vi
+      .fn()
+      .mockRejectedValueOnce(Error("cancelled"))
+      .mockResolvedValue({ code: "fixture" });
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    await expect(appDevice(base, mint, saved, true)).rejects.toThrow("cancelled");
+    expect(request).not.toHaveBeenCalled();
+    for (const owner of [true, false]) {
+      request.mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          payload: { token, ...(owner ? {} : { controlCredential: "fixture" }) },
+        }),
+      );
+      await expect(appDevice(base, mint, saved, owner)).rejects.toThrow(/role/);
+    }
+    request.mockResolvedValueOnce(
+      Response.json({ ok: true, payload: { token, controlCredential: "fixture" } }),
+    );
+    await expect(appDevice(base, mint, saved, true)).resolves.toEqual({ token, reused: false });
   });
 });

@@ -20,8 +20,9 @@ vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn(async () => undef
 const invokeMock = vi.mocked(invoke);
 const relaunchMock = vi.mocked(relaunch);
 
-const LAPTOP_LINE = "Keep the lid open. Work pauses while this Mac sleeps.";
-const DESKTOP_LINE = "Keep this Mac awake while Kleio works.";
+const LAPTOP_LINE = "Keep the lid open while Kleio works.";
+const DESKTOP_LINE =
+  "Kleio installs a background service. It starts at login and runs after you quit. Work pauses when this Mac sleeps.";
 const MAYBE_LAPTOP_LINE = "On a laptop, keep the lid open.";
 const MINUTE_LINE = "This can take a minute.";
 const PORT_BUSY = "Another app on this Mac is using port 8443, which Kleio normally uses.";
@@ -88,14 +89,15 @@ function steps(): string[] {
     .map((li) => li.textContent ?? "");
 }
 
-const buttons = (): string[] => screen.getAllByRole("button").map((b) => b.textContent ?? "");
+const buttons = (): string[] =>
+  screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
 
 function setUp(): void {
-  fireEvent.click(screen.getByRole("button", { name: "Use Kleio on this Mac" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get started on this Mac" }));
 }
 
 const choosing = (): Promise<HTMLElement> =>
-  screen.findByRole("heading", { name: "Where should Kleio live?" });
+  screen.findByRole("heading", { name: "Your AI. Your rules. Anywhere." });
 const finished = (): Promise<HTMLElement> =>
   screen.findByRole("heading", { name: "Kleio is set up on this Mac" });
 
@@ -114,25 +116,44 @@ describe("WhereKleioLives", () => {
       answer(kind);
       render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
       expect(await choosing()).toBeDefined();
-      expect(buttons()).toEqual(["Use Kleio on this Mac", "Connect to a host"]);
+      expect(buttons()).toEqual([
+        "Get started on this Mac",
+        "Connect to another Mac",
+        "Setup help",
+      ]);
       expect(
         screen
-          .getByRole("button", { name: "Use Kleio on this Mac" })
+          .getByRole("button", { name: "Get started on this Mac" })
           .classList.contains("btn-primary"),
       ).toBe(true);
-      expect(screen.getByRole("heading", { name: "Set up a host" })).toBeDefined();
-      expect(screen.getByText(/another Mac that stays awake/)).toBeDefined();
+      expect(screen.getByText(DESKTOP_LINE)).toBeDefined();
+      expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
+      expect(calls("kleio_host_install")).toBe(0);
       expect(screen.queryByText(/buy|server|cloud/i)).toBeNull();
       await screen.findByText(kind === "laptop" ? LAPTOP_LINE : DESKTOP_LINE);
     });
   }
 
+  it("explains where chats live and how to reconnect without starting setup", async () => {
+    answer("desktop");
+    render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+    await choosing();
+    expect(screen.getByText(/This Mac saves your chats/).textContent).toContain("admin");
+    expect(screen.getByText(/n0 helps/).textContent).toContain("IP addresses");
+    fireEvent.click(screen.getByRole("button", { name: "Setup help" }));
+    expect(screen.getByText(/Your host is the Mac/)).toBeTruthy();
+    expect(screen.getByText(/Kleio will retry automatically/)).toBeTruthy();
+    expect(screen.getByText(/online provider receives/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(calls("kleio_host_install")).toBe(0);
+  });
+
   it("explains sleep and the benefit of a separate host", async () => {
     answer("laptop");
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
     expect(await screen.findByText(LAPTOP_LINE)).toBeDefined();
-    expect(screen.getByText(/continue when you close your laptop/)).toBeDefined();
-    expect(screen.queryByText(DESKTOP_LINE)).toBeNull();
+    expect(screen.getByText("Connect to another Mac")).toBeDefined();
+    expect(screen.getByText(DESKTOP_LINE)).toBeDefined();
     expect(screen.queryByText(MAYBE_LAPTOP_LINE)).toBeNull();
     cleanup();
     answer("desktop");
@@ -170,7 +191,7 @@ describe("WhereKleioLives", () => {
     const already = vi.fn();
     render(<WhereKleioLives onAlreadyHaveHost={already} />);
     await screen.findByText(DESKTOP_LINE);
-    fireEvent.click(screen.getByRole("button", { name: "Connect to a host" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to another Mac" }));
     expect(already).toHaveBeenCalledOnce();
     expect(calls("kleio_host_install")).toBe(0);
     expect(calls("kleio_this_mac_pair")).toBe(0);
@@ -320,7 +341,11 @@ describe("WhereKleioLives", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByText(CANCELLED.message)).toBeNull();
       expect(relaunch).not.toHaveBeenCalled();
-      expect(buttons()).toEqual(["Use Kleio on this Mac", "Connect to a host"]);
+      expect(buttons()).toEqual([
+        "Get started on this Mac",
+        "Connect to another Mac",
+        "Setup help",
+      ]);
     });
   }
 
@@ -340,7 +365,7 @@ describe("WhereKleioLives", () => {
     expect(cancelling).toHaveProperty("disabled", true);
     fireEvent.click(cancelling);
     expect(calls("kleio_host_install_cancel")).toBe(1);
-    expect(screen.getByRole("heading", { name: "Setting up Kleio on this Mac" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Cancelling setup" })).toBeDefined();
     stop(CANCELLED);
     expect(await choosing()).toBeDefined();
   });
@@ -384,7 +409,7 @@ describe("WhereKleioLives", () => {
       "Checking it answersFailed",
       "Connecting this Mac",
     ]);
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect(buttons()).toEqual(["Back", "Try again"]);
     expect(screen.queryByText(MINUTE_LINE)).toBeNull();
     expect(calls("kleio_this_mac_pair")).toBe(0);
     fail = false;
@@ -436,7 +461,7 @@ describe("WhereKleioLives", () => {
     render(<WhereKleioLives onAlreadyHaveHost={already} />);
     setUp();
     expect((await screen.findByRole("alert")).textContent).toBe(HAND_HOST);
-    expect(buttons()).toEqual(["Pair with it", "Back"]);
+    expect(buttons()).toEqual(["Back", "Pair with it"]);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pair with it" }));
     expect(already).toHaveBeenCalledOnce();
@@ -506,13 +531,12 @@ describe("WhereKleioLives", () => {
       "Checking it answersDone",
       "Connecting this MacFailed",
     ]);
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect(buttons()).toEqual(["Back", "Try again"]);
     expect(relaunch).not.toHaveBeenCalled();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await finished()).toBeDefined();
-    // The install is asked again (it leaves a host that answers running), then the pairing.
-    expect(calls("kleio_host_install")).toBe(2);
+    expect(calls("kleio_host_install")).toBe(1);
     expect(calls("kleio_this_mac_pair")).toBe(2);
     expect(calls("kleio_this_mac_abandon")).toBe(0);
     await waitFor(() => expect(relaunch).toHaveBeenCalledOnce());
@@ -530,6 +554,34 @@ describe("WhereKleioLives", () => {
   const RELAY_UNREACHABLE =
     "Kleio can't reach the relay in this QR code (example.com). Check this device is online, or try another network.";
 
+  it("gives the next step when the installer reports a generic host failure", async () => {
+    answer("desktop", {
+      install: async () => {
+        throw new Error(
+          "Kleio couldn't set up this Mac's host. What happened is in /Users/test/setup.log.",
+        );
+      },
+    });
+    render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+    await choosing();
+    setUp();
+    expect((await screen.findByRole("alert")).textContent).toContain("connected to the internet");
+    expect(document.body.textContent).not.toContain("/Users/");
+  });
+
+  it("keeps the setup cause but leaves private diagnostic paths off screen", async () => {
+    answer("desktop", {
+      install: async () => {
+        throw new Error("The host didn't start. What happened is in /Users/test/setup.log.");
+      },
+    });
+    render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+    await choosing();
+    setUp();
+    expect((await screen.findByRole("alert")).textContent).toBe("The host didn't start.");
+    expect(document.body.textContent).not.toContain("/Users/");
+  });
+
   it("offline, says Kleio needs the internet when connecting can't get through; online again, Try again works", async () => {
     let fail = true;
     answer("laptop", {
@@ -543,7 +595,7 @@ describe("WhereKleioLives", () => {
     setUp();
     expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE);
     expect(steps()[3]).toBe("Connecting this MacFailed");
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect(buttons()).toEqual(["Back", "Try again"]);
     fail = false;
     online(true);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -572,7 +624,7 @@ describe("WhereKleioLives", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Kleio couldn't set up this Mac. Try again.",
     );
-    expect(buttons()).toEqual(["Try again", "Back"]);
+    expect(buttons()).toEqual(["Back", "Try again"]);
     cleanup();
     // A bare string, as an older command would fail.
     answer("desktop", {
@@ -603,4 +655,21 @@ describe("WhereKleioLives", () => {
     expect(steps()[0]).toBe("Copying Kleio onto this MacFailed");
     expect(screen.getByRole("alert").textContent).toBe("No.");
   });
+});
+
+it.each([
+  ["recoveryRequired", "independent recovery"],
+  ["incompatible", "reviewed upgrade"],
+  ["reconciliationRequired", "check Devices"],
+])("explains %s without inviting another automatic grant", async (kind, words) => {
+  answer("desktop", {
+    install: async () => {
+      throw { kind, message: "private diagnostic" };
+    },
+  });
+  render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+  setUp();
+  expect((await screen.findByRole("alert")).textContent).toContain(words);
+  expect(buttons()).toEqual(["Back"]);
+  expect(calls("kleio_this_mac_pair")).toBe(0);
 });

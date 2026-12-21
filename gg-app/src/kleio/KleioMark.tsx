@@ -3,11 +3,12 @@
 import mark from "./assets/kleio-mark.png";
 
 export function KleioMark({ small = false }: { small?: boolean }): React.ReactElement {
+  const name = import.meta.env.KLEIO_ISOLATED ? "Kleio Dev" : "Kleio";
   return (
-    <div className={`kleio-mark${small ? " is-small" : ""}`} role="img" aria-label="Kleio">
+    <div className={`kleio-mark${small ? " is-small" : ""}`} role="img" aria-label={name}>
       <img className="kleio-mark-img" src={mark} alt="" draggable={false} />
       <span className="kleio-wordmark" aria-hidden="true">
-        KLEIO
+        {name.toUpperCase()}
       </span>
     </div>
   );

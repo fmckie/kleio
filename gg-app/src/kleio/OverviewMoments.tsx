@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localStorageOrNull } from "../app-entry-view";
 import { KleioMark } from "./KleioMark";
+import { canHostHere } from "./thisMac";
 import {
   markWelcomed,
   noteSteps,
@@ -93,7 +94,7 @@ export function useOverviewMoments({
   hostKnown: boolean;
 }): OverviewMoments {
   // Read before Overview marks itself seen (its own effect, after this render).
-  const [newDevice] = useState(() => welcomeOwed(localStorageOrNull()));
+  const [newDevice] = useState(() => !canHostHere() && welcomeOwed(localStorageOrNull()));
 
   // ── the welcome ────────────────────────────────────────────────────────────
   // Spent as the visit begins, shown or cut short; a device that had already

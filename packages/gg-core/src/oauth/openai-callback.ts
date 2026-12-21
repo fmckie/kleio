@@ -89,7 +89,11 @@ export async function authorize(
     try {
       await bind(PORT);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+      if (
+        process.env.KLEIO_DEV_SESSION === "1" ||
+        (error as NodeJS.ErrnoException).code !== "EADDRINUSE"
+      )
+        throw error;
       await bind(0);
     }
     throwIfCancelled(callbacks.signal);

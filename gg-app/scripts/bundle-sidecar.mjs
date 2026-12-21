@@ -18,16 +18,23 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checkBuildPaths, relocateMacShim } from "./macos-portability.mjs";
+
+import { stageRoot } from "./kleio/stage.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const sidecarEntry = join(repoRoot, "packages", "ggcoder", "dist", "app-sidecar.js");
-const outDir = join(here, "..", "src-tauri", "sidecar");
+const destination = join(stageRoot(join(here, "..", "src-tauri")), "sidecar");
+const outDir =
+  process.platform === "darwin" ? `${destination}.partial-${process.pid}` : destination;
 const outFile = join(outDir, "app-sidecar.mjs");
 const nodeModulesOut = join(outDir, "node_modules");
 const bundledSkillsSource = join(repoRoot, "packages", "ggcoder", "assets", "skills");
@@ -318,7 +325,9 @@ async function main() {
   if (!existsSync(join(motionBundleSource, "plugin.json"))) {
     throw new Error(`motion bundle missing: ${motionBundleSource}`);
   }
-  rmSync(outDir, { recursive: true, force: true });
+  if (outDir === destination) rmSync(outDir, { recursive: true, force: true });
+  else if (existsSync(outDir))
+    throw new Error("Interrupted sidecar build; inspect the partial output");
   mkdirSync(outDir, { recursive: true });
   cpSync(bundledSkillsSource, bundledSkillsOut, { recursive: true });
   cpSync(motionBundleSource, motionBundleOut, {
@@ -364,9 +373,17 @@ async function main() {
   pruneForeignNativePayloads();
   pruneBrowserOnnxPayloads();
   stripSourceMaps();
-  console.log(
-    `bundled sidecar → ${outFile}\ncopied ${copied.size} external packages → ${nodeModulesOut}`,
-  );
+  if (process.platform === "darwin") {
+    walk(nodeModulesOut, (path, entry) => {
+      if (entry.isFile() && dirname(path).endsWith("/node_modules/.bin")) {
+        relocateMacShim(outDir, path);
+      }
+    });
+    checkBuildPaths(outDir);
+    rmSync(destination, { recursive: true, force: true });
+    renameSync(outDir, destination);
+  }
+  console.log(`bundled sidecar → ${destination} (${copied.size} external packages)`);
 }
 
 main().catch((err) => {

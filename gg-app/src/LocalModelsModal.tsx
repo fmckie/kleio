@@ -2,7 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { SetupHelp } from "./kleio/SetupHelp";
 import { THIS_MAC } from "./kleio/host-name";
-import { ArrowsClockwiseIcon, QuestionIcon, XIcon } from "@phosphor-icons/react";
+import {
+  ArrowsClockwiseIcon,
+  CaretRightIcon,
+  DownloadSimpleIcon,
+  HardDrivesIcon,
+  LaptopIcon,
+  MagnifyingGlassIcon,
+  QuestionIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { theme } from "./theme";
 import { Modal } from "./Modal";
 import { ListSkeleton } from "./Skeleton";
@@ -23,12 +32,15 @@ import { OLLAMA_DOWNLOAD_URL, ollamaState, ollamaWords } from "./ollama-state";
 import { toast } from "./toast";
 
 interface Props {
+  firstRun?: boolean;
+  onBack?: () => void;
   onClose: () => void;
   /** The host Ollama runs on, as people know it ("this Mac", "mac-mini"). */
   hostLabel?: string;
   /** Opens the Hugging Face window, where a model is found and downloaded. */
   onFindModel?: () => void;
   onStarter?: (pull: HfPullState) => void;
+  initialAdd?: boolean;
   onStartChat?: (id: string) => void;
 }
 
@@ -92,17 +104,20 @@ function modelTooltip(model: LocalModelRow, endpointLabel: string): string {
  * own model selection.
  */
 export function LocalModelsModal({
+  firstRun = false,
+  onBack,
   onClose,
   hostLabel = "your host",
   onFindModel,
   onStarter,
   onStartChat,
+  initialAdd = false,
 }: Props): React.ReactElement {
   const [local, setLocal] = useState<LocalModelsState>({ endpoints: [] });
   const endpoints = local.endpoints;
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(initialAdd);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -113,6 +128,11 @@ export function LocalModelsModal({
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState("");
   const latestRequest = useRef<symbol | null>(null);
+  const adding = useRef(false);
+  const dismiss = () => {
+    adding.current = false;
+    onClose();
+  };
   const scan = useCallback(
     async (quiet = false): Promise<void> => {
       const request = Symbol();
@@ -166,6 +186,7 @@ export function LocalModelsModal({
     return () => {
       live = false;
       latestRequest.current = null;
+      adding.current = false;
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
@@ -192,7 +213,11 @@ export function LocalModelsModal({
       setOpening(true);
       await scan(true);
     } catch (e) {
-      setProblem(String(e));
+      setProblem(
+        firstRun
+          ? `Couldn’t open Ollama on ${hostLabel}. Open it there and check again.`
+          : String(e),
+      );
     }
   }
 
@@ -203,7 +228,13 @@ export function LocalModelsModal({
       const pull = await hfPull("Qwen/Qwen3-0.6B-GGUF", { sizeBytes: 639446688, tag: "Q8_0" });
       onStarter(pull);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
+      setProblem(
+        firstRun
+          ? "Couldn’t start the download. Check storage and the connection to Ollama, then try again."
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
     } finally {
       setBusy(false);
     }
@@ -211,19 +242,39 @@ export function LocalModelsModal({
 
   async function add(): Promise<void> {
     if (busy) return;
+    if (
+      /[?#]|^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i.test(url.trim()) ||
+      (apiKey.trim() && url.includes(apiKey.trim()))
+    ) {
+      setAddError(
+        "Use the server address without credentials, a query or a fragment. Put the key in the API key field.",
+      );
+      return;
+    }
+    adding.current = true;
     setBusy(true);
     setAddError(null);
     try {
       const state = await addLocalEndpoint(url, label.trim() || undefined, apiKey || undefined);
+      if (!adding.current) return;
       setLocal(state);
       setUrl("");
       setLabel("");
       setApiKey("");
       setShowAdd(false);
       toast("Endpoint added.", "success");
+      // Return to the chooser, not the first Ollama model on a different server.
+      if (initialAdd) dismiss();
     } catch (e) {
-      setAddError(e instanceof Error ? e.message : String(e));
+      if (!adding.current) return;
+      setAddError(
+        e instanceof Error &&
+          /^Endpoint URL (is required|must use http or https|is missing a host)\.$/.test(e.message)
+          ? e.message
+          : "Couldn't add the server. Check its address and your connection, then try again.",
+      );
     } finally {
+      adding.current = false;
       setBusy(false);
     }
   }
@@ -269,18 +320,93 @@ export function LocalModelsModal({
       <QuestionIcon size={17} aria-hidden="true" />
     </button>
   );
-  if (help) return <SetupHelp endpoint hostLabel={hostLabel} onClose={() => setHelp(false)} />;
+  if (help)
+    return (
+      <SetupHelp
+        firstRun={firstRun}
+        endpoint
+        hostLabel={hostLabel}
+        onClose={() => setHelp(false)}
+      />
+    );
 
+  const title = showAdd ? (
+    <>
+      <HardDrivesIcon aria-hidden="true" />
+      Connect a server
+    </>
+  ) : (
+    <>
+      <LaptopIcon aria-hidden="true" />
+      {getOllama ? "Get Ollama first" : canChat ? "Local models" : `Use a model on ${hostLabel}`}
+    </>
+  );
+  const back = () => {
+    if (initialAdd) return onBack ? onBack() : dismiss();
+    adding.current = false;
+    setAddError(null);
+    setShowAdd((current) => !current);
+  };
   return (
-    <Modal className="fc-local" title="Local models" onClose={onClose}>
+    <Modal
+      className={firstRun ? "fc-local fr-sheet" : "fc-local"}
+      title={firstRun ? title : "Local models"}
+      onClose={firstRun && showAdd ? back : dismiss}
+    >
       {problem && <p role="alert">{problem}</p>}
-      {!loading && !showAdd && (totalModels === 0 || empty) && (
+      {firstRun && !loading && !showAdd && (
+        <>
+          {canPull || canChat ? (
+            <p>
+              Ollama models run on {hostLabel} without a subscription. Tools and connected apps can
+              still send data out.
+            </p>
+          ) : (
+            <p role="status">
+              <OllamaNotice state={ollama} hostLabel={hostLabel} />
+            </p>
+          )}
+          {canPull && (
+            <>
+              {ollama === "ready" && <p>Ollama has no models with verified tool support.</p>}
+              <div className="fr-list">
+                {offerStarter && (
+                  <button
+                    type="button"
+                    className="fr-provider"
+                    disabled={busy || scanning}
+                    onClick={() => void starter()}
+                  >
+                    <DownloadSimpleIcon size={20} aria-hidden="true" />
+                    <span>
+                      <strong>{busy ? "Checking file…" : "Download Qwen3 0.6B & chat"}</strong>Short
+                      chats · 639 MB from Hugging Face
+                    </span>
+                    <CaretRightIcon size={16} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className="fr-provider" disabled={busy} onClick={onFindModel}>
+                  <MagnifyingGlassIcon size={20} aria-hidden="true" />
+                  <span>
+                    <strong>Browse models</strong>Search Hugging Face with Ollama
+                  </span>
+                  <CaretRightIcon size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="fr-caption">
+                Downloads use storage. Running a model uses memory and can drain the battery.
+              </p>
+            </>
+          )}
+          <button type="button" className="fr-link" disabled={busy} onClick={back}>
+            Connect another server
+          </button>
+        </>
+      )}
+      {!firstRun && !loading && !showAdd && (totalModels === 0 || empty) && (
         <div className="mcp-empty" role="status">
           {offerStarter ? (
-            <>
-              Start with Qwen3 0.6B for short chats on {hostLabel}. 639 MB, about 2 minutes at 50
-              Mbps.{" "}
-            </>
+            <>Start with Qwen3 0.6B for short chats on {hostLabel}. 639 MB from Hugging Face. </>
           ) : ollama === "ready" ? (
             "Ollama has no models with verified tool support. "
           ) : (
@@ -303,7 +429,9 @@ export function LocalModelsModal({
         </div>
       )}
 
-      {loading ? (
+      {firstRun &&
+      (showAdd ||
+        (!endpoints.some((e) => e.models.length || e.custom) && !loading)) ? null : loading ? (
         <ListSkeleton rows={4} />
       ) : (
         <div className="mcp-list">
@@ -363,12 +491,24 @@ export function LocalModelsModal({
 
       {showAdd ? (
         <>
+          {firstRun ? (
+            <p>
+              Enter an OpenAI-compatible address from a server you trust. Keep secrets out of the
+              URL.
+            </p>
+          ) : (
+            <p>
+              Only use a server you trust. It receives your messages and any API key you add.
+              Charges may apply. Keep secrets out of the URL.
+            </p>
+          )}
           <div className="modal-label" style={{ color: theme.textMuted, marginTop: 4 }}>
             Endpoint URL {hint}
           </div>
           <input
             className="modal-input"
             style={{ color: theme.text, background: theme.inputBackground, width: "100%" }}
+            data-modal-initial-focus={firstRun || undefined}
             aria-label="Endpoint URL"
             value={url}
             placeholder="http://127.0.0.1:1234/v1"
@@ -401,8 +541,15 @@ export function LocalModelsModal({
             placeholder="Only if your server requires one"
             onChange={(e) => setApiKey(e.target.value)}
           />
+          {firstRun && (
+            <div className="fr-note">
+              <HardDrivesIcon size={17} aria-hidden="true" />
+              This server receives your messages and any key you supply. Charges may apply. Here,
+              127.0.0.1 means {hostLabel}.
+            </div>
+          )}
           {addError && (
-            <div className="login-status" style={{ color: theme.error }}>
+            <div className="login-status" role="alert" style={{ color: theme.error }}>
               {addError}
             </div>
           )}
@@ -425,28 +572,31 @@ export function LocalModelsModal({
 
       {!showAdd && (canLaunch || getOllama || canChat) && <div className="fc-recheck">{check}</div>}
       <div className="modal-actions">
-        <button
-          className="modal-btn"
-          style={{ marginRight: "auto" }}
-          onClick={() => {
-            setAddError(null);
-            setShowAdd((current) => !current);
-          }}
-        >
-          {showAdd ? "Cancel" : "Add endpoint"}
-        </button>
+        {(!firstRun || showAdd) && (
+          <button
+            className="modal-btn"
+            style={firstRun ? undefined : { marginRight: "auto" }}
+            onClick={back}
+          >
+            {showAdd ? "Cancel" : "Add endpoint"}
+          </button>
+        )}
         {showAdd ? (
           <button
             className="modal-btn primary"
             disabled={!url.trim() || busy}
             onClick={() => void add()}
           >
-            {busy ? "Saving\u2026" : "Save"}
+            {busy ? "Saving\u2026" : firstRun ? "Connect" : "Save"}
           </button>
         ) : (
           <>
-            <button className="modal-btn modal-btn-close" onClick={onClose}>
-              Close
+            <button
+              className="modal-btn modal-btn-close"
+              data-modal-initial-focus={firstRun || undefined}
+              onClick={onClose}
+            >
+              {firstRun ? "Back" : "Close"}
             </button>
             {getOllama ? (
               <button
@@ -464,7 +614,7 @@ export function LocalModelsModal({
               >
                 {opening ? "Opening…" : "Open Ollama"}
               </button>
-            ) : offerStarter ? (
+            ) : offerStarter && firstRun ? null : offerStarter ? (
               <button
                 className="modal-btn primary"
                 disabled={busy || scanning}

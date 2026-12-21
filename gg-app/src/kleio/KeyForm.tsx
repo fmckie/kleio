@@ -23,7 +23,7 @@ export const KEY_PROVIDERS: Record<SetupKeyName, { name: string; url: string; hi
   typesafe: {
     name: "Typesafe",
     url: "https://console.typesafe.ai",
-    hint: "Typesafe is in early access, so new accounts may have to wait.",
+    hint: "Save sends a test question to Typesafe to check your key. This may be billed. No group messages are used for the check.",
   },
 };
 
@@ -98,7 +98,7 @@ export function KeyField({
       await save(key.trim());
       setKey("");
     } catch (e) {
-      setError(describeError(e));
+      setError(describeError(e).split(key.trim()).join("[key]"));
     } finally {
       setBusy(false);
     }

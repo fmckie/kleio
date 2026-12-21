@@ -10,7 +10,6 @@ import { SettingsHeaderProvider } from "../settings-header";
 import { toast } from "../toast";
 import { ConnectionPage, formatLatency, N0_RELAY_LINE, switchWords } from "./ConnectionPage";
 import { HostNotifications } from "./HostNotifications";
-import { forgetHint } from "./ForgetHost";
 import { rememberThisMacHost } from "./host-name";
 import { RESTART_HOST, RESTART_LINK, START_HOST } from "./connectionDiagnosis";
 import {
@@ -38,6 +37,28 @@ import {
   type TailscaleStatus,
 } from "./useKleioRemote";
 import type * as KleioRemote from "./useKleioRemote";
+
+function expectForgetWarning(scope: HTMLElement, device: string, restart: string) {
+  const view = within(scope);
+  const warning = view.getByText("You may not be able to reconnect.");
+  expect(warning.closest("details")).toBeNull();
+  expect(view.getByText(/another admin or the host owner.*pair again/)).toBeTruthy();
+  expect(
+    view.getByText(
+      `Kleio clears this ${device}’s pairing even offline. Your host keeps running. Chats, files and other pairings stay in place. ${restart}`,
+    ),
+  ).toBeTruthy();
+  const more = view.getByText("What if the host is offline?");
+  expect(more.closest("details")?.open).toBe(false);
+  fireEvent.click(more);
+  expect(more.closest("details")?.open).toBe(true);
+  expect(
+    view.getByText(
+      `Kleio asks the host to remove this ${device}. If it doesn’t respond, ask an admin to check Devices for the old pairing.`,
+    ),
+  ).toBeTruthy();
+  expect(kleio.forget).not.toHaveBeenCalled();
+}
 
 /** This launch's pairing, as useKleioRemote reads it: by address unless a test says otherwise. */
 const remote = vi.hoisted(() => ({ status: null as RemoteStatus | null }));
@@ -201,6 +222,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.mocked(kleio.devices).mockReset();
   vi.clearAllMocks();
   document.documentElement.classList.remove("platform-ios");
   localStorage.clear();
@@ -372,13 +394,15 @@ describe("ConnectionPage", () => {
     });
     await renderPage();
     const card = openPair();
-    fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Show pairing code" }));
     const qr = await within(card).findByRole("img", {
       name: "Pairing QR code for pair code ABC-DEF",
     });
-    // A pair code for a device, never an admin one.
+    // Standard unless explicitly selected.
     expect(kleio.offer).toHaveBeenCalledWith(false);
     expect(qr.querySelector("path")?.getAttribute("d")).toBe(qrPath(TICKET));
+    expect(within(card).queryByRole("textbox")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Show pairing text" }));
     expect(within(card).getByLabelText("Pairing text, for a Mac")).toHaveProperty("value", TICKET);
     // Nothing to type: the host's address is no part of it, nor Tailscale.
     expect(within(card).queryByText("https://mac-mini-1.tail0000.ts.net:8443")).toBeNull();
@@ -389,11 +413,12 @@ describe("ConnectionPage", () => {
       fireEvent.click(within(card).getByRole("button", { name: "Done" }));
     });
     expect(hostHealth).toHaveBeenCalledTimes(2);
-    expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Show pairing code" })).toBeTruthy();
   });
 
   it("leaving the page with a code on show takes the code away; leaving after Done takes none", async () => {
     const shown = {
+      offerId: "offer-1",
       display: "ABC-DEF",
       expiresAt: Date.now() + 5 * 60_000,
       admin: false,
@@ -411,7 +436,7 @@ describe("ConnectionPage", () => {
     vi.mocked(kleio.pairState).mockResolvedValue(live);
     await renderPage();
     const card = openPair();
-    fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Show pairing code" }));
     await within(card).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     // Leaving the page unmounts it.
     cleanup();
@@ -420,7 +445,7 @@ describe("ConnectionPage", () => {
     vi.mocked(kleio.cancelOffer).mockClear();
     await renderPage();
     const card2 = openPair();
-    fireEvent.click(within(card2).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(within(card2).getByRole("button", { name: "Show pairing code" }));
     await within(card2).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     await act(async () => {
       fireEvent.click(within(card2).getByRole("button", { name: "Done" }));
@@ -450,10 +475,17 @@ describe("ConnectionPage", () => {
       claim: null,
     });
     await renderPage();
-    fireEvent.click(within(openPair()).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(within(openPair()).getByRole("button", { name: "Show pairing code" }));
     fireEvent.click(screen.getByRole("button", { name: "Pair a device" }));
     await act(async () =>
-      finish({ display: "ABC-DEF", expiresAt, admin: false, ticket: TICKET, ticketError: null }),
+      finish({
+        offerId: "late",
+        display: "ABC-DEF",
+        expiresAt,
+        admin: false,
+        ticket: TICKET,
+        ticketError: null,
+      }),
     );
     expect(kleio.cancelOffer).toHaveBeenCalledOnce();
     expect(screen.queryByRole("region", { name: "Pair a device" })).toBeNull();
@@ -469,7 +501,7 @@ describe("ConnectionPage", () => {
     });
     await renderPage();
     const card = openPair();
-    fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Show pairing code" }));
     const qr = await within(card).findByRole("img", {
       name: "Pairing QR code for pair code ABC-DEF",
     });
@@ -612,28 +644,63 @@ describe("ConnectionPage", () => {
       return {
         pair: async () => {
           const card = openPair();
-          fireEvent.click(within(card).getByRole("button", { name: "Show pairing QR" }));
+          fireEvent.click(within(card).getByRole("button", { name: "Show pairing code" }));
           await within(card).findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
           paired = true;
           await act(async () => {
             await vi.advanceTimersByTimeAsync(PAIR_STATE_POLL_MS);
           });
           expect(toast).toHaveBeenCalledWith("Sam's iPhone is paired.", "success");
-          expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+          expect(screen.queryByRole("region", { name: "Pair a device" })).toBeNull();
+          expect(
+            screen.getByRole("button", { name: "Pair a device" }).getAttribute("aria-expanded"),
+          ).toBe("false");
+          expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Devices" }));
         },
       };
     }
 
+    async function showDevices() {
+      await renderPage();
+      // Flush the unlock and its polling effect before sending a visibility event.
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
+      });
+      const devices = screen.getByRole("region", { name: "Devices" });
+      expect(within(devices).getByText("No other devices paired.")).toBeTruthy();
+      expect(kleio.devices).toHaveBeenCalledExactlyOnceWith(false);
+      return devices;
+    }
+
     it("joins the Devices list on show at once", async () => {
       const { pair } = pairing();
-      await renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
-      const devices = screen.getByRole("region", { name: "Devices" });
-      await within(devices).findByText("Laptop");
+      const devices = await showDevices();
+      expect(within(devices).getByText("Laptop")).toBeTruthy();
       expect(within(devices).queryByText("Sam's iPhone")).toBeNull();
       await pair();
       expect(await within(devices).findByText("Sam's iPhone")).toBeTruthy();
       expect(kleio.devices).toHaveBeenCalledTimes(2);
+    });
+
+    it("supersedes a quiet poll in flight when pairing completes", async () => {
+      const { pair } = pairing();
+      await showDevices();
+      let finish!: (rows: (typeof LAPTOP)[]) => void;
+      vi.mocked(kleio.devices).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(kleio.devices).toHaveBeenCalledTimes(2);
+      expect(kleio.devices).toHaveBeenLastCalledWith(true);
+      await pair();
+      expect(kleio.devices).toHaveBeenCalledTimes(3);
+      await screen.findByText("Sam's iPhone");
+      await act(async () => finish([LAPTOP]));
+      expect(screen.getByText("Sam's iPhone")).toBeTruthy();
     });
 
     it("leaves a list not on show unshown, as showing it asks for Touch ID", async () => {
@@ -700,13 +767,10 @@ describe("ConnectionPage — Forget this connection", () => {
     ).toBeNull();
     const host = removeGroup();
     fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
-    expect(within(host).getByText(forgetHint())).toBeTruthy();
-    expect(forgetHint()).toBe(
-      "Kleio asks the host to remove this Mac, then forgets the host here. Sessions go back to running on this Mac after a restart. If the host can't be reached, it's forgotten here only, and the host lists this Mac until an admin revokes it.",
-    );
+    expectForgetWarning(host, "Mac", "Restart Kleio to finish.");
     // Keep puts it back as it was, and nothing was forgotten.
     fireEvent.click(within(host).getByRole("button", { name: "Keep" }));
-    expect(within(host).queryByText(forgetHint())).toBeNull();
+    expect(within(host).queryByText("You may not be able to reconnect.")).toBeNull();
     expect(kleio.forget).not.toHaveBeenCalled();
 
     fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
@@ -734,11 +798,7 @@ describe("ConnectionPage — Forget this connection", () => {
     const host = removeGroup();
     expect(within(host).getByText("This iPhone's pairing with mac-mini-1")).toBeTruthy();
     fireEvent.click(within(host).getByRole("button", { name: "Forget this connection…" }));
-    expect(
-      within(host).getByText(
-        "Kleio asks the host to remove this iPhone, then forgets the host here. If the host can't be reached, it's forgotten here only, and the host lists this iPhone until an admin revokes it.",
-      ),
-    ).toBeTruthy();
+    expectForgetWarning(host, "iPhone", "Close and reopen Kleio to finish.");
   });
 
   it("keeps a restart failure actionable after forgetting", async () => {
@@ -1104,11 +1164,7 @@ describe("ConnectionPage — Kleio's link", () => {
       await card();
       const remove = removeGroup();
       fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection…" }));
-      expect(
-        within(remove).getByText(
-          "Kleio forgets its host on this Mac, then reopens so you can choose where it lives. The host stays on this Mac, with everything on it.",
-        ),
-      ).toBeTruthy();
+      expectForgetWarning(remove, "Mac", "Kleio normally reopens unless there’s a warning.");
       await act(async () => {
         fireEvent.click(within(remove).getByRole("button", { name: "Forget this connection" }));
       });
@@ -2047,7 +2103,7 @@ describe("ConnectionPage — relays", () => {
 // The desktop's Overview says in its Host row whether the host stays on; the
 // steps to keep it on are here. The phone has them on Setup.
 describe("ConnectionPage — Always on", () => {
-  const alwaysOn = (): HTMLElement => screen.getByRole("region", { name: "Always on" });
+  const alwaysOn = (): HTMLElement => screen.getByRole("region", { name: "Host availability" });
   const SLEEPS: HostInfo = {
     kind: {
       os: "darwin",
@@ -2060,25 +2116,29 @@ describe("ConnectionPage — Always on", () => {
   it("omits sleep advice for an always-on host", async () => {
     await renderPage();
     expect(getHostInfo).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Host availability" })).toBeNull();
     expect(screen.queryByText(/may sleep/)).toBeNull();
   });
 
   it("gives the steps for the host's OS when it may fall asleep", async () => {
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
-    const summary = screen.getByText("mac-mini-1 may sleep");
+    const summary = screen.getByText("Keep Kleio available on your other devices");
     expect(summary.closest("details")?.open).toBe(false);
     fireEvent.click(summary);
     expect(
       await within(alwaysOn()).findByText(
-        "mac-mini-1 may fall asleep. To keep it on, do this on mac-mini-1 itself:",
+        "mac-mini-1 may fall asleep. Check these settings on mac-mini-1:",
       ),
     ).toBeTruthy();
     const steps = within(alwaysOn())
       .getAllByRole("listitem")
       .map((li) => li.textContent);
     expect(steps).toHaveLength(3);
+    const optional = within(alwaysOn()).getByText("Optional power settings");
+    expect(optional.closest("details")?.open).toBe(false);
+    fireEvent.click(optional);
+    expect(optional.closest("details")?.open).toBe(true);
     expect(steps[0]).toContain("System Settings, then click Energy");
     expect(steps[1]).toContain("Prevent automatic sleeping when the display is off");
     expect(steps[2]).toContain("Wake for network access");
@@ -2111,7 +2171,7 @@ describe("ConnectionPage — Always on", () => {
     document.documentElement.classList.add("platform-ios");
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
-    const summary = screen.getByText("mac-mini-1 may sleep");
+    const summary = screen.getByText("Keep Kleio available on your other devices");
     expect(summary.closest("details")?.open).toBe(false);
     fireEvent.click(summary);
     expect(await within(alwaysOn()).findByRole("img", { name: "May sleep" })).toBeTruthy();
@@ -2121,7 +2181,7 @@ describe("ConnectionPage — Always on", () => {
     remote.status = { active: null, paired: null };
     await renderPage();
     expect(screen.getByText("Not connected to a host.")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Host availability" })).toBeNull();
   });
 });
 
@@ -2144,7 +2204,7 @@ describe("ConnectionPage — status and connectivity", () => {
     expect(screen.queryByRole("button", { name: "Troubleshoot" })).toBeNull();
     expect(document.querySelector(".cx-route")).toBeNull();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
-    expect(screen.queryByText("Show pairing QR")).toBeNull();
+    expect(screen.queryByText("Show pairing code")).toBeNull();
     const devices = screen.getByRole("region", { name: "Devices" });
     expect(within(devices).getByText("mac-mini-1")).toBeTruthy();
     expect(within(devices).getByText("Laptop")).toBeTruthy();
@@ -2483,7 +2543,11 @@ describe("ConnectionPage — Remove", () => {
 
     askRevoke(devices);
     expect(document.activeElement).toBe(within(devices).getByRole("button", { name: "Keep" }));
-    expect(within(devices).getByText("It's cut off straight away.")).toBeTruthy();
+    expect(
+      within(devices).getByText(
+        "Revoke iPhone? It will lose its connection to this host. This won’t erase copies already downloaded. To reconnect, pair again.",
+      ),
+    ).toBeTruthy();
     expect(kleio.forget).not.toHaveBeenCalled();
     expect(kleio.revoke).not.toHaveBeenCalled();
   });
@@ -2537,12 +2601,38 @@ describe("ConnectionPage — Remove", () => {
 });
 
 describe("ConnectionPage — what it folds", () => {
+  it("requires explicit owner selection before requesting a remote coding offer", async () => {
+    vi.mocked(kleio.offer).mockResolvedValue({
+      display: "ABC-DEF",
+      expiresAt: Date.now() + 300000,
+      admin: true,
+      ticket: TICKET,
+      ticketError: null,
+    });
+    await renderPage();
+    const card = within(openPair());
+    const owner = card.getByRole("checkbox", { name: /my own device for chat and remote coding/ });
+    expect((owner as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(owner);
+    expect(card.getByText(/shell commands run as you.*GitHub/)).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: "Show pairing code" }));
+    await card.findByRole("img", { name: /Pairing QR code/ });
+    expect(kleio.offer).toHaveBeenCalledWith(true);
+  });
+
   it("opens pairing only on request and leaves the list locked", async () => {
     await renderPage();
     const card = openPair();
-    expect(within(card).getByText(/choose Copy pairing text/)).toBeTruthy();
+    expect(within(card).getByText(/iPhone or Mac without sharing your password/)).toBeTruthy();
+    expect(
+      within(card).getByText(
+        /expires in minutes.*stays paired unless you revoke access or disconnect it/,
+      ),
+    ).toBeTruthy();
+    expect(within(card).getByText(/Standard access, not admin/)).toBeTruthy();
+    expect(within(card).queryByText(/Copy pairing text/)).toBeNull();
     expect(within(card).getByText(/one-time code/)).toBeTruthy();
-    expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Show pairing code" })).toBeTruthy();
     expect(kleio.offer).not.toHaveBeenCalled();
     expect(kleio.devices).not.toHaveBeenCalled();
   });
@@ -2608,7 +2698,7 @@ describe("ConnectionPage — from Overview", () => {
     await renderPage();
     const card = await screen.findByRole("region", { name: "Pair a device" });
     expect(document.activeElement).toBe(within(card).getByRole("heading"));
-    expect(within(card).getByRole("button", { name: "Show pairing QR" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Show pairing code" })).toBeTruthy();
   });
 
   it("comes into view, with focus on its heading, when Keep it on opened the page, and only then", async () => {
@@ -2616,10 +2706,9 @@ describe("ConnectionPage — from Overview", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     leaveSettingsIntent("connection-always-on");
     await renderPage();
-    const heading = within(await screen.findByRole("region", { name: "Always on" })).getByRole(
-      "heading",
-      { name: "Always on" },
-    );
+    const heading = within(
+      await screen.findByRole("region", { name: "Host availability" }),
+    ).getByRole("heading", { name: "Host availability" });
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(scrollIntoView.mock.contexts[0]).toBe(heading);
     expect(document.activeElement).toBe(heading);
@@ -2628,7 +2717,7 @@ describe("ConnectionPage — from Overview", () => {
     scrollIntoView.mockClear();
 
     await renderPage();
-    expect(screen.queryByRole("region", { name: "Always on" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Host availability" })).toBeNull();
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(document.body);
   });

@@ -3,7 +3,8 @@
 // Listens on loopback only; Tailscale Serve terminates TLS and applies tailnet
 // ACLs in front. Every request is one of:
 //   - unauthenticated: GET /kleio/health, POST /kleio/pair/redeem
-//   - device-authenticated (x-kleio-device-token): everything under the
+//   - standard: connection status and self-removal only.
+//   - owner (registry admin): everything under the
 //     sidecar's API, proxied with Host rewritten to loopback and x-gg-token
 //     added; plus GET /events, which is intercepted for id/replay, and
 //     GET /kleio/home, the pinned home thread (see home-thread.ts);
@@ -24,9 +25,9 @@
 // The preview origin (preview.ts) is a second loopback listener on its own
 // port, so its own browser origin. It serves only GET /p/<token>/<path>,
 // sandboxed, and never reads a device token or reaches this API.
-//   - admin (device is admin OR sends the control macaroon made for it): /kleio/devices,
+//   - admin (explicitly granted to an owner device): /kleio/devices,
 //     /kleio/devices/:id/revoke, /kleio/pair/offer, /kleio/pair/revoke,
-//     /kleio/pair/decide.
+//     /kleio/pair/decide, /kleio/pair/withdraw.
 //
 // The sidecar's Host allowlist is satisfied because we always send
 // `127.0.0.1:<port>`.
@@ -49,6 +50,13 @@ import {
   type ServerResponse,
 } from "node:http";
 import { appendFile, lstat, mkdir, readFile, realpath, rm } from "node:fs/promises";
+import {
+  OPERATOR,
+  CHALLENGE,
+  direct,
+  managementRoute,
+  type OperatorProofs,
+} from "./operator-proof.js";
 import { isIPv4 } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve as resolvePath, sep } from "node:path";
@@ -232,6 +240,8 @@ export const DEVICE_TOKEN_HEADER = "x-kleio-device-token";
 export const CONTROL_HEADER = "x-kleio-control";
 
 export interface HostOptions {
+  readonly operator?: OperatorProofs;
+  readonly current?: () => boolean;
   /**
    * The API's and previews' address: loopback only (127.0.0.1, the default,
    * or ::1). Phones reach the host through Tailscale Serve or the link, never
@@ -750,6 +760,9 @@ export function createHost(options: HostOptions): Host {
   const log = options.log ?? ((): void => {});
   const now = options.now ?? ((): Date => new Date());
   const { registry, offers, rings } = options;
+  const isOwner = (d: PairedDevice | null | undefined) => d?.admin === true && !d.revoked;
+  // Existing registries can still contain push registrations from standard devices.
+  const ownerDevices = () => registry.list().filter(isOwner);
   // Whether notifications quote what was said (notification-settings.ts).
   // Every push to Apple goes through `apns`, which leaves the text out when an
   // admin device has turned quoting off.
@@ -798,18 +811,15 @@ export function createHost(options: HostOptions): Host {
     options.previewPort === undefined
       ? null
       : createPreviewStore({
-          deviceActive: (id) => registry.get(id)?.revoked === false,
+          deviceActive: (id) => isOwner(registry.get(id)),
           now,
         });
   const previewServer = previews ? createPreviewServer({ store: previews, log }) : null;
   let previewBase = options.previewBaseUrl?.replace(/\/$/, "") ?? null;
-  let sidecar: SidecarEndpoint | null = null;
   const touched = new Map<string, number>();
 
-  async function endpoint(refresh = false): Promise<SidecarEndpoint | null> {
-    if (!sidecar || refresh) sidecar = await readSidecarEndpoint(options.sidecarEndpointPath);
-    return sidecar;
-  }
+  // The previous engine can still answer after the supervisor publishes a replacement.
+  const endpoint = () => readSidecarEndpoint(options.sidecarEndpointPath);
 
   function probeSidecar(ep: SidecarEndpoint): Promise<boolean> {
     return new Promise((resolve) => {
@@ -856,7 +866,7 @@ export function createHost(options: HostOptions): Host {
       );
       return null;
     }
-    let admin = device.admin;
+    const admin = device.admin === true;
     if (!admin) {
       const control = req.headers[CONTROL_HEADER];
       const cred = typeof control === "string" ? control : undefined;
@@ -865,10 +875,9 @@ export function createHost(options: HostOptions): Host {
           now: now(),
           nodeId: options.nodeId,
         });
-        // Good only from the device it was made for, so revoking that device ends it too.
+        // Legacy control credentials are diagnostic only; never upgrade a standard token.
         const madeFor = verdict.ok ? macaroon.macaroonId(cred) : null;
-        admin = madeFor === device.deviceId;
-        if (madeFor !== null && !admin) {
+        if (madeFor !== null && madeFor !== device.deviceId) {
           log(
             `[admin] refused a control credential from ${device.label}: it was made for another device (${madeFor})`,
           );
@@ -893,7 +902,7 @@ export function createHost(options: HostOptions): Host {
     try {
       await apns.pairing(
         { deviceId: device.deviceId, label: device.label, admin: device.admin, host: hostName },
-        registry.list(),
+        ownerDevices(),
       );
     } catch (e) {
       log(`[apns] ${String(e)}`);
@@ -905,10 +914,12 @@ export function createHost(options: HostOptions): Host {
     return linkListener?.keyOf(req.socket) ?? null;
   }
 
-  function mintPayloadFor(admin: boolean): PayloadMinter {
-    return async (label, via: RedeemVia, allowedBy) => {
+  function mintPayloadFor(admin: boolean, setupOperation?: string): PayloadMinter {
+    return async (label, via: RedeemVia, allowedBy, valid) => {
       const minted = await registry.mint(label ?? (admin ? "Admin device" : "Device"), {
         admin,
+        valid,
+        setupOperation,
         // Paired over the link: bound to its key from the start.
         ...(via.linkKey !== null ? { linkKey: via.linkKey } : {}),
       });
@@ -957,6 +968,7 @@ export function createHost(options: HostOptions): Host {
     ring: SessionRing;
     subs: Set<ServerResponse>;
     upstream: ReturnType<typeof httpRequest> | null;
+    retrying?: boolean;
   }
   const live = new Map<string, LiveSession>();
   const liveLoading = new Map<string, Promise<LiveSession>>();
@@ -986,7 +998,16 @@ export function createHost(options: HostOptions): Host {
     if (s.upstream) return;
     const ep = await endpoint();
     // Another subscriber may have opened it while this one waited.
-    if (!ep || s.upstream) return;
+    if (stopped || live.get(sessionId) !== s || s.upstream) return;
+    const retry = () => {
+      if (stopped || !s.subs.size || s.retrying) return;
+      s.retrying = true;
+      setTimeout(() => {
+        s.retrying = false;
+        if (s.subs.size && live.get(sessionId) === s) void ensureUpstream(sessionId);
+      }, 1000).unref();
+    };
+    if (!ep) return retry();
     const req = httpRequest(
       {
         host: "127.0.0.1",
@@ -1053,14 +1074,14 @@ export function createHost(options: HostOptions): Host {
                 ...(outcome?.text ? { text: outcome.text } : {}),
               };
               void apns
-                .notify(blobNudge ?? runNudge, registry.list())
+                .notify(blobNudge ?? runNudge, ownerDevices())
                 .catch((e) => log(`[apns] ${String(e)}`));
             }
           }
         });
         const gone = (): void => {
           s.upstream = null;
-          if (s.subs.size) setTimeout(() => void ensureUpstream(sessionId), 1000).unref();
+          retry();
         };
         res.on("end", gone);
         res.on("error", gone);
@@ -1069,8 +1090,7 @@ export function createHost(options: HostOptions): Host {
     req.on("error", (e) => {
       log(`[sse] upstream ${sessionId} error ${e.message}`);
       s.upstream = null;
-      void endpoint(true);
-      if (s.subs.size) setTimeout(() => void ensureUpstream(sessionId), 1000).unref();
+      retry();
     });
     req.end();
     s.upstream = req;
@@ -1213,11 +1233,9 @@ export function createHost(options: HostOptions): Host {
   const liveActivities = createLiveActivityTracker({
     apns,
     startTokens: () =>
-      registry
-        .list()
-        .flatMap((d) =>
-          !d.revoked && d.liveStart ? [{ ...d.liveStart, deviceId: d.deviceId }] : [],
-        ),
+      ownerDevices().flatMap((d) =>
+        d.liveStart ? [{ ...d.liveStart, deviceId: d.deviceId }] : [],
+      ),
     log,
     now: () => (options.now?.() ?? new Date()).getTime(),
     onEnd: (target, state) => briefing.ended({ target, ...describeJob(target), state }),
@@ -1279,7 +1297,7 @@ export function createHost(options: HostOptions): Host {
           : false;
         if (!viaLive) {
           const name = sid ? describeSession(sid).title : undefined;
-          await pusher.notify({ ...nudge, ...(name ? { name } : {}) }, registry.list());
+          await pusher.notify({ ...nudge, ...(name ? { name } : {}) }, ownerDevices());
         }
       })().catch((e) => log(`[apns] ${String(e)}`));
     },
@@ -1389,7 +1407,7 @@ export function createHost(options: HostOptions): Host {
     if (!first) return null;
     const r = await once(first);
     if (r !== "refused") return r;
-    const fresh = await endpoint(true);
+    const fresh = await endpoint();
     if (!fresh || (fresh.port === first.port && fresh.token === first.token)) return null;
     const again = await once(fresh);
     return again === "refused" ? null : again;
@@ -1448,7 +1466,7 @@ export function createHost(options: HostOptions): Host {
         findBlob: (id) => blobs.find(id),
         modelOf: (b) => blobs.modelOf(b),
         notify: async (n) => {
-          if (apns?.configured) await apns.notify(n, registry.list());
+          if (apns?.configured) await apns.notify(n, ownerDevices());
         },
         onLive: (groupId, title, state, alert, fresh) => {
           groupTitles.set(groupId, title);
@@ -1756,13 +1774,6 @@ export function createHost(options: HostOptions): Host {
   /** The sidecar API is JSON; 8 MiB is well above any real prompt or attachment. */
   const PROXY_BODY_MAX = 8 * 1024 * 1024;
 
-  /**
-   * Forward to the sidecar. A stale endpoint (sidecar respawned on a new port)
-   * surfaces as a connect-phase error before any response bytes exist; in that
-   * case re-read the endpoint file once and retry. The request body is buffered
-   * up front so a retry can resend it; the sidecar API is JSON, bounded here at
-   * 8 MiB to stay well above any real prompt/attachment while still bounded.
-   */
   /** Note a new session's mode and cwd from its POST /session request. */
   function rememberKind(sessionId: string, raw: Buffer): void {
     try {
@@ -1862,14 +1873,12 @@ export function createHost(options: HostOptions): Host {
         );
         up.on("error", (e) => {
           const code = (e as NodeJS.ErrnoException).code;
-          // Nothing reached the client yet and the socket never delivered a
-          // response: the endpoint is stale (or the sidecar is mid-restart).
+          // A reset can arrive after the engine accepted a prompt. Never replay that write.
+          const read = req.method === "GET" || req.method === "HEAD";
           if (
             !res.headersSent &&
             (code === "ECONNREFUSED" ||
-              code === "ECONNRESET" ||
-              code === "EPIPE" ||
-              code === "ETIMEDOUT")
+              (read && (code === "ECONNRESET" || code === "EPIPE" || code === "ETIMEDOUT")))
           ) {
             resolve("stale");
             return;
@@ -1885,12 +1894,12 @@ export function createHost(options: HostOptions): Host {
     if (!first) return json(res, 503, { error: "sidecar unavailable" });
     const outcome = await attemptOnce(first);
     if (outcome !== "stale") return;
-    const fresh = await endpoint(true);
-    if (!fresh) return json(res, 503, { error: "sidecar unavailable" });
-    if (fresh.port === first.port && fresh.token === first.token) {
-      // Same endpoint, still refusing: give it one short beat (respawn in progress).
+    let fresh = await endpoint();
+    if (!fresh || (fresh.port === first.port && fresh.token === first.token)) {
       await new Promise((r) => setTimeout(r, 300));
+      fresh = await endpoint();
     }
+    if (!fresh) return json(res, 503, { error: "sidecar unavailable" });
     const second = await attemptOnce(fresh);
     if (second === "stale") json(res, 503, { error: "sidecar unavailable" });
   }
@@ -2619,10 +2628,174 @@ export function createHost(options: HostOptions): Host {
     return true;
   }
 
+  async function revokeCustomer(id: string, valid?: () => boolean) {
+    const result = await registry.revoke(id, valid);
+    if (result.ok) {
+      dropStreams(id);
+      liveActivities.dropDevice(id);
+      offers.peek();
+    }
+    return result;
+  }
+  type Principal =
+    | NonNullable<ReturnType<OperatorProofs["accept"]>>
+    | { kind: "device"; label: string; valid: () => boolean };
+  async function manage(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    principal: Principal,
+    data: Buffer,
+  ) {
+    if (!principal.valid()) return json(res, 401, { error: "unauthorized" });
+    const label = principal.kind === "device" ? principal.label : "local operator";
+    function listed(rows: readonly PairedDevice[]) {
+      const list = withPresence(rows);
+      return principal.kind === "operator"
+        ? list.map((d) => ({ ...d, push: null, liveStart: null }))
+        : list;
+    }
+    if (req.method === "GET" && path === "/kleio/devices")
+      return json(res, 200, { devices: listed(registry.list()) });
+    const revoke = path.match(/^\/kleio\/devices\/([A-Za-z0-9-]+)\/revoke$/);
+    if (req.method === "POST" && revoke) {
+      const r = await revokeCustomer(revoke[1]!, principal.valid);
+      if (!r.ok)
+        return json(res, r.error.kind === "not_found" ? 404 : 500, { error: r.error.message });
+      log(`[admin] ${label} revoked ${revoke[1]}`);
+      return json(res, 200, { devices: listed(r.value) });
+    }
+    if (req.method === "POST" && path === "/kleio/pair/offer") {
+      const body = data;
+      let admin = false;
+      let setupOperation: string | undefined;
+      // `forKey`: the one device's link key the code is for (pair-offer.ts).
+      let forKey: string | null = null;
+      if (body && body.length) {
+        let parsed: { admin?: unknown; forKey?: unknown; setupOperation?: unknown };
+        try {
+          parsed = JSON.parse(body.toString("utf8")) as {
+            admin?: unknown;
+            forKey?: unknown;
+            setupOperation?: unknown;
+          };
+          admin = parsed.admin === true;
+        } catch {
+          return json(res, 400, { error: "bad_request" });
+        }
+        if (parsed.setupOperation !== undefined) {
+          if (
+            principal.kind !== "operator" ||
+            !admin ||
+            !principal.authority.firstKey ||
+            parsed.forKey !== principal.authority.firstKey ||
+            parsed.setupOperation !== principal.authority.operation ||
+            registry.list().length !== 0
+          )
+            return json(res, 409, { error: "reconciliation_required" });
+          setupOperation = principal.authority.operation;
+        }
+        if (parsed.forKey !== undefined) {
+          if (!isLinkKey(parsed.forKey)) return json(res, 400, { error: "bad_request" });
+          forKey = parsed.forKey;
+        }
+      }
+      const offer = offers.offer(mintPayloadFor(admin, setupOperation), {
+        valid: (id) => principal.valid() && (!id || registry.get(id)?.revoked === false),
+        admin,
+        ...(forKey !== null ? { forKey: { linkKey: forKey, allowedBy: label } } : {}),
+      });
+      const ticket = await offerTicket(offer.code);
+      const named = forKey !== null ? `, for device code ${formatDeviceCode(forKey)}` : "";
+      log(
+        `[admin] ${label} minted a pair offer (admin=${admin}${named}, ${ticket.ok ? "with" : "without"} a link ticket)`,
+      );
+      return json(res, 200, {
+        code: offer.code,
+        offerId: offer.offerId,
+        display: formatPairCode(offer.code),
+        expiresAt: offer.expiresAt,
+        admin,
+        // The one device the code is for, so a caller knows this host honoured it.
+        forKey,
+        // What the pairing QR code carries; null when the link can't pair now.
+        ticket: ticket.ok ? ticket.value : null,
+        ticketError: ticket.ok ? null : ticket.error,
+      });
+    }
+    if (req.method === "POST" && path === "/kleio/pair/revoke") {
+      offers.revoke();
+      return json(res, 200, { ok: true });
+    }
+    // An admin's Allow or Deny for the device waiting on the live code over
+    // the link. With `deviceCode`, only if that's the device still waiting.
+    if (req.method === "POST" && path === "/kleio/pair/decide") {
+      const body = data;
+      if (body === null) return json(res, 413, { error: "bad_request" });
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(body.toString("utf8"));
+      } catch {
+        return json(res, 400, { error: "bad_request" });
+      }
+      const { allow, deviceCode } =
+        typeof parsed === "object" && parsed !== null
+          ? (parsed as { allow?: unknown; deviceCode?: unknown })
+          : {};
+      if (
+        typeof allow !== "boolean" ||
+        (deviceCode !== undefined && (typeof deviceCode !== "string" || deviceCode.length > 16))
+      ) {
+        return json(res, 400, { error: "bad_request" });
+      }
+      const decided = offers.decide(allow, label, deviceCode, principal.valid);
+      if (!decided.ok) return json(res, 409, { ok: false, error: decided.reason });
+      log(
+        `[admin] ${label} ${allow ? "allowed" : "denied"} ${decided.label ?? "a device"} (${decided.deviceCode})`,
+      );
+      return json(res, 200, { ok: true, label: decided.label, deviceCode: decided.deviceCode });
+    }
+    if (req.method === "GET" && path === "/kleio/pair") return json(res, 200, offers.peek());
+    return json(res, 404, { error: "not found" });
+  }
+
+  async function readControlBody(req: IncomingMessage, limit: number) {
+    const data = await readBody(req, limit);
+    // Authentication can queue a lastSeen write after the initial check. Don't retire a valid offer on our own lock.
+    await registry.settled();
+    return data;
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (misdirected(req, res)) return;
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname;
+
+    // Our own queued lastSeen write holds the same lock as an external writer.
+    if (options.current) {
+      await registry.settled();
+      if (!options.current()) return json(res, 503, { error: "recovery_required" });
+    }
+    const method = req.method ?? "";
+    const operator = req.headers[OPERATOR];
+    if (operator !== undefined || path === CHALLENGE) {
+      if (!options.operator || !direct(req, linkKeyOf(req) !== null) || req.url !== path)
+        return json(res, 401, { error: "unauthorized" });
+      if (path === CHALLENGE && method === "POST" && operator === undefined) {
+        try {
+          const c = options.operator.issue();
+          return c ? json(res, 200, c) : json(res, 429, { error: "busy" });
+        } catch {
+          return json(res, 403, { error: "recovery_required" });
+        }
+      }
+      if (!managementRoute(method, path)) return json(res, 403, { error: "forbidden" });
+      const data = await readControlBody(req, 1024);
+      if (!data) return json(res, 413, { error: "bad_request" });
+      const principal = options.operator.accept(operator, method, path, data);
+      if (!principal) return json(res, 401, { error: "unauthorized" });
+      return manage(req, res, path, principal, data);
+    }
 
     // Composio's OAuth landing page: no token (a browser lands here), fixed HTML.
     if (connections) {
@@ -2644,19 +2817,18 @@ export function createHost(options: HostOptions): Host {
     if (req.method === "GET" && path === "/kleio/health") {
       // Probe, don't trust the endpoint file: a supervisor that died leaves a
       // stale file behind, and "up" would then be a lie until the next request.
-      const ep = await endpoint(true);
+      const ep = await endpoint();
       const alive = ep ? await probeSidecar(ep) : false;
+      await registry.settled();
       return json(res, 200, {
         ok: true,
         sidecar: alive ? "up" : ep ? "stale" : "down",
         devices: registry.list().filter((d) => !d.revoked).length,
         offer: offers.peek().active,
-        // The home thread's id is not advertised on this open route; devices
-        // get it from GET /kleio/home.
+        // No session identifiers on an unauthenticated probe.
         sessions: [...live.entries()]
           .filter(([id]) => id !== home?.sessionId())
-          .map(([id, s]) => ({
-            id,
+          .map(([, s]) => ({
             seq: s.ring.seq(),
             subscribers: s.subs.size,
           })),
@@ -2664,7 +2836,7 @@ export function createHost(options: HostOptions): Host {
     }
 
     if (req.method === "POST" && path === "/kleio/pair/redeem") {
-      const body = await readBody(req, PAIR_REDEEM_MAX_BODY_BYTES);
+      const body = await readControlBody(req, PAIR_REDEEM_MAX_BODY_BYTES);
       if (body === null) return json(res, 413, { ok: false, error: "bad_request" });
       let parsed: Record<string, unknown>;
       try {
@@ -2714,6 +2886,41 @@ export function createHost(options: HostOptions): Host {
 
     const auth = authenticate(req);
     if (!auth) return json(res, 401, { error: "unauthorized" });
+    // All agent modes share the host account. No standard request may reach the proxy.
+    if (!auth.admin) {
+      const status =
+        method === "GET" &&
+        ["/kleio/link", "/kleio/link/relays", "/kleio/host", "/kleio/notifications"].includes(path);
+      if (!status && !(method === "DELETE" && path === "/kleio/devices/self"))
+        return json(res, 403, { error: "forbidden" });
+    }
+    // A separate route prevents older hosts from interpreting this as an unconditional revoke.
+    if (method === "POST" && path === "/kleio/pair/withdraw") {
+      if (!auth.admin) return json(res, 403, { error: "forbidden" });
+      const data = await readControlBody(req, 1024);
+      if (!data) return json(res, 413, { error: "bad_request" });
+      let id: unknown;
+      try {
+        id = JSON.parse(data.toString("utf8"))?.offerId;
+      } catch {
+        return json(res, 400, { error: "bad_request" });
+      }
+      if (typeof id !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
+        return json(res, 400, { error: "bad_request" });
+      const current = authenticate(req);
+      if (!current?.admin || current.device.deviceId !== auth.device.deviceId)
+        return json(res, 403, { error: "forbidden" });
+      return offers.withdraw(id)
+        ? json(res, 200, { withdrawn: true })
+        : json(res, 409, { error: "changed" });
+    }
+    if (managementRoute(method, path)) {
+      if (!auth.admin) return json(res, 403, { error: "forbidden" });
+      const data = await readControlBody(req, 1024);
+      if (!data) return json(res, 413, { error: "bad_request" });
+      const valid = () => isOwner(registry.get(auth.device.deviceId));
+      return manage(req, res, path, { kind: "device", label: auth.device.label, valid }, data);
+    }
 
     // A device registers (or clears) ITS OWN APNs token. Not an admin route:
     // a phone must be able to do this for itself; it can never touch another
@@ -3272,12 +3479,10 @@ export function createHost(options: HostOptions): Host {
         return json(res, 405, { error: "method not allowed" });
       }
       const id = auth.device.deviceId;
-      const r = await registry.revoke(id);
+      const r = await revokeCustomer(id);
       if (!r.ok)
         return json(res, r.error.kind === "not_found" ? 404 : 500, { error: r.error.message });
-      const cut = dropStreams(id);
-      liveActivities.dropDevice(id);
-      log(`[devices] ${auth.device.label} (${id}) removed itself (${cut} open stream(s) closed)`);
+      log(`[devices] ${auth.device.label} (${id}) removed itself`);
       return json(res, 200, { ok: true });
     }
     // The link (link.ts), for any paired device: the host's key, its relay
@@ -3566,8 +3771,7 @@ export function createHost(options: HostOptions): Host {
       return json(res, 200, saved);
     }
 
-    // The pinned home thread. Any paired device, not admin-only: it is the
-    // conversation every device opens.
+    // All owner devices share this home thread.
     if (req.method === "GET" && path === "/kleio/home") {
       if (!home) return json(res, 404, { error: "not_found" });
       const r = await background(home.resolve());
@@ -3582,8 +3786,7 @@ export function createHost(options: HostOptions): Host {
       return r.ok ? json(res, 200, r.value) : json(res, 502, r.error);
     }
 
-    // Start a chat that works on its own (voice's start_chat). Any paired
-    // device, like the home thread.
+    // Start a chat that works on its own (voice's start_chat).
     if (path === "/kleio/chats") {
       if (req.method !== "POST") {
         res.setHeader("allow", "POST");
@@ -3636,9 +3839,7 @@ export function createHost(options: HostOptions): Host {
         siteRoot,
         ...(single ? { onlyFile: r.value.path } : {}),
       });
-      log(
-        `[preview] ${auth.device.label} ${ownerLabel(owner)} ${single ? "page" : "site"} ${JSON.stringify(r.value.name.slice(0, 200))}`,
-      );
+      log(`[preview] opened ${single ? "page" : "site"}`);
       return json(res, 200, {
         url: `${previewBase}/p/${minted.token}/${encodeURIComponent(basename(r.value.path))}`,
         expiresAt: minted.expiresAt.toISOString(),
@@ -3700,7 +3901,7 @@ export function createHost(options: HostOptions): Host {
       if (r) return json(res, r.status, r.body);
     }
 
-    // App connections (Composio). Any paired device.
+    // App connections (Composio). Owner devices only.
     if (connections) {
       const r = await background(
         connections.route(
@@ -3738,90 +3939,6 @@ export function createHost(options: HostOptions): Host {
 
     if (path.startsWith("/kleio/")) {
       if (!auth.admin) return json(res, 403, { error: "forbidden" });
-      if (req.method === "GET" && path === "/kleio/devices")
-        return json(res, 200, { devices: withPresence(registry.list()) });
-      const revoke = path.match(/^\/kleio\/devices\/([A-Za-z0-9-]+)\/revoke$/);
-      if (req.method === "POST" && revoke) {
-        const r = await registry.revoke(revoke[1]!);
-        if (!r.ok)
-          return json(res, r.error.kind === "not_found" ? 404 : 500, { error: r.error.message });
-        const cut = dropStreams(revoke[1]!);
-        liveActivities.dropDevice(revoke[1]!);
-        log(`[admin] ${auth.device.label} revoked ${revoke[1]} (${cut} open stream(s) closed)`);
-        return json(res, 200, { devices: withPresence(r.value) });
-      }
-      if (req.method === "POST" && path === "/kleio/pair/offer") {
-        const body = await readBody(req, 1024);
-        let admin = false;
-        // `forKey`: the one device's link key the code is for (pair-offer.ts).
-        let forKey: string | null = null;
-        if (body && body.length) {
-          let parsed: { admin?: unknown; forKey?: unknown };
-          try {
-            parsed = JSON.parse(body.toString("utf8")) as { admin?: unknown; forKey?: unknown };
-            admin = parsed.admin === true;
-          } catch {
-            return json(res, 400, { error: "bad_request" });
-          }
-          if (parsed.forKey !== undefined) {
-            if (!isLinkKey(parsed.forKey)) return json(res, 400, { error: "bad_request" });
-            forKey = parsed.forKey;
-          }
-        }
-        const offer = offers.offer(mintPayloadFor(admin), {
-          admin,
-          ...(forKey !== null ? { forKey: { linkKey: forKey, allowedBy: auth.device.label } } : {}),
-        });
-        const ticket = await offerTicket(offer.code);
-        const named = forKey !== null ? `, for device code ${formatDeviceCode(forKey)}` : "";
-        log(
-          `[admin] ${auth.device.label} minted a pair offer (admin=${admin}${named}, ${ticket.ok ? "with" : "without"} a link ticket)`,
-        );
-        return json(res, 200, {
-          code: offer.code,
-          display: formatPairCode(offer.code),
-          expiresAt: offer.expiresAt,
-          admin,
-          // The one device the code is for, so a caller knows this host honoured it.
-          forKey,
-          // What the pairing QR code carries; null when the link can't pair now.
-          ticket: ticket.ok ? ticket.value : null,
-          ticketError: ticket.ok ? null : ticket.error,
-        });
-      }
-      if (req.method === "POST" && path === "/kleio/pair/revoke") {
-        offers.revoke();
-        return json(res, 200, { ok: true });
-      }
-      // An admin's Allow or Deny for the device waiting on the live code over
-      // the link. With `deviceCode`, only if that's the device still waiting.
-      if (req.method === "POST" && path === "/kleio/pair/decide") {
-        const body = await readBody(req, 1024);
-        if (body === null) return json(res, 413, { error: "bad_request" });
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(body.toString("utf8"));
-        } catch {
-          return json(res, 400, { error: "bad_request" });
-        }
-        const { allow, deviceCode } =
-          typeof parsed === "object" && parsed !== null
-            ? (parsed as { allow?: unknown; deviceCode?: unknown })
-            : {};
-        if (
-          typeof allow !== "boolean" ||
-          (deviceCode !== undefined && (typeof deviceCode !== "string" || deviceCode.length > 16))
-        ) {
-          return json(res, 400, { error: "bad_request" });
-        }
-        const decided = offers.decide(allow, auth.device.label, deviceCode);
-        if (!decided.ok) return json(res, 409, { ok: false, error: decided.reason });
-        log(
-          `[admin] ${auth.device.label} ${allow ? "allowed" : "denied"} ${decided.label ?? "a device"} (${decided.deviceCode})`,
-        );
-        return json(res, 200, { ok: true, label: decided.label, deviceCode: decided.deviceCode });
-      }
-      if (req.method === "GET" && path === "/kleio/pair") return json(res, 200, offers.peek());
       return json(res, 404, { error: "not found" });
     }
 
@@ -3853,8 +3970,8 @@ export function createHost(options: HostOptions): Host {
   }
 
   const server = createServer((req, res) => {
-    handle(req, res).catch((e) => {
-      log(`[host] ${req.method} ${req.url} failed: ${String(e)}`);
+    handle(req, res).catch(() => {
+      log(`[host] ${req.method} request failed`);
       if (!res.headersSent) json(res, 500, { error: "internal" });
       else res.destroy();
     });

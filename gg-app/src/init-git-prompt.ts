@@ -38,6 +38,8 @@ export function buildGitBootstrapPrompt({ slug, visibility, options }: GitBootst
     `Use these settings:\n` +
     `- Repository name: ${slug}\n` +
     `- Visibility: ${visibility}\n\n` +
+    `Before making changes, check Git and the GitHub CLI are available and verify the active GitHub account with \`gh api user --jq .login\`. ` +
+    `If the check fails or is cancelled, stop before changing files. Ask the host owner to check Git and sign in with gh auth login on the host Mac, then retry. Never request or print credentials.\n` +
     `Steps:\n` +
     `1. Run \`git init\` if the project is not already a git repository.\n` +
     `2. Create a sensible .gitignore for this project's stack if one doesn't exist.\n` +

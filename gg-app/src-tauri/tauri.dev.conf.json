@@ -1,0 +1,9 @@
+{
+  "productName": "Kleio Dev",
+  "identifier": "com.kleio.app.dev",
+  "build": {
+    "beforeDevCommand": null,
+    "devUrl": "http://127.0.0.1:21420"
+  },
+  "bundle": { "active": false, "resources": [], "externalBin": [], "createUpdaterArtifacts": false }
+}

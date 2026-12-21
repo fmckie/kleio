@@ -236,7 +236,7 @@ beforeEach(async () => {
     storePath: join(home, "secure", "device-registry.json"),
   });
   await registry.init();
-  const phone = await registry.mint("Phone");
+  const phone = await registry.mint("Phone", { admin: true });
   if (!phone.ok) throw new Error("mint");
   H = { [DEVICE_TOKEN_HEADER]: phone.value.token };
   sidecar = await fakeSidecar();
@@ -635,7 +635,7 @@ describe("apps: a sign-in started over the link, on a host with a public URL too
   it("sends Composio no callback over the link, as the phone may not reach that URL; over Tailscale it does", async () => {
     withKey();
     host = await startHost({ link: true });
-    const minted = await registry.mint("Link phone", { linkKey: PHONE_KEY });
+    const minted = await registry.mint("Link phone", { admin: true, linkKey: PHONE_KEY });
     if (!minted.ok) throw new Error("mint");
     const links = (): { body: any }[] => composio.seen.filter((s) => s.path.endsWith("/link"));
 

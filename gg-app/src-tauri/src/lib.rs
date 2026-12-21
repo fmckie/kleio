@@ -1,3 +1,4 @@
+mod dev_session;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -81,6 +82,9 @@ pub(crate) fn install_rustls_provider() {
 /// (see capabilities/desktop.json).
 #[cfg(desktop)]
 fn with_desktop_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    if dev_session::ACTIVE {
+        return builder;
+    }
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -187,6 +191,32 @@ fn build_http_client(daemon_token: &str) -> reqwest::Client {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    dev_session::validate();
+    #[cfg(kleio_dev)]
+    let context = tauri::generate_context!("dev-context/tauri.conf.json");
+    #[cfg(not(kleio_dev))]
+    let context = tauri::generate_context!();
+    assert_eq!(
+        context.config().identifier == "com.kleio.app.dev",
+        dev_session::ACTIVE
+    );
+    // No host, opener, updater, tray or production IPC handlers in this window.
+    #[cfg(kleio_dev)]
+    if dev_session::onboarding() {
+        tauri::Builder::default()
+            .plugin(tauri_plugin_log::Builder::new().clear_targets().build())
+            .invoke_handler(tauri::generate_handler![
+                dev_session::local_webview_ready,
+                dev_session::onboarding_providers,
+            ])
+            .setup(|app| {
+                build_app_window(app.handle(), "main")?;
+                Ok(())
+            })
+            .run(context)
+            .expect("Kleio Dev onboarding");
+        return;
+    }
     install_rustls_provider();
 
     // Per-launch daemon auth token (see `Daemon::token`), sent by the shared
@@ -234,7 +264,8 @@ pub fn run() {
         .manage(kleio::parked::Parked::load(
             kleio::parked::path(&home_dir()),
         )) // kleio
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(dev_session::guard(tauri::generate_handler![
+            dev_session::local_webview_ready,
             kleio::kleio_remote_status, // kleio
             kleio::commands::kleio_pair,
             kleio::commands::kleio_forget,
@@ -399,7 +430,7 @@ pub fn run() {
             tray::window_tray_intent,
             tray::set_update_available,
             tray::set_remote_active
-        ])
+        ]))
         .setup(|app| {
             // kleio: a call that finds its window's session forgotten (the
             // host's engine restarted) starts it again.
@@ -441,7 +472,9 @@ pub fn run() {
             // this launch reaches the host over the link, its loopback
             // listener, up before the first request below.
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            kleio::link::setup(app.handle());
+            if !dev_session::ACTIVE {
+                kleio::link::setup(app.handle());
+            }
             // Spawn the ONE shared Node daemon before any window asks for a
             // session. Window session creation (in restore/setup) awaits its
             // `GG_APP_LISTENING` port via `await_daemon_port`.
@@ -583,7 +616,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|app, event| {
             // kleio (iPhone): a tapped Live Activity opens its conversation.

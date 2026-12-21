@@ -5,10 +5,12 @@
 
 import { useEffect, useState } from "react";
 import { QuestionIcon, SpeakerHighIcon } from "@phosphor-icons/react";
+import { Modal } from "../Modal";
 import { SettingsCard } from "../settings-section";
 import {
   errorText,
   getVoiceStatus,
+  getSetupStatus,
   KleioApiError,
   removeVoiceKey,
   setVoiceKey,
@@ -19,6 +21,9 @@ import { KeyField } from "./KeyForm";
 import { StepBadge, type StepMark } from "./StepBadge";
 import { VoiceGuide } from "./VoiceGuide";
 import { setVoiceReady, talkToKleio } from "./VoiceMode";
+
+export const VOICE_NOTICE =
+  "Two-way voice needs an OpenAI API key saved on your host, separate from ChatGPT sign-in. API use is billed separately. OpenAI receives your microphone audio, a work briefing, available Brain memories and preferences, and anything Kleio reads during the call, including chats, files and project details.";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 
@@ -124,7 +129,7 @@ function ConversationCard({
       title="Talk to Kleio"
       subtitle="OpenAI"
       badge={<StepBadge mark={mark} />}
-      description="A natural, two-way conversation, run by OpenAI with your own key, kept on your host. What she reads, including your memories, chats, files and project details, goes to OpenAI under that key. A typical day costs a few cents."
+      description={VOICE_NOTICE}
     >
       {status === null ? null : status === "unavailable" ? (
         <p className="settings-desc">Your host needs the latest Kleio first.</p>
@@ -203,4 +208,96 @@ export function VoiceCard({
   onReady?: (ready: boolean | null) => void;
 }): React.ReactElement {
   return <ConversationCard canEdit={canEdit} onReady={onReady} />;
+}
+
+export function TalkPrompt({
+  onClose,
+  onCall,
+  onBrief,
+}: {
+  onClose: () => void;
+  onCall: () => void;
+  onBrief: () => void;
+}) {
+  const [state, setState] = useState<"checking" | "ready" | "missing" | "admin" | "key" | "failed">(
+    "checking",
+  );
+  useEffect(() => {
+    if (state !== "checking") return;
+    let live = true;
+    void getVoiceStatus()
+      .then(async ({ ready }) => {
+        const next = ready ? "ready" : (await getSetupStatus()).admin ? "missing" : "admin";
+        if (live) setState(next);
+      })
+      .catch(() => {
+        if (live) setState("failed");
+      });
+    return () => {
+      live = false;
+    };
+  }, [state]);
+  return (
+    <Modal title="Talk to Kleio" onClose={onClose} className="fc-dialog">
+      <p>{VOICE_NOTICE}</p>
+      {state === "checking" && <p role="status">Checking voice…</p>}
+      {state === "failed" && (
+        <p role="alert">Couldn't check voice. Check your connection and try again.</p>
+      )}
+      {state === "admin" && <p>Only your admin device can add the key.</p>}
+      {state === "key" && (
+        <KeyField
+          label="OpenAI API key"
+          placeholder="OpenAI API key"
+          url={OPENAI_KEYS_URL}
+          hint="Save checks the key with OpenAI. It won’t start the microphone."
+          save={async (key) => {
+            const status = await setVoiceKey(key);
+            setVoiceReady(status.ready);
+            setState(status.ready ? "ready" : "failed");
+          }}
+          describeError={keyError}
+        />
+      )}
+      <div className="modal-actions">
+        <button type="button" className="modal-btn" onClick={onClose}>
+          Not now
+        </button>
+        {(state === "missing" || state === "admin") && (
+          <button
+            type="button"
+            className="modal-btn"
+            onClick={() => {
+              onClose();
+              onBrief();
+            }}
+          >
+            Brief me instead
+          </button>
+        )}
+        {state === "missing" && (
+          <button type="button" className="modal-btn primary" onClick={() => setState("key")}>
+            Set up voice
+          </button>
+        )}
+        {state === "ready" && (
+          <button
+            type="button"
+            className="modal-btn primary"
+            onClick={() => {
+              onClose();
+              onCall();
+            }}
+          >
+            Start talking
+          </button>
+        )}
+        {state === "failed" && (
+          <button type="button" className="modal-btn primary" onClick={() => setState("checking")}>
+            Try again
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
 }

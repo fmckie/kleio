@@ -1,9 +1,10 @@
 import type { ChildProcess, spawn, SpawnOptions } from "node:child_process";
+import { PassThrough } from "node:stream";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SecretLock } from "../src/acl.js";
 import { ok } from "../src/result.js";
 import {
@@ -112,6 +113,100 @@ describe("how the sidecar is started", () => {
     return { impl, calls };
   }
   const noLock: SecretLock = { lock: async () => ok(undefined) };
+
+  it("keeps startup waiting for the replacement and cancels a retry on stop", async () => {
+    const children: (EventEmitter & { stdout: PassThrough })[] = [];
+    const spawnImpl = (() => {
+      const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+      children.push(child);
+      return child;
+    }) as unknown as typeof spawn;
+    const logs: string[] = [];
+    const sup = createSidecarSupervisor({
+      nodeBin: process.execPath,
+      sidecarPath: CHILD,
+      cwd: dir,
+      endpointPath: join(dir, "sidecar.json"),
+      spawnImpl,
+      secretLock: noLock,
+      log: (line) => logs.push(line),
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      sup.start();
+      const waiting = sup.ready();
+      children[0]!.emit("exit", 1, null);
+      sup.start();
+      expect(children).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(children).toHaveLength(2);
+      children[0]!.stdout.write("GG_APP_LISTENING 1234\n");
+      expect(sup.endpoint()).toBeNull();
+      expect(sup.ready()).toBe(waiting);
+      children[1]!.stdout.write("GG_APP_LISTENING 4321\n");
+      expect((await waiting).port).toBe(4321);
+      children[1]!.emit("exit", 1, null);
+      expect(sup.ready()).not.toBe(waiting);
+      await sup.stop();
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(children).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+    await until(() => logs.some((line) => line.endsWith("endpoint published")));
+  });
+
+  it("recovers a failed spawn without letting a late close or stale publication win", async () => {
+    const children: (EventEmitter & { stdout: PassThrough })[] = [];
+    const spawnImpl = (() => {
+      const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+      children.push(child);
+      return child;
+    }) as unknown as typeof spawn;
+    const endpointPath = join(dir, "publication.json");
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locks = 0;
+    const sup = createSidecarSupervisor({
+      nodeBin: process.execPath,
+      sidecarPath: CHILD,
+      cwd: dir,
+      endpointPath,
+      spawnImpl,
+      secretLock: {
+        lock: async () => {
+          if (++locks === 1) await delayed;
+          return ok(undefined);
+        },
+      },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      sup.start();
+      const waiting = sup.ready();
+      children[0]!.emit("error", new Error("spawn"));
+      children[0]!.emit("close", -1, null);
+      await vi.advanceTimersByTimeAsync(1000);
+      children[1]!.stdout.write("GG_APP_LISTENING 65536\n");
+      expect(sup.endpoint()).toBeNull();
+      children[1]!.stdout.write("GG_APP_LISTENING 1234\n");
+      expect((await waiting).port).toBe(1234);
+      children[1]!.emit("exit", 1, null);
+      await vi.advanceTimersByTimeAsync(2000);
+      children[2]!.stdout.write("GG_APP_LISTENING 4321\nGG_APP_LISTENING 1111\n");
+      children[1]!.emit("close", 1, null);
+      expect(sup.endpoint()?.port).toBe(4321);
+      children[2]!.emit("exit", 1, null);
+    } finally {
+      release();
+      await sup.stop();
+      vi.useRealTimers();
+    }
+    expect(locks).toBe(2);
+    expect(JSON.parse(readFileSync(endpointPath, "utf8")).port).toBe(4321);
+  });
 
   it("only Windows gets the IPC channel and the preloaded shim", () => {
     for (const platform of ["win32", "darwin", "linux"]) {

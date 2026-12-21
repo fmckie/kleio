@@ -26,8 +26,7 @@
 #      APFS clones where the disk allows, so it takes seconds and little space.
 #   5. Copies the new code as the README does (dist, install-mini.sh, the
 #      sidecar and bin/kleio-link-host), then runs install-mini.sh, which
-#      restarts the sidecar and serve jobs, and the link job if
-#      kleio-link-host or its job changed.
+#      starts the three jobs. They must already be unloaded before deployment.
 #   6. Waits up to HEALTH_WAIT seconds for /kleio/health to say ok, with the
 #      sidecar up, and for kleio-link-host to be running and on a relay,
 #      trying once a second.
@@ -133,6 +132,26 @@ LINK_LABEL="com.kleio.host.link"
 MARK="$CODE/.deploy-in-progress"
 BACKUPS="$HOME/kleio-backups"
 files() { echo $(( $(find "$1" ! -type d | wc -l) )); }
+require_unloaded() {
+  uid=$(id -u)
+  for job in $LABELS "$LINK_LABEL"; do
+    if launchctl print "gui/$uid/$job" >/dev/null 2>&1; then
+      echo "host_busy: $job is loaded" >&2
+      exit 1
+    elif [ "$?" -ne 113 ]; then
+      echo "host_busy: cannot verify $job is unloaded" >&2
+      exit 1
+    fi
+  done
+}
+check_authority() {
+  NODE=$(command -v node || echo /opt/homebrew/bin/node)
+  [ ! -L "$BACKUPS" ] && [ -f "$STATE.installation" ] && [ ! -L "$STATE.installation" ] &&
+    probe=$(KLEIO_HOST_HOME="$STATE" "$NODE" "$CODE/dist/cli.js" preflight) &&
+      [ "$probe" = authority-v2 ] ||
+    { echo 'incompatible or recovery_required: no changes' >&2; exit 1; }
+  require_unloaded
+}
 EOF
 }
 
@@ -158,6 +177,7 @@ if [ -e "$MARK" ]; then
   if [ "$FORCE" = 1 ]; then echo "--force: going ahead." >&2; else problems=1; fi
 fi
 if [ "$problems" = 0 ]; then
+  check_authority
   bin=""
   [ ! -d "$CODE/bin" ] || bin="$CODE/bin"
   need=$(du -sk "$STATE" "$GG" "$CODE/dist" "$CODE/sidecar" ${bin:+"$bin"} | awk '{ s += $1 } END { print s }')
@@ -195,6 +215,13 @@ prepare() {
   prelude
   cat <<'EOF'
 umask 077
+check_authority
+for pending in "$CODE/.prev.new" "$MARK.tmp"; do
+  if [ -e "$pending" ] || [ -L "$pending" ]; then
+    echo "Unfinished deployment at $pending; inspect before retrying." >&2
+    exit 1
+  fi
+done
 had_mark=0
 suspect=0
 if [ -e "$MARK" ]; then
@@ -209,7 +236,6 @@ mark() {
 stopped() {
   status=$?
   [ "$status" = 0 ] && return 0
-  [ ! -d "$CODE/.prev.new" ] || rm -rf "$CODE/.prev.new"
   [ "$had_mark" = 1 ] || rm -f "$MARK"
   echo "Stopped before any code changed; the mini runs what it ran before." >&2
   [ ! -d "$BACKUPS/$STAMP.partial" ] || echo "The unfinished snapshot is in $BACKUPS/$STAMP.partial." >&2
@@ -236,7 +262,6 @@ if [ "$suspect" = 1 ]; then
   fi
 else
   NEW="$CODE/.prev.new"
-  [ ! -d "$NEW" ] || rm -rf "$NEW"
   mkdir "$NEW" "$NEW/LaunchAgents"
   $CP "$CODE/dist" "$NEW/dist"
   $CP "$CODE/sidecar" "$NEW/sidecar"
@@ -276,16 +301,19 @@ snapshot() {
   fi
   echo "$2: $got files from $1"
 }
+$CP "$STATE.installation" "$BACKUPS/$STAMP.partial/state.installation"
 snapshot "$STATE" state
 snapshot "$GG" gg
+cmp -s "$STATE.installation" "$BACKUPS/$STAMP.partial/state.installation" || { echo "Host installation changed while copying." >&2; exit 1; }
+check_authority
 cat > "$BACKUPS/$STAMP.partial/manifest.txt" <<MANIFEST
 Kleio host snapshot, taken by deploy-mini.sh before deploying $COMMIT.
-Taken: $STAMP (UTC), with the host running.
+Taken: $STAMP (UTC), with managed jobs checked as unloaded.
 state/  = $STATE
 gg/     = $GG
 The code that ran with it: $CODE/.prev (or .prev-$STAMP once a later deploy replaces it).
-Restoring it replaces pairings and chats made since: see "Restore a state snapshot" in
-packages/kleio-host/README.md.
+Diagnostic copy only. NOT a recovery point: other writers may exist and there is no
+independent continuity checkpoint. Do not restore it, even after a code rollback.
 MANIFEST
 [ ! -e "$BACKUPS/$STAMP" ] || { echo "$BACKUPS/$STAMP already exists" >&2; exit 1; }
 mv "$BACKUPS/$STAMP.partial" "$BACKUPS/$STAMP"
@@ -368,7 +396,7 @@ echo "Kept on the mini (sizes count cloned blocks in full; this script deletes n
 for d in "$BACKUPS"/* "$CODE"/.prev "$CODE"/.prev-* "$CODE"/.rolled-back-*; do
   if [ -e "$d" ]; then du -sh "$d"; fi
 done
-echo "Remove one with: ssh $MINI 'rm -rf <path>'"
+echo "Keep prior versions and copies pending verified recovery."
 EOF
 }
 
@@ -424,6 +452,10 @@ if [ "$DRY" = 0 ]; then
   done
 fi
 
+if [ "$DRY" = 0 ]; then
+  probe=$(node packages/kleio-host/dist/cli.js schema) &&
+    [ "$probe" = authority-v2 ] || fail "incompatible local host"
+fi
 step "2/6 check the mini (read-only)"
 preflight | remote "check" || fail "nothing was changed on $MINI."
 

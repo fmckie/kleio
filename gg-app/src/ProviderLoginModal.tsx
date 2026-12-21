@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { providerLogo } from "./provider-logos";
 import { theme } from "./theme";
 import { Modal } from "./Modal";
 import { Badge } from "./Badge";
@@ -76,7 +77,32 @@ function untilLabel(epochMs: number): string {
   return `${Math.round(mins / 60)}h`;
 }
 
+function setupAuthError(error: string, key: boolean): string {
+  if (/admin|permission|not allowed/i.test(error))
+    return "Check that you have permission to manage accounts on this host.";
+  if (/network|offline|reach|fetch|connection refused/i.test(error))
+    return "Couldn’t reach the provider. Check your connection and try again.";
+  if (/credit|balance|billing|quota/i.test(error))
+    return "Check your provider’s billing and available credit, then try again.";
+  if (key)
+    return /refused|invalid|incorrect|unauthorized|rejected|401/i.test(error)
+      ? "The provider didn’t accept this key. Check the whole key and provider account, then try again."
+      : "Couldn’t connect with this key. Check the key and host connection, then try again.";
+  if (/plan|subscription|eligib|licen[cs]e/i.test(error))
+    return "Check that your account has an eligible plan, or choose another provider.";
+  if (/time[d ]?out|expired|ran out of time/i.test(error))
+    return "The sign-in request expired. Try again to open a new one in your browser.";
+  if (/different sign-in|another window|refused in the browser|wasn't the address/.test(error))
+    return "Check that you’re completing the latest sign-in request. Try again.";
+  if (/reconnect|restarted|connecting/i.test(error))
+    return "Kleio is reconnecting to the host. Try again in a moment.";
+  if (/confirm a chat model/i.test(error))
+    return "Couldn’t confirm a chat model. Check account access or choose another provider.";
+  return "Couldn’t finish signing in. Try again or choose another provider.";
+}
+
 interface Props {
+  firstRun?: boolean;
   provider: AuthProvider;
   onClose: () => void;
   /** Called after a successful connect/disconnect so the list can refresh. */
@@ -96,6 +122,7 @@ interface Props {
  * the provider needs one). Mirrors `ggcoder login`.
  */
 export function ProviderLoginModal({
+  firstRun = false,
   provider,
   onClose,
   onChanged,
@@ -227,13 +254,15 @@ export function ProviderLoginModal({
         case "auth_error":
           if (d.provider === provider.value) {
             const reason = isSignInEndReason(d.reason) ? d.reason : "failed";
+            if (firstRun && direct && !waitingRef.current) break;
             endSignIn(endedWords(reason, String(d.message ?? "")));
+            if (firstRun && direct && reason === "cancelled") onClose();
           }
           break;
       }
     });
     return () => unsub();
-  }, [provider, onThisMac, endSignIn, finished]);
+  }, [provider, onThisMac, endSignIn, finished, firstRun, direct, onClose]);
 
   // Cancel, the ×, Escape, the backdrop and leaving the page all end here: a
   // sign-in nobody is watching must not hold the host's sign-in (or OpenAI's
@@ -430,14 +459,51 @@ export function ProviderLoginModal({
   const keyPage = keyPageUrl(provider, variantKey);
   const refusedOn = refusedDay(provider.keyRefusedAt);
 
+  const name = accountName(provider);
+  const recipient = provider.value === "gemini" ? "Google" : provider.label;
+  const heading = direct
+    ? error
+      ? "Sign-in didn’t finish"
+      : needCode
+        ? "Finish signing in"
+        : `Sign in with ${name}`
+    : error && method === "apikey"
+      ? "Check your API key"
+      : `Connect ${provider.label}`;
   return (
     <Modal
-      title={direct ? `Sign in to ${accountName(provider)}` : `Connect ${provider.label}`}
+      {...(firstRun ? { className: "fr-sheet" } : {})}
+      title={
+        firstRun ? (
+          <>
+            <img src={providerLogo(provider.value)} alt="" />
+            {heading}
+          </>
+        ) : direct ? (
+          `Sign in to ${name}`
+        ) : (
+          `Connect ${provider.label}`
+        )
+      }
       onClose={close}
     >
-      {direct ? (
+      {firstRun && direct ? (
+        <p>
+          {error
+            ? `Your connection to ${hostLabel} is saved.`
+            : needCode
+              ? "Only use the sign-in you just started."
+              : `Complete sign-in in your browser. Messages go to ${recipient}.`}
+        </p>
+      ) : firstRun && method === "apikey" ? (
+        <p>
+          Kleio saves the key on {hostLabel}. Messages go to {recipient} and any service it routes
+          them to. API use may be billed separately.{" "}
+          {guidance.find((g) => g.method === "apikey")?.billing}
+        </p>
+      ) : direct ? (
         <div className="login-modal-desc">
-          Finish signing in to {accountName(provider)} in your browser, then return to Kleio.
+          Finish signing in to {name} in your browser, then return to Kleio.
         </div>
       ) : (
         <div className="login-modal-desc">{provider.description}</div>
@@ -582,6 +648,8 @@ export function ProviderLoginModal({
           </div>
           <input
             ref={keyField}
+            data-modal-initial-focus={firstRun || undefined}
+            aria-label={firstRun ? `${apiKeyLabel} API key` : undefined}
             className="modal-input"
             style={{ color: theme.text, background: theme.inputBackground }}
             value={apiKey}
@@ -593,6 +661,12 @@ export function ProviderLoginModal({
               if (e.key === "Enter") void submitApiKey();
             }}
           />
+          {firstRun && (
+            <p className="fr-caption">
+              Use a key from your own provider account. Don’t paste it into a chat.{" "}
+              {provider.priorityNote}
+            </p>
+          )}
           {keyPage && (
             <div className="login-method-note">
               <button
@@ -632,6 +706,8 @@ export function ProviderLoginModal({
               <input
                 className="modal-input"
                 style={{ color: theme.text, background: theme.inputBackground }}
+                type={firstRun ? "password" : undefined}
+                aria-label={firstRun ? codePrompt.label : undefined}
                 value={code}
                 placeholder={codePrompt.placeholder}
                 autoFocus
@@ -646,16 +722,31 @@ export function ProviderLoginModal({
       )}
 
       {status && (
-        <div className="login-status" style={{ color: theme.textMuted }}>
-          {status}
+        <div
+          className={firstRun ? "fr-busy" : "login-status"}
+          role={firstRun ? "status" : undefined}
+          style={{ color: theme.textMuted }}
+        >
+          {firstRun && browserUrl && status === startingWords(provider)
+            ? "Waiting for sign-in…"
+            : status}
         </div>
       )}
       {error && (
-        <div className="login-status" style={{ color: theme.error }}>
-          {error}
+        <div
+          className="login-status"
+          role={firstRun ? "alert" : undefined}
+          style={{ color: theme.error }}
+        >
+          {firstRun ? setupAuthError(error, method === "apikey") : error}
         </div>
       )}
 
+      {firstRun && direct && waiting && !needCode && (
+        <p className="fr-caption">
+          Once you’re signed in, return to Kleio. Cancel to choose another AI.
+        </p>
+      )}
       {/* Hugging Face is the one provider with a local twin: same Hub, run on
           your machine via Ollama instead of the hosted router. Offer it here so
           people who came looking for open weights find the download path. */}
@@ -696,14 +787,24 @@ export function ProviderLoginModal({
         )}
         {/* Picking a method is not a one-way door — let the user back out to the
             comparison instead of closing and reopening the modal. */}
-        {!single && method && !busy && !needCode && (
+        {!firstRun && !single && method && !busy && !needCode && (
           <button className="modal-btn" onClick={() => setMethod(null)}>
             Back
           </button>
         )}
         {/* modal-btn-close: it does what the head's × does (kleio-phone.css). */}
-        <button className="modal-btn modal-btn-close" onClick={close}>
-          {needCode || direct || (busy && !fixing) ? "Cancel" : "Close"}
+        <button
+          className="modal-btn modal-btn-close"
+          data-modal-initial-focus={(firstRun && direct) || undefined}
+          onClick={close}
+        >
+          {firstRun && direct && error
+            ? "Choose another AI"
+            : needCode || direct || (busy && !fixing)
+              ? "Cancel"
+              : firstRun
+                ? "Back"
+                : "Close"}
         </button>
         {method === "apikey" && (
           <button
@@ -724,7 +825,10 @@ export function ProviderLoginModal({
           </button>
         )}
         {waiting && browserUrl && (
-          <button className="modal-btn" onClick={() => void openUrl(browserUrl)}>
+          <button
+            className={firstRun && !needCode ? "modal-btn primary" : "modal-btn"}
+            onClick={() => void openUrl(browserUrl)}
+          >
             Reopen browser
           </button>
         )}

@@ -39,7 +39,7 @@ import { DictationCard } from "./DictationCard";
 import { KeyField, KeyForm, setupKeyError } from "./KeyForm";
 import { quotableMemories } from "./quotableMemories";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
-import { keyError, OPENAI_KEYS_URL, VOICE_LABELS } from "./VoiceCard";
+import { keyError, OPENAI_KEYS_URL, VOICE_LABELS, VOICE_NOTICE } from "./VoiceCard";
 import { VoiceGuide } from "./VoiceGuide";
 import { setVoiceReady, talkToKleio } from "./VoiceMode";
 
@@ -115,9 +115,7 @@ export function KleioPage({
     setVoice({ kind: "ready", value: s });
     setVoiceReady(s.ready);
   };
-  // Until the host says otherwise (an older host can't), assume an admin: the
-  // host still refuses a change from any other device.
-  const canEdit = setup.kind !== "ready" || setup.value.admin;
+  const canEdit = setup.kind === "ready" && setup.value.admin;
   const voiceKey = voice.kind === "ready" && voice.value.ready && canEdit;
   const typesafeKey =
     setup.kind === "ready" && setup.value.admin && setup.value.keys.typesafe === "saved";
@@ -216,6 +214,7 @@ function VoiceSection({
                 : "Her voice lives on your host."}
         </p>
 
+        <p className="kl-caption">{VOICE_NOTICE}</p>
         {status && !status.ready && (
           <p className="kl-quiet-line">
             Voice needs an OpenAI API key. Signing in to an AI provider doesn’t give Kleio a voice
@@ -292,11 +291,6 @@ function VoiceSection({
           </p>
         )}
 
-        <p className="kl-caption">
-          A natural, two-way conversation, run by OpenAI with your own key, kept on your host. What
-          she reads, including your memories, chats, files and project details, goes to OpenAI under
-          that key. A typical day costs a few cents.
-        </p>
         <button type="button" className="st-text-btn kl-guide" onClick={() => setGuide(true)}>
           <QuestionIcon size={13} weight="bold" aria-hidden="true" />
           What Kleio Voice can do
@@ -455,7 +449,8 @@ function Memories({
       </div>
 
       <p className="kl-kept-note">
-        Your devices share these memories and preferences. Open Brain to review or edit them.
+        Kleio can save memories and preferences on your host automatically. Your devices share them
+        and your chat AI receives them. Open Brain to review, edit or remove them.
       </p>
       {kept.kind === "error" ? (
         <div className="kl-voice-note">
@@ -545,9 +540,15 @@ function GroupChats({
       <h2 className="st-label" id={titleId}>
         Group chats
       </h2>
-      <p className="kl-quiet-line">Typesafe can choose who answers in a group chat.</p>
+      <p className="kl-quiet-line">Let AI choose which specialist replies and when to stop.</p>
       <p className="kl-quiet-note">
         Optional. Without it, group chats still work, with simpler rules.
+      </p>
+      <p className="kl-quiet-note">
+        When enabled, each time the group needs a turn decision, Typesafe Jev receives the group
+        name, eligible specialists’ IDs, names and jobs (up to 300 characters), and senders and text
+        from your latest message, up to 19 replies and four earlier messages (up to 1,500 characters
+        each). Usage may cost extra.
       </p>
       <div className="kl-quiet-body">
         {load.kind === "old" ? (

@@ -65,7 +65,7 @@ beforeEach(async () => {
     storePath: join(home, "secure", "device-registry.json"),
   });
   await registry.init();
-  const phone = await registry.mint("Phone");
+  const phone = await registry.mint("Phone", { admin: true });
   if (!phone.ok) throw new Error("mint");
   phoneId = phone.value.device.deviceId;
   H = { [DEVICE_TOKEN_HEADER]: phone.value.token };

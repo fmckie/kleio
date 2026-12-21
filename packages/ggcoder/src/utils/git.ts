@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
+import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 
 // ── Hardened runner for GG's own (background) git calls ─────────────────────
@@ -156,6 +157,7 @@ export function resolveGitBinary(): string {
 
 export interface BackgroundGitOptions {
   cwd: string;
+  passive?: boolean;
   timeoutMs?: number;
   maxBuffer?: number;
   /** Written to stdin, which is then closed. */
@@ -333,7 +335,38 @@ export async function runBackgroundGit(
   args: readonly string[],
   options: BackgroundGitOptions,
 ): Promise<BackgroundGitResult> {
+  // Apple's git shim can open the developer-tools installer, even for a read.
+  if (
+    options.passive &&
+    process.platform === "darwin" &&
+    !process.env.GIT_DIR &&
+    !process.env.GIT_WORK_TREE &&
+    !(await hasWorktreeMarker(options.cwd))
+  ) {
+    throw new BackgroundGitError("No Git worktree", {
+      code: "NO_WORKTREE",
+      killed: false,
+      stdout: "",
+      stderr: "",
+    });
+  }
   return spawnGit(await hardenedGitArgs(args, options), options);
+}
+
+// Recheck on each poll: a chat folder can become a repository while it is open.
+async function hasWorktreeMarker(cwd: string): Promise<boolean> {
+  let dir = await realpath(cwd);
+  for (;;) {
+    try {
+      await lstat(path.join(dir, ".git"));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
 }
 
 // ── Background helpers ──────────────────────────────────────────────────────
@@ -350,6 +383,7 @@ export async function getGitBranch(
 ): Promise<string | null> {
   try {
     const { stdout } = await runBackgroundGit(["rev-parse", "--abbrev-ref", "HEAD"], {
+      passive: true,
       cwd,
       timeoutMs: options.timeoutMs,
     });
@@ -365,6 +399,7 @@ export async function getGitDirtyFileCount(
   options: GitReadOptions = {},
 ): Promise<number> {
   const { stdout } = await runBackgroundGit(["status", "--porcelain=v1", "--untracked-files=all"], {
+    passive: true,
     cwd,
     timeoutMs: options.timeoutMs,
   });
@@ -376,19 +411,24 @@ export async function getGitDirtyFileCount(
  * returns null both for non-repos AND for freshly-init'd repos with no commits
  * (rev-parse HEAD fails before the first commit).
  *
- * False only when git ran and answered no. A timeout or a failed spawn is no
+ * False when no worktree marker exists on Mac or git says no. A timeout or failed spawn is no
  * answer and rejects, so callers keep what they knew: reporting it as "not a
  * repo" hid a busy machine's project changes from the titlebar.
  */
 export async function isGitRepo(cwd: string, options: GitReadOptions = {}): Promise<boolean> {
   try {
     const { stdout } = await runBackgroundGit(["rev-parse", "--is-inside-work-tree"], {
+      passive: true,
       cwd,
       timeoutMs: options.timeoutMs,
     });
     return stdout.trim() === "true";
   } catch (error) {
-    if (error instanceof BackgroundGitError && typeof error.code === "number" && !error.killed) {
+    if (
+      error instanceof BackgroundGitError &&
+      (error.code === "NO_WORKTREE" || typeof error.code === "number") &&
+      !error.killed
+    ) {
       return false;
     }
     throw error;

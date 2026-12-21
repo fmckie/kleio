@@ -364,7 +364,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     await openPane();
     expect(screen.getByLabelText("Paste pairing text")).toBeTruthy();
     expect(screen.queryByText("debug build")).toBeNull();
-    expect(screen.getByText(/Show pairing QR, then Copy pairing text/)).toBeTruthy();
+    expect(screen.getByText(/Show pairing code, then Copy pairing text/)).toBeTruthy();
     expect(screen.queryByLabelText("Host URL")).toBeNull();
     fireEvent.click(screen.getByText("Use a host address and code instead"));
     expect(screen.getByLabelText("Host URL")).toBeTruthy();
@@ -404,6 +404,63 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
     fireEvent.click(screen.getByText("Use a host address and code instead"));
     expect((screen.getByLabelText("Host URL") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Pair code") as HTMLInputElement).value).toBe("");
+  });
+
+  it.each([
+    ["This QR code has expired", "expired"],
+    ["Your host didn't allow this device", "declined"],
+    ["Invalid code", "recognised"],
+  ])("first-run pairing discards stale tickets: %s", async (reason, detail) => {
+    routes({
+      kleio_remote_status: () => ({ active: null, paired: null }),
+      kleio_link_status: () => NO_LINK,
+      kleio_link_check_ticket: () => CHECKED,
+      kleio_link_pair: () => {
+        throw new Error(`${reason}: ${TICKET}`);
+      },
+    });
+    render(<RemoteHostModal firstRun onClose={vi.fn()} />);
+    await screen.findByLabelText(/Paste pairing text/);
+    paste(TICKET);
+    fireEvent.click(await screen.findByRole("button", { name: "Request connection" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(detail);
+    expect(document.body.textContent).not.toContain(TICKET);
+    expect(screen.queryByText(CHECKED.code)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      ((await screen.findByLabelText(/Paste pairing text/)) as HTMLTextAreaElement).value,
+    ).toBe("");
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_link_pair")).toHaveLength(1);
+  });
+
+  it("first-run Escape cancels device approval without submitting the ticket twice", async () => {
+    let rejectPair!: (reason: string) => void;
+    routes({
+      kleio_remote_status: () => ({ active: null, paired: null }),
+      kleio_link_status: () => NO_LINK,
+      kleio_link_check_ticket: () => CHECKED,
+      kleio_link_pair: (args) => {
+        (args?.onStage as Channel<unknown>).onmessage({ waiting: { deviceCode: "582 319" } });
+        return new Promise((_, reject) => {
+          rejectPair = reject;
+        });
+      },
+      kleio_link_pair_cancel: () => rejectPair("Pairing was cancelled."),
+    });
+    const close = vi.fn();
+    render(<RemoteHostModal firstRun onClose={close} />);
+    await screen.findByLabelText(/Paste pairing text/);
+    paste(TICKET);
+    await screen.findByText(CHECKED.code);
+    expect(invokeMock).not.toHaveBeenCalledWith("kleio_link_pair", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Request connection" }));
+    await screen.findByText("582 319");
+    expect(screen.queryByText(CHECKED.code)).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await screen.findByLabelText(/Paste pairing text/);
+    expect(invokeMock).toHaveBeenCalledWith("kleio_link_pair_cancel");
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_link_pair")).toHaveLength(1);
+    expect(close).not.toHaveBeenCalled();
   });
 
   it("a pasted link ticket shows the host to confirm, then pairs over the link", async () => {
@@ -540,7 +597,7 @@ describe("RemoteHostModal — pairing over the Kleio link (connection prototype)
       });
       await openPane();
       expect(
-        screen.getByText(/Settings → Connection → Pair a device → Show pairing QR/),
+        screen.getByText(/Settings → Connection → Pair a device → Show pairing code/),
       ).toBeTruthy();
       expect(screen.getByLabelText(/Host URL/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Scan QR code" }));
@@ -762,6 +819,7 @@ describe("RemoteHostModal — admin", () => {
         // Epoch ms, as the host sends it (Rust passes it through as a u64).
         mintedAt = Date.now() + 5 * 60_000;
         return {
+          offerId: "admin-1",
           display: "ABC-DEF",
           expiresAt: mintedAt,
           admin: true,
@@ -793,6 +851,11 @@ describe("RemoteHostModal — admin", () => {
     expect(selfRow?.querySelector("button")).toBeNull();
     // Another device: confirm first, with focus on the safe choice.
     fireEvent.click(screen.getByRole("button", { name: "Revoke this device: Phone" }));
+    expect(screen.getByText(/Revoke Phone.*won’t erase copies.*pair again/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    const ask = screen.getByRole("button", { name: "Revoke this device: Phone" });
+    expect(document.activeElement).toBe(ask);
+    fireEvent.click(ask);
     expect(invokeMock).not.toHaveBeenCalledWith("kleio_revoke", expect.anything());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -806,15 +869,32 @@ describe("RemoteHostModal — admin", () => {
       expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
     );
     // Mint an admin code: the link's QR code and pairing text, as in Settings.
-    fireEvent.click(screen.getByLabelText("Make the new device an admin"));
-    fireEvent.click(screen.getByRole("button", { name: "New pair code" }));
+    const toggle = screen.getByRole("button", { name: "Pair another device" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Show pairing code" })).toBeNull();
+    fireEvent.click(toggle);
+    const next = () => within(screen.getByRole("group", { name: "Next device" }));
+    expect(next().getByText("Standard access, not admin")).toBeTruthy();
+    expect(next().queryByText(/grant admin access when pairing/)).toBeNull();
+    fireEvent.click(next().getByLabelText("Grant admin access to the next device I pair"));
+    expect(next().queryByText("Standard access, not admin")).toBeNull();
+    expect(next().getByText(/grant admin access when pairing.*service keys/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("group", { name: "Next device" })).toBeNull();
+    fireEvent.click(toggle);
+    expect((next().getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(next().getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Show pairing code" }));
     await screen.findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
+    expect(screen.queryByLabelText("Pairing text, for a Mac")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show pairing text" }));
     expect(screen.getByLabelText("Pairing text, for a Mac")).toHaveProperty("value", TICKET);
     expect(screen.getByText(/^Works once · pairs an admin · expires in [45]:\d\d$/)).toBeDefined();
     // A screen reader hears the new code once, and not the countdown.
     expect(screen.getByText("Pair code ABC-DEF is ready.").getAttribute("role")).toBe("status");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("img", { name: /^Pairing QR code/ })).toBeNull();
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
     // Done takes the code away on the host, so no device waits on it.
     await waitFor(() =>
       expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toContain("kleio_pair_cancel"),
@@ -837,7 +917,14 @@ describe("RemoteHostModal — admin", () => {
         kleio_devices: () => DEVICES,
         kleio_offer: () => {
           expiresAt = Date.now() + 5 * 60_000;
-          return { display: "ABC-DEF", expiresAt, admin: false, ticket: TICKET, ticketError: null };
+          return {
+            offerId: "offer-1",
+            display: "ABC-DEF",
+            expiresAt,
+            admin: false,
+            ticket: TICKET,
+            ticketError: null,
+          };
         },
         kleio_pair_state: () => ({
           active: true,
@@ -861,7 +948,8 @@ describe("RemoteHostModal — admin", () => {
     async function showCode(): Promise<void> {
       fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
       await screen.findByText("Phone");
-      fireEvent.click(screen.getByRole("button", { name: "New pair code" }));
+      fireEvent.click(screen.getByRole("button", { name: "Pair another device" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show pairing code" }));
       await screen.findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     }
 
@@ -891,7 +979,7 @@ describe("RemoteHostModal — admin", () => {
     });
   });
 
-  it("lists a device that pairs from New pair code at once, with no reopening the pane", async () => {
+  it("lists a device that pairs from Show pairing code at once, with no reopening the pane", async () => {
     // The code's checks run on a clock the test moves.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const SAM = {
@@ -935,7 +1023,8 @@ describe("RemoteHostModal — admin", () => {
     render(<RemoteHostModal onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
     await screen.findByText("Phone");
-    fireEvent.click(screen.getByRole("button", { name: "New pair code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair another device" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show pairing code" }));
     await screen.findByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     expect(screen.queryByText("Sam's iPhone")).toBeNull();
     // Sam's iPhone pairs with the code, and the code's next check sees it.
@@ -944,6 +1033,11 @@ describe("RemoteHostModal — admin", () => {
       await vi.advanceTimersByTimeAsync(PAIR_STATE_POLL_MS);
     });
     expect(await screen.findByText("Sam's iPhone")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Pair another device" }).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("list", { name: "Paired devices" }));
+    expect(invokeMock).toHaveBeenCalledWith("kleio_devices", { quiet: true });
     expect(screen.queryByRole("img", { name: /^Pairing QR code/ })).toBeNull();
     // The list was asked for twice: when the tab opened, and after the pairing.
     expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "kleio_devices")).toHaveLength(2);
@@ -1015,7 +1109,7 @@ describe("RemoteHostModal — admin", () => {
     expect(screen.getByRole("tab", { name: "Devices" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("explains a Touch ID refusal instead of a raw error", async () => {
+  it("explains a legacy authentication refusal without assuming Touch ID", async () => {
     routes({
       kleio_remote_status: () => ({ active: ADMIN_ACTIVE, paired: ADMIN_REC }),
       kleio_admin_state: () => ({ unlocked: false, expiresAt: null, available: true }),
@@ -1026,7 +1120,7 @@ describe("RemoteHostModal — admin", () => {
     render(<RemoteHostModal onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/Touch ID was cancelled/);
+    expect(alert.textContent).toBe("Authentication was cancelled or failed. Try again.");
   });
 });
 

@@ -131,9 +131,10 @@ const names = (list: HTMLElement): (string | null)[] =>
     .getAllByRole("button")
     .map((b) => b.getAttribute("aria-label"));
 
-const PRIVATE_LINE = "Inside the ring, models run on your host, so your chats stay yours.";
+const PRIVATE_LINE =
+  "Inside the ring, messages go to your configured model server. Check where it runs before sharing sensitive information.";
 const PRIVATE_LINE_WITH_TINFOIL =
-  "Inside the ring, models run on your host or in secure hardware, so your chats stay yours.";
+  "Inside the ring, messages go to your configured server. Tinfoil processes messages remotely in secure hardware.";
 
 beforeEach(() => {
   listeners.clear();
@@ -518,7 +519,7 @@ describe("ProvidersPage", () => {
       "Add xAI (Grok), with OAuth or API key",
       "Add Z.AI (GLM), with API key",
     ]);
-    expect(screen.getByText(`${PRIVATE_LINE} Nothing goes to a cloud provider yet.`)).toBeTruthy();
+    expect(screen.getByText(`${PRIVATE_LINE} No cloud account is connected here.`)).toBeTruthy();
   });
 
   it("says where messages go once a cloud provider is connected", async () => {

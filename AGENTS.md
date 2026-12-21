@@ -3,6 +3,20 @@
 Read `CLAUDE.md` first — it is the authoritative project context (package
 boundaries, app architecture, workflows, gotchas).
 
+## Kleio terminal workflow
+
+- Check `kleio status` first. Default to `kleio dev` on a trusted Mac and reuse the running
+  session. Never start a second host. Without a link use `node gg-app/scripts/kleio/cli.mjs dev`
+  from the root. Never use production Kleio or GG Coder as a dev target.
+- For Rust checks reuse `node gg-app/scripts/kleio/verify.mjs app` (or `link`). Do not create
+  independent checkouts or targets just to verify a change. Retain one slot per crate; report its
+  location on handoff. After 14 days its verified compiler files qualify for review, not automatic
+  removal. Heed the 40 GB warning and build reserves.
+- Use `kleio clean` for requested maintenance; start with `kleio clean --dry-run`. Never discard
+  files, run setup, apply cleanup, promote via `kleio install` or roll back without explicit
+  approval for that action. `kleio install --check` does not install. See
+  [development and recovery](docs/kleio-development.md).
+
 ## Commands
 
 - Install: `pnpm install`

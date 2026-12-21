@@ -60,8 +60,6 @@ export const JEV_NOT_SET_UP = "not set up";
 const DEFAULT_BASE = "https://api.typesafe.ai";
 const DEFAULT_MODEL = "jev-latest";
 const DEFAULT_TIMEOUT_MS = 10_000;
-/** Error bodies are echoed into the log: keep them short. */
-const ERROR_CHARS = 200;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -144,11 +142,12 @@ export function createJev(options: JevOptions): Jev {
           body: JSON.stringify({ model, state, questions }),
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
-      } catch (e) {
-        return err(timeout.aborted ? `no answer in ${timeoutMs} ms` : `unreachable: ${String(e)}`);
+      } catch {
+        return err(timeout.aborted ? `no answer in ${timeoutMs} ms` : "unreachable");
       }
+      // The router logs failures; provider bodies can echo keys or conversation text.
+      if (!res.ok) return err(`HTTP ${res.status}`);
       const raw = await res.text().catch(() => "");
-      if (!res.ok) return err(`HTTP ${res.status}: ${raw.slice(0, ERROR_CHARS)}`);
       let body: unknown;
       try {
         body = JSON.parse(raw);

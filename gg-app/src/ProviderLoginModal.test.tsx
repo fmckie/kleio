@@ -682,3 +682,23 @@ describe("ProviderLoginModal: where a key comes from", () => {
     expect(screen.queryByRole("button", { name: /Get a key/ })).toBeNull();
   });
 });
+
+it("keeps a first-run key masked and does not echo provider failures", async () => {
+  native.authApiKey.mockRejectedValueOnce(new Error("Invalid key: private detail"));
+  render(
+    <ProviderLoginModal
+      firstRun
+      provider={provider({ methods: ["apikey"] })}
+      onChanged={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const field = screen.getByLabelText("Anthropic API key");
+  expect(field.getAttribute("type")).toBe("password");
+  fireEvent.change(field, { target: { value: "synthetic" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("didn’t accept");
+  expect(document.body.textContent).not.toContain("private detail");
+});

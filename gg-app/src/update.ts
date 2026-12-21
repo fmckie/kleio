@@ -47,7 +47,7 @@ export function useAppUpdate(): UpdateInfo {
 
   const runCheck = useCallback(async (): Promise<void> => {
     // kleio: the iPhone build has no updater; it is installed from Xcode.
-    if (isPhone()) return;
+    if (import.meta.env.KLEIO_ISOLATED || isPhone()) return;
     if (devFakeEnabled) {
       setFakeVersion(FAKE_VERSION);
       setPhase((p) => (p === "installing" ? p : "available"));
@@ -73,12 +73,14 @@ export function useAppUpdate(): UpdateInfo {
   }, []);
 
   useEffect(() => {
+    if (import.meta.env.KLEIO_ISOLATED || import.meta.env.KLEIO_LOCAL) return;
     void runCheck();
     const id = setInterval(() => void runCheck(), POLL_INTERVAL_MS);
     return () => clearInterval(id);
   }, [runCheck]);
 
   const install = useCallback(async (): Promise<void> => {
+    if (import.meta.env.KLEIO_ISOLATED) return;
     if (devFakeEnabled) {
       // Simulate a download sweep without touching disk or relaunching. Uneven
       // steps read like a real download; afterwards we land back on

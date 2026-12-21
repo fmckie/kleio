@@ -527,3 +527,19 @@ describe("KleioHome", () => {
     expect(shortHost("fd7a:115c::1")).toBe("fd7a:115c::1");
   });
 });
+
+it("keeps Chat available on a returning Mac with no model or previous chats", async () => {
+  document.documentElement.classList.add("platform-macos");
+  try {
+    vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: null });
+    const p = renderHome();
+    const reconnect = await screen.findByRole("button", { name: "Connect AI to send messages" });
+    expect(p.onSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(p.onChat).toHaveBeenCalledOnce();
+    fireEvent.click(reconnect);
+    expect(p.onSettings).toHaveBeenCalledWith("providers");
+  } finally {
+    document.documentElement.classList.remove("platform-macos");
+  }
+});

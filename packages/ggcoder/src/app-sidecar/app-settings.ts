@@ -142,7 +142,10 @@ export async function updateAppSettings<T = void>(
 
 /** Read this project's persisted model/thinking prefs, if any. */
 export async function loadProjectModelPrefs(cwd: string): Promise<ProjectModelPrefs | undefined> {
-  const s = await loadAppSettings();
+  return projectModelPrefs(await loadAppSettings(), cwd);
+}
+
+export function projectModelPrefs(s: AppSettings, cwd: string): ProjectModelPrefs | undefined {
   const prefs = s.projectModels?.[projectModelKey(cwd)];
   // A paid tier (Claude fast mode) never comes back on its own: a restored or
   // new session starts on the standard model and the user opts in again.

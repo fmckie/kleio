@@ -57,19 +57,28 @@ import { LinkConfirm, takesPairingText, TicketPaste, TicketScan } from "./LinkPa
 import {
   noTicketWords,
   type OfferEnd,
+  PairingAccess,
   PairingOffer,
   useWithdrawOnClose,
   withdrawOffer,
 } from "./PairingOffer";
 import { readTicket } from "./pairTicket";
+import {
+  deviceDetails,
+  deviceSeen,
+  revokeDevice,
+  revokeWarning,
+  useRevokedDevices,
+} from "./deviceAccess";
 import { relTime } from "./relTime";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
 import { takeSettingsIntent } from "./settingsIntent";
-import { forgetHint, forgetHost } from "./ForgetHost";
+import { ForgetHint, forgetHost } from "./ForgetHost";
 import { RestartNotice, UrlPairFields } from "./UrlPairing";
 import { useFollowLatest } from "./useFollowLatest";
 import {
   explainError,
+  pairingIntro,
   isNewDevice,
   pairingChanged,
   kleio,
@@ -258,14 +267,6 @@ export function ConnectionPage(): React.ReactElement {
           device,
         });
   const health = checks?.health ?? null;
-  const deviceList = useDevices(
-    !!active?.admin && !restart && !linkInUse?.refusal,
-    pairings,
-    () => {
-      void refreshRemote();
-      void check();
-    },
-  );
 
   // What Overview asked this page to open on, if it did: read once, as the page opens.
   const [intent] = useState(takeSettingsIntent);
@@ -356,10 +357,15 @@ export function ConnectionPage(): React.ReactElement {
       )}
       {active && !refused && (
         <DevicesCard
+          key={JSON.stringify([active.host, active.deviceId, active.admin])}
           active={active}
           local={onThisMac}
           hostLabel={hostLabel}
-          list={deviceList}
+          pairings={pairings}
+          onChanged={() => {
+            void refreshRemote();
+            void check();
+          }}
           arrive={intent === "connection-pair"}
           onDone={(how) => {
             void check();
@@ -369,7 +375,7 @@ export function ConnectionPage(): React.ReactElement {
       )}
       {active && !refused && (sleepRisk || intent === "connection-always-on") && (
         <details className="cx-sleep" open={intent === "connection-always-on"}>
-          <summary>{sleepRisk ? `${atStart(hostLabel)} may sleep` : "Always on"}</summary>
+          <summary>Keep Kleio available on your other devices</summary>
           <AlwaysOnSection
             kind={hostAsked ? (hostInfo?.kind ?? null) : undefined}
             name={hostLabel}
@@ -483,7 +489,8 @@ export function ConnectionPage(): React.ReactElement {
             ask="Forget this connection"
             confirm="Forget this connection"
             busyText="Forgetting…"
-            hint={forgetHint(onThisMac)}
+            hintFirst
+            hint={<ForgetHint onThisMac={onThisMac} />}
             key={paired.deviceId}
             onRemove={() => forgetHost(paired, refreshRemote)}
             describeError={explainError}
@@ -524,7 +531,7 @@ function Section({
         ) : (
           heading
         )}
-        <p className="settings-desc">{lead}</p>
+        {lead && <p className="settings-desc">{lead}</p>}
       </div>
       {children}
     </section>
@@ -739,7 +746,7 @@ function LinkCard({
   }, [link?.paired, link?.connected]);
   if (!link) return null;
 
-  /** An admin device switches with an admin code of its own: one Touch ID, nothing to paste. */
+  /** An admin device switches with an admin code of its own: one confirmation, nothing to paste. */
   async function switchHere(): Promise<void> {
     setError(null);
     setChecking(true);
@@ -1564,17 +1571,29 @@ function waitingWords(n: number): string {
 
 // ─── pair a device: a one-time pairing QR code ──────────────────────────────
 
-/** What this device asks with: a Mac has Touch ID, an iPhone Face ID or Touch ID. */
-function biometricName(): string {
-  return isPhone() ? "Face ID or Touch ID" : "Touch ID";
+function confirmationPrompt(): string {
+  return isPhone() ? "Confirm with Face ID or Touch ID…" : "Confirm on your Mac…";
+}
+
+function isAuthenticationError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "kind" in error &&
+    (error.kind === "denied" || error.kind === "unavailable")
+  );
 }
 
 function PairDeviceCard({
+  authError,
+  setAuthError,
   arrive,
   baseUrl,
   admin,
   onDone,
 }: {
+  authError: string | null;
+  setAuthError: (error: string | null) => void;
   arrive: boolean;
   /** The address this device reaches the host at, for a Tailscale QR code
    *  when the host gives no link ticket. */
@@ -1590,6 +1609,7 @@ function PairDeviceCard({
   const [offer, setOffer] = useState<PairOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [owner, setOwner] = useState(false);
   // Closing the disclosure during biometric confirmation must withdraw the late offer too.
   const open = useRef(true);
   useEffect(() => {
@@ -1612,12 +1632,16 @@ function PairDeviceCard({
     if (busy) return;
     setBusy(true);
     setError(null);
+    setAuthError(null);
     try {
-      const next = await kleio.offer(false);
+      const next = await kleio.offer(owner);
+      setOwner(false);
       if (open.current) setOffer(next);
       else await withdrawOffer(next);
     } catch (e) {
-      setError(explainError(e));
+      if (!open.current) return;
+      if (isAuthenticationError(e)) setAuthError(explainError(e));
+      else setError(explainError(e));
     } finally {
       setBusy(false);
     }
@@ -1629,38 +1653,50 @@ function PairDeviceCard({
       titleRef={heading}
       lead={
         admin
-          ? "On an iPhone, scan the QR code. For a Mac, choose Copy pairing text and paste it there."
+          ? offer
+            ? ""
+            : pairingIntro
           : "On an admin device, open Settings → Connection → Pair a device."
       }
     >
       {!admin ? (
         <p className="settings-desc">
-          Only an admin device can pair another device. On your host, run{" "}
-          <code className="conn-code">kleio-host pair</code>: an iPhone scans its QR code, and a Mac
-          pastes its pairing text.
+          Only an admin device can pair another device. Ask an administrator for a code, or have the
+          host owner run <code className="conn-code">kleio-host pair</code>: an iPhone scans its QR
+          code, and a Mac pastes its pairing text.
         </p>
       ) : offer ? (
         <PairingOffer offer={offer} baseUrl={baseUrl} onDone={done} />
       ) : (
         <div className="conn-pair-start">
           <ShieldCheckIcon size={20} weight="duotone" aria-hidden="true" />
-          <p className="settings-desc">
-            You'll get a one-time code that works for a few minutes. It pairs the device; it never
-            shares a password.
-          </p>
+          <div className="conn-next-device">
+            <div aria-live="polite" aria-atomic="true">
+              <PairingAccess admin={owner} />
+            </div>
+            <label className="modal-radio">
+              <input
+                type="checkbox"
+                checked={owner}
+                disabled={busy}
+                onChange={(e) => setOwner(e.target.checked)}
+              />
+              Grant admin access to my own device for chat and remote coding
+            </label>
+          </div>
           <button
             type="button"
             className="btn btn-primary"
             disabled={busy}
             onClick={() => void mint()}
           >
-            {busy ? `Confirm with ${biometricName()}…` : "Show pairing QR"}
+            {busy ? confirmationPrompt() : "Show pairing code"}
           </button>
         </div>
       )}
-      {error && (
+      {(authError || error) && (
         <p className="conn-bad" role="alert">
-          {error}
+          {authError ?? error}
         </p>
       )}
     </Section>
@@ -1669,20 +1705,17 @@ function PairDeviceCard({
 
 // ─── devices ────────────────────────────────────────────────────────────────
 
-/** A device's second line: when it was last active, else when it paired. */
-function deviceSeen(d: PairedDevice): string {
-  return d.lastSeen ? `Active ${relTime(d.lastSeen)}` : `Paired ${relTime(d.created)}`;
-}
-
 /** The host's devices as the page holds them, once asked for. */
 interface DeviceList {
-  /** `null` until shown: showing them asks for Touch ID. */
+  /** `null` until shown: showing them requires confirmation. */
   devices: PairedDevice[] | null;
   /** The ones not revoked. */
   live: PairedDevice[];
   /** When the list was loaded: what New is measured from. */
   readAt: number;
   error: string | null;
+  pairAuthError: string | null;
+  setPairAuthError: (error: string | null) => void;
   busy: boolean;
   load: () => Promise<void>;
   /** Revokes one and says so. Throws when the host wouldn't. */
@@ -1690,24 +1723,37 @@ interface DeviceList {
 }
 
 function useDevices(
-  enabled: boolean,
+  host: string | null,
   /** How many devices Pair a device has paired on this page. */
   pairings: number,
   onChanged: () => void,
 ): DeviceList {
+  const enabled = host !== null;
+  const revoked = useRevokedDevices(host);
   const [devices, setDevices] = useState<PairedDevice[] | null>(null);
   const [readAt, setReadAt] = useState(0);
+  // Both actions use the same unlock. Show its failure only by the last action.
+  const [auth, setAuth] = useState<{ pair: boolean; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const request = useRef(0);
   const loading = useRef(false);
+  useEffect(
+    () => () => {
+      request.current++;
+    },
+    [],
+  );
   const load = useCallback(
     async (quiet = false): Promise<void> => {
       if (!enabled || loading.current) return;
       const id = ++request.current;
       loading.current = true;
-      if (!quiet) setBusy(true);
+      if (!quiet) {
+        setBusy(true);
+        setAuth(null);
+      }
       try {
         const next = await kleio.devices(quiet);
         if (request.current !== id) return;
@@ -1719,6 +1765,9 @@ function useDevices(
         if (typeof e === "object" && e !== null && "kind" in e && e.kind === "locked") {
           setDevices(null);
           setError(null);
+        } else if (isAuthenticationError(e)) {
+          setError(null);
+          setAuth({ pair: false, message: explainError(e) });
         } else {
           setError(explainError(e));
         }
@@ -1734,14 +1783,7 @@ function useDevices(
 
   const shown = devices !== null;
   useEffect(() => {
-    if (!enabled) {
-      setError(null);
-      request.current++;
-      loading.current = false;
-      setDevices(null);
-      setBusy(false);
-      return;
-    }
+    if (!enabled) return;
     if (!shown) return;
     const sync = () => {
       if (document.visibilityState !== "hidden") void load(true);
@@ -1756,18 +1798,22 @@ function useDevices(
 
   const listedPairings = useRef(pairings);
   useEffect(() => {
-    if (pairings === listedPairings.current) return;
+    if (busy || pairings === listedPairings.current) return;
     listedPairings.current = pairings;
-    if (shown) void load(true);
-  }, [pairings, shown, load]);
+    if (!shown) return;
+    // Supersede an older quiet poll, never an explicit load or revocation.
+    loading.current = false;
+    void load(true);
+  }, [pairings, shown, load, busy]);
 
   async function revoke(device: PairedDevice): Promise<void> {
     // An earlier refresh must not put the revoked row back.
+    if (host === null) throw new Error("Reconnect to manage devices.");
     const id = ++request.current;
     loading.current = true;
     setBusy(true);
     try {
-      const next = await kleio.revoke(device.deviceId);
+      const next = await revokeDevice(host, device.deviceId);
       if (request.current !== id) return;
       setDevices(next);
       setError(null);
@@ -1782,25 +1828,38 @@ function useDevices(
     }
   }
 
-  const live = (devices ?? []).filter((d) => !d.revoked);
-  return { devices, live, readAt, error, busy, load, revoke };
+  const live = (devices ?? []).filter((d) => !d.revoked && !revoked.has(d.deviceId));
+  return {
+    devices,
+    live,
+    readAt,
+    busy,
+    load,
+    revoke,
+    error: auth && !auth.pair ? auth.message : error,
+    pairAuthError: auth?.pair ? auth.message : null,
+    setPairAuthError: (message) => setAuth(message ? { pair: true, message } : null),
+  };
 }
 
 function DevicesCard({
   active,
   local,
   hostLabel,
-  list,
+  pairings,
+  onChanged,
   arrive,
   onDone,
 }: {
   active: ActiveRemote;
   local: boolean;
   hostLabel: string;
-  list: DeviceList;
+  pairings: number;
+  onChanged: () => void;
   arrive: boolean;
   onDone: (how: OfferEnd) => void;
 }): React.ReactElement {
+  const list = useDevices(active.admin ? active.host : null, pairings, onChanged);
   const { devices, live, readAt, error, busy, load } = list;
   const [pair, setPair] = useState(arrive);
   const [selected, setSelected] = useState<string | null>(null);
@@ -1851,6 +1910,7 @@ function DevicesCard({
             aria-controls={pairId}
             onClick={() => {
               setSelected(null);
+              if (list.pairAuthError) list.setPairAuthError(null);
               setPair(!pair);
             }}
           >
@@ -1862,10 +1922,19 @@ function DevicesCard({
       <div id={pairId} hidden={!pair}>
         {pair && (
           <PairDeviceCard
+            authError={list.pairAuthError}
+            setAuthError={list.setPairAuthError}
             arrive={arrive}
             baseUrl={active.base}
             admin={active.admin}
-            onDone={onDone}
+            onDone={(how) => {
+              if (how === "paired") {
+                setPair(false);
+                setSelected(null);
+                title.current?.focus();
+              }
+              onDone(how);
+            }}
           />
         )}
       </div>
@@ -1912,13 +1981,15 @@ function DevicesCard({
               </button>
               {expanded && (
                 <div className="st-danger cx-revoke">
+                  <PairingAccess admin={d.admin} />
                   <RemoveItem
-                    what={`Paired ${new Date(d.created).toLocaleDateString()}`}
+                    what={deviceDetails(d)}
                     ask="Revoke this device"
                     label={`Revoke this device: ${d.label}`}
                     confirm="Revoke"
                     busyText="Revoking…"
-                    hint="It's cut off straight away."
+                    hintFirst
+                    hint={revokeWarning(d)}
                     onRemove={async () => {
                       await list.revoke(d);
                       setSelected(null);
@@ -1936,7 +2007,11 @@ function DevicesCard({
         <button
           type="button"
           className="st-text-btn cx-unlock"
-          title={`Show other devices with ${biometricName()}`}
+          title={
+            isPhone()
+              ? "Show other devices with Face ID or Touch ID"
+              : "Confirm on your Mac to show other devices"
+          }
           aria-disabled={busy}
           onClick={async (event) => {
             if (busy) return;
@@ -1946,7 +2021,7 @@ function DevicesCard({
           }}
         >
           <LockSimpleIcon size={16} aria-hidden="true" />
-          {busy ? `Confirm with ${biometricName()}…` : error ? "Try again" : "Show other devices"}
+          {busy ? confirmationPrompt() : error ? "Try again" : "Show other devices"}
         </button>
       )}
       {devices && busy && (

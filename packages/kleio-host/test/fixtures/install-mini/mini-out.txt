@@ -1,4 +1,3 @@
-retired com.atlas.host
 {"args":["init"],"port":"8443"}
 added ~/.local/bin to PATH in ~/.zprofile
 command: @HOME@/.local/bin/kleio-host

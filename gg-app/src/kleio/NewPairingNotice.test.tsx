@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { NewPairingNotice, PAIRINGS_RECHECK_MS, SEEN_PAIRINGS_KEY } from "./NewPairingNotice";
+import { revokeDevice } from "./deviceAccess";
 import type { ActiveRemote, RecentPairing } from "./useKleioRemote";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -199,4 +200,59 @@ describe("NewPairingNotice", () => {
     expect(notice()).toBeNull();
     expect(localStorage.getItem(SEEN_PAIRINGS_KEY)).toBeNull();
   });
+});
+
+it("filters only the confirmed host and ID, even through a stale poll and same-name re-pair", async () => {
+  const one = paired("one", "Maya’s iPhone", T0);
+  const two = paired("two", one.label, T0, true);
+  localStorage.setItem(SEEN_PAIRINGS_KEY, JSON.stringify({ [HOST]: [] }));
+  recent = [one, two];
+  render(<NewPairingNotice active={ADMIN} now={now} />);
+  await screen.findByText("New devices paired");
+  const api = vi.mocked(invoke);
+  api.mockResolvedValueOnce([]);
+  await act(async () => {
+    await revokeDevice("mac-mini-1.other.net", one.deviceId);
+  });
+  expect(notice()?.querySelectorAll(".pairing-notice-text")).toHaveLength(2);
+  api.mockRejectedValueOnce(new Error("cancelled"));
+  await expect(revokeDevice(HOST, one.deviceId)).rejects.toThrow("cancelled");
+  api.mockResolvedValueOnce([{ ...one, revoked: false }]);
+  await expect(revokeDevice(HOST, one.deviceId)).rejects.toThrow(/still lists/);
+  expect(notice()?.querySelectorAll(".pairing-notice-text")).toHaveLength(2);
+  let finish!: (rows: RecentPairing[]) => void;
+  api.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await comeBack(PAIRINGS_RECHECK_MS);
+  api.mockResolvedValueOnce([{ ...one, revoked: true }, two]);
+  await act(async () => {
+    await revokeDevice(HOST, one.deviceId);
+  });
+  expect(notice()?.textContent).toContain("as an admin");
+  expect(notice()?.querySelectorAll(".pairing-notice-text")).toHaveLength(1);
+  await act(async () => finish([one, two]));
+  expect(notice()?.querySelectorAll(".pairing-notice-text")).toHaveLength(1);
+  recent = [paired("three", one.label, t), two];
+  await comeBack(PAIRINGS_RECHECK_MS);
+  expect(notice()?.querySelectorAll(".pairing-notice-text")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+  expect(stored()).toEqual({ [HOST]: ["three", "two"] });
+});
+
+it("does not settle a late recent list after losing admin access", async () => {
+  let resolve!: (list: RecentPairing[]) => void;
+  vi.mocked(invoke).mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const view = render(<NewPairingNotice active={ADMIN} now={now} />);
+  await waitFor(() => expect(lookCount()).toBe(1));
+  view.rerender(<NewPairingNotice active={{ ...ADMIN, admin: false }} now={now} />);
+  await act(async () => resolve([paired("new", "Maya’s iPhone", T0)]));
+  expect(notice()).toBeNull();
+  expect(stored()).toBeNull();
 });

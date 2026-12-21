@@ -116,7 +116,11 @@ static BOOT: Once = Once::new();
 /// connect screen). Once `Some`, it never changes for the life of the process.
 pub fn remote() -> Option<&'static Remote> {
     BOOT.call_once(|| {
-        if let Some(r) = from_env().or_else(from_paired) {
+        #[cfg(kleio_dev)]
+        let selected = crate::dev_session::device();
+        #[cfg(not(kleio_dev))]
+        let selected = from_env().or_else(from_paired);
+        if let Some(r) = selected {
             let _ = REMOTE.set(r);
         }
     });
@@ -250,6 +254,8 @@ pub struct RemoteStatus {
     pub paired: Option<store::HostRecord>,
     /// The `host` of the host on this Mac, so the app can call it "this Mac".
     pub this_mac_host: Option<String>,
+    #[cfg(target_os = "macos")]
+    pub setup_recovery: Option<&'static str>,
 }
 
 #[derive(serde::Serialize)]
@@ -264,6 +270,24 @@ pub struct ActiveRemote {
 
 #[tauri::command]
 pub fn kleio_remote_status() -> RemoteStatus {
+    let home = crate::home_dir();
+    let paired = if crate::dev_session::ACTIVE {
+        None
+    } else {
+        paired_now(&home)
+    };
+    #[cfg(target_os = "macos")]
+    let setup_recovery = if remote().is_some() || paired.is_some() {
+        None
+    } else if [link::path(&home), store::path(&home)]
+        .iter()
+        .any(|path| path.try_exists().unwrap_or(true))
+    {
+        // A saved record that failed to load isn't a new installation.
+        Some("unreadable")
+    } else {
+        host_install::setup_recovery(&home)
+    };
     RemoteStatus {
         active: remote().map(|r| ActiveRemote {
             base: r.base.clone(),
@@ -272,9 +296,15 @@ pub fn kleio_remote_status() -> RemoteStatus {
             label: r.label.clone(),
             admin: r.admin,
         }),
-        paired: paired_now(&crate::home_dir()),
+        paired,
         #[cfg(target_os = "macos")]
-        this_mac_host: host_install::this_mac_host(&crate::home_dir()),
+        setup_recovery,
+        #[cfg(target_os = "macos")]
+        this_mac_host: if crate::dev_session::ACTIVE {
+            None
+        } else {
+            host_install::this_mac_host(&crate::home_dir())
+        },
         #[cfg(not(target_os = "macos"))]
         this_mac_host: None,
     }

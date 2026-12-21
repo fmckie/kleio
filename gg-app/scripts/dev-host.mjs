@@ -56,6 +56,7 @@
  * Ctrl-C (or SIGTERM) stops the app and the Vite this started (with --app),
  * then the host and sidecar, and removes the sandbox.
  */
+import { sandboxInit, sandboxOffer } from "./host-operator.mjs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -243,6 +244,7 @@ async function api(base, method, path, { token, body } = {}) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
@@ -261,32 +263,34 @@ const LINK_ALLOW_NOTE = [
   "terminal, shows its QR code (with kleio-link-host running) and asks you.",
 ];
 
-/** A pair offer, minted with the host's own admin token (as `kleio-host pair` does). */
-async function offer(base, adminToken, admin) {
-  const r = await api(base, "POST", "/kleio/pair/offer", { token: adminToken, body: { admin } });
-  if (r.status !== 200 || typeof r.body?.code !== "string") {
-    throw new Error(`minting a pair code failed: ${r.status}`);
-  }
-  return r.body;
-}
-
 /**
  * The desktop app's device: the one in app.env when the host still knows it
  * (a reused --dir), else a new ordinary device paired over loopback.
  */
-async function appDevice(base, adminToken, appEnvFile) {
+export async function appDevice(base, mintOffer, appEnvFile, owner = false) {
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(base)) throw Error("Expected a loopback host");
   let saved = null;
   try {
     saved = readFileSync(appEnvFile, "utf8").match(/^KLEIO_DEVICE_TOKEN=([A-Za-z0-9_-]{32,})$/m);
-  } catch {
-    saved = null;
+    if (!saved) throw Error("Unreadable sandbox device. Keep the file for review.");
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
   }
   if (saved) {
-    const check = await api(base, "GET", "/kleio/setup", { token: saved[1] });
-    if (check.status === 200 && check.body?.admin === false)
-      return { token: saved[1], reused: true };
+    const token = saved[1];
+    const check = await api(base, "GET", "/kleio/setup", { token });
+    if (owner && check.status === 200 && check.body?.admin === true) return { token, reused: true };
+    if (
+      !owner &&
+      check.status === 403 &&
+      (await api(base, "GET", "/kleio/host", { token })).status === 200
+    )
+      return { token, reused: true };
+    throw Error(
+      "Sandbox pairing unavailable or role changed. Check Devices; no replacement was issued.",
+    );
   }
-  const { code } = await offer(base, adminToken, false);
+  const { code } = await mintOffer();
   const r = await api(base, "POST", "/kleio/pair/redeem", {
     body: { code, redemptionNonce: randomBytes(16).toString("hex"), label: APP_LABEL },
   });
@@ -294,14 +298,14 @@ async function appDevice(base, adminToken, appEnvFile) {
   if (r.status !== 200 || r.body?.ok !== true || typeof payload?.token !== "string") {
     throw new Error(`pairing the app's device failed: ${r.status}`);
   }
-  if (payload.controlCredential !== undefined) {
-    throw new Error("the app's device came back as an admin device");
+  if (owner ? !payload.controlCredential : payload.controlCredential !== undefined) {
+    throw new Error("Unexpected sandbox pairing role");
   }
   return { token: payload.token, reused: false };
 }
 
 /** Writes the app's URL and token to `file` (0600), whole or not at all. */
-function writeAppEnv(file, url, token) {
+export function writeAppEnv(file, url, token) {
   const tmp = `${file}.tmp-${process.pid}`;
   writeFileSync(
     tmp,
@@ -374,7 +378,7 @@ function publishedSidecarPid(hostHome) {
  * On macOS and Linux it runs in a process group of its own, so a Ctrl-C in
  * the terminal reaches only dev-host, which then stops the jobs in order.
  */
-function startJob({ name, args, env, logFile, onGiveUp }) {
+export function startJob({ name, args, env, logFile, onGiveUp, cli = CLI, restart = true }) {
   const log = createWriteStream(logFile, { flags: "a", mode: 0o600 });
   const listeners = new Set();
   const exits = [];
@@ -407,7 +411,7 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
     };
   };
   const launch = () => {
-    const child = spawn(process.execPath, [CLI, ...args], {
+    const child = spawn(process.execPath, [cli, ...args], {
       cwd: env.HOME,
       env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -427,7 +431,7 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
       const now = Date.now();
       exits.push(now);
       while (exits.length > 0 && now - (exits[0] ?? now) > 60_000) exits.shift();
-      if (exits.length >= 5) {
+      if (!restart || exits.length >= 5) {
         onGiveUp(job);
         return;
       }
@@ -442,9 +446,16 @@ function startJob({ name, args, env, logFile, onGiveUp }) {
 }
 
 /** Resolves on the first line from `job` that matches `pattern`. */
-function waitForLine(job, pattern, ms, what) {
+export function waitForLine(job, pattern, ms, what, signal) {
   return new Promise((done, fail) => {
+    signal?.throwIfAborted();
+    const cancel = () => {
+      clearTimeout(timer);
+      off();
+      fail(signal.reason);
+    };
     const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
       off();
       fail(new Error(`${what}: timed out after ${ms / 1000} s\n${tail(job.logFile)}`));
     }, ms);
@@ -452,8 +463,10 @@ function waitForLine(job, pattern, ms, what) {
       if (!pattern.test(line)) return;
       clearTimeout(timer);
       off();
+      signal?.removeEventListener("abort", cancel);
       done(line);
     });
+    signal?.addEventListener("abort", cancel, { once: true });
   });
 }
 
@@ -1230,10 +1243,10 @@ async function main() {
       }
     }
 
-    // Keys, registry, and the host's own admin token in secure/admin.token.
+    // Provision the sandbox explicitly; never upgrade an existing registry.
     const initLog = openSync(logs.init, "a", 0o600);
     try {
-      execFileSync(process.execPath, [CLI, "init"], {
+      execFileSync(process.execPath, sandboxInit(CLI, env), {
         cwd: env.HOME,
         env,
         stdio: ["ignore", initLog, initLog],
@@ -1270,19 +1283,7 @@ async function main() {
     jobs.push(serve);
     await waitForLine(serve, /\[host\] listening/, 30_000, "the host's start");
 
-    let health = null;
-    for (let tries = 0; tries < 20 && health?.sidecar !== "up"; tries += 1) {
-      if (tries > 0) await sleep(500);
-      health = (await api(base, "GET", "/kleio/health").catch(() => ({ body: null }))).body;
-    }
-    if (health?.ok !== true || health.sidecar !== "up") {
-      throw new Error(`the host isn't healthy: ${JSON.stringify(health)}`);
-    }
-
-    const adminToken = readFileSync(
-      join(env.KLEIO_HOST_HOME, "secure", "admin.token"),
-      "utf8",
-    ).trim();
+    await waitForHealth(base);
 
     if (desktop) {
       createSandboxKeychain({
@@ -1292,7 +1293,7 @@ async function main() {
         afterWrite: afterKeychainWrite,
       });
       // Minted last, so the code is fresh when the app opens: one use, five minutes.
-      const admin = await offer(base, adminToken, true);
+      const admin = sandboxOffer(CLI, env, true);
       const child = launchApp({ binary: desktop.binary, env: desktop.env, logFile: logs.app });
       desktop.child = child;
       let ended = null;
@@ -1354,9 +1355,9 @@ Ctrl-C stops it.`);
     }
 
     // The app's device first: the host keeps one offer at a time.
-    const app = await appDevice(base, adminToken, appEnvFile);
+    const app = await appDevice(base, () => sandboxOffer(CLI, env), appEnvFile);
     writeAppEnv(appEnvFile, base, app.token);
-    const admin = await offer(base, adminToken, true);
+    const admin = sandboxOffer(CLI, env, true);
     const line = launchLine({
       url: base,
       token: app.token,
@@ -1373,10 +1374,10 @@ Kleio dev host: in a sandbox, on loopback HTTP only.
               Another code: KLEIO_HOST_HOME=${env.KLEIO_HOST_HOME} KLEIO_HOST_PORT=${env.KLEIO_HOST_PORT} node ${shown(CLI)} pair --admin
               ${LINK_ALLOW_NOTE.join("\n              ")}
 
-  Start the desktop app against it (${app.reused ? "the device paired last time" : "a new ordinary device"}, so Setup's key forms show status only):
+  Start the desktop app against it (${app.reused ? "the device paired last time" : "a new ordinary device"}, connection status only):
     ${line}
   In that app, don't use Forget host or Pair: they act on your real ~/.kleio/remote.json and Keychain.
-  The sandbox has no AI provider signed in; sign in from the app to chat.
+  This standard pairing cannot chat or run tools. For daily work use kleio dev.
 
   Sandbox     ${sandbox}   (${fresh ? (keep ? "kept at exit" : "removed at exit; --keep keeps it") : "yours: kept"})
   App token   ${appEnvFile}
@@ -1399,4 +1400,14 @@ if (invokedPath === import.meta.url) {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });
+}
+
+export async function waitForHealth(base, signal) {
+  for (let tries = 0; tries < 20; tries++) {
+    signal?.throwIfAborted();
+    const health = (await api(base, "GET", "/kleio/health").catch(() => null))?.body;
+    if (health?.ok === true && health.sidecar === "up") return;
+    await sleep(500);
+  }
+  throw new Error("Kleio host or sidecar not ready");
 }

@@ -5,8 +5,7 @@
 // - sessionPath is the transcript on disk, and it survives: once the stored id
 //   404s (the sidecar restarted), a new session is created with that
 //   sessionPath, and the sidecar resumes the same conversation under a new id.
-//   A transcript that is gone from disk, or that the sidecar refuses, costs
-//   one fresh session — never a retry loop.
+//   Only an explicit new conversation may replace an unavailable transcript.
 // - A brand-new session has no transcript until its first message is written
 //   (/state says sessionPath ""), so the path is learnt when a run ends. It is
 //   re-read at every run end, since compaction moves a conversation to a new
@@ -57,7 +56,7 @@ export interface PinnedRecord {
   readonly updatedAt: string;
 }
 
-/** Where a pinned thread's record lives. put() never rejects. */
+// Reject a failed save rather than reporting an unrecorded conversation.
 export interface PinnedStore {
   get(): Promise<PinnedRecord | null>;
   put(next: PinnedRecord): Promise<void>;
@@ -108,14 +107,11 @@ export function field(body: string, key: string): string | null {
   }
 }
 
-/**
- * False when the sidecar reports `sessionId` mid-run. A session it cannot
- * report on (unreachable, gone) counts as idle: there is no run to disturb.
- */
+// Losing contact is not evidence that a running session has stopped.
 export async function sessionIdle(call: SidecarCall, sessionId: string): Promise<boolean> {
   const st = await call("GET", "/state", { session: sessionId });
   const state = st?.status === 200 ? field(st.body, "runState") : null;
-  return !state || state === "idle";
+  return st?.status === 404 || state === "idle";
 }
 
 export function createPinnedThread(options: PinnedThreadOptions): PinnedThread {
@@ -181,29 +177,21 @@ export function createPinnedThread(options: PinnedThreadOptions): PinnedThread {
       await options.untrack(sessionId);
     }
 
-    let resume = rec?.sessionPath ?? null;
+    const resume = rec?.sessionPath ?? null;
     if (
       resume &&
       !(await stat(resume).then(
-        () => true,
+        (file) => file.isFile(),
         () => false,
       ))
     ) {
-      log(`[${name}] transcript ${resume} is gone; starting a fresh conversation`);
-      resume = null;
+      return err({
+        error: "transcript unavailable",
+        detail: "Your conversation couldn’t be opened. Try again when its files are available.",
+      });
     }
     await mkdir(options.cwd, { recursive: true });
-    let made = await create(resume);
-    if (
-      !made.ok &&
-      made.error !== UNREACHABLE &&
-      made.error.error !== MODEL_UNAVAILABLE &&
-      resume
-    ) {
-      log(`[${name}] sidecar refused to resume ${resume}; starting a fresh conversation`);
-      resume = null;
-      made = await create(null);
-    }
+    const made = await create(resume);
     if (!made.ok) return made;
     const sessionId = made.value;
     await options.track(sessionId);

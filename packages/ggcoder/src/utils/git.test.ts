@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -45,6 +45,34 @@ describe("getGitDirtyFileCount", () => {
 });
 
 describe("isGitRepo", () => {
+  it("does not poll Git in plain Mac chats and discovers new worktree files and directories", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "kleio-chat-"));
+    tempDirs.push(cwd);
+    const nested = path.join(cwd, "nested");
+    await mkdir(nested);
+    vi.stubEnv("GIT_DIR", undefined);
+    vi.stubEnv("GIT_WORK_TREE", undefined);
+    vi.stubEnv("PATH", nested);
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
+    try {
+      // Windows may already have cached an absolute git.exe before the simulated Mac PATH.
+      vi.resetModules();
+      const macGit = await import("./git.js");
+      await expect(macGit.isGitRepo(nested)).resolves.toBe(false);
+      await expect(macGit.getGitDirtyFileCount(nested)).rejects.toMatchObject({
+        code: "NO_WORKTREE",
+      });
+      const marker = path.join(cwd, ".git");
+      await writeFile(marker, "gitdir: elsewhere\n");
+      await expect(macGit.isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
+      await rm(marker);
+      await mkdir(path.join(nested, ".git"));
+      await expect(macGit.isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is false when git answers that the folder is not a repo", async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "gg-not-git-"));
     tempDirs.push(cwd);

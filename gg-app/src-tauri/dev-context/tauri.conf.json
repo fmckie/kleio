@@ -1,0 +1,7 @@
+{
+  "productName": "Kleio Dev",
+  "identifier": "com.kleio.app.dev",
+  "build": { "devUrl": "http://127.0.0.1:21420" },
+  "app": { "windows": [], "macOSPrivateApi": true },
+  "bundle": { "active": false, "icon": ["../icons/kleio/32x32.png", "../icons/kleio/icon.icns"] }
+}

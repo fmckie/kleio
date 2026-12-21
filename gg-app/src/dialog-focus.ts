@@ -54,14 +54,28 @@ export function useDialogFocus(
         return;
       }
       if (event.key !== "Tab" || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (element) => !element.hidden && element.getAttribute("aria-hidden") !== "true",
+      const firstRun = dialog.classList.contains("fr-sheet");
+      const selector = firstRun ? `${FOCUSABLE_SELECTOR},summary` : FOCUSABLE_SELECTOR;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(
+        (element) =>
+          !element.hidden &&
+          element.getAttribute("aria-hidden") !== "true" &&
+          (!firstRun ||
+            !element.matches(":disabled, [hidden] *, details:not([open]) :not(summary)")),
       );
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (!first || !last) {
         event.preventDefault();
         dialog.focus();
+        return;
+      }
+      // WebKit can skip every button between the two ends of a first-run sheet.
+      if (firstRun) {
+        event.preventDefault();
+        const index = focusable.findIndex((element) => element === document.activeElement);
+        const next = index + (event.shiftKey ? -1 : 1);
+        (focusable[next] ?? (event.shiftKey ? last : first)).focus();
         return;
       }
       if (

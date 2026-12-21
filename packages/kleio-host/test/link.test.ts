@@ -1,3 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { fixture, fakeLock, fingerprint } from "./authority-fixture.js";
+import { openRegistry, preflight, provision } from "../src/host-authority.js";
+import {
+  operatorProofs,
+  CHALLENGE,
+  OPERATOR,
+  proof,
+  type OperatorProofs,
+} from "../src/operator-proof.js";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import { connect, createServer as createNetServer, type AddressInfo } from "node:net";
@@ -169,7 +179,14 @@ function linkRequest(
 /** A request to the host's own (Tailscale) listener. */
 function apiRequest(
   port: number,
-  options: { method?: string; path: string; token?: string; body?: string; host?: string },
+  options: {
+    method?: string;
+    path: string;
+    token?: string;
+    body?: string;
+    host?: string;
+    operator?: string;
+  },
 ): Promise<{ status: number; body: string; allow: string | undefined }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
@@ -180,6 +197,7 @@ function apiRequest(
         path: options.path,
         headers: {
           ...(options.host ? { host: options.host } : {}),
+          ...(options.operator ? { [OPERATOR]: options.operator } : {}),
           ...(options.token ? { [DEVICE_TOKEN_HEADER]: options.token } : {}),
         },
       },
@@ -419,6 +437,8 @@ describe("the link in the host", () => {
     link: {
       port?: number;
       publicUrl?: boolean;
+      operator?: OperatorProofs;
+      registry?: DeviceRegistry;
       pingRelay?: (relay: string) => Promise<RelayPing>;
       /** How a waiting phone's request is held; by default it isn't, and hears `pending` at once. */
       hold?: PairOfferStoreDeps["hold"];
@@ -437,11 +457,13 @@ describe("the link in the host", () => {
     mkdirSync(join(scratch, "secure"), { recursive: true, mode: 0o700 });
     chmodSync(join(scratch, "secure"), 0o700);
     writeFileSync(keyPath, generateMasterKey(), { mode: 0o600 });
-    const registry = createDeviceRegistry({
-      keychain: createFileKeychain({ keyPath }),
-      storePath: join(scratch, "secure", "device-registry.json"),
-    });
-    await registry.init();
+    const registry =
+      link.registry ??
+      createDeviceRegistry({
+        keychain: createFileKeychain({ keyPath }),
+        storePath: join(scratch, "secure", "device-registry.json"),
+      });
+    if (!link.registry) await registry.init();
     const sidecar: FakeSidecar = await fakeSidecar();
     cleanups.push(() => sidecar.close());
     writeFileSync(
@@ -452,6 +474,7 @@ describe("the link in the host", () => {
     const dir = join(scratch, "link");
     const host = createHost({
       listenPort: 0,
+      operator: link.operator,
       ...(link.publicUrl ? { publicBaseUrl: PUBLIC_URL } : {}),
       nodeId: NODE_ID,
       registry,
@@ -803,7 +826,17 @@ describe("the link in the host", () => {
       path: "/kleio/link",
       token: phone.token,
     });
-    expect(post.status).toBe(405);
+    expect(post.status).toBe(403);
+    const admin = await mint(registry, "Owner", KEY_B, true);
+    expect(
+      (
+        await linkRequest(linkPort, KEY_B, {
+          method: "POST",
+          path: "/kleio/link",
+          token: admin.token,
+        })
+      ).status,
+    ).toBe(405);
   });
 
   it("closes the link's connections when it stops, kept-alive ones too", async () => {
@@ -822,6 +855,90 @@ describe("the link in the host", () => {
     expect(text).toContain("HTTP/1.1 200");
     expect(closed).toBe(true);
     expect(Date.now() - since).toBeLessThan(2500);
+  });
+
+  it("keeps paired clients and revocations through a compatible restart without inventing an admin", async () => {
+    const p = fixture();
+    const intent = { operation: randomUUID(), firstKey: null };
+    const identity = await provision(p, fakeLock, intent);
+    const registry = await openRegistry(p, fakeLock);
+    const admin = await mint(registry, "Mac", KEY_B, true);
+    const phone = await mint(registry, "Phone", KEY_A);
+    const lost = await mint(registry, "Old Mac", undefined, true);
+    expect((await registry.revoke(lost.deviceId)).ok).toBe(true);
+    const { fixtureCli } = await import("./authority-cli.js");
+    const cli = fixtureCli(p);
+    for (const hasAdmin of [true, false]) {
+      const before = fingerprint(p.home);
+      await cli(["preflight"]);
+      await cli(["init"]);
+      expect(await provision(p, fakeLock, intent)).toEqual(identity);
+      expect(fingerprint(p.home)).toBe(before);
+      const reopened = await openRegistry(p, fakeLock);
+      const { host, linkPort, apiPort } = await linkHost({ registry: reopened });
+      expect(reopened.list()).toHaveLength(3);
+      const request = (key: string, token: string, path: string) =>
+        linkRequest(linkPort, key, { token, path });
+      expect((await request(KEY_A, phone.token, "/kleio/link")).status).toBe(200);
+      expect((await request(KEY_A, phone.token, "/kleio/devices")).status).toBe(403);
+      expect((await request(KEY_B, phone.token, "/kleio/link")).status).toBe(401);
+      expect(
+        (await apiRequest(apiPort, { path: "/kleio/devices", token: lost.token })).status,
+      ).toBe(401);
+      expect((await request(KEY_B, admin.token, "/kleio/devices")).status).toBe(
+        hasAdmin ? 200 : 401,
+      );
+      if (hasAdmin) expect((await reopened.revoke(admin.deviceId)).ok).toBe(true);
+      await host.stop();
+    }
+  }, 15000);
+
+  it("binds Mac setup to the same operation and key and never replaces a saved or revoked registration", async () => {
+    const p = fixture();
+    const v = await provision(p, fakeLock, { operation: randomUUID(), firstKey: KEY_A });
+    const { registry, apiPort, linkPort } = await linkHost({
+      operator: operatorProofs(() => preflight(p)),
+      registry: await openRegistry(p, fakeLock),
+    });
+    const method = "POST";
+    const path = "/kleio/pair/offer";
+    expect((await linkRequest(linkPort, KEY_A, { method, path: CHALLENGE })).status).toBe(401);
+    async function issue(forKey = KEY_A, setupOperation = v.operation) {
+      const c = JSON.parse((await apiRequest(apiPort, { path: CHALLENGE, method })).body);
+      const body = JSON.stringify({ admin: true, forKey, setupOperation });
+      return apiRequest(apiPort, {
+        method,
+        path,
+        body,
+        operator: proof(p, c, method, path, Buffer.from(body)),
+      });
+    }
+    expect((await issue(KEY_B)).status).toBe(409);
+    expect((await issue(KEY_A, randomUUID())).status).toBe(409);
+    expect((await issue()).status).toBe(200);
+    const pending = await issue();
+    expect(pending.status).toBe(200);
+    const redeem = {
+      method,
+      path: "/kleio/pair/redeem",
+      body: redeemBody(JSON.parse(pending.body).code, "My Mac"),
+    };
+    expect((await linkRequest(linkPort, KEY_B, redeem)).status).toBe(409);
+    const result = await linkRequest(linkPort, KEY_A, redeem);
+    expect(result.status).toBe(200);
+    const { token, deviceId } = payloadOf(result.body);
+    const state = await linkRequest(linkPort, KEY_A, { path: "/kleio/pair", token });
+    expect(state.status).toBe(200);
+    expect(JSON.parse(state.body)).toMatchObject({ redeemed: true, claim: null });
+    const retry = await linkRequest(linkPort, KEY_A, redeem);
+    expect(retry.status).toBe(200);
+    expect(payloadOf(retry.body).deviceId).toBe(deviceId);
+    expect((await issue()).status).toBe(409);
+    expect(registry.list()).toHaveLength(1);
+    await registry.revoke(deviceId);
+    expect((await issue()).status).toBe(409);
+    expect((await linkRequest(linkPort, KEY_A, redeem)).status).not.toBe(200);
+    expect(registry.list().map((d) => d.revoked)).toEqual([true]);
   });
 
   it("pairs over the link: bound to the phone's key, and of no use off the link", async () => {
@@ -975,6 +1092,49 @@ describe("the link in the host", () => {
     expect(registry.list().map((d) => d.label)).toEqual(["Admin"]);
   });
 
+  it("withdraws over the admin's own link only and never cancels a later Allow", async () => {
+    const { registry, linkPort, logs, dir } = await linkHost();
+    writeState(dir);
+    const { token } = await mint(registry, "Mac", KEY_B, true);
+    const admin = (action: string, data?: unknown, key = KEY_B) =>
+      linkRequest(linkPort, key, {
+        method: "POST",
+        path: `/kleio/pair/${action}`,
+        token,
+        body: JSON.stringify(data),
+      });
+    for (const approve of [false, true]) {
+      const issued = await admin("offer");
+      expect(issued.status).toBe(200);
+      const { code, offerId, ticket } = JSON.parse(issued.body);
+      expect(offerId).toEqual(expect.any(String));
+      expect(JSON.parse(ticket)).toMatchObject({ type: "kleio-pair" });
+      expect(ticket).not.toContain(offerId);
+      const ask = asker(linkPort, KEY_A, redeemBody(code, "iPhone"));
+      expect((await ask()).status).toBe(202);
+      expect((await admin("withdraw", { offerId }, KEY_A)).status).toBe(401);
+      if (approve) {
+        expect(
+          (await admin("decide", { allow: true, deviceCode: formatDeviceCode(KEY_A) })).status,
+        ).toBe(200);
+        expect((await admin("withdraw", { offerId })).status).toBe(409);
+        const paired = await ask();
+        expect(paired.status).toBe(200);
+        expect((await admin("withdraw", { offerId })).status).toBe(409);
+        expect(await ask()).toEqual(paired);
+      } else {
+        expect((await admin("withdraw", { offerId })).status).toBe(200);
+        expect(await ask()).toEqual({
+          status: 410,
+          body: JSON.stringify({ ok: false, error: "denied" }),
+        });
+        expect(registry.list()).toHaveLength(1);
+      }
+      expect(logs.join("\n")).not.toContain(offerId);
+    }
+    expect(registry.list().map((d) => d.label)).toEqual(["Mac", "iPhone"]);
+  });
+
   it("turns a waiting phone down (410 denied) on Deny, or when the code is closed", async () => {
     const { registry, apiPort, linkPort, logs } = await linkHost();
     const admin = await mint(registry, "Admin", undefined, true);
@@ -1108,7 +1268,21 @@ describe("the link in the host", () => {
     const phone = await mint(registry, "iPhone", KEY_A);
     const laptop = await mint(registry, "Laptop");
     const wrong = await apiRequest(apiPort, { path: "/kleio/devices/self", token: laptop.token });
-    expect(wrong).toMatchObject({ status: 405, allow: "DELETE" });
+    expect(wrong.status).toBe(403);
+    const owner = await mint(registry, "Owner", undefined, true);
+    expect(
+      await apiRequest(apiPort, { path: "/kleio/devices/self", token: owner.token }),
+    ).toMatchObject({ status: 405, allow: "DELETE" });
+    expect(
+      (
+        await linkRequest(linkPort, KEY_A, {
+          path: "/session",
+          method: "POST",
+          token: phone.token,
+          body: JSON.stringify({ mode: "code" }),
+        })
+      ).status,
+    ).toBe(403);
 
     const gone = await linkRequest(linkPort, KEY_A, {
       method: "DELETE",

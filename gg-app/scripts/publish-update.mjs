@@ -40,6 +40,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checkBuildPaths, portableRustEnv } from "./macos-portability.mjs";
 import { parseSpctl, tool, verifyNested } from "./macos-release-checks.mjs";
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -173,6 +174,7 @@ run("pnpm", ["stage:node"], { cwd: appRoot });
 run("pnpm", ["bundle:sidecar"], { cwd: appRoot });
 run("node", [join(appRoot, "scripts", "smoke-sidecar.mjs")]);
 run("pnpm", ["stage:host"], { cwd: appRoot });
+checkBuildPaths(join(appRoot, "src-tauri", "host"));
 run("bash", [
   join(appRoot, "scripts", "sign-nested-macos.sh"),
   identity,
@@ -185,12 +187,13 @@ run("bash", [
 // APPLE_PASSWORD and APPLE_TEAM_ID set, Tauri notarizes and staples the app
 // before it makes the DMG and the update bundle from it. Inherited Apple
 // variables are dropped so only this keychain's identity and credentials apply.
-const buildEnv = { ...process.env };
+const buildEnv = portableRustEnv();
 for (const name of Object.keys(buildEnv))
   if (/^APPLE_(ID|PASSWORD|TEAM_ID|CERTIFICATE.*|API_.*)$/.test(name)) delete buildEnv[name];
 const buildStart = Date.now();
 try {
-  run("pnpm", ["exec", "tauri", "build", "--bundles", "app,dmg"], {
+  const config = JSON.stringify({ bundle: { macOS: { minimumSystemVersion: "14.0" } } });
+  run("pnpm", ["exec", "tauri", "build", "--bundles", "app,dmg", "--config", config], {
     cwd: appRoot,
     env: {
       ...buildEnv,
@@ -271,6 +274,10 @@ function checkStapledApp(where, path) {
 }
 
 // 1-4: the built app.
+const plist = join(appPath, "Contents", "Info.plist");
+if (output("plutil", ["-extract", "LSMinimumSystemVersion", "raw", plist]) !== "14.0")
+  fail("Kleio requires macOS 14 or later");
+checkBuildPaths(appPath);
 check("codesign --verify Kleio.app", "codesign", [
   "--verify",
   "--deep",
@@ -420,12 +427,14 @@ run("gh", [
   "--title",
   `Kleio ${version}`,
   "--notes",
-  `Kleio ${version} for the Mac. Apple Silicon Macs (M1 or later): download the .dmg, open it and ` +
-    "drag Kleio to Applications. Open it there and choose Use Kleio on this Mac. " +
-    "In Settings → Setup, connect your AI account and choose Start chatting. " +
-    "To keep working with your laptop closed, set up Kleio on a Mac that stays awake instead, " +
-    "then choose Connect to a host on your laptop. " +
-    "Installed copies offer the update in the banner at the bottom of the app.",
+  `Kleio ${version} for Apple silicon Macs running macOS 14 or later. ` +
+    "Download the .dmg, open it and drag Kleio to Applications. Open it there while online. " +
+    "Choose Get started on this Mac. After Kleio reopens, sign in with a supported AI account. " +
+    "Optional: to work from a different Mac, leave the first Mac awake and connected, " +
+    "then choose Connect to another Mac on the second one. " +
+    "Update the host before pairing. Standard devices can only check status and disconnect. " +
+    "For chat and Code, grant admin only to your own devices. They can run shell commands " +
+    "and publish with the host’s GitHub account. Never reset an existing host to retry setup.",
   tarPath,
   sigPath,
   latestPath,

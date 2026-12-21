@@ -133,7 +133,7 @@ beforeEach(async () => {
     storePath: join(home, "secure", "device-registry.json"),
   });
   await registry.init();
-  const phone = await registry.mint("Phone"); // not admin
+  const phone = await registry.mint("Phone", { admin: true });
   if (!phone.ok) throw new Error("mint");
   await registry.setPush(phone.value.device.deviceId, {
     token: "ab".repeat(16),
@@ -223,7 +223,7 @@ async function newBlob(extra: Record<string, unknown> = {}): Promise<any> {
 // ---------------------------------------------------------------- routes
 
 describe("blobs: CRUD", () => {
-  it("creates with defaults, lists, patches, deletes; any paired device, 401 without a token", async () => {
+  it("creates with defaults, lists, patches, deletes; a paired owner device, 401 without a token", async () => {
     expect((await call("GET", "/kleio/blobs", undefined, {})).status).toBe(401);
     expect((await call("GET", "/kleio/models", undefined, {})).status).toBe(401);
     expect(

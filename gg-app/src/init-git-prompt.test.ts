@@ -13,6 +13,10 @@ describe("buildGitBootstrapPrompt", () => {
     for (const options of [OFF, ALL]) {
       const prompt = buildGitBootstrapPrompt({ slug: "my-app", visibility: "private", options });
       expect(prompt).toContain("gh repo create my-app --private --source=. --remote=origin --push");
+      expect(prompt).toContain("gh api user --jq .login");
+      expect(prompt.indexOf("gh api user")).toBeLessThan(prompt.indexOf("git init"));
+      expect(prompt).toContain("stop before changing files");
+      expect(prompt).toContain("Never request or print credentials");
       expect(prompt).toContain("- Repository name: my-app");
       expect(prompt).toContain("- Visibility: private");
       expect(prompt).toContain("Push the initial commit to the new remote.");

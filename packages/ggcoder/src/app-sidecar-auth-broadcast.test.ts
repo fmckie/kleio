@@ -1324,6 +1324,8 @@ describe("login-specific models", () => {
       thinkingLevel: "low",
     });
     const state = (await request("GET", "/state", { session })).json;
+    expect(state).not.toHaveProperty("cacheExpiry");
+    expect(events.types).not.toContain("cache_expiry");
     expect(state).toMatchObject({ requiresThinking: true, kenModel: "kimi-for-coding" });
     const reconnect = await openEventStream(session);
     await waitFor(() => reconnect.types.includes("ready"));

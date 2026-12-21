@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { canHostHere } from "./kleio/thisMac";
 
 /**
  * The empty-state "wake" screen — the app addressing the user, Matrix-style.
@@ -21,6 +22,8 @@ const CODE_LINES = [
   "Follow the commit history.",
   "Talk to me. Let\u2019s start coding.",
 ] as const;
+
+const MAC_CHAT_LINES = ["What shall we create?"] as const;
 
 const CHAT_LINES = [
   "Take a breath\u2026",
@@ -183,7 +186,13 @@ export function WakeScreen({
   motion?: boolean;
 }): React.ReactElement {
   const reduced = prefersReducedMotion();
-  const lines = motion ? MOTION_LINES : chat ? CHAT_LINES : CODE_LINES;
+  const lines = motion
+    ? MOTION_LINES
+    : chat
+      ? canHostHere()
+        ? MAC_CHAT_LINES
+        : CHAT_LINES
+      : CODE_LINES;
   const [text, setText] = useState(reduced ? lines[lines.length - 1] : "");
   const [done, setDone] = useState(reduced);
 
@@ -250,7 +259,13 @@ export function WakeScreen({
         <span className="wake-line">{text}</span>
         <span className={`wake-cursor${done ? " wake-cursor-rest" : ""}`}>{"\u2588"}</span>
       </div>
-      {chat && <p className="wake-sub">A new conversation in this project.</p>}
+      {chat && (
+        <p className="wake-sub">
+          {canHostHere()
+            ? "Brain can save memories on the Mac running Kleio and share them with your chosen AI. Review them in Settings → Kleio."
+            : "A new conversation in this project."}
+        </p>
+      )}
     </div>
   );
 }

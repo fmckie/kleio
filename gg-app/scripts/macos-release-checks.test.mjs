@@ -1,6 +1,6 @@
 // Unit tests for macos-release-checks.mjs on outputs captured from codesign and
 // spctl on macOS. verifyNested gets a stand-in codesign, so this runs on every OS.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +13,21 @@ import {
   parseSpctl,
   verifyNested,
 } from "./macos-release-checks.mjs";
+
+it("pins the Mac release floor and uses the visible setup choices", () => {
+  const script = readFileSync(new URL("publish-update.mjs", import.meta.url), "utf8");
+  const setup = readFileSync(new URL("../src/kleio/WhereKleioLives.tsx", import.meta.url), "utf8");
+  expect(script).toContain('minimumSystemVersion: "14.0"');
+  expect(script).toContain("Update the host before pairing");
+  expect(script).toContain("grant admin only to your own devices");
+  expect(script).toContain("GitHub account");
+  expect(script).toContain('"--config", config');
+  expect(script).toContain('"LSMinimumSystemVersion", "raw", plist]) !== "14.0"');
+  for (const label of ["Get started on this Mac", "Connect to another Mac"]) {
+    expect(setup).toContain(label);
+    expect(script).toContain(label);
+  }
+});
 
 const DEVELOPER_ID = `Executable=/tmp/Kleio.app/Contents/MacOS/ggnode
 Identifier=ggnode

@@ -82,7 +82,7 @@ beforeEach(async () => {
     storePath: join(home, "secure", "device-registry.json"),
   });
   await registry.init();
-  const phone = await registry.mint("Phone"); // not admin
+  const phone = await registry.mint("Phone", { admin: true });
   if (!phone.ok) throw new Error("mint");
   H = { [DEVICE_TOKEN_HEADER]: phone.value.token };
   sidecar = await fakeSidecar();

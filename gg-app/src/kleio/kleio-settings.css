@@ -2023,7 +2023,7 @@ html:root .settings-screen .cx-page .conn-pair-start {
   flex-flow: row wrap;
   align-items: center;
 }
-html:root .settings-screen .cx-page .conn-pair-start > p {
+html:root .settings-screen .cx-page .conn-pair-start > .conn-access {
   flex: 1 1 280px;
 }
 html:root .settings-screen .cx-page .conn-pair-start > svg {
@@ -2880,6 +2880,19 @@ html:root .settings-screen .ab-statement {
 }
 html:root .settings-screen .ab-elsewhere {
   margin: 10px 0 0;
+}
+html:root .settings-screen .ab-notices {
+  max-width: 62ch;
+  margin: 12px auto;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html:root .settings-screen .ab-notices summary {
+  cursor: pointer;
+  color: var(--text);
 }
 html:root .settings-screen .ab-colophon {
   margin-top: 20px;

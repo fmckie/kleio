@@ -198,7 +198,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1178,
+        "tracked": 1196,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -268,6 +268,138 @@
       "removeWhen": "Never; append downstream release notes instead of rewriting released history."
     },
     {
+      "id": "project-operator-boundary",
+      "path": "AGENTS.md",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:from the root\\. Never use production Kleio or GG Coder as a dev target\\.)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The development safety instruction names the separate production application that must not be touched.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "developer-operator-boundary",
+      "path": "CLAUDE.md",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:from the root\\. Never use production Kleio or GG Coder as a dev target\\.)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The development safety instruction names the separate production application that must not be touched.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "dev-watcher-fixtures",
+      "path": "gg-app/scripts/kleio/dev.test.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:expect\\(affected\\(\\[\"packages/gg-core/src/index\\.ts\"\\]\\)\\)\\.toEqual\\(\\[\"gg-core\", \"ggcoder\"\\]\\);|expect\\(affected\\(\\[\"packages/ggcoder/dist/index\\.js\", \"gg-app/src/main\\.tsx\"\\]\\)\\)\\.toEqual\\(\\[\\]\\);|const file = join\\(root, \"packages/ggcoder/src/file\\.ts\"\\);|expect\\(restartJobs\\(affected\\(\\[\"packages/ggcoder/src/app-sidecar\\.ts\"\\]\\)\\)\\)\\.toEqual\\(\\[\"sidecar\"\\]\\);)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 4
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The development watcher and its tests use the actual on-disk engine directory name to route rebuilds.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "mac-portability-vendor-fixture",
+      "path": "gg-app/scripts/macos-portability.test.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "../../packages/ggcoder/node_modules/opensrc/bin/${name}"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The portability test reads the installed vendor binary from the engine's on-disk dependency path.",
+      "removeWhen": "Retire this path when the dependency or engine directory changes."
+    },
+    {
+      "id": "mac-process-boundary",
+      "path": "gg-app/scripts/kleio/macos.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:\"/Applications/GG Coder\\.app/Contents/MacOS/ggnode /Applications/GG Coder\\.app/Contents/Resources/sidecar/app-sidecar\\.mjs\";)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 2
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The Mac host guard and its tests must distinguish the separate desktop process from a local Kleio host.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "mac-process-fixtures",
+      "path": "gg-app/scripts/kleio/macos.test.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:\\{ id: \"com\\.ggcoder\\.app\" \\},|app\\.bundleURL\\.path = \"/Applications/GG Coder\\.app\";|it\\(\"exempts only GG Coder's own bundled sidecar, never a Kleio host\", \\(\\) => \\{|\"/Applications/GG Coder\\.app/Contents/MacOS/ggnode /Applications/GG Coder\\.app/Contents/Resources/sidecar/app-sidecar\\.mjs\";|gg\\.replace\\(\"GG Coder\", \"Other\"\\),)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 6
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The Mac host guard and its tests must distinguish the separate desktop process from a local Kleio host.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "dev-compiler-paths",
+      "path": "gg-app/scripts/kleio/watch.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "^\\s*(?:export const packages = \\[\"gg-ai\", \"gg-agent\", \"gg-core\", \"ggcoder\", \"kleio-host\"\\];|if \\(pkg !== \"kleio-host\"\\) result\\.add\\(\"ggcoder\"\\);|return changed\\.includes\\(\"ggcoder\"\\) \\? \\[\"sidecar\"\\] : \\[\\];|if \\(changed\\.includes\\(\"ggcoder\"\\)\\) jobs\\.push\\(\"sidecar\"\\);|extends: join\\(dir, pkg === \"ggcoder\" \\? \"tsconfig\\.build\\.json\" : \"tsconfig\\.json\"\\),|: join\\(bank, \"ggcoder/dist/app-sidecar\\.js\"\\),)\\s*$",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 6
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The development watcher and its tests use the actual on-disk engine directory name to route rebuilds.",
+      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
       "id": "coder-source-directory-seam",
       "path": "packages/ggcoder/**",
       "scope": "path",
@@ -279,7 +411,7 @@
         "literal": "ggcoder"
       },
       "expectedOccurrences": {
-        "tracked": 1605,
+        "tracked": 1606,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -2117,15 +2249,15 @@
         "tracked"
       ],
       "match": {
-        "regex": "(?:(?:# GG Coder, the desktop app|- \\*\\*`packages/ggcoder/src/app-sidecar\\.ts`\\*\\* is the HTTP \\+ SSE seam over `AgentSession`\\.|The Tauri 2 desktop app\\. React 19 \\+ Vite webview over the full GG Coder agent\\. This is the)|and rebuild `@kleio/coder` any time you touch `packages/ggcoder/src/app-sidecar\\.ts`\\.)",
+        "regex": "- \\*\\*`packages/ggcoder/src/app-sidecar\\.ts`\\*\\* is the HTTP \\+ SSE seam over `AgentSession`\\.",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 4
+        "tracked": 1
       },
       "bucket": "provenance",
       "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
+      "reason": "Only the exact repository path in the desktop architecture guide remains after the Kleio title change.",
       "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
     },
     {

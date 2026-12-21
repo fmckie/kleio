@@ -464,3 +464,68 @@ html:root
     padding-inline: 8px;
   }
 }
+
+.fc-welcome .btn-primary {
+  align-self: center;
+  margin-top: 12px;
+}
+.fc-welcome p {
+  margin: 0 auto 8px;
+  max-width: 400px;
+}
+.fc-remote {
+  min-height: 36px;
+  padding: 6px 8px;
+  font: 500 14px/1.45 var(--sans);
+  color: var(--fc-sub);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.fc-remote span,
+.fc-remote:hover,
+.fc-alternatives .fc-remote {
+  color: var(--fc-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fc-launch {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 38px 22px 22px;
+  text-align: center;
+}
+.fc-choice {
+  margin: auto;
+  width: min(100%, 460px);
+}
+.fc-choice .fc-mark {
+  height: 84px;
+}
+.fc-choice .fc-connected {
+  color: var(--fc-connected);
+}
+.fc-choice .fc-accounts {
+  margin: 20px auto 10px;
+  gap: 12px;
+  max-width: 320px;
+}
+.fc-choice .fc-action {
+  width: 100%;
+}
+.fc-choice .fc-accounts p {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.fc-choice details > div {
+  padding-top: 10px;
+}
+.fc-alternatives {
+  padding-top: 10px;
+  border-top: 1px solid var(--fc-line);
+}
+.fc-choice .fc-alternatives p {
+  margin: 0 auto 6px;
+}

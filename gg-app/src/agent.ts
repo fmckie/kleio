@@ -1550,6 +1550,7 @@ export async function switchKenModel(model: string | null): Promise<SwitchKenMod
 export interface AppSettings {
   projectsRoot: string;
   configured: boolean;
+  chatModel?: { provider: string; model: string };
 }
 
 /**

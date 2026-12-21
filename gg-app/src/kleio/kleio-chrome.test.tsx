@@ -347,7 +347,7 @@ describe("every other dialog, flat", () => {
       {
         name: "Initialize Git",
         dialog: <InitGitModal defaultName="cookbook" onClose={none} onInitialize={none} />,
-        action: "Initialize",
+        action: "Create and publish",
       },
     ];
     for (const { name, dialog, action } of dialogs) {

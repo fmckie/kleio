@@ -22,6 +22,7 @@
  *
  * Output: .gg/screenshots/remote-outputs/{01-cards,02-pdf,03-site}.png
  */
+import { sandboxInit, sandboxOffer } from "./host-operator.mjs";
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -86,8 +87,13 @@ async function json(res) {
 
 async function startHost(tmp) {
   const [apiPort, previewPort, linkPort] = [await freePort(), await freePort(), await freePort()];
+  const home = join(tmp, "home");
+  mkdirSync(home, { mode: 0o700 });
   const env = {
-    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    PATH: process.env.PATH,
+    SystemRoot: process.env.SystemRoot,
     KLEIO_HOST_HOME: join(tmp, "host"),
     KLEIO_HOST_PORT: String(apiPort),
     KLEIO_PUBLIC_URL: `http://127.0.0.1:${apiPort}`,
@@ -99,7 +105,7 @@ async function startHost(tmp) {
     KLEIO_PROJECTS_DIR: join(tmp, "projects"),
     KLEIO_SETTINGS_FILE: join(tmp, "kleio-app.json"),
   };
-  execFileSync(process.execPath, [cli, "init"], { env, stdio: "ignore" });
+  execFileSync(process.execPath, sandboxInit(cli, env), { env, stdio: "ignore" });
   const child = spawn(process.execPath, [cli, "serve"], { env, stdio: ["ignore", "pipe", "pipe"] });
   const lines = [];
   await new Promise((ready, fail) => {
@@ -123,14 +129,7 @@ async function startHost(tmp) {
   log(`host up: api ${api}, preview ${preview}`);
 
   // Pair a phone the real way: the admin mints an offer, the phone redeems it.
-  const admin = readFileSync(join(tmp, "host/secure/admin.token"), "utf8").trim();
-  const offer = await json(
-    await fetch(`${api}/kleio/pair/offer`, {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: admin, "content-type": "application/json" },
-      body: "{}",
-    }),
-  );
+  const offer = sandboxOffer(cli, env, true);
   const redeemed = await json(
     await fetch(`${api}/kleio/pair/redeem`, {
       method: "POST",
@@ -143,6 +142,7 @@ async function startHost(tmp) {
     }),
   );
   check(redeemed.ok === true && typeof redeemed.payload?.token === "string", "phone paired");
+  check(!!redeemed.payload.controlCredential, "owner phone authorised");
   return { child, api, preview, lines, phone: redeemed.payload };
 }
 
@@ -229,7 +229,7 @@ function responsesFor({ api, projects, demo, phone }) {
     host: "mini.e2e",
     deviceId: phone.deviceId,
     label: phone.label,
-    admin: false,
+    admin: true,
   };
   return {
     sidecar_port: 45678,

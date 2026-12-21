@@ -8,6 +8,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
+import { randomUUID } from "node:crypto";
+import { fixtureCli } from "./authority-cli.js";
+import { fixture, fakeLock } from "./authority-fixture.js";
+import { provision, openRegistry, preflight } from "../src/host-authority.js";
+import {
+  OPERATOR,
+  CHALLENGE,
+  proof,
+  operatorProofs,
+  type OperatorProofs,
+} from "../src/operator-proof.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +30,7 @@ import { isPairingPayload, newRedemptionNonce, type PairingPayload } from "../sr
 import { createPairOfferStore, type PairOfferStore } from "../src/pair-offer.js";
 import { createRingStore, type RingStore, type SessionRing } from "../src/sse-ring.js";
 import * as macaroon from "../src/macaroon.js";
+import { sessionIdle } from "../src/pinned-thread.js";
 import { fakeSidecar, type FakeSidecar } from "./fake-sidecar.js";
 
 // ---------------------------------------------------------------- fixture
@@ -92,6 +104,7 @@ const fakeApns: ApnsPusher = {
 
 async function startHost(
   overrides: {
+    operator?: OperatorProofs;
     rings?: RingStore;
     create?: typeof createHost;
     workspaceRoots?: () => Promise<string[]>;
@@ -103,6 +116,7 @@ async function startHost(
   } = {},
 ): Promise<Host> {
   const h = (overrides.create ?? createHost)({
+    operator: overrides.operator,
     apns: fakeApns,
     diagnosticsDir: join(home, "logs"),
     listenPort: 0,
@@ -270,7 +284,7 @@ function sse(
 }
 
 async function pairAdmin(): Promise<PairingPayload> {
-  // Bootstrap: the first admin is minted directly (the installer does this).
+  // An ordinary admin device, including when its chosen name says Bootstrap.
   const minted = await registry.mint("Bootstrap admin", { admin: true });
   if (!minted.ok) throw new Error("mint failed");
   return {
@@ -298,6 +312,99 @@ async function pairByAdminOffer(adminToken: string, label: string): Promise<Pair
 // ---------------------------------------------------------------- tests
 
 describe("host: auth boundary", () => {
+  it("waits for local lastSeen writes before checking authority, without ignoring external changes", async () => {
+    await host.stop();
+    let writing = false;
+    let changed = false;
+    let release!: () => void;
+    const pause = new Promise<void>((done) => (release = done));
+    let hold = false;
+    registry = createDeviceRegistry({
+      keychain: createFileKeychain({ keyPath: join(home, "secure", "headless-master.key") }),
+      storePath: join(home, "secure", "device-registry.json"),
+      async commit(_, write) {
+        writing = true;
+        if (hold) await pause;
+        await write();
+        writing = false;
+      },
+    });
+    await registry.init();
+    const standard = await registry.mint("Phone");
+    if (!standard.ok) throw Error("mint");
+    host = await startHost({
+      create: (o) => createHost({ ...o, current: () => !changed && !writing }),
+    });
+    const headers = { [DEVICE_TOKEN_HEADER]: standard.value.token };
+    const wait = vi.spyOn(registry, "settled");
+    hold = true;
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(200);
+    const next = call("POST", "/session", { headers, body: { mode: "code" } });
+    try {
+      await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(2));
+      expect(writing).toBe(true);
+    } finally {
+      release();
+    }
+    expect((await next).status).toBe(403);
+    changed = true;
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(503);
+  });
+  it("denies every route to owner work before dispatch, including chat, tools and future APIs", async () => {
+    const standard = await registry.mint("Owner", { admin: false });
+    if (!standard.ok) throw Error("mint");
+    const headers = { [DEVICE_TOKEN_HEADER]: standard.value.token, "x-gg-session": "owner" };
+    for (const path of [
+      "/state",
+      "/events?session=owner",
+      "/kleio/home",
+      "/kleio/workspace/files/list",
+      "/kleio/brief",
+      "/kleio/connections",
+      "/kleio/setup",
+      "/future-api",
+    ]) {
+      expect(await call("GET", path, { headers }), path).toMatchObject({
+        status: 403,
+        body: { error: "forbidden" },
+      });
+    }
+    for (const path of [
+      "/session",
+      "/command",
+      "/prompt",
+      "/tools",
+      "/shell",
+      "/routines",
+      "/kleio/chats",
+      "/kleio/projects",
+      "/kleio/groups",
+      "/kleio/blobs",
+      "/kleio/voice/brain",
+      "/kleio/voice/call",
+      "/kleio/live-activity/answer",
+      "/kleio/push",
+      "/kleio/setup/dictation",
+      "/kleio/host",
+      "/kleio/pair/offer",
+      "/future-api",
+    ]) {
+      for (const mode of ["chat", "code"]) {
+        expect(
+          (
+            await call("POST", path, {
+              headers,
+              body: { admin: true, mode, tool: "bash", command: "gh pr create" },
+            })
+          ).status,
+          path,
+        ).toBe(403);
+      }
+    }
+    expect((await call("DELETE", "/kleio/devices/self", { headers })).status).toBe(200);
+    expect((await call("GET", "/state", { headers })).status).toBe(401);
+  });
+
   it("health is open; everything else needs a device token", async () => {
     expect((await call("GET", "/kleio/health")).status).toBe(200);
     expect((await call("GET", "/state")).status).toBe(401);
@@ -337,7 +444,7 @@ describe("host: auth boundary", () => {
 
   it("revoking a device closes its open event streams, not just future requests", async () => {
     const admin = await pairAdmin();
-    const victim = await registry.mint("Victim");
+    const victim = await registry.mint("Victim", { admin: true });
     if (!victim.ok) throw new Error("mint");
     let closed = false;
     const stream = sse(
@@ -358,7 +465,7 @@ describe("host: auth boundary", () => {
 
   it("a revoked device is refused immediately", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     expect(
       (await call("GET", "/state", { headers: { [DEVICE_TOKEN_HEADER]: phone.value.token } }))
@@ -374,7 +481,7 @@ describe("host: auth boundary", () => {
     ).toBe(401);
   });
 
-  it("non-admin devices cannot reach /kleio/* control routes; a control macaroon grants it", async () => {
+  it("a control macaroon cannot elevate a standard pairing", async () => {
     const phone = await registry.mint("Phone");
     if (!phone.ok) throw new Error("mint");
     const H = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -385,7 +492,7 @@ describe("host: auth boundary", () => {
     ]);
     expect(
       (await call("GET", "/kleio/devices", { headers: { ...H, [CONTROL_HEADER]: good } })).status,
-    ).toBe(200);
+    ).toBe(403);
     const wrongNode = macaroon.mint(ROOT, phone.value.device.deviceId, [
       macaroon.nodeCaveat("other.ts.net"),
     ]);
@@ -414,12 +521,29 @@ describe("host: auth boundary", () => {
     if (!phone.ok) throw new Error("mint");
     const H = { [DEVICE_TOKEN_HEADER]: phone.value.token, [CONTROL_HEADER]: cred };
     expect((await call("GET", "/kleio/devices", { headers: H })).status).toBe(403);
-    // Still a device, just not an admin one.
-    expect((await call("GET", "/state", { headers: H })).status).toBe(200);
+    expect((await call("GET", "/state", { headers: H })).status).toBe(403);
     expect(logs).toContain(
       `[admin] refused a control credential from Phone: it was made for another device (${laptop.deviceId})`,
     );
     expect(logs.join("\n")).not.toContain(cred);
+  });
+
+  it("lists and revokes a genuine additional admin even with the same label as a host admin", async () => {
+    const label = "Mayas-Mac-mini.local admin";
+    const first = await registry.mint(label, { admin: true });
+    if (!first.ok) throw new Error("mint failed");
+    const headers = { [DEVICE_TOKEN_HEADER]: first.value.token };
+    const extra = await pairByAdminOffer(first.value.token, label);
+    const listed = await call("GET", "/kleio/devices", { headers });
+    expect(listed.status).toBe(200);
+    expect(listed.body.devices).toContainEqual(
+      expect.objectContaining({ deviceId: extra.deviceId, label, admin: true, revoked: false }),
+    );
+    const revoked = await call("POST", `/kleio/devices/${extra.deviceId}/revoke`, { headers });
+    expect(revoked.status).toBe(200);
+    expect(registry.get(extra.deviceId)?.revoked).toBe(true);
+    expect(registry.get(first.value.device.deviceId)?.revoked).toBe(false);
+    expect(registry.authenticate(extra.token)).toBeNull();
   });
 
   it("revoking an admin device ends its control credential, whoever sends it", async () => {
@@ -472,7 +596,7 @@ describe("host: pairing", () => {
 
     expect(
       (await call("GET", "/state", { headers: { [DEVICE_TOKEN_HEADER]: payload.token } })).status,
-    ).toBe(200);
+    ).toBe(403);
     expect(
       (await call("GET", "/kleio/devices", { headers: { [DEVICE_TOKEN_HEADER]: payload.token } }))
         .status,
@@ -639,6 +763,32 @@ describe("host: pairing", () => {
     expect(state.body).toMatchObject({ active: true, attemptsRemaining: 5, claim: null });
   });
 
+  it("does not let a stale or non-admin close withdraw another pairing", async () => {
+    const admin = await pairAdmin(),
+      phone = await registry.mint("Phone");
+    if (!phone.ok) throw Error("mint failed");
+    const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const mint = async () => (await call("POST", "/kleio/pair/offer", { headers })).body.offerId;
+    const withdraw = (offerId: unknown, token = admin.token) =>
+      call("POST", "/kleio/pair/withdraw", {
+        headers: { [DEVICE_TOKEN_HEADER]: token },
+        body: { offerId },
+      });
+    const first = await mint(),
+      second = await mint();
+    expect(first).not.toEqual(second);
+    expect((await call("POST", "/kleio/pair/withdraw", { body: { offerId: second } })).status).toBe(
+      401,
+    );
+    expect((await withdraw(first)).status).toBe(409);
+    for (const invalid of [null, undefined, [], "", `${second}x`])
+      expect((await withdraw(invalid)).status).toBe(400);
+    expect((await withdraw(second, phone.value.token)).status).toBe(403);
+    expect((await call("GET", "/kleio/pair", { headers })).body.active).toBe(true);
+    expect(await withdraw(second)).toMatchObject({ status: 200, body: { withdrawn: true } });
+    expect((await call("GET", "/kleio/pair", { headers })).body.active).toBe(false);
+  });
+
   it("a code for one device's key needs an admin, and a bad key gets a 400", async () => {
     const admin = await pairAdmin();
     const phone = await registry.mint("Phone");
@@ -737,7 +887,7 @@ describe("host: listeners", () => {
 describe("host: SSE replay", () => {
   it("reports live device connections only while their stream is open", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
     const online = async () => {
@@ -1133,11 +1283,17 @@ describe("host: routine sessions (created by the sidecar, never through the prox
 describe("host: APNs nudge", () => {
   it("a device registers its own push token; the nudge fires on run_end only when nobody is attached", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
 
+    const legacy = await registry.mint("Standard");
+    if (!legacy.ok) throw new Error("mint");
+    await registry.setPush(legacy.value.device.deviceId, {
+      token: "aa".repeat(16),
+      env: "sandbox",
+    });
     // Registration is self-service and validated.
     expect(
       (await call("POST", "/kleio/push", { headers: P, body: { token: "not hex" } })).status,
@@ -1187,7 +1343,7 @@ describe("host: Live Activity", () => {
   const tick = (ms = 60): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
   it("a device registers its activity token per session or group; bad input is refused; unauthenticated never", async () => {
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     const ok = { sessionId: "sess-1", token: "EF".repeat(32), env: "sandbox" };
@@ -1207,7 +1363,7 @@ describe("host: Live Activity", () => {
 
   it("a session's run drives the activity: catch-up on register, paced steps, an immediate end", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1261,7 +1417,7 @@ describe("host: Live Activity", () => {
 
   it("a lock-screen button answers the question with the key it was given, once", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1307,7 +1463,7 @@ describe("host: Live Activity", () => {
 
   it("persists a device's push-to-start token; revoking the device drops it", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     const id = phone.value.device.deviceId;
@@ -1332,7 +1488,7 @@ describe("host: Live Activity", () => {
 
   it("an ask with no activity and no start token falls back to the plain notification", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     await call("POST", "/kleio/push", {
@@ -1356,7 +1512,7 @@ describe("host: Live Activity", () => {
 
   it("an ask uses the live alert (push-to-start) when it can, and then sends no plain notification", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     await call("POST", "/kleio/push", {
@@ -1439,7 +1595,7 @@ describe("host: notifications that quote nothing (/kleio/notifications)", () => 
 
   it("with quoting off, a question and a reply reach Apple without their words", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1513,9 +1669,9 @@ describe("host: notifications that quote nothing (/kleio/notifications)", () => 
 describe("host: Brief me (POST /kleio/brief)", () => {
   const tick = (ms = 60): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-  it("says what's working and what failed, once; any paired device; never unauthenticated", async () => {
+  it("says what's working and what failed, once; a paired owner device; never unauthenticated", async () => {
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1608,10 +1764,10 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     });
   }
 
-  it("only an admin sets the key; any paired device then talks; the key never leaves", async () => {
+  it("only an admin sets the key; a paired owner device then talks; the key never leaves", async () => {
     const { sessions } = await hostWithFakeOpenAI();
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1623,7 +1779,12 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     });
     expect((await postSdp("/kleio/voice/call", OFFER, P)).body).toEqual({ error: "no_key" });
 
-    const denied = await call("POST", "/kleio/voice/key", { headers: P, body: { key: KEY } });
+    const standard = await registry.mint("Standard");
+    if (!standard.ok) throw new Error("mint");
+    const denied = await call("POST", "/kleio/voice/key", {
+      headers: { [DEVICE_TOKEN_HEADER]: standard.value.token },
+      body: { key: KEY },
+    });
     expect(denied.status).toBe(403);
     const saved = await call("POST", "/kleio/voice/key", { headers: A, body: { key: KEY } });
     expect(saved.status).toBe(200);
@@ -1654,10 +1815,10 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     expect(sessions).toHaveLength(2);
   });
 
-  it("brings the Brain into her call, and runs only its tools, for any paired device", async () => {
+  it("brings the Brain into her call, and runs only its tools, for a paired owner device", async () => {
     const { sessions } = await hostWithFakeOpenAI();
     const admin = await pairAdmin();
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
@@ -1719,7 +1880,7 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     if (!phone.ok) throw new Error("mint");
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
-    expect((await call("GET", "/kleio/voice", { headers: P })).body.speed).toBe(1.15);
+    expect((await call("GET", "/kleio/voice", { headers: A })).body.speed).toBe(1.15);
     const faster = await call("POST", "/kleio/voice/settings", {
       headers: A,
       body: { speed: 1.3 },
@@ -1762,7 +1923,7 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
 
 describe("host: device diagnostics", () => {
   it("appends a device's crash report as one stamped line; rejects non-objects and oversize", async () => {
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     expect(
@@ -1796,6 +1957,51 @@ describe("host: device diagnostics", () => {
 });
 
 describe("host: sidecar lifecycle", () => {
+  it("sends new prompts only to the published engine even when the old one still answers", async () => {
+    const headers = { [DEVICE_TOKEN_HEADER]: (await pairAdmin()).token };
+    expect((await call("GET", "/state", { headers })).status).toBe(200);
+    const old = sidecar;
+    sidecar = await fakeSidecar();
+    try {
+      publishEndpoint(sidecar);
+      const body = { text: "once" };
+      expect((await call("POST", "/prompt", { headers, body })).status).toBe(202);
+      expect(old.prompts).toHaveLength(0);
+      expect(sidecar.prompts).toMatchObject([{ body }]);
+      writeFileSync(join(home, "sidecar.json"), "{}");
+      expect((await call("POST", "/prompt", { headers, body })).status).toBe(503);
+      expect(sidecar.prompts).toHaveLength(1);
+    } finally {
+      await old.close();
+    }
+  });
+
+  it("never replays a prompt if the engine loses the connection before acknowledging it", async () => {
+    const headers = { [DEVICE_TOKEN_HEADER]: (await pairAdmin()).token };
+    sidecar.server.prependListener("request", (req, res) => {
+      if (req.url === "/prompt") req.once("end", () => res.destroy());
+    });
+    const answer = await call("POST", "/prompt", { headers, body: { text: "once" } });
+    expect(sidecar.prompts).toHaveLength(1);
+    expect(answer.status).toBe(502);
+  });
+
+  it("reattaches a device that subscribed before the engine published its endpoint", async () => {
+    const headers = { [DEVICE_TOKEN_HEADER]: (await pairAdmin()).token };
+    writeFileSync(join(home, "sidecar.json"), "{}");
+    expect((await call("GET", "/kleio/health")).body.sidecar).toBe("down");
+    const stream = sse("/events?session=spanning", headers, (_, frame) => frame.type === "ready");
+    try {
+      await stream.opened;
+      expect((await call("GET", "/kleio/health")).body.sidecar).toBe("down");
+      publishEndpoint(sidecar);
+      await vi.waitFor(() => expect(sidecar.opened("spanning")).toBe(1), { timeout: 3500 });
+      await stream;
+    } finally {
+      stream.close();
+    }
+  });
+
   it("follows the sidecar to a new port after a respawn without a host restart", async () => {
     const admin = await pairAdmin();
     const H = { [DEVICE_TOKEN_HEADER]: admin.token };
@@ -1940,9 +2146,9 @@ describe("host: home thread (GET /kleio/home)", () => {
   }
 
   it("the first call creates a general chat session in homeCwd; the next returns it", async () => {
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
-    const P = { [DEVICE_TOKEN_HEADER]: phone.value.token }; // not admin
+    const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
 
     const first = await call("GET", "/kleio/home", { headers: P });
     expect(first.status).toBe(200);
@@ -2070,7 +2276,54 @@ describe("host: home thread (GET /kleio/home)", () => {
     expect(r.body.sessionId).not.toBe(old);
   });
 
-  it("a transcript the sidecar refuses costs one fresh session, not a loop", async () => {
+  it("does not retire a live session when activity is unknown", async () => {
+    for (const status of [200, 500])
+      expect(await sessionIdle(async () => ({ status, body: "{}" }), "s")).toBe(false);
+    expect(await sessionIdle(async () => null, "s")).toBe(false);
+    expect(await sessionIdle(async () => ({ status: 200, body: '{"runState":"idle"}' }), "s")).toBe(
+      true,
+    );
+  });
+
+  it("does not overwrite a damaged home record or discard a temporarily missing transcript", async () => {
+    const admin = await pairAdmin();
+    const H = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const file = join(home, "home.json");
+    writeFileSync(file, "{bad");
+    await restartSidecarAndHost();
+    expect((await call("GET", "/kleio/home", { headers: H })).status).toBe(502);
+    expect((await call("POST", "/kleio/home/new", { headers: H })).status).toBe(502);
+    expect(readFileSync(file, "utf8")).toBe("{bad");
+    const path = join(home, "transcripts/recovered.jsonl");
+    const saved = JSON.stringify({ sessionPath: path });
+    writeFileSync(file, saved);
+    expect((await call("GET", "/kleio/home", { headers: H })).status).toBe(502);
+    expect(readFileSync(file, "utf8")).toBe(saved);
+    expect(posts(sidecar)).toBe(0);
+    transcript("recovered.jsonl");
+    expect((await call("GET", "/kleio/home", { headers: H })).body.sessionPath).toBe(path);
+  });
+
+  it("does not report a new home session until the record is durable", async () => {
+    const admin = await pairAdmin();
+    const H = { [DEVICE_TOKEN_HEADER]: admin.token };
+    const first = await call("GET", "/kleio/home", { headers: H });
+    expect(first.status).toBe(200);
+    const file = join(home, "home.json");
+    const saved = readFileSync(file, "utf8");
+    const { renameSync, rmdirSync } = await import("node:fs");
+    renameSync(file, file + ".saved");
+    mkdirSync(file);
+    expect((await call("POST", "/kleio/home/new", { headers: H })).status).toBe(502);
+    rmdirSync(file);
+    renameSync(file + ".saved", file);
+    expect((await call("GET", "/kleio/home", { headers: H })).body.sessionId).toBe(
+      first.body.sessionId,
+    );
+    expect(readFileSync(file, "utf8")).toBe(saved);
+  });
+
+  it("retains the stored path when the engine refuses to resume and retries on the next request", async () => {
     const admin = await pairAdmin();
     const H = { [DEVICE_TOKEN_HEADER]: admin.token };
     const path = transcript("broken.jsonl");
@@ -2082,19 +2335,22 @@ describe("host: home thread (GET /kleio/home)", () => {
     await restartSidecarAndHost();
     sidecar.failResume = true;
     const r = await call("GET", "/kleio/home", { headers: H });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ sessionPath: null, created: true });
-    expect(sidecar.creates.map((b) => b.sessionPath)).toEqual([path, undefined]);
-    expect(homeJson()).toMatchObject({ sessionId: r.body.sessionId, sessionPath: null });
-    // Settled: the next call finds the new session alive.
+    expect(r.status).toBe(502);
+    expect(homeJson()).toMatchObject({ sessionId: old, sessionPath: path });
+    expect(sidecar.creates.map((b) => b.sessionPath)).toEqual([path]);
+    sidecar.failResume = false;
+    const retry = await call("GET", "/kleio/home", { headers: H });
+    expect(retry.body).toMatchObject({ sessionPath: path, created: true });
+    expect(sidecar.creates.map((b) => b.sessionPath)).toEqual([path, path]);
+    expect(homeJson()).toMatchObject({ sessionId: retry.body.sessionId, sessionPath: path });
     expect((await call("GET", "/kleio/home", { headers: H })).body.created).toBe(false);
     expect(posts(sidecar)).toBe(2);
   });
 
   it("POST /kleio/home/new starts a fresh conversation every device then opens", async () => {
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
-    const P = { [DEVICE_TOKEN_HEADER]: phone.value.token }; // not admin
+    const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     const path = transcript("old.jsonl");
     const old = (await call("GET", "/kleio/home", { headers: P })).body.sessionId as string;
     sidecar.sessions.set(old, path);
@@ -2161,8 +2417,8 @@ describe("host: home thread (GET /kleio/home)", () => {
 });
 
 describe("host: saved chats and code sessions (GET /kleio/sessions)", () => {
-  it("lists and reads them for any paired device, leaving out Kleio's own threads", async () => {
-    const phone = await registry.mint("Phone");
+  it("lists and reads them for a paired owner device, leaving out Kleio's own threads", async () => {
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
     const chat = {
@@ -2278,7 +2534,7 @@ describe("host: chats started by voice (POST /kleio/chats)", () => {
   async function withRoots(): Promise<Record<string, string>> {
     await host.stop();
     host = await startHost({ workspaceRoots: () => Promise.resolve([projects(), "/elsewhere"]) });
-    const phone = await registry.mint("Phone");
+    const phone = await registry.mint("Phone", { admin: true });
     if (!phone.ok) throw new Error("mint");
     return { [DEVICE_TOKEN_HEADER]: phone.value.token };
   }
@@ -2452,4 +2708,85 @@ describe("host: chats started by voice (POST /kleio/chats)", () => {
     expect(sidecar.deletes).toEqual([{ path: "/t/other.jsonl" }]);
     expect(sidecar.disposed).toEqual([]);
   });
+});
+
+it("keeps operator proofs local, single use, exact and scoped; CLI revokes a real admin and its stream", async () => {
+  const p = fixture();
+  const v = await provision(p, fakeLock, { operation: randomUUID(), firstKey: null });
+  let time = 100;
+  await host.stop();
+  registry = await openRegistry(p, fakeLock);
+  host = await startHost({
+    operator: operatorProofs(
+      () => preflight(p),
+      () => time,
+    ),
+  });
+  const cli = fixtureCli(p);
+  const list = "/kleio/devices",
+    offer = "/kleio/pair/offer";
+  async function signed(method = "GET", target = list, body?: unknown) {
+    const c = await call("POST", CHALLENGE);
+    expect(c.status).toBe(200);
+    return {
+      [OPERATOR]: proof(p, c.body, method, target, Buffer.from(body ? JSON.stringify(body) : "")),
+    };
+  }
+  expect((await call("GET", "/kleio/health")).body.devices).toBe(0);
+  expect((await cli(["devices"], hostPort)).stdout.trim()).toBe("");
+  expect(pairingAlerts).toEqual([]);
+  expect((await registry.revoke(v.installation)).ok).toBe(false);
+  const headers = await signed();
+  expect((await call("GET", list, { headers })).body.devices).toEqual([]);
+  expect((await call("GET", list, { headers })).status).toBe(401);
+  expect((await call("GET", list, { headers: { [OPERATOR]: "forged" } })).status).toBe(401);
+  for (const extra of [
+    { [DEVICE_TOKEN_HEADER]: "x" },
+    { [CONTROL_HEADER]: "x" },
+    { "x-forwarded-for": "127.0.0.1" },
+    { via: "proxy" },
+  ])
+    expect((await call("GET", list, { headers: { ...(await signed()), ...extra } })).status).toBe(
+      401,
+    );
+  for (const path of [
+    "/state",
+    "/kleio/push",
+    "/kleio/devices/self",
+    "/kleio/health",
+    "/kleio/pair/redeem",
+  ])
+    expect((await call("GET", path, { headers: await signed() })).status).toBe(403);
+  const old = await signed();
+  time += 16000;
+  expect((await call("GET", list, { headers: old })).status).toBe(401);
+  expect((await call("GET", "/kleio/pair", { headers: await signed() })).status).toBe(401);
+  expect(
+    (await call("POST", offer, { headers: await signed("POST", offer, {}), body: { admin: true } }))
+      .status,
+  ).toBe(401);
+  const b = { admin: true };
+  const r = await call("POST", offer, { headers: await signed("POST", offer, b), body: b });
+  const request = { code: r.body.code, redemptionNonce: newRedemptionNonce(), label: "mini admin" };
+  const redeemed = await call("POST", "/kleio/pair/redeem", { body: request });
+  expect(redeemed.status).toBe(200);
+  const device = redeemed.body.payload;
+  expect(pairingAlerts.map((d) => d.label)).toEqual(["mini admin"]);
+  expect((await cli(["devices"], hostPort)).stdout).toContain(device.deviceId);
+  const auth = { [DEVICE_TOKEN_HEADER]: device.token, [CONTROL_HEADER]: device.controlCredential };
+  const pending = await call("POST", offer, { headers: auth, body: { admin: true } });
+  const stream = sse("/events?session=authority", auth, () => {});
+  await stream.opened;
+  try {
+    await cli(["revoke", device.deviceId], hostPort);
+    await stream;
+  } finally {
+    stream.close();
+  }
+  expect((await call("GET", list, { headers: auth })).status).toBe(401);
+  expect(
+    (await call("POST", "/kleio/pair/redeem", { body: { ...request, code: pending.body.code } }))
+      .status,
+  ).not.toBe(200);
+  expect(registry.list().map((d) => d.revoked)).toEqual([true]);
 });

@@ -18,7 +18,8 @@ import {
 } from "../agent";
 import { listBlobs, listGroups } from "./kleioApi";
 import { toast } from "../toast";
-import { callKleio, refreshVoiceReady, useVoiceReady } from "./VoiceMode";
+import { canHostHere } from "./thisMac";
+import { callKleio, refreshVoiceReady, talkToKleio, useVoiceReady } from "./VoiceMode";
 import { ConfirmModal } from "../ConfirmModal";
 import { useCallOpen } from "./voiceCall";
 import { KleioMark } from "./KleioMark";
@@ -150,9 +151,10 @@ export function KleioHome({
   }, [refreshSignal]);
 
   const modelReady = ready === null || ready.model;
-  const needsSetup = !modelReady && !refused;
+  const mac = canHostHere();
+  const needsSetup = !mac && !modelReady && !refused;
   const specialists = ready?.specialists ?? true;
-  const voiceEnabled = modelReady || voiceReady === true;
+  const voiceEnabled = mac || modelReady || voiceReady === true;
   useImperativeHandle(shortcuts, () => ({ specialists, voice: voiceEnabled }), [
     specialists,
     voiceEnabled,
@@ -171,7 +173,7 @@ export function KleioHome({
 
   function openChat(): void {
     if (needsSetup) return onSettings("setup");
-    if (modelReady) return onChat();
+    if (mac || modelReady) return onChat();
     needModel();
   }
 
@@ -218,6 +220,7 @@ export function KleioHome({
     ? "Talk to Kleio: ask what's happening, or plan something out (⌘⇧B)"
     : "Talk to Kleio out loud. Needs an OpenAI key on your host.";
   async function voiceAgent(): Promise<void> {
+    if (mac) return talkToKleio();
     if (!(await callKleio())) setVoiceNeedsKey(true);
   }
 
@@ -244,7 +247,15 @@ export function KleioHome({
         </button>
       </div>
       <KleioMark />
-      <div className="home-tagline">Talk to your work: chat, code and specialists in one app.</div>
+      <div className="home-tagline">
+        {mac && !modelReady ? (
+          <button type="button" className="st-text-btn" onClick={() => onSettings("providers")}>
+            {refused ? `${refused} refused your key. Reconnect AI` : "Connect AI to send messages"}
+          </button>
+        ) : (
+          "Talk to your work: chat, code and specialists in one app."
+        )}
+      </div>
       {/* Three, two, one on the desktop, two by two on the iPhone (kleio-theme.css,
           kleio-phone.css): the shortcuts are in the hover tips. */}
       <div className="home-actions">
@@ -287,7 +298,7 @@ export function KleioHome({
         className="home-settings"
         aria-label="Settings"
         title="Settings"
-        onClick={() => onSettings()}
+        onClick={() => (mac ? onSettings("setup") : onSettings())}
       >
         <GearSixIcon size={20} weight="bold" aria-hidden="true" />
       </button>

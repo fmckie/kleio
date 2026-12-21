@@ -4,10 +4,10 @@
 // To the sidecar it is an ordinary chat session (`mode: "chat"`, `chatAgent:
 // "general"`, cwd `homeCwd`). What makes it "home" lives here, in `home.json`
 // next to sessions.json: { sessionId, sessionPath, createdAt, updatedAt }.
-// The resolve / resume / fresh-on-failure / new-conversation rules are the
+// The resolve / resume / new-conversation rules are the
 // pinned thread's (pinned-thread.ts), shared with Blob conversations.
 
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { atomicWrite } from "./device-registry.js";
 import {
   createPinnedThread,
@@ -17,7 +17,7 @@ import {
   type SidecarCall,
   sessionIdle,
 } from "./pinned-thread.js";
-import type { Result } from "./result.js";
+import { err, type Result } from "./result.js";
 
 export type { SidecarCall, SidecarReply } from "./pinned-thread.js";
 
@@ -67,6 +67,8 @@ function parseRecord(raw: string): PinnedRecord | null {
   if (typeof r !== "object" || r === null) return null;
   const o = r as Record<string, unknown>;
   const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+  if (o.sessionPath !== null && !str(o.sessionPath)) return null;
+  if (o.sessionId !== undefined && !str(o.sessionId)) return null;
   const at = str(o.createdAt) ?? new Date(0).toISOString();
   const sessionId = str(o.sessionId);
   return {
@@ -82,33 +84,45 @@ export function createHomeThreads(options: HomeThreadOptions): HomeThreads {
   let record: PinnedRecord | null = null;
   let loading: Promise<void> | null = null;
 
-  function current(): Promise<PinnedRecord | null> {
-    loading ??= readFile(options.statePath, "utf8").then(
-      (raw) => {
-        try {
-          record = parseRecord(raw);
-        } catch (e) {
-          log(`[home] ignoring unreadable ${options.statePath}: ${String(e)}`);
-        }
-      },
-      () => {
-        /* first start */
-      },
-    );
-    return loading.then(() => record);
+  let writes: Promise<void> = Promise.resolve();
+  async function current(): Promise<PinnedRecord | null> {
+    loading ??= (async () => {
+      const file = await lstat(options.statePath).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return null;
+        throw e;
+      });
+      if (!file) return;
+      if (!file.isFile()) throw Error("invalid home record");
+      const saved = parseRecord(await readFile(options.statePath, "utf8"));
+      if (!saved) throw Error("invalid home record");
+      record = saved;
+    })().catch((e) => {
+      loading = null;
+      throw e;
+    });
+    await loading;
+    await writes;
+    return record;
   }
 
-  // One home.json write at a time, each with the record as it is when its turn
-  // comes, like sessions.json.
-  let writes: Promise<void> = Promise.resolve();
   function save(next: PinnedRecord): Promise<void> {
-    record = next;
-    const p = writes
-      .catch(() => {})
-      .then(() => atomicWrite(options.statePath, `${JSON.stringify(record)}\n`, 0o600));
-    writes = p;
-    return p.catch((e) => log(`[home] writing ${options.statePath} failed: ${String(e)}`));
+    const previous = record;
+    const pending = writes.then(async () => {
+      // A late run-end event must not restore the thread replaced by New.
+      if (record !== previous && next.sessionId && next.sessionId === previous?.sessionId) return;
+      await atomicWrite(options.statePath, `${JSON.stringify(next)}\n`, 0o600);
+      record = next;
+    });
+    writes = pending.catch(() => log("[home] could not save conversation record"));
+    return pending;
   }
+
+  const unavailable = () =>
+    err({
+      error: "conversation unavailable",
+      detail:
+        "Kleio couldn’t open or save your conversation. Check access to your files, then retry.",
+    });
 
   const thread = createPinnedThread({
     name: "home",
@@ -122,16 +136,23 @@ export function createHomeThreads(options: HomeThreadOptions): HomeThreads {
   });
 
   return {
-    load: () => current().then((r) => r?.sessionId ?? null),
+    load: () =>
+      current().then(
+        (r) => r?.sessionId ?? null,
+        () => {
+          log("[home] conversation record unavailable; retry on open");
+          return null;
+        },
+      ),
     sessionId: () => record?.sessionId ?? null,
-    resolve: () => thread.resolve(),
-    startNew: () => thread.startNew(),
+    resolve: () => thread.resolve().catch(unavailable),
+    startNew: () => thread.startNew().catch(unavailable),
     onRunEnd: (sessionId) => thread.onRunEnd(sessionId),
     async retireIdle() {
       const sid = (await current())?.sessionId;
       if (!sid || !(await sessionIdle(options.call, sid))) return false;
       return (await thread.retire()) !== null;
     },
-    flush: () => writes.catch(() => {}),
+    flush: () => writes,
   };
 }

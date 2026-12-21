@@ -12,6 +12,7 @@ import {
   SquareIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
+import { canHostHere } from "./thisMac";
 import { ConfirmModal } from "../ConfirmModal";
 import { DictateButton, DictationStatus } from "../DictateButton";
 import { LinkHandlerProvider, Markdown } from "../Markdown";
@@ -168,8 +169,9 @@ export function CastRoom({
                 <div className="kleio-chat-intro">
                   <GroupAvatar members={members} color={group.color} size={80} />
                   <p className="kleio-chat-hint">
-                    Say hello. The best-placed specialist starts, or @mention who you want, in
-                    order.
+                    {canHostHere()
+                      ? "@mention who you want, or let everyone take turns. If AI turn-taking is on, Typesafe Jev receives specialist details and recent messages to choose who replies. Check Group chats in Settings → Kleio."
+                      : "Say hello. The best-placed specialist starts, or @mention who you want, in order."}
                   </p>
                 </div>
               )}

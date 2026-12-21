@@ -310,11 +310,11 @@ pub(super) fn forget(home: &Path) -> Result<bool, String> {
 }
 
 /// This device's iroh key, as the Keychain keeps it.
-fn encode_key(key: &SecretKey) -> String {
+pub(super) fn encode_key(key: &SecretKey) -> String {
     base64::engine::general_purpose::STANDARD.encode(key.to_bytes())
 }
 
-fn decode_key(text: &str) -> Option<SecretKey> {
+pub(super) fn decode_key(text: &str) -> Option<SecretKey> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(text)
         .ok()?;

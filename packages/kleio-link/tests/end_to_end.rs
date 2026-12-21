@@ -225,12 +225,32 @@ async fn shown_code(stages: &mut mpsc::UnboundedReceiver<PairStage>) -> Option<S
     None
 }
 
+const OPERATION: &str = "7338cee7-d762-4fd7-a35c-92c1d1a573a4";
+
+async fn pair_admin(kleio: &KleioHost) -> String {
+    let out = kleio
+        .command(&["pair-code", "--admin"])
+        .output()
+        .expect("offer");
+    assert!(out.status.success());
+    let offer: Value = serde_json::from_slice(&out.stdout).expect("offer JSON");
+    let body = json!({"code":offer["code"],"redemptionNonce":"fc3cf84e8de8fd56c1d0ffe84f859056","label":"Test admin"});
+    let (status, redeemed) =
+        call_with(kleio.api, "POST", "/kleio/pair/redeem", None, Some(&body)).await;
+    assert_eq!(status, 200);
+    redeemed["payload"]["token"]
+        .as_str()
+        .expect("admin paired")
+        .to_owned()
+}
+
 /// kleio-host set up in `tmp` with `relay` as its list, and running, with
 /// kleio-link-host beside it through the relay alone, once both are on the
 /// relay: kleio-host, both programs, kleio-link-host's log and its state.
 async fn start_host(
     tmp: &TempDir,
     relay: &TestRelay,
+    first: Option<&str>,
 ) -> (KleioHost, Running, Running, PathBuf, Value) {
     let kleio = KleioHost {
         cli: kleio_host_cli(),
@@ -243,10 +263,11 @@ async fn start_host(
     fs::create_dir_all(&kleio.user_home).expect("made");
 
     // kleio-host set up, with the test's relay as its list, and running.
-    let init = kleio
-        .command(&["init"])
-        .output()
-        .expect("kleio-host init runs");
+    let mut args = vec!["init", "--provision", OPERATION];
+    if let Some(key) = first {
+        args.extend(["--first-key", key]);
+    }
+    let init = kleio.command(&args).output().expect("kleio-host init runs");
     assert!(
         init.status.success(),
         "kleio-host init failed:\n{}{}",
@@ -294,12 +315,12 @@ async fn a_phone_pairs_uses_and_loses_the_link_through_kleio_host() {
     within(Duration::from_secs(120), async {
         let tmp = TempDir::new("end-to-end");
         let relay = TestRelay::start().await;
-        let (kleio, _kleio_host, _link_host, link_log, state) = start_host(&tmp, &relay).await;
+        let (kleio, _kleio_host, _link_host, link_log, state) =
+            start_host(&tmp, &relay, None).await;
 
         // An admin asks for a pairing code, as "Pair a device" does.
-        let admin = fs::read_to_string(kleio.home.join("secure/admin.token"))
-            .expect("init made the admin token");
-        let admin = admin.trim();
+        let admin = pair_admin(&kleio).await;
+        let admin = admin.as_str();
         let (status, offer) = call(kleio.api, "POST", "/kleio/pair/offer", Some(admin)).await;
         assert_eq!(status, 200, "{}", offer["error"]);
         let ticket: Ticket = offer["ticket"]
@@ -439,16 +460,21 @@ async fn the_mac_app_pairs_itself_as_admin_with_a_code_for_its_own_key() {
     within(Duration::from_secs(120), async {
         let tmp = TempDir::new("end-to-end-this-mac");
         let relay = TestRelay::start().await;
-        let (kleio, _kleio_host, _link_host, _link_log, state) = start_host(&tmp, &relay).await;
-
-        // The app makes its key, then asks kleio-host's own command for an
-        // admin code for that key, as `kleio_this_mac_pair` does. The command
-        // reads the admin token itself. (Its line carries the code: nothing
-        // here prints it.)
         let key = SecretKey::generate();
         let for_key = key.public().to_string();
+        let (kleio, _kleio_host, _link_host, _link_log, state) =
+            start_host(&tmp, &relay, Some(&for_key)).await;
+
+        // The app requests the one grant reserved for this key at provisioning.
         let out = kleio
-            .command(&["pair", "--admin", "--for-key", &for_key, "--json"])
+            .command(&[
+                "pair-setup",
+                OPERATION,
+                "--admin",
+                "--for-key",
+                &for_key,
+                "--json",
+            ])
             .output()
             .expect("kleio-host pair runs");
         assert!(
@@ -520,17 +546,21 @@ async fn the_mac_app_pairs_itself_as_admin_with_a_code_for_its_own_key() {
         let token = payload["token"].as_str().expect("a device token");
         let device = payload["deviceId"].as_str().expect("a device");
 
-        // An admin sees it paired, as admin, bound to its key, with no
-        // device left waiting on the code.
-        let admin = fs::read_to_string(kleio.home.join("secure/admin.token"))
-            .expect("init made the admin token");
-        let admin = admin.trim();
-        let (status, offer) = call(kleio.api, "GET", "/kleio/pair", Some(admin)).await;
-        assert_eq!(status, 200);
+        // This Mac is the first actual admin. Its token only works on its link.
+        let link = phone(key, Route::from_ticket(&ticket), &options).await;
+        let answer = get(&link, "/kleio/pair", Some(token))
+            .await
+            .expect("pair status");
+        assert_eq!(status_and_body(&answer).0, 200);
+        let offer = json_body(&answer);
         assert_eq!(offer["redeemed"], true);
         assert!(offer["claim"].is_null(), "{}", offer["claim"]);
-        let (status, devices) = call(kleio.api, "GET", "/kleio/devices", Some(admin)).await;
-        assert_eq!(status, 200);
+        let answer = get(&link, "/kleio/devices", Some(token))
+            .await
+            .expect("devices");
+        assert_eq!(status_and_body(&answer).0, 200);
+        let devices = json_body(&answer);
+        assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
         let listed = devices["devices"]
             .as_array()
             .and_then(|all| all.iter().find(|d| d["deviceId"] == device))
@@ -541,7 +571,6 @@ async fn the_mac_app_pairs_itself_as_admin_with_a_code_for_its_own_key() {
 
         // Its token works over the link; the other key gets no further than
         // kleio-link-host.
-        let link = phone(key, Route::from_ticket(&ticket), &options).await;
         let answer = get(&link, "/kleio/link", Some(token))
             .await
             .expect("an answer");

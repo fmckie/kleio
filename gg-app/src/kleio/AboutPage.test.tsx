@@ -83,6 +83,16 @@ function endAnimation(animationName: string): void {
 }
 
 describe("AboutPage", () => {
+  it("includes the host boundary and third-party notices offline", async () => {
+    render(<AboutPage />);
+    await flush();
+    const privacy = screen.getByText("Personal devices and privacy").closest("details");
+    expect(privacy?.textContent).toMatch(/GitHub.*n0 relay.*IP addresses.*OpenAI.*Revocation/);
+    const licences = screen.getByText("Font and QR code licences").closest("details");
+    expect(licences?.textContent).toMatch(
+      /Hewett Tsoi[\s\S]*Bungee Project Authors[\s\S]*Ek Type[\s\S]*Project Nayuki[\s\S]*Permission is hereby granted/,
+    );
+  });
   it("sets the copy, exactly and in order, ending on the version", async () => {
     render(<AboutPage />);
     await flush();
