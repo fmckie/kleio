@@ -2759,6 +2759,13 @@ export function createHost(options: HostOptions): Host {
     return json(res, 404, { error: "not found" });
   }
 
+  async function readControlBody(req: IncomingMessage, limit: number) {
+    const data = await readBody(req, limit);
+    // Authentication can queue a lastSeen write after the initial check. Don't retire a valid offer on our own lock.
+    await registry.settled();
+    return data;
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (misdirected(req, res)) return;
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -2783,7 +2790,7 @@ export function createHost(options: HostOptions): Host {
         }
       }
       if (!managementRoute(method, path)) return json(res, 403, { error: "forbidden" });
-      const data = await readBody(req, 1024);
+      const data = await readControlBody(req, 1024);
       if (!data) return json(res, 413, { error: "bad_request" });
       const principal = options.operator.accept(operator, method, path, data);
       if (!principal) return json(res, 401, { error: "unauthorized" });
@@ -2812,6 +2819,7 @@ export function createHost(options: HostOptions): Host {
       // stale file behind, and "up" would then be a lie until the next request.
       const ep = await endpoint();
       const alive = ep ? await probeSidecar(ep) : false;
+      await registry.settled();
       return json(res, 200, {
         ok: true,
         sidecar: alive ? "up" : ep ? "stale" : "down",
@@ -2828,7 +2836,7 @@ export function createHost(options: HostOptions): Host {
     }
 
     if (req.method === "POST" && path === "/kleio/pair/redeem") {
-      const body = await readBody(req, PAIR_REDEEM_MAX_BODY_BYTES);
+      const body = await readControlBody(req, PAIR_REDEEM_MAX_BODY_BYTES);
       if (body === null) return json(res, 413, { ok: false, error: "bad_request" });
       let parsed: Record<string, unknown>;
       try {
@@ -2889,7 +2897,7 @@ export function createHost(options: HostOptions): Host {
     // A separate route prevents older hosts from interpreting this as an unconditional revoke.
     if (method === "POST" && path === "/kleio/pair/withdraw") {
       if (!auth.admin) return json(res, 403, { error: "forbidden" });
-      const data = await readBody(req, 1024);
+      const data = await readControlBody(req, 1024);
       if (!data) return json(res, 413, { error: "bad_request" });
       let id: unknown;
       try {
@@ -2908,7 +2916,7 @@ export function createHost(options: HostOptions): Host {
     }
     if (managementRoute(method, path)) {
       if (!auth.admin) return json(res, 403, { error: "forbidden" });
-      const data = await readBody(req, 1024);
+      const data = await readControlBody(req, 1024);
       if (!data) return json(res, 413, { error: "bad_request" });
       const valid = () => isOwner(registry.get(auth.device.deviceId));
       return manage(req, res, path, { kind: "device", label: auth.device.label, valid }, data);

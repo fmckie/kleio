@@ -222,6 +222,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.mocked(kleio.devices).mockReset();
   vi.clearAllMocks();
   document.documentElement.classList.remove("platform-ios");
   localStorage.clear();
@@ -659,12 +660,22 @@ describe("ConnectionPage", () => {
       };
     }
 
+    async function showDevices() {
+      await renderPage();
+      // Flush the unlock and its polling effect before sending a visibility event.
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
+      });
+      const devices = screen.getByRole("region", { name: "Devices" });
+      expect(within(devices).getByText("No other devices paired.")).toBeTruthy();
+      expect(kleio.devices).toHaveBeenCalledExactlyOnceWith(false);
+      return devices;
+    }
+
     it("joins the Devices list on show at once", async () => {
       const { pair } = pairing();
-      await renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
-      const devices = screen.getByRole("region", { name: "Devices" });
-      await within(devices).findByText("Laptop");
+      const devices = await showDevices();
+      expect(within(devices).getByText("Laptop")).toBeTruthy();
       expect(within(devices).queryByText("Sam's iPhone")).toBeNull();
       await pair();
       expect(await within(devices).findByText("Sam's iPhone")).toBeTruthy();
@@ -673,18 +684,20 @@ describe("ConnectionPage", () => {
 
     it("supersedes a quiet poll in flight when pairing completes", async () => {
       const { pair } = pairing();
-      await renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Show other devices" }));
-      await screen.findByText("No other devices paired.");
+      await showDevices();
       let finish!: (rows: (typeof LAPTOP)[]) => void;
       vi.mocked(kleio.devices).mockReturnValueOnce(
         new Promise((resolve) => {
           finish = resolve;
         }),
       );
-      document.dispatchEvent(new Event("visibilitychange"));
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(kleio.devices).toHaveBeenCalledTimes(2);
       expect(kleio.devices).toHaveBeenLastCalledWith(true);
       await pair();
+      expect(kleio.devices).toHaveBeenCalledTimes(3);
       await screen.findByText("Sam's iPhone");
       await act(async () => finish([LAPTOP]));
       expect(screen.getByText("Sam's iPhone")).toBeTruthy();

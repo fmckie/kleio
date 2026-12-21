@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fixture, fakeLock, fingerprint } from "./authority-fixture.js";
-import { openRegistry, provision } from "../src/host-authority.js";
+import { openRegistry, preflight, provision } from "../src/host-authority.js";
 import {
   operatorProofs,
   CHALLENGE,
@@ -897,7 +897,7 @@ describe("the link in the host", () => {
     const p = fixture();
     const v = await provision(p, fakeLock, { operation: randomUUID(), firstKey: KEY_A });
     const { registry, apiPort, linkPort } = await linkHost({
-      operator: operatorProofs(() => v),
+      operator: operatorProofs(() => preflight(p)),
       registry: await openRegistry(p, fakeLock),
     });
     const method = "POST";
@@ -926,9 +926,16 @@ describe("the link in the host", () => {
     expect((await linkRequest(linkPort, KEY_B, redeem)).status).toBe(409);
     const result = await linkRequest(linkPort, KEY_A, redeem);
     expect(result.status).toBe(200);
+    const { token, deviceId } = payloadOf(result.body);
+    const state = await linkRequest(linkPort, KEY_A, { path: "/kleio/pair", token });
+    expect(state.status).toBe(200);
+    expect(JSON.parse(state.body)).toMatchObject({ redeemed: true, claim: null });
+    const retry = await linkRequest(linkPort, KEY_A, redeem);
+    expect(retry.status).toBe(200);
+    expect(payloadOf(retry.body).deviceId).toBe(deviceId);
     expect((await issue()).status).toBe(409);
     expect(registry.list()).toHaveLength(1);
-    await registry.revoke(payloadOf(result.body).deviceId);
+    await registry.revoke(deviceId);
     expect((await issue()).status).toBe(409);
     expect((await linkRequest(linkPort, KEY_A, redeem)).status).not.toBe(200);
     expect(registry.list().map((d) => d.revoked)).toEqual([true]);
