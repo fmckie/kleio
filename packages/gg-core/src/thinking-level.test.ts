@@ -73,6 +73,19 @@ describe("thinking-level helpers", () => {
     expect(getNextThinkingLevel("anthropic", "claude-opus-5-5", "max")).toBeUndefined();
   });
 
+  it.each(["claude-opus-5-6", "claude-sonnet-5-6"])("keeps adaptive thinking on for %s", (id) => {
+    expect(getSupportedThinkingLevels("anthropic", id)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(resolveThinkingLevel("anthropic", id, undefined)).toBe("medium");
+    expect(getNextThinkingLevel("anthropic", id, "high")).toBe("xhigh");
+    expect(getNextThinkingLevel("anthropic", id, "max")).toBe("low");
+  });
+
   it("cycles Sonnet 5.5 through max, including its new xhigh level", () => {
     expect(getSupportedThinkingLevels("anthropic", "claude-sonnet-5-5")).toEqual([
       "low",

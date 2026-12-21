@@ -1308,10 +1308,15 @@ describe("login-specific models", () => {
     });
     expect(pin.json).toMatchObject({ kenModel: "kimi-for-coding", kenModelOverride: true });
     const events = await openEventStream(session);
+    expect((await request("GET", "/state", { session })).json).toMatchObject({
+      model: "claude-sonnet-5-6",
+      requiresThinking: true,
+      thinkingLevel: "medium",
+    });
     const change = await request("POST", "/model", { session, body: { model: "kimi-k3.1-pro" } });
     expect(change.json).toMatchObject({
       requiresThinking: true,
-      thinkingLevel: "max",
+      thinkingLevel: "high",
       supportedThinkingLevels: ["low", "high", "max"],
     });
     await waitFor(() => events.types.includes("model_change"));
@@ -1319,10 +1324,12 @@ describe("login-specific models", () => {
       requiresThinking: true,
       model: "kimi-k3.1-pro",
     });
-    expect((await request("POST", "/thinking", { session })).json).toMatchObject({
-      requiresThinking: true,
-      thinkingLevel: "low",
-    });
+    for (const thinkingLevel of ["max", "low"]) {
+      expect((await request("POST", "/thinking", { session })).json).toMatchObject({
+        requiresThinking: true,
+        thinkingLevel,
+      });
+    }
     const state = (await request("GET", "/state", { session })).json;
     expect(state).not.toHaveProperty("cacheExpiry");
     expect(events.types).not.toContain("cache_expiry");

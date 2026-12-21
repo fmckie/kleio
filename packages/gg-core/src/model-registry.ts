@@ -149,6 +149,27 @@ function codexModels(
 /** Gemini credential order: an AI Studio API key first, then Code Assist OAuth. */
 const GEMINI_AUTH_KEYS = [GEMINI_API_KEY, "gemini"];
 
+// Keep pinned sessions and the paid Fast tier on their original model without listing old standards.
+const opus55: ModelInfo = {
+  id: "claude-opus-5-5",
+  name: "Claude Opus 5.5",
+  provider: "anthropic",
+  contextWindow: 1_000_000,
+  maxOutputTokens: 128_000,
+  supportsThinking: true,
+  supportsImages: true,
+  supportsVideo: false,
+  costTier: "high",
+  defaultThinkingLevel: "medium",
+  maxThinkingLevel: "max",
+};
+const sonnet55: ModelInfo = {
+  ...opus55,
+  id: "claude-sonnet-5-5",
+  name: "Claude Sonnet 5.5",
+  costTier: "medium",
+};
+
 export const MODELS: ModelInfo[] = [
   // ── Anthropic ──────────────────────────────────────────
   // NOTE: Claude Mythos 5 (`claude-mythos-5`) is kept commented out — it's a
@@ -192,67 +213,23 @@ export const MODELS: ModelInfo[] = [
   //   maxThinkingLevel: "max",
   // },
   {
-    // Released 2026-09-22 — "built for long-running agentic coding and knowledge
-    // work". Fable-5.1-class output at $4/$20 MTok (40% below Opus 5), 1M
-    // context, 128K output, image input. Same always-on adaptive thinking with
-    // the full effort ladder (low→max, xhigh included; the API-side default
-    // effort is `medium`) and the same Fable 5.x constraints gg-ai already
-    // handles (no forced tool use, thinking can't be disabled). Fast mode is
-    // the separate `claude-opus-5-5-fast` entry below. Opus 5 is retired here — a session that
-    // still has it saved falls back to the provider default on next start.
-    id: "claude-opus-5-5",
-    name: "Claude Opus 5.5",
-    provider: "anthropic",
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "high",
-    // Anthropic's API and Claude Code both start the 5.5 family at medium; at a
-    // given level 5.5 thinks more than 5, so the ladder ceiling (max) made fresh
-    // sessions slow and expensive. Users can still opt up.
-    defaultThinkingLevel: "medium",
-    maxThinkingLevel: "max",
+    ...opus55,
+    id: "claude-opus-5-6",
+    name: "Claude Opus 5.6",
+    requiresThinking: true,
   },
   {
-    // Opus 5.5 in fast mode (research preview): the same model at up to 2.5x
-    // output tokens/sec, $8/$40 MTok. gg-ai's `stream()` sends it as
-    // `claude-opus-5-5` + `speed: "fast"` + the fast-mode beta. On a Claude
-    // subscription it bills usage credits only — never included plan usage —
-    // and Anthropic 429s "Usage credits are required for fast mode" until they
-    // are turned on. Its prompt cache is separate from standard-speed Opus.
+    // The direct Claude API still requires Opus 5.5 for Fast mode.
+    ...opus55,
     id: "claude-opus-5-5-fast",
     name: "Claude Opus 5.5 Fast",
-    provider: "anthropic",
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "high",
-    defaultThinkingLevel: "medium",
-    maxThinkingLevel: "max",
     billing: CLAUDE_FAST_BILLING,
   },
   {
-    // Released 2026-09-28 — replaces Sonnet 5 at $2/$10 MTok, with the same
-    // 1M context / 128K output and adaptive thinking, now including xhigh.
-    id: "claude-sonnet-5-5",
-    name: "Claude Sonnet 5.5",
-    provider: "anthropic",
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    supportsThinking: true,
-    supportsImages: true,
-    supportsVideo: false,
-    costTier: "medium",
-    // We start Sonnet 5.5 at medium like the rest of the 5.5 family (the API's
-    // own default for Sonnet 5.5 is high). At a given level 5.5 thinks more
-    // than 5, so the ladder ceiling (max) made fresh sessions slow and
-    // expensive. Users can still opt up.
-    defaultThinkingLevel: "medium",
-    maxThinkingLevel: "max",
+    ...sonnet55,
+    id: "claude-sonnet-5-6",
+    name: "Claude Sonnet 5.6",
+    requiresThinking: true,
   },
   {
     // Released 2026-10-07 — replaces Haiku 4.5 at $0.10/$0.50 MTok (prompts
@@ -815,6 +792,8 @@ export function getAllModels(): ModelInfo[] {
 }
 
 export function getModel(id: string): ModelInfo | undefined {
+  if (id === opus55.id) return opus55;
+  if (id === sonnet55.id) return sonnet55;
   return MODELS.find((m) => m.id === id) ?? runtimeModels.get(id);
 }
 
@@ -994,7 +973,7 @@ export function getDefaultModel(provider: Provider, access?: ModelAccess): Model
   if (provider === "local") {
     return getModelsForProvider("local")[0] ?? PLACEHOLDER_LOCAL_MODEL;
   }
-  return MODELS.find((m) => m.id === "claude-sonnet-5-5")!;
+  return MODELS.find((m) => m.id === "claude-sonnet-5-6")!;
 }
 
 /**

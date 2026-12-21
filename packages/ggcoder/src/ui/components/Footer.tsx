@@ -44,9 +44,11 @@ interface FooterProps {
 const MODEL_SHORT_NAMES: Record<string, string> = {
   "claude-fable-5-2": "Fable",
   "claude-mythos-5": "Mythos",
-  "claude-opus-5-5": "Opus",
+  "claude-opus-5-6": "Opus",
+  "claude-opus-5-5": "Opus 5.5",
   "claude-opus-5-5-fast": "Opus Fast",
-  "claude-sonnet-5-5": "Sonnet",
+  "claude-sonnet-5-6": "Sonnet",
+  "claude-sonnet-5-5": "Sonnet 5.5",
   "claude-haiku-5-5": "Haiku",
   "gpt-6-astra": "GPT-6 Astra",
   "gpt-6-astra-fast": "GPT-6 Astra Fast",
