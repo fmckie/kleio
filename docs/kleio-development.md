@@ -44,6 +44,12 @@ The app uses `Kleio Dev` / `com.kleio.app.dev`, a separate WebKit store, loopbac
 21420 and a private host on ephemeral ports. Do not point it at production. Sign in separately.
 The private app and host homes, credentials, projects, logs and settings persist under
 `~/Library/Application Support/Kleio Dev`. Never paste the handoff or host logs into chat.
+A new sandbox provisions its own operator. For ordinary Dev, confirm `pair Dev as owner`
+in the terminal to authorize the local Dev client for chat, Code and shell as your Mac user.
+Its private `owner.env` is separate from any earlier standard `app.env`. A rejected saved
+pairing is not replaced automatically. Offline onboarding never requests this grant. A
+legacy or damaged sandbox must not be deleted, reinitialized or silently upgraded: retain it
+for [review](kleio-host-authority.md). Offline onboarding needs no host.
 This protects normal app paths, not against arbitrary code running as your Mac account.
 
 - Frontend edits use HMR. Rust saves restart the native shell; save work first.
@@ -57,6 +63,146 @@ This protects normal app paths, not against arbitrary code running as your Mac a
   open files and working directories. Don't kill by process name or blindly break a lock.
 - The older `dev-host.mjs --app` harness is for throwaway first-run and pairing tests. Plain
   `tauri dev` does **not** provide these isolation guarantees.
+
+## Offline first run: `kleio dev --onboarding`
+
+Check `kleio status` first. Both modes share one lease, Vite port and incremental Rust target.
+Quit your existing Dev window before switching modes. Without the link, substitute
+`node gg-app/scripts/kleio/cli.mjs` for `kleio` at the checkout root.
+
+- `kleio dev --onboarding` opens Welcome in the native Dev app. `kleio dev` without flags
+  still starts its private host and uses the ordinary paired Dev profile.
+- `kleio dev --onboarding --resume` resumes the last simulated setup milestone. Interrupted
+  installation or connection offers recovery, a paired Mac opens AI selection and completed
+  setup opens Home. No checkpoint yet means Welcome.
+- While the onboarding window has focus, hold **Control + Option** and press **W** for Welcome
+  or **R** to resume without stopping Dev. Finish any typing first: these reload the window.
+  The frontend still hot reloads; Rust saves can restart the native process.
+
+Hold **Control + Option** and press a number **before** the action to change its next result.
+The last shortcut wins, survives the simulated relaunch and is consumed once. Retry normally
+for success, or press **Control + Option + 0** to disarm it.
+
+| Action | Cancel | Fail |
+| --- | --- | --- |
+| Installation | 1 | 2 |
+| Automatic connection | 3 | 4 |
+| Sign-in | 5 | 6 |
+
+The normal Cancel buttons also work. Use the real Get started button. The install steps,
+connection, host, account and model responses are local simulations; reopening reloads the
+same native window. ChatGPT finishes automatically. For Claude submit a dummy code such as
+`demo`. **Never enter real credentials.** The catalogue and screens are real, but only these
+two sign-ins are simulated. The exercise ends at the real focused composer. Sending, opening
+external links, pairing a real computer, downloads and other services are unavailable.
+
+One fixed home (`~/Library/Application Support/Kleio Dev/onboarding`) and a separate WebKit
+store are reused. Opening Welcome leaves the previous checkpoint available until you start
+setup again. Only the latest simulated milestone persists, not codes or drafts. This does not
+reset or remove ordinary Dev or production profiles. There is no host or backend watcher in
+this mode. The adapter is loaded only by Vite serve for this isolated profile; the native
+onboarding window and its restricted commands are compiled only into the macOS Dev build.
+
+### Administer this Mac (offline only)
+
+With the **Kleio Dev** onboarding window focused, hold **Control + Option** and press a key.
+Selecting a machine reloads Welcome. The selection survives the simulated relaunch, **W** and
+**R** in this window. A new session defaults to **7**. The power information and authentication
+responses below are fixtures, not readings or changes on your Mac.
+
+| Key   | Scenario                                                                                        |
+| ----- | ----------------------------------------------------------------------------------------------- |
+| **7** | Maya’s Mac mini, Touch ID works, desktop may sleep                                              |
+| **8** | Same Mac mini without Touch ID, simulated macOS owner confirmation                              |
+| **N** | Mac mini with no available authentication method; admin actions stay locked                     |
+| **9** | Maya’s Mac Studio, Touch ID works, always on (no sleep warning in Connection)                   |
+| **B** | Maya’s MacBook Pro, Touch ID works, laptop and lid guidance                                     |
+| **S** | Switch to a standard device already paired to Studio Mac, without changing the saved checkpoint |
+
+1. Choose **Get started on this Mac** and wait for the simulated relaunch. At **Choose your AI**,
+   select **Go to Home**. No AI provider is needed to manage devices. Open the Settings gear →
+   **Connection**. Check the sleep disclosure and the advanced connection details (•••).
+2. Choose **Show other devices**. On **7** and **8**, a simulated successful check opens a
+   15-minute window automatically. No system prompt appears. Expect **This Mac (host)** and
+   **No other devices paired.** The Mac app is a paired admin. The host operator is not a device,
+   so there is no extra row to hide, announce or revoke. This does not migrate historical records.
+3. Choose **Pair a device → Show pairing code**. The QR and text contain only an unusable demo
+   envelope. **Copy pairing text** gives feedback but doesn't write to the system clipboard.
+   Don't scan it or supply actual pairing data. Use the keys below instead.
+4. Press **P**, wait for a poll (about 1.5 seconds), and compare **3F9 AC2** with the incoming
+   device code, not the **D3V-…** pair code. **Allow** finishes on the simulated requester after
+   about a second. **Deny** closes the offer without adding a device. Generate another to retry.
+5. To see **New device paired**, leave the device registered. Switch away and refocus Kleio Dev
+   at least a minute after its last check. The production notice checks on focus, not continuously;
+   existing devices on its first look count as seen. Try **Review devices** or **Got it**. Expand
+   the phone in Connection, choose **Revoke this device**, then **Keep** or **Revoke**.
+6. Compare **⌘⇧K → Devices**: this existing pane also offers **Make the new device an admin**,
+   the unlock deadline and **Lock**. Settings defaults to standard; check the explicit admin option only for a trusted owner device.
+
+| Control + Option | During local administration                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **P** / **K**    | Incoming Maya’s iPhone (**3F9 AC2**) / MacBook Air (**B74 E1D**). Press both to contest the first claim.                             |
+| **C**            | Close the unlock and cancel the next simulated authentication. Retry for normal success.                                             |
+| **J** / **O**    | Reject / time out the next authentication. Each closes the unlock first.                                                             |
+| **L**            | Lock administration now, including a confirmation still in progress.                                                                 |
+| **X**            | Expire the unlock now. Quiet refresh won't prompt. The next protected action can unlock again.                                       |
+| **E**            | Expire the displayed offer on the host. Before minting, arm a 10-second countdown instead of five minutes.                           |
+| **Q**            | Requester quits waiting. Its claim stays on the host, but even Allow can't finish it. The same happens after two minutes of waiting. |
+| **T**            | With a requester waiting, simulate another admin replacing the offer just as you decide. The stale decision is refused.              |
+| **F**            | With a code showing, fail the next withdrawal. Select **Done** to see the warning.                                                   |
+| **0**            | Clear armed outcomes, without reviving a retired code or a departed requester.                                                       |
+
+**Done** or leaving the view normally withdraws an unredeemed, unapproved offer while unlocked.
+Only one offer is live. A new one replaces the previous one. Reloading resets the synthetic
+registry, offers and unlock. The profile is session-only; no extra persistent checkpoint is used.
+This exercises UI and command responses, not hardware, transport, remote push delivery, actual
+background jobs, independent operator recovery or changes to host settings.
+
+### Connect to another Mac (Studio Mac)
+
+Use only the synthetic inputs below. No host, Terminal, clipboard lookup, real pairing
+text or account is needed. The simulator accepts this demo ticket, not a real Link ticket:
+
+```json
+{"v":5,"type":"kleio-pair","demo":"Studio Mac","code":"ABC-DEF"}
+```
+
+1. From Welcome choose **Connect to another Mac**. Paste the line and select **Use pairing text**.
+2. Check **Studio Mac** and pair code **ABC-DEF**. Nothing is saved by checking the text.
+   Select **Request connection** to start pairing. Back returns to the paste screen.
+3. Wait for **Approve on Studio Mac**. Only approve if the *device* code is **582 319**.
+   This wait does not approve automatically. Use the real Cancel button or Escape to cancel.
+4. With Kleio Dev focused, hold **Control + Option** and press one of the following:
+
+| Key while waiting | Simulated Studio Mac decision |
+| --- | --- |
+| A | Approve this device |
+| D | Deny the request |
+| E | Expire the ticket |
+| I | Reject an invalid ticket |
+| U | Report a previously used ticket |
+
+Cancellation returns to an empty paste field. After rejection use **Try again** to return
+there. Each fresh paste of the demo line simulates a newly issued ticket. An edited code
+is also rejected during verification. None of these failures saves a pairing.
+
+**Manual alternative:** Select **Use an address and code instead**, enter `https://studio.invalid`
+and `ABC-DEF`, then press **Pair**. Ignore the normal Terminal instruction in this offline
+exercise. An incorrect address or code leaves you in the form to correct it. Back returns
+to pairing text. This path uses the address form's own confirmation, not Link approval.
+
+**Other controls** (hold **Control + Option**):
+
+- **L** at Welcome makes Link unavailable. Open Connect to another Mac to go directly to
+  manual entry. Back now dismisses to Welcome. **0** at Welcome restores Link.
+- **M** before pairing gives Studio Mac a working ChatGPT selection. This does not approve
+  a request. **0** clears this setting and other armed outcomes. **W** and **R** also reset them.
+
+On either successful route select **Restart now**. The window reloads with Studio Mac active.
+Normally the existing **Choose your AI** screen names Studio Mac. With **M**, the saved model
+opens the chat directly. **R** resumes the remote checkpoint, including its host identity;
+a completed first chat returns to Home. **W** starts again at Welcome. Only the simulated
+route and milestone go into the checkpoint, never the pasted text, device name or codes.
 
 ## Disk and verification
 

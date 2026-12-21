@@ -20,8 +20,8 @@
 // pasted pairing text, as the simulator has no camera. Windows and Linux
 // builds, which have no link, show none of it.
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { DesktopIcon, DeviceMobileIcon, LinkIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { DesktopIcon, DeviceMobileIcon, LinkIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { Badge } from "../Badge";
 import { Modal } from "../Modal";
 import { isPhone } from "../platform";
@@ -37,12 +37,25 @@ import {
 import { ForgetHost } from "./ForgetHost";
 import { noteFirstPairing } from "../app-entry-view";
 import { shortHost } from "./host-name";
-import { type OfferEnd, PairingOffer, useWithdrawOnClose, withdrawOffer } from "./PairingOffer";
+import {
+  type OfferEnd,
+  PairingAccess,
+  PairingOffer,
+  useWithdrawOnClose,
+  withdrawOffer,
+} from "./PairingOffer";
 import { readTicket } from "./pairTicket";
-import { relTime } from "./relTime";
+import {
+  deviceDetails,
+  deviceSeen,
+  revokeDevice,
+  revokeWarning,
+  useRevokedDevices,
+} from "./deviceAccess";
 import { RestartNotice, UrlPairFields } from "./UrlPairing";
 import {
   explainError,
+  pairingIntro,
   isNewDevice,
   pairingChanged,
   kleio,
@@ -132,13 +145,18 @@ export function RemoteHostModal({
       >
         {status === null ? (
           <p className="modal-hint">Checking…</p>
-        ) : tab === "devices" && canAdmin ? (
-          <DevicesPanel selfId={active?.deviceId ?? ""} baseUrl={active?.base ?? null} />
+        ) : tab === "devices" && canAdmin && active ? (
+          <DevicesPanel
+            key={JSON.stringify([active.host, active.deviceId])}
+            host={active.host}
+            selfId={active.deviceId}
+            baseUrl={active.base}
+          />
         ) : repair && !review ? (
           <>
             <p className="modal-hint">
               Pair this {thisDevice()} again. A new pairing replaces the one{" "}
-              {shortHost(paired.host)} no longer accepts.
+              {shortHost(paired.host)} no longer accepts. Ask an administrator for a new code.
             </p>
             <PairPanel pending={false} onPaired={refresh} onReview={() => setReview(true)} />
           </>
@@ -264,8 +282,8 @@ function PairPanel({
       {link && isPhone() ? (
         <>
           <p className="modal-hint">
-            On your admin Mac, open Kleio → Settings → Connection → Pair a device → Show pairing QR.
-            Scan it here, then approve on the Mac only if the device codes match.
+            On your admin Mac, open Kleio → Settings → Connection → Pair a device → Show pairing
+            code. Scan it here, then approve on the Mac only if the device codes match.
           </p>
           <TicketScan busy={busy} onTicket={(text) => void openTicket(text)} />
           <p className="modal-hint">Or enter the host address and pair code below.</p>
@@ -337,16 +355,17 @@ function PairPanel({
         ) : (
           <>
             <p>
-              Your work will run on the other Mac. Keep it awake. Approve only if the device codes
-              match.
+              The other Mac runs Kleio and saves your chats. Keep it awake and online. Only connect
+              to a Mac you trust.
             </p>
             <ol className="fr-guide">
               <li>
                 On that Mac, open <strong>Settings → Connection → Pair a device</strong>.
               </li>
               <li>
-                Choose <strong>Show pairing QR</strong>, then <strong>Copy pairing text</strong>.
+                Choose <strong>Show pairing code</strong>, then <strong>Copy pairing text</strong>.
               </li>
+              <li>Paste it here. On the other Mac, approve only if the device codes match.</li>
             </ol>
             <TicketPaste
               primary
@@ -381,7 +400,7 @@ function PairPanel({
         <>
           <p className="modal-hint">
             On the Mac running Kleio, open Settings → Connection → Pair a device. Choose Show
-            pairing QR, then Copy pairing text.
+            pairing code, then Copy pairing text.
           </p>
           <TicketPaste primary busy={busy} onTicket={(text) => void openTicket(text)} />
           <button
@@ -456,6 +475,11 @@ function PairedPanel({
                 : "Connected — sessions run on the host"}
         </dd>
       </dl>
+      {recovery === "offline" && (
+        <p className="modal-hint">
+          Wake the host and check its connection, then reconnect. You don’t need a new pairing.
+        </p>
+      )}
       {(!pending || !active) && <ForgetHost onForgot={onForgot} paired={paired} />}
     </>
   );
@@ -469,13 +493,16 @@ function thisDevice(): string {
 // ------------------------------------------------------------------ devices
 
 function DevicesPanel({
+  host,
   selfId,
   baseUrl,
 }: {
+  host: string;
   selfId: string;
   /** The address this device reaches the host at, for PairingOffer. */
   baseUrl: string | null;
 }): React.ReactElement {
+  const revoked = useRevokedDevices(host);
   const [devices, setDevices] = useState<Device[] | null>(null);
   /** When the list was loaded: what New is measured from. */
   const [readAt, setReadAt] = useState(0);
@@ -484,18 +511,34 @@ function DevicesPanel({
   // Closing the pane or leaving the tab with a code on show takes it away,
   // as Done does.
   useWithdrawOnClose(offer);
+  const [pairOpen, setPairOpen] = useState(false);
   const [offerAdmin, setOfferAdmin] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
   const loaded = useRef(false);
+  const mounted = useRef(true);
+  const request = useRef(0);
+  const list = useRef<HTMLUListElement>(null);
+  const hintId = useId();
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const panelRef = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
+  const returnRow = useRef<HTMLLIElement | null>(null);
 
   // The confirm replaces the focused Remove button: focus the safe choice.
   useEffect(() => {
     if (confirmRevoke) keepRef.current?.focus();
+    else if (returnRow.current) {
+      returnRow.current.querySelector<HTMLButtonElement>("button")?.focus();
+      returnRow.current = null;
+    }
   }, [confirmRevoke]);
 
   // Removing, confirming or locking can take away the focused button. When
@@ -520,10 +563,19 @@ function DevicesPanel({
   }, []);
 
   const load = useCallback(
-    () =>
+    (quiet = false) =>
       run("load", async () => {
-        setDevices(await kleio.devices());
-        setReadAt(Date.now());
+        const id = ++request.current;
+        try {
+          const next = await kleio.devices(quiet);
+          if (id !== request.current) return;
+          setDevices(next);
+          setReadAt(Date.now());
+        } catch (e) {
+          if (id !== request.current) return;
+          if (quiet) setDevices(null);
+          throw e;
+        }
       }),
     [run],
   );
@@ -537,38 +589,52 @@ function DevicesPanel({
 
   const revoke = (device: Device) =>
     run(`revoke:${device.deviceId}`, async () => {
-      setDevices(await kleio.revoke(device.deviceId));
+      request.current++;
+      setDevices(await revokeDevice(host, device.deviceId));
+      setReadAt(Date.now());
       setConfirmRevoke(null);
       setRemoved(`${device.label} revoked.`);
     });
 
   const mint = () =>
     run("offer", async () => {
-      setOffer(await kleio.offer(offerAdmin));
+      const next = await kleio.offer(offerAdmin);
+      if (!mounted.current) return withdrawOffer(next);
+      setOfferAdmin(false);
+      setOffer(next);
     });
   // A device that paired joins the list now, not when the pane next opens.
   // Its pairing was seen by a check that needs the admin unlock, so the
-  // list comes without asking for Touch ID.
+  // list comes without asking for confirmation.
   const offerDone = useCallback(
     (how: OfferEnd) => {
       setOffer(null);
-      if (how === "paired") void load();
+      if (how === "paired") {
+        setPairOpen(false);
+        list.current?.focus();
+        if (list.current) list.current.scrollTop = 0;
+        void load(true);
+      }
     },
     [load],
   );
 
   const lock = () =>
     run("lock", async () => {
-      // First, while the unlock lasts: after it, that would ask for Touch ID.
+      // First, while the unlock lasts: after it, that would ask for confirmation.
       if (offer) await withdrawOffer(offer);
+      request.current++;
       await kleio.adminLock();
+      setPairOpen(false);
+      setOfferAdmin(false);
+      setConfirmRevoke(null);
       setDevices(null);
       setOffer(null);
     });
 
   // Revoked devices can't connect again, so the list shows only live ones
   // (as Settings → Connection does).
-  const live = (devices ?? []).filter((d) => !d.revoked);
+  const live = (devices ?? []).filter((d) => !d.revoked && !revoked.has(d.deviceId));
 
   return (
     <div ref={panelRef}>
@@ -590,9 +656,11 @@ function DevicesPanel({
           </>
         ) : (
           <span className="modal-hint kleio-inline-hint">
-            {admin && !admin.available
-              ? "Touch ID isn't available on this Mac; admin actions are locked."
-              : "Admin actions ask for Touch ID, then stay unlocked for 15 minutes."}
+            {admin && !admin.available && !error
+              ? "Authentication is unavailable. Unlock this device and try again, or use another admin device."
+              : isPhone()
+                ? "Confirm with Face ID or Touch ID to unlock admin actions for 15 minutes."
+                : "Confirm on your Mac to unlock admin actions for 15 minutes."}
           </span>
         )}
       </div>
@@ -620,7 +688,12 @@ function DevicesPanel({
       ) : live.length === 0 ? (
         <p className="modal-hint">No devices paired.</p>
       ) : (
-        <ul className="conn-devices kleio-device-list">
+        <ul
+          ref={list}
+          tabIndex={-1}
+          aria-label="Paired devices"
+          className="conn-devices kleio-device-list"
+        >
           {live.map((d) => (
             <li key={d.deviceId} className="conn-device">
               <span className="conn-device-icon" aria-hidden="true">
@@ -630,10 +703,12 @@ function DevicesPanel({
                   <DesktopIcon size={18} weight="duotone" />
                 )}
               </span>
-              <span className="conn-device-main">
+              <div className="conn-device-main">
                 <span className="conn-device-name">
                   {d.label}
-                  {d.deviceId === selfId && <Badge className="conn-inline-badge">This Mac</Badge>}
+                  {d.deviceId === selfId && (
+                    <Badge className="conn-inline-badge">This {thisDevice()}</Badge>
+                  )}
                   {isNewDevice(d, selfId, readAt) && (
                     <Badge color={theme.info} className="conn-inline-badge">
                       New
@@ -645,30 +720,44 @@ function DevicesPanel({
                     </Badge>
                   )}
                 </span>
-                <span className="conn-device-sub">
-                  {d.lastSeen ? `Active ${relTime(d.lastSeen)}` : `Paired ${relTime(d.created)}`}
-                </span>
-              </span>
+                <span className="conn-device-sub">{d.online ? "Online" : deviceSeen(d)}</span>
+              </div>
+              <details className="conn-pair-note conn-device-info">
+                <summary aria-label={`Device details: ${d.label}`}>Device details</summary>
+                <PairingAccess admin={d.admin} />
+                <span className="conn-device-meta">{deviceDetails(d)}</span>
+              </details>
               {d.deviceId !== selfId &&
                 (confirmRevoke === d.deviceId ? (
-                  <span className="conn-inline-confirm">
-                    <button
-                      ref={keepRef}
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setConfirmRevoke(null)}
-                    >
-                      Keep
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={busy !== null}
-                      onClick={() => void revoke(d)}
-                    >
-                      {busy === `revoke:${d.deviceId}` ? "Revoking…" : "Revoke"}
-                    </button>
-                  </span>
+                  <>
+                    <p className="modal-hint" id={hintId}>
+                      {revokeWarning(d)}
+                    </p>
+                    <span className="conn-inline-confirm">
+                      <button
+                        aria-describedby={hintId}
+                        disabled={busy !== null}
+                        ref={keepRef}
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={(event) => {
+                          returnRow.current = event.currentTarget.closest("li");
+                          setConfirmRevoke(null);
+                        }}
+                      >
+                        Keep
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={busy !== null}
+                        aria-describedby={hintId}
+                        onClick={() => void revoke(d)}
+                      >
+                        {busy === `revoke:${d.deviceId}` ? "Revoking…" : "Revoke"}
+                      </button>
+                    </span>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -686,25 +775,48 @@ function DevicesPanel({
       )}
 
       <div className="kleio-offer">
-        <div className="kleio-offer-row">
-          <label className="modal-radio">
-            <input
-              type="checkbox"
-              checked={offerAdmin}
-              onChange={(e) => setOfferAdmin(e.target.checked)}
-              disabled={busy !== null}
-            />
-            Make the new device an admin
-          </label>
+        {!offer && (
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm conn-pair-toggle"
+            aria-expanded={pairOpen}
             disabled={busy !== null}
-            onClick={() => void mint()}
+            onClick={() => {
+              setOfferAdmin(false);
+              setPairOpen(!pairOpen);
+            }}
           >
-            {busy === "offer" ? "Minting…" : "New pair code"}
+            {pairOpen ? <XIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
+            Pair another device
           </button>
-        </div>
+        )}
+        {!offer && pairOpen && (
+          <div role="group" aria-label="Next device" className="conn-next-device">
+            <p className="conn-pair-note">{pairingIntro}</p>
+            <div aria-live="polite" aria-atomic="true">
+              <PairingAccess admin={offerAdmin} />
+            </div>
+            <div className="kleio-offer-row">
+              <label className="modal-radio">
+                <input
+                  type="checkbox"
+                  checked={offerAdmin}
+                  onChange={(e) => setOfferAdmin(e.target.checked)}
+                  disabled={busy !== null}
+                />
+                Grant admin access to the next device I pair
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy !== null}
+                onClick={() => void mint()}
+              >
+                {busy === "offer" ? "Creating code…" : "Show pairing code"}
+              </button>
+            </div>
+          </div>
+        )}
         {/* There before it speaks, so a screen reader hears a new code. The
             countdown below stays out of it, or it would speak every second. */}
         <p className="sr-only" role="status">

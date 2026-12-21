@@ -56,7 +56,13 @@ otherwise it is the OS's own place:
 | Windows            | `%LOCALAPPDATA%\Kleio\host`; `<home>\AppData\Local\Kleio\host` when `LOCALAPPDATA` isn't absolute |
 | Linux and the rest | `$XDG_STATE_HOME/kleio/host`; `~/.local/state/kleio/host` when that is unset or not absolute      |
 
-The secrets in it are `secure/` (the master key, control root key, `admin.token`, device registry,
+A new installation starts with **zero devices**. `init --provision <operation UUID>` reserves a
+new private root; keep the operation ID for a retry. Plain `init` only validates. Keep the
+sibling `<root>.installation` with the host. A missing key or moved root is not a fresh install.
+`assess` reads legacy state without changing it. No live conversion, operator replacement or
+restore is enabled. See [host authority](../../docs/kleio-host-authority.md).
+
+The secrets in it are `secure/` (the master key, control root key, operator key, device registry,
 and the link's `link.key`, `link-pair.key`, `link-upstream.token` and `link-allow.json`), the API
 key files beside it (`composio.key`, `typesafe.key`, `openai.key`) and `sidecar.json`. On macOS and
 Linux they are 0700 and 0600. On Windows they are locked to the host's user instead (see
@@ -87,9 +93,9 @@ security model, the relays, and what a relay sees.
   on the link.
 - **It keeps running while kleio-host restarts.** It reads the secret and the allow-list again
   when they change. While kleio-host is down, phones get a 502, `{"error":"kleio_down"}`.
-- **`init` makes the link's two keys and its secret.** `link.key` is the key paired devices
-  connect to, and `link-pair.key` the key new devices pair with. `serve` makes any that are missing
-  on a host set up before them. kleio-link-host only reads them.
+- **First provisioning makes the link's two keys and its secret.** `link.key` is the key paired devices
+  connect to, and `link-pair.key` the key new devices pair with. `serve` refuses missing or mismatched
+  roots. kleio-link-host only reads them.
 - **No device learns the host's addresses before an admin allows it**
   ([ADR 0004](../../docs/adr/0004-no-host-address-before-allow.md)). A device pairs with the
   pairing key, which kleio-link-host keeps on its relay alone with no address, and the QR code
@@ -100,8 +106,9 @@ security model, the relays, and what a relay sees.
 
 ## Install on the mini
 
-Install the first time by hand (below). After that, deploy from the laptop with `deploy-mini.sh`,
-which keeps a way back:
+For an independently verified fresh installation only, see the manual steps below.
+These maintenance commands require separate approval, compatible v2 state and all jobs
+unloaded. Never use them on a running or legacy host. They do not perform a migration:
 
 ```sh
 # laptop, anywhere in the repo
@@ -139,11 +146,11 @@ A deploy, in order:
    - `gg/`: `~/.gg` (sign-ins, sessions, memory, the dictation model).
 
    The folder is 0700 and never leaves the mini. Files are APFS clones where the disk allows
-   (seconds, little space), with modes kept and file counts checked. The host keeps running: the
-   registry and keys are always written whole, but a ring file may catch an append in progress.
+   (seconds, little space), with modes kept and file counts checked. These are diagnostic copies, not
+   recovery points; the absence of managed jobs does not exclude all writers.
 
-5. **Deploys** with the `rsync` commands below, then runs `install-mini.sh`. That restarts the
-   sidecar and serve jobs, and the link job only if kleio-link-host or its plist changed.
+5. **Deploys** with the `rsync` commands below, then runs `install-mini.sh`. The installer starts the
+   unloaded sidecar, serve and link jobs. It refuses a running job or ambiguous status.
 6. **Waits up to 60 s** (`HEALTH_WAIT`), trying once a second, for two things:
    - `/kleio/health` on the mini says `ok`, with the sidecar up;
    - kleio-link-host is on a relay. It only counts once the link job's own process has written
@@ -157,45 +164,28 @@ the unfinished deploy.
 
 **Rollback** (`rollback-mini.sh`) needs `.prev/dist/cli.js` and `.prev/sidecar/app-sidecar.mjs`.
 It moves the current code and plists aside to `~/kleio-host/.rolled-back-<UTC time>/`, and puts
-`.prev`'s in their place. Then it restarts the jobs in order (the sidecar, serve, then the link if
+`.prev`'s in their place. Then it starts the unloaded jobs in order (the sidecar, serve, then the link if
 `.prev` has one), waits for health (the link's too, once it's back) and clears the mark.
 
-- A `.prev` from before the link has no `bin/`. Then the link job is stopped, and its plist and
+- A `.prev` from before the link has no `bin/`. Then the link job remains stopped, and its plist and
   `bin/` go aside with the rest.
 - It restores code only. `.prev` stays, so it can run again.
 
-**Nothing is deleted** by either script. A deploy ends by listing what is kept, with sizes (clones
-share blocks, so the disk holds less than they add up to). Remove old snapshots, `.prev-*` and
-`.rolled-back-*` folders by hand.
+Keep the prior versions, unfinished copies and snapshots until continuity and rollback are
+independently verified. Do not clear a lock or remove a copy to bypass a failed preflight.
 
-### Restore a state snapshot
+### State snapshots are not recovery points
 
-By hand, on the mini, and only when the state itself is damaged. Everything since the snapshot
-goes: devices paired since must pair again, and **a device revoked since works again** until you
-revoke it again. Restoring `gg/` too also drops the chats and sign-ins since. A snapshot from
-before Kleio's link has no link key, so `serve` makes a new one, and every phone paired over the
-link must pair again. One from before the pairing key has no `link-pair.key`, so `serve` makes one
-too, but no paired phone uses it.
-
-```sh
-# mini
-launchctl bootout gui/$(id -u)/com.kleio.host.link
-launchctl bootout gui/$(id -u)/com.kleio.host.serve
-launchctl bootout gui/$(id -u)/com.kleio.host.sidecar
-launchctl list | grep com.kleio.host               # wait until this prints nothing
-B=~/kleio-backups/<UTC time>
-S="$HOME/Library/Application Support/Kleio/host"
-mv "$S" "$S.replaced-$(date -u +%Y%m%dT%H%M%SZ)"   # keep what you replace
-cp -cRp "$B/state" "$S"
-# ~/.gg too, only if it needs it: mv ~/.gg ~/.gg.replaced-<time> && cp -cRp "$B/gg" ~/.gg
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kleio.host.sidecar.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kleio.host.serve.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kleio.host.link.plist
-curl -s http://127.0.0.1:8443/kleio/health
-kleio-host status                                  # and the link
-```
+The diagnostic copy includes the sibling installation reservation. It is not quiesced, authenticated
+or checked against an independent checkpoint. Do not copy it over live state: that could bring
+back revoked devices and discard chats. Rollback only switches compatible code. Preserve the
+current installation and all later writes if continuity cannot be proven. Only synthetic copies
+have a restore drill; there is no supported live restore or v1 upgrade here.
 
 ### By hand
+
+For an independently confirmed **new** mini only, not an upgrade. Do not replace existing code
+with these commands. Use one new v4 UUID for the first installation operation, retaining it on retry.
 
 ```sh
 # laptop
@@ -212,7 +202,8 @@ ssh mini mkdir -p kleio-host/bin
 rsync -az packages/kleio-link/target/aarch64-apple-darwin/release/kleio-link-host \
   mini:kleio-host/bin/kleio-link-host
 # mini
-sh kleio-host/install-mini.sh          # idempotent; `uninstall` to remove jobs
+sh kleio-host/install-mini.sh --provision "$OPERATION_UUID"  # first provision only
+sh kleio-host/install-mini.sh          # validates existing v2 state
 sh kleio-host/install-mini.sh cli      # only the `kleio-host` command, no restarts
 ```
 
@@ -220,17 +211,15 @@ The installer also writes a `kleio-host` command to `~/.local/bin` (no sudo) and
 that folder to PATH in `~/.zprofile` once, so login and SSH shells can run it. It uses
 the same node and `dist/cli.js` as the launchd jobs.
 
-The installer retires the earlier `com.kleio.*` / `com.atlas.*` / `com.hermes.*` /
-`com.noledge.*` user agents (plists moved to `LaunchAgents/retired-by-kleio-host/`; the three
-`com.kleio.host.*` jobs stay). It creates keys (the link's too) and the first admin device, and
-checks kleio-link-host runs here (`kleio-link-host id`). Without `bin/kleio-link-host`, it stops
-before touching the state or the jobs. Root-owned leftovers under `/Library/LaunchDaemons` are
-unloaded if `sudo -n` allows it; otherwise they are listed with the one `sudo mv` to run (they are
-disabled in launchd and cannot start, so this is cleanup, not a blocker).
+The service-user installer refuses a legacy host footprint before changing jobs. It does not
+retire older services, quit a desktop app or use sudo. Keep the existing runtime and state
+until a verified transition is available. It checks that `kleio-link-host` is present before
+initializing the host, then checks `kleio-link-host id` before starting the jobs.
 
-- **The link job restarts only when it must:** when kleio-link-host or its plist changed, or it
-  isn't running. Their hash is in `~/kleio-host/.link-job`. So phones stay connected through a
-  deploy of kleio-host alone. Its log is `logs/link.err.log` in the state folder.
+- **No in-place restart.** The installer refuses loaded jobs and unknown job state. It never
+  forces a replacement at bootstrap. Do not use the deployment examples for an active host;
+  preserving the installation takes priority over updating it. An idle power status alone
+  does not prove there are no active runs. The app keeps prior versions after a successful start.
 - **Tailscale is optional.** When it's installed (`/usr/local/bin/tailscale`, or `TAILSCALE_BIN`),
   the installer sets `KLEIO_PUBLIC_URL` and `KLEIO_PREVIEW_URL` from the Mac's tailnet name. It
   also points `tailscale serve --https=8443` and `--https=8444` at the host (`uninstall` turns both
@@ -255,7 +244,11 @@ what it always did.
   command and leaves `~/.zprofile` alone.
 - A host installed the mini's way (jobs that run from outside `host-code/`) is left alone: the
   installer stops before changing anything.
-- `uninstall` in app mode also removes `host-code/`. The state stays.
+- Only a matching version or a forward release can replace recorded app code. A different
+  hash at the same version is not enough. Unknown version folders and interrupted copies
+  require review; the installer does not delete them to retry.
+- `uninstall` in app mode refuses recorded installations, reservations and writer locks.
+  For an abandoned uncommitted setup it removes `host-code/`. The state stays.
 - The app records the version that last answered `/kleio/health` in `host-code/current`.
 
 ## Develop against a local host
@@ -311,14 +304,9 @@ file alone. Don't pair from it: a debug build's pairing form takes `http://127.0
 this app runs with your real home, so pairing would write `~/.kleio/remote.json` and the Keychain,
 replacing your pairing with the mini. To try pairing, use `--app` (below).
 
-- **Not an admin.** Env mode is always `admin: false`, so the app hides its admin screens.
-  dev-host pairs the app as an ordinary device, so Setup (which asks the host) agrees: its key
-  forms show status only. Leave `KLEIO_CONTROL_CREDENTIAL` unset: the app would send it, and the
-  host would then treat the app as an admin while the app still hides its admin screens. Try the
-  admin routes with the admin code and `curl` instead.
-- **No AI sign-in.** The sandbox starts with no provider signed in, so Setup shows that step as
-  missing, and chats need one first. A sign-in from the app is the host's, so it lives in the
-  sandbox and goes with it.
+- **Standard only.** This env-mode harness checks connection status. Standard devices cannot
+  use Setup, chat, files or commands. A control credential cannot elevate a standard token.
+  For normal work use the [private Dev profile](../../docs/kleio-development.md).
 
 > **Warning:** in an app started this way, don't use **Forget host** or **Pair**. Forget host
 > (`kleio_forget`) asks the mini to remove this Mac, then deletes the real `~/.kleio/remote.json`
@@ -368,10 +356,14 @@ exit.
 
 ## Pair a device
 
+The local CLI signs one-use challenges with the host account's operator key. It can manage
+pairings and revocations, including granting admin, but cannot read chats as a device. The
+Mac app pairs separately. Revocation ends future access, not copies already downloaded.
+
 ```sh
 kleio-host pair            # the code (ABC-DEF; 5 min, single use), its QR code and pairing text,
                            # then asks you to allow the device that uses it over the link
-kleio-host pair --admin    # also grants a control macaroon
+kleio-host pair --admin    # owner access, including shell and GitHub
 kleio-host devices         # each device, with its link key's prefix and last path
 kleio-host revoke <deviceId | link key prefix>
 kleio-host status          # health, and the link: running, its relay, its key's prefix
@@ -466,6 +458,14 @@ up too, the app on each admin device says so over whatever is on screen, until s
 **Got it**: "iPhone was paired with mac-mini-1 3 min ago. Not one of yours? Review devices." The
 host's log has a line for each pairing, and for each Allow and Deny, such as
 `[pair] iPhone paired over the link (device code 3F9 AC2, admin=false, allowed by Will's Mac)`.
+
+**2.4 is for your own devices, not shared hosting.** Standard pairing gives connection
+status (link, relay status, host and notification preferences) and self-removal only.
+Pair as admin only for your own trusted device: chat, Code, shell, tools and scheduled
+work run as the host user with access to files and signed-in accounts including GitHub.
+Update the host before pairing. Existing roles stay unchanged. Review and revoke old
+pairings; re-pair your own device explicitly as admin for remote coding. Revocation
+does not undo commands or cancel jobs already submitted.
 
 Every later request carries `x-kleio-device-token` (admin devices add `x-kleio-control`).
 `GET /events?session=…` frames carry `id:`; reconnect with `Last-Event-ID` and the host replays
@@ -596,8 +596,12 @@ The token and control credential go to the Keychain (`com.kleio.gg-app`): the lo
 on the Mac, and on the iPhone the app's own, where they can be read once the phone has been
 unlocked after starting and stay on that phone. The non-secret record goes to
 `~/.kleio/remote.json`. Admin actions in the pane's
-**Devices** tab (list, revoke, mint a code) ask for Touch ID once per 15 minutes and
-refuse without it. **Forget host** asks the host to remove this device
+**Devices** tab (list, revoke, mint a code) require local confirmation. The Mac uses Touch ID
+when available. Only if the sensor is absent, unpaired, disconnected or not enrolled does it
+ask macOS to verify the device owner instead (for example, by Mac password or Apple Watch).
+Kleio never receives a password. iPhone still requires biometrics. Failed checks, cancellation,
+lockout and timeout never switch policies. A successful check unlocks administration for 15
+minutes, measured on a monotonic clock. **Lock** also invalidates outstanding confirmations. **Forget host** asks the host to remove this device
 (`DELETE /kleio/devices/self`), then forgets the pairing here even if the host can't be reached,
 and a restart returns to local mode. Env override for development: `KLEIO_HOST_URL` +
 `KLEIO_DEVICE_TOKEN` (+ `KLEIO_CONTROL_CREDENTIAL`).
@@ -615,7 +619,7 @@ attaches later.
 
 One pinned assistant conversation that every paired device opens: a sidecar chat session
 (`mode: "chat"`, agent `general`, so memory, Jiwa and handoff to Therapist/Research all
-apply). Any paired device may call it; it is not admin-only.
+apply). Only owner devices may call it.
 
 ```
 GET /kleio/home  → 200 { sessionId, sessionPath: string | null, created, agent: "general" }
@@ -643,7 +647,7 @@ or `?session=`), e.g. `/prompt`, `/events`, `/memories`. On a 404 from any of th
 
 - Starts a brand-new home session (no transcript resumed) and pins it.
 - Stops recording the old one.
-- Every device follows on its next `GET /kleio/home`.
+- Every owner device follows on its next `GET /kleio/home`.
 - Old transcripts stay on disk under `~/.gg/chat-sessions/general/`, and durable memory and Jiwa
   carry over.
 - Two taps at once make one conversation.
@@ -664,7 +668,7 @@ them with the upstream desktop app on the same Mac (it keeps `~/gg-projects` and
 
 ### Started chats (`POST /kleio/chats`)
 
-The voice's `start_chat`. Any paired device. Body `{ prompt, agent?: "general" | "research" }`
+The voice's `start_chat`. Only an owner device. Body `{ prompt, agent?: "general" | "research" }`
 (prompt trimmed, 1–4000 characters; agent defaults to `general`).
 
 - Creates a chat session in the first projects folder (so it shows in Chats), prompts it, and
@@ -680,7 +684,7 @@ The voice's `start_chat`. Any paired device. Body `{ prompt, agent?: "general" |
 ### Projects (`/kleio/projects`)
 
 The voice's `list_projects`, `read_project` and `create_project`, and coding work it sends with
-`send_plan`. Any paired device, as a Code session through the proxy is. A project is a plain folder
+`send_plan`. Only an owner device, as a Code session through the proxy is. A project is a plain folder
 directly inside one of Kleio's projects folders: not hidden, not a symlink, not a tooling or build
 folder, not `Kleio Chat` (where chats keep their files), not Kleio's own folder (`KLEIO_HOME_CWD`), and never the home folder, a filesystem root or a
 Mac consent-gated folder (Desktop, Documents, Downloads) used as a projects folder. A device only
@@ -711,14 +715,14 @@ other hidden files are never listed or read.
 
 ### A specialist's latest messages (`GET /kleio/blobs/:id/messages`)
 
-The voice's `read_specialist`. Any paired device; read-only. Answers
+The voice's `read_specialist`. Only an owner device; read-only. Answers
 `200 { messages: [{ from, text }], lastActivity? }` from the Blob's newest saved conversation (the
 sidecar's listing, found by its folder), as `GET /kleio/sessions/:id`, without opening a session;
 `{ messages: [] }` before its first. `404` for an unknown Blob, `503 sessions_unavailable`.
 
 ### Saved chats and coding sessions (`GET /kleio/sessions`)
 
-The voice's `list_chats`, `read_chat`, `list_code_sessions` and `read_code_session`. Any paired
+The voice's `list_chats`, `read_chat`, `list_code_sessions` and `read_code_session`. Only an owner
 device; read-only. `?kind=chat|code` is required.
 
 - `GET /kleio/sessions?kind=…` answers `200 { sessions: [{ id, title, agent?, project?, lastActivity }] }`,
@@ -734,7 +738,7 @@ device; read-only. `?kind=chat|code` is required.
 
 ### Files agents made (`/kleio/voice/files`)
 
-The voice's `list_files` and `read_file`. Any paired device; read-only. `source` is `kleio` (the
+The voice's `list_files` and `read_file`. Only an owner device; read-only. `source` is `kleio` (the
 home thread's folder, minus `blobs/` and `groups/`), `specialist` (`id` = Blob id), `group` (`id` =
 group id: every current member's folder), `chat` / `code` (`id` = saved session id), or `project`
 (`id` = project name: its documents only, see Projects).
@@ -760,7 +764,7 @@ readable, member?, by? }] }`, newest first (at most 40). Folders are walked by `
 ### Shows (`/kleio/voice/show`)
 
 The voice's `show`: a file her agents made, or a web page or PDF, on the user's screen beside her
-while the call goes on (`show.ts`). Any paired device; a show is only ever its own device's, and
+while the call goes on (`show.ts`). Only an owner device; a show is only ever its own device's, and
 lasts 15 minutes.
 
 - `POST /kleio/voice/show { source, id?, member?, path }` (a file, named as `read_file` names one)
@@ -825,7 +829,7 @@ Named helpers with a job, each with its own pinned conversation and schedules, s
   role prompt. It shares durable memory and Jiwa with Kleio and has no handoff.
 - **Cwd and model:** cwd is `<KLEIO_HOME_CWD>/blobs/<id>`, and the model is pinned per Blob
   (default `KLEIO_BLOB_DEFAULT_MODEL`, else Tinfoil Kimi K3).
-- **Access:** any paired device; not admin-only.
+- **Access:** owner devices only.
 - **Caps:** 12 Blobs, 10 schedules per Blob.
 
 | Route                                                               |                                                                                                                                           |
@@ -890,7 +894,7 @@ search apps, run their actions, and offer a connect link when an app isn't linke
   mode 0600. When that entry changes, idle conversations are retired, so their next turn loads
   the tools.
 
-**Routes** (any paired device):
+**Routes** (owner devices only):
 
 - `GET /kleio/connections` returns `{configured, connections:[{id, toolkit, name, logo, status,
 createdAt}]}`.
@@ -930,7 +934,7 @@ key file; no restart is needed for any of them.
 
 Routes (a paired device's token on all):
 
-- `GET /kleio/setup` (any device) → `{admin, keys:{openai, composio, typesafe}}`, each
+- `GET /kleio/setup` (owner device) → `{admin, keys:{openai, composio, typesafe}}`, each
   `"missing" | "saved" | "env"`. Never a key or part of one.
 - `POST /kleio/setup/keys/composio|typesafe` `{key}` (admin): the key is trimmed and checked with
   the provider (15 s) before it is written (0600, atomic). Answers the setup body, or 403
@@ -955,9 +959,9 @@ speech model doesn't:
   Once it is there, starting dictation needs no network.
 - **From:** `huggingface.co`, which redirects the model files to its `*.hf.co` CDN (for example
   `us.aws.cdn.hf.co`): outbound HTTPS to both.
-- **When:** from Settings → Setup on any device, or the first recording if nobody did that.
+- **When:** from Settings → Setup on an owner device, or the first recording if nobody did that.
 
-Routes (a paired device's token; any device, since dictating already starts the download):
+Routes (a paired device's token; owner devices only, since dictating already starts the download):
 
 - `GET /kleio/setup/dictation` → `200 {dictation}`, where `dictation` is `{state, bytes}` plus:
   `absent`, `downloading {loaded}`, `loading`, `ready`, `failed {reason}` (`offline`, `server`,
@@ -993,7 +997,7 @@ the sidecar on a host that dictates.
 ### Host info (`/kleio/host`)
 
 What the apps need to know about the host itself. `GET /kleio/host` takes a paired device's
-token (any device; `401` without one) and answers:
+token (owner only; `401` without one, `403` for standard devices) and answers:
 
 ```json
 { "os": "darwin", "version": "2.1.3", "alwaysOn": { "state": "yes", "reasons": [] } }
@@ -1047,13 +1051,12 @@ programs' documented output and haven't yet run on a real Windows PC or Linux de
 
 What Kleio remembers about the user (memories) and how they like her to work (Jiwa): two stores in
 the sidecar's `~/.gg` (`chat-memories.json` and `chat-jiwa.json`, each with a `.bak`), shared by
-every device. Kleio writes them with her `remember` and `set_jiwa` tools. The Brain window (Kleio
+every owner device. Kleio writes them with her `remember` and `set_jiwa` tools. The Brain window (Kleio
 Chat's header, and Settings → Setup → Brain) lists, adds, edits and deletes entries. Setup's
 "Introduce yourself" only starts a chat in which Kleio asks a few questions and saves the answers
 with those tools, so it has no route of its own.
 
-The routes are the sidecar's, reached through the host with a paired device's token (any device,
-as chatting already is) and an `x-gg-session` header naming one of the sidecar's chat sessions
+The routes are the sidecar's, reached through the host with a paired owner device's token and an `x-gg-session` header naming one of the sidecar's chat sessions
 (404 without one):
 
 - `GET /memories` and `GET /jiwa` → `{memories | jiwa, softLimit, hardLimit}`.
@@ -1085,7 +1088,7 @@ the window tells the user to update Kleio on the host. Viewing and deleting work
 ### Files and site previews
 
 Paired devices open what agents write on the mini: PDFs, spreadsheets, images, reports and
-small web sites. Any paired device may call these; they are not admin-only.
+small web sites. Only owner devices may call these.
 
 | Route                                                  | Files under                                                                    |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -1228,7 +1231,7 @@ the user the host runs as (its SID, from `whoami /user`), with full access.
   every other account's entries (`icacls /remove`), and reads it again. Unless it's then the
   user's alone, with inheritance cut off, the lock fails, as it does when the ACL can't be read.
 - **When:** `init` locks `secure/` before it writes a key there, then locks each key and
-  `admin.token`. `serve` and `sidecar` lock all of these that exist each time they start, which
+  the operator secret. `serve` and `sidecar` lock all of these that exist each time they start, which
   repairs an ACL that has drifted and covers files from before the lock. A key saved from
   Settings, and `sidecar.json`, are created empty, locked, then written and renamed into place,
   so a secret is never on disk unlocked.

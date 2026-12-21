@@ -37,19 +37,21 @@ export function SetupHelp({
       >
         {welcome ? (
           <>
-            <p>One Mac is enough.</p>
+            <p>One Mac is enough. Your host is the Mac that runs Kleio and saves your chats.</p>
             <ol className="fr-guide">
               <li>
-                <strong>Use this Mac</strong> to get started here. Work pauses while it sleeps.
+                <strong>Use this Mac</strong> to start here. Stay online during setup. Work pauses
+                while this Mac sleeps.
               </li>
               <li>
-                <strong>Connect to another Mac</strong> if it already runs Kleio and can stay awake.
-                Your work runs there.
+                <strong>Connect to another Mac</strong> only if you already use Kleio there. Keep
+                that Mac awake and online. If you lose the connection, wake it and check both Macs
+                are online. Kleio will retry automatically.
               </li>
             </ol>
             <p className="fr-footnote">
-              You’ll choose your AI separately. A cloud AI still receives the messages you send to
-              it.
+              You’ll choose your AI next. An online provider receives the messages you send, even
+              when Kleio runs on this Mac.
             </p>
           </>
         ) : (

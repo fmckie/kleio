@@ -266,7 +266,17 @@ function watchInputs(root) {
 export function snapshotBackend(root) {
   return watchInputs(root).snapshot();
 }
-export function watchBackend({ root, compile, busy, restart, stage, signal, fatal, baseline }) {
+export function watchBackend({
+  root,
+  compile,
+  probe,
+  busy,
+  restart,
+  stage,
+  signal,
+  fatal,
+  baseline,
+}) {
   const { dirs, trees, snapshot } = watchInputs(root);
   const changes = new Set();
   let timer,
@@ -283,20 +293,28 @@ export function watchBackend({ root, compile, busy, restart, stage, signal, fata
         let output;
         try {
           output = await compile(work);
+          if (closed) break;
+          const pin = probe(output);
+          check(typeof pin === "string" && pin.length > 0, "Missing probe result");
+          for (let pending = false; !closed && (await busy()); pending = true) {
+            if (!pending) stage("Backend ready; restart pending until current turn finishes.");
+            await wait(1000, undefined, { signal });
+          }
+          if (closed || signal.aborted) break;
+          if (changes.size || probe(output) !== pin) throw Error("Stale candidate");
         } catch {
-          if (!closed)
-            stage(
-              "Compile failed; keeping last good backend. Check typescript.log and save again.",
-            );
+          if (closed || signal.aborted) break;
+          stage(
+            output
+              ? "Reload blocked: check host compatibility, activity and state. Keeping running jobs; save to retry."
+              : "Compile failed; keeping last good backend. Check typescript.log and save again.",
+          );
           const retry = changes.size > 0;
           for (const pkg of work) changes.add(pkg);
           if (retry) continue;
           break;
         }
-        for (let pending = false; !closed && (await busy()); pending = true) {
-          if (!pending) stage("Backend ready; restart pending until current turn finishes.");
-          await wait(1000, undefined, { signal });
-        }
+        // A failed start after retirement is not a preflight refusal.
         if (!closed) {
           await restart(output);
           output.commit();

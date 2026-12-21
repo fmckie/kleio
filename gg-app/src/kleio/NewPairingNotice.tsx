@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ShieldWarningIcon } from "@phosphor-icons/react";
+import { useRevokedDevices } from "./deviceAccess";
 import { shortHost } from "./host-name";
 import { RemoteHostModal } from "./LazyRemoteHostModal";
 import { relTime } from "./relTime";
@@ -108,6 +109,7 @@ export function NewPairingNotice({
   now?: () => number;
 }): React.ReactElement {
   const host = active?.admin ? active.host : null;
+  const revoked = useRevokedDevices(host);
   const [looked, setLooked] = useState<Looked | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const lookedAt = useRef<number | null>(null);
@@ -139,6 +141,7 @@ export function NewPairingNotice({
 
   useEffect(() => {
     if (host === null) return;
+    const sequence = looks;
     void look(true);
     const again = (): void => {
       if (document.visibilityState !== "hidden") void look(false);
@@ -152,6 +155,7 @@ export function NewPairingNotice({
     document.addEventListener("visibilitychange", again);
     window.addEventListener("storage", synced);
     return () => {
+      sequence.current++;
       window.removeEventListener("focus", again);
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("storage", synced);
@@ -159,7 +163,9 @@ export function NewPairingNotice({
   }, [host, look]);
 
   const shown = looked !== null && looked.host === host ? looked : null;
-  const unseen = shown ? shown.list.filter((p) => !shown.seen.has(p.deviceId)) : [];
+  const unseen = shown
+    ? shown.list.filter((p) => !revoked.has(p.deviceId) && !shown.seen.has(p.deviceId))
+    : [];
   const named = unseen.slice(0, NAMED_MAX);
   const more = unseen.length - named.length;
   const hostName = shown ? shortHost(shown.host) : "";
@@ -202,7 +208,7 @@ export function NewPairingNotice({
             ))}
             {more > 0 && <p className="pairing-notice-text">{`And ${more} more.`}</p>}
             <div className="pairing-notice-actions">
-              <span className="pairing-notice-ask">Not one of yours?</span>
+              <span className="pairing-notice-ask">Not one of yours? Revoke it in Devices.</span>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"

@@ -27,7 +27,7 @@ export async function listProjectFiles(
   try {
     ({ stdout } = await runBackgroundGit(
       ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      { cwd, signal, timeoutMs: LIST_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+      { cwd, passive: true, signal, timeoutMs: LIST_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
     ));
   } catch {
     return null;

@@ -30,6 +30,7 @@ const OVER_LINK = "http://link.kleio.invalid";
 
 function offer(over: Partial<PairOffer> = {}): PairOffer {
   return {
+    offerId: "offer-1",
     display: "ABC-DEF",
     expiresAt: Date.now() + 5 * 60_000,
     admin: false,
@@ -176,10 +177,21 @@ describe("PairingOffer", () => {
     render(<PairingOffer offer={offer()} baseUrl={TAILNET} onDone={() => {}} />);
     const qr = screen.getByRole("img", { name: "Pairing QR code for pair code ABC-DEF" });
     expect(qr.querySelector("path")?.getAttribute("d")).toBe(qrSvgPath(qrOf(TICKET), 4));
+    expect(screen.queryByLabelText("Pairing text, for a Mac")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show pairing text" }));
     expect(screen.getByLabelText("Pairing text, for a Mac")).toHaveProperty("value", TICKET);
+    fireEvent.click(screen.getByRole("button", { name: "Hide pairing text" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
     // In the iPhone's and the Mac's own words for where to go.
     expect(screen.getByText("Scan QR code")).toBeTruthy();
-    expect(screen.getByText(/choose Allow only if the device codes match/)).toBeTruthy();
+    expect(
+      screen.getByText(/Match this pair code first.*device code matches on both screens/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Done closes this view and tries to cancel.*code may still work until it expires/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Paste pairing text")).toBeTruthy();
     // The code the device's confirm step shows; the address is no part of it.
     expect(screen.getByText("ABC-DEF")).toBeTruthy();
@@ -196,7 +208,7 @@ describe("PairingOffer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy pairing text" }));
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Couldn't copy. Select the pairing text and copy it instead.",
+        "Couldn't copy. Open Show pairing text to copy it manually.",
         "error",
       ),
     );
@@ -230,6 +242,7 @@ describe("PairingOffer", () => {
       />,
     );
     expect(screen.getByText(noTicketWords("no_link"))).toBeTruthy();
+    expect(screen.getByText(/Pairing by address doesn’t ask you to approve/)).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByText("ABC-DEF")).toBeTruthy();
     expect(screen.queryByText(OVER_LINK)).toBeNull();
@@ -303,7 +316,29 @@ describe("PairingOffer, with a device waiting on the code", () => {
     expect(screen.queryByRole("img", { name: /^Pairing QR code/ })).toBeNull();
     const ask = screen.getByRole("group", { name: "iPhone wants to pair." });
     expect(within(ask).getByText("3F9 AC2")).toBeTruthy();
-    expect(within(ask).getByText("Allow it only if the device shows the same code.")).toBeTruthy();
+    expect(
+      within(ask).getByText(
+        /Check the device code on both screens.*don’t recognise the device.*don’t match, choose Deny/,
+      ),
+    ).toBeTruthy();
+    const access = within(ask).getByText("Standard access, not admin");
+    expect(
+      within(ask).getByText(/only your own trusted devices.*stay awake and online/),
+    ).toBeTruthy();
+    const warning = within(ask).getByText(
+      /No chat, Code, tools, shell or GitHub.*Update the host first/,
+    );
+    expect(
+      warning.compareDocumentPosition(within(ask).getByRole("button", { name: "Allow" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(ask).queryByText(/grant admin access/i)).toBeNull();
+    expect(
+      access.compareDocumentPosition(within(ask).getByRole("button", { name: "Allow" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText("Scan QR code")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy pairing text" })).toBeNull();
     expect(within(ask).queryByText("Another device also tried this code.")).toBeNull();
     // A screen reader hears who it is, and the code to check.
     expect(
@@ -354,7 +389,26 @@ describe("PairingOffer, with a device waiting on the code", () => {
     await tick();
     const ask = screen.getByRole("group", { name: "A device wants to pair as an admin." });
     expect(within(ask).getByText("Another device also tried this code.")).toBeTruthy();
+    expect(ask.textContent).toMatch(
+      /Admin access.*chats and files.*shell commands run as you.*GitHub.*grant admin access.*relays/,
+    );
+    expect(within(ask).getByRole("button", { name: "Allow as admin" })).toBeTruthy();
     expect(within(ask).getByText("3F9 AC2")).toBeTruthy();
+  });
+
+  it("shows the live grant before Allow, not the label or the mint form", async () => {
+    vi.useFakeTimers();
+    const shown = offer();
+    routes({
+      kleio_pair_state: () =>
+        live(shown, { admin: true, claim: { ...IPHONE, label: "Standard phone" } }),
+    });
+    render(<PairingOffer offer={shown} baseUrl={null} onDone={() => {}} />);
+    await tick();
+    const ask = screen.getByRole("group", { name: "Standard phone wants to pair as an admin." });
+    expect(ask.textContent).toMatch(/Admin access.*pair and revoke/);
+    expect(within(ask).getByRole("button", { name: "Allow as admin" })).toBeTruthy();
+    expect(screen.queryByText(/Standard access/)).toBeNull();
   });
 
   it("a decision for a device no longer waiting says why, and shows who's waiting now", async () => {
@@ -453,6 +507,29 @@ describe("withdrawOffer", () => {
     });
     await withdrawOffer(shown);
     expect(cancels).toBe(1);
+    expect(invoke).toHaveBeenCalledWith("kleio_pair_cancel", { offerId: shown.offerId });
+  });
+
+  it("checks quietly and leaves a replacement alone if the host changed during close", async () => {
+    const shown = offer();
+    routes({
+      kleio_admin_state: () => UNLOCKED,
+      kleio_pair_state: () => live(shown),
+      kleio_pair_cancel: () => refusal("changed", "No longer pending"),
+    });
+    await withdrawOffer(shown);
+    expect(invoke).toHaveBeenCalledWith("kleio_pair_state", { quiet: true });
+    expect(invoke).toHaveBeenCalledWith("kleio_pair_cancel", { offerId: shown.offerId });
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("never sends an unscoped cancellation to an older host", async () => {
+    const shown = offer({ offerId: null });
+    routes({ kleio_admin_state: () => UNLOCKED, kleio_pair_state: () => live(shown) });
+    await withdrawOffer(shown);
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("kleio_pair_cancel");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("specific invitation"), "error");
   });
 
   it("leaves alone a code that isn't live, a used one, one a device allowed is finishing with, and all without the admin unlock", async () => {
@@ -482,7 +559,7 @@ describe("withdrawOffer", () => {
     });
     await withdrawOffer(shown);
     expect(toast).toHaveBeenCalledWith(
-      "Couldn't take the pair code away, so it works until it expires. connection refused",
+      "Couldn't cancel the invitation. The code may still work until it expires. connection refused",
       "error",
     );
   });

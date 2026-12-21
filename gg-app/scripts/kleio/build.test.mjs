@@ -145,3 +145,28 @@ if (process.platform !== "win32") {
     expect(existsSync(lock)).toBe(false);
   });
 }
+
+it("runs only selected offline library tests in the leased slot, never ignored hardware or live tests", async () => {
+  const { unitArgs, unitResult, verify } = await import("./verify.mjs");
+  const args = unitArgs("app");
+  expect(args.slice(0, 4)).toEqual(["test", "--locked", "--offline", "--lib"]);
+  expect(args).toContain("kleio-unit");
+  expect(args).not.toContain("--ignored");
+  expect(args).not.toContain("--target-dir");
+  const selects = (test) =>
+    args.slice(args.indexOf("--") + 2).some((filter) => test.includes(filter));
+  expect(selects("kleio::biometric::tests::real_touch_id")).toBe(false);
+  expect(selects("kleio::commands::live::live_pair")).toBe(false);
+  expect(selects("kleio::commands::tests::recent_pairings")).toBe(true);
+  expect(unitArgs("link").slice(-5)).toEqual([
+    "--features",
+    "host",
+    "--",
+    "--test-threads=1",
+    "ticket::tests::",
+  ]);
+  expect(() => unitArgs("other")).toThrow();
+  expect(() => unitResult("test result: ok. 0 passed; 0 failed; 0 ignored;")).toThrow();
+  expect(unitResult("test result: ok. 15 passed; 0 failed; 0 ignored; 2 filtered out")).toBe(15);
+  await expect(verify(["app", "--unit", "--ignored"])).rejects.toMatchObject({ exit: 1 });
+});

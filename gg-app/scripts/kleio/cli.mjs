@@ -30,10 +30,10 @@ export function resolveCheckout(script = fileURLToPath(import.meta.url)) {
 }
 const commands = {
   dev: {
-    flags: [],
+    flags: ["--onboarding", "--resume"],
     summary: "Run one isolated Kleio Dev session",
     detail:
-      "Leave it open for Vite HMR, incremental Rust rebuilds and backend reloads.\nSign in separately. Quit Kleio Dev or press Ctrl-C to stop this session.",
+      "Leave it open for Vite HMR, incremental Rust rebuilds and backend reloads.\nSign in separately. Quit Kleio Dev or press Ctrl-C to stop this session.\n--onboarding           Start offline at Welcome, without a host or accounts.\n--onboarding --resume  Resume the last simulated setup.",
   },
   status: {
     flags: [],
@@ -65,7 +65,12 @@ export async function main([cmd, ...args] = process.argv.slice(2)) {
   check(Object.hasOwn(commands, cmd), help, 2);
   const { flags, summary, detail } = commands[cmd];
   if (args.length === 1 && ["-h", "--help"].includes(args[0])) {
-    const options = flags.length ? ` [${flags.filter((f) => f !== "--deep").join(" | ")}]` : "";
+    const options =
+      cmd === "dev"
+        ? " [--onboarding [--resume]]"
+        : flags.length
+          ? ` [${flags.filter((f) => f !== "--deep").join(" | ")}]`
+          : "";
     return console.log(
       `Usage: kleio ${cmd}${options}${cmd === "clean" ? " [--deep]" : ""}\n${summary}\n${detail}`,
     );
@@ -74,6 +79,7 @@ export async function main([cmd, ...args] = process.argv.slice(2)) {
     new Set(args).size === args.length &&
       args.every((a) => flags.includes(a)) &&
       (cmd !== "install" || args.length <= 1) &&
+      (!args.includes("--resume") || args.includes("--onboarding")) &&
       !(args.includes("--apply") && args.includes("--dry-run")),
     help,
     2,

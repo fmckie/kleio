@@ -200,6 +200,23 @@ pub fn run() {
         context.config().identifier == "com.kleio.app.dev",
         dev_session::ACTIVE
     );
+    // No host, opener, updater, tray or production IPC handlers in this window.
+    #[cfg(kleio_dev)]
+    if dev_session::onboarding() {
+        tauri::Builder::default()
+            .plugin(tauri_plugin_log::Builder::new().clear_targets().build())
+            .invoke_handler(tauri::generate_handler![
+                dev_session::local_webview_ready,
+                dev_session::onboarding_providers,
+            ])
+            .setup(|app| {
+                build_app_window(app.handle(), "main")?;
+                Ok(())
+            })
+            .run(context)
+            .expect("Kleio Dev onboarding");
+        return;
+    }
     install_rustls_provider();
 
     // Per-launch daemon auth token (see `Daemon::token`), sent by the shared

@@ -68,14 +68,18 @@ export function sessionState({ supervisor, ready, processes, sockets, native }) 
 function inspectSession(root) {
   const lock = join(cache, "dev-app/.lease");
   let supervisor,
+    onboarding,
     ready,
     native = false;
   if (stat(lock)) {
     owned(lock, false);
     const lease = json(lock);
     supervisor = lease.pid;
-    const file = join(home, "Library/Application Support/Kleio Dev/app/ready");
-    if (stat(file) && owned(file, false).mtimeMs >= lease.started) {
+    const file = ["onboarding", "app"]
+      .map((profile) => join(home, "Library/Application Support/Kleio Dev", profile, "ready"))
+      .find((path) => stat(path) && owned(path, false).mtimeMs >= lease.started);
+    if (file) {
+      onboarding = file.endsWith("/onboarding/ready");
       ready = Number(readFileSync(file, "utf8"));
       if (Number.isSafeInteger(ready) && ready > 1)
         native = optional(
@@ -87,13 +91,15 @@ function inspectSession(root) {
         );
     }
   }
-  return sessionState({
+  const state = sessionState({
     supervisor,
     ready,
     native,
     processes: read("/bin/ps", ["-axo", "pid=,ppid=,comm="]),
     sockets: read("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]),
   });
+  if (onboarding && state.app.startsWith("running")) state.host = "disabled (offline onboarding)";
+  return state;
 }
 function production() {
   if (!stat(live)) return "not installed";

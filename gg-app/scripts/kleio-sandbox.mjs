@@ -352,7 +352,13 @@ export function fingerprintChanges(before, after) {
 }
 
 // Never merge the interactive shell into a persistent development session.
-export function devEnvironment(sandbox, ports, sidecarPath, nodeBin = process.execPath) {
+export function devEnvironment(
+  sandbox,
+  ports,
+  sidecarPath,
+  nodeBin = process.execPath,
+  onboarding = false,
+) {
   const profile = (home) => ({
     HOME: home,
     USERPROFILE: home,
@@ -367,6 +373,7 @@ export function devEnvironment(sandbox, ports, sidecarPath, nodeBin = process.ex
     KLEIO_DEV_SESSION: "1",
     PATH: `${dirname(nodeBin)}:/usr/bin:/bin:/usr/sbin:/sbin`,
   });
+  if (onboarding) return { app: profile(join(sandbox, "onboarding")), host: null };
   const host = sandboxEnv({
     sandbox,
     baseEnv: {},

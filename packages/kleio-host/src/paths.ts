@@ -1,5 +1,4 @@
-// On-disk layout for the host. Everything lives under one state directory so
-// uninstall is one rm and permissions are set in one place.
+// The installation reservation and writer lock are siblings of the state directory.
 //
 //   $KLEIO_HOST_HOME, else the OS default (resolveHostHome):
 //     macOS    ~/Library/Application Support/Kleio/host
@@ -12,7 +11,8 @@
 //   │   ├── link-pair.key          0600, the link's pairing key (link-secrets.ts); locked on Windows
 //   │   ├── link-upstream.token    0600, kleio-link-host's secret for the link listener; locked on Windows
 //   │   ├── link-allow.json        0600, the paired devices' link keys; locked on Windows
-//   │   ├── admin.token            0600, from `init`; locked on Windows
+//   │   ├── authority.json         committed installation and operator verifier
+//   │   ├── operator-1.key         0600; locked on Windows
 //   │   └── device-registry.json   0600; locked on Windows
 //   ├── node-id                    this host's node ID, settled once (node-id.ts)
 //   ├── link/                      the relay list (config.json) and kleio-link-host's state.json (link.ts)
@@ -110,5 +110,14 @@ export function hostPaths(
     sidecarEndpoint: join(home, "sidecar.json"),
     work: join(home, "work"),
     logs: join(home, "logs"),
+  };
+}
+
+export function authorityPaths(p: HostPaths) {
+  return {
+    reservation: `${p.home}.installation`,
+    writer: `${p.home}.writer`,
+    manifest: join(p.secureDir, "authority.json"),
+    key: (generation: number) => join(p.secureDir, `operator-${generation}.key`),
   };
 }

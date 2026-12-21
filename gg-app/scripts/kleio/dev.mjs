@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
+import { sandboxInit, sandboxOffer, sandboxProbe } from "../host-operator.mjs";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:net";
@@ -7,6 +8,7 @@ import { devEnvironment, freePorts } from "../kleio-sandbox.mjs";
 import { appDevice, startJob, waitForHealth, waitForLine, writeAppEnv } from "../dev-host.mjs";
 import {
   check,
+  confirm,
   home,
   json,
   owned,
@@ -83,38 +85,47 @@ async function stop(child, group = false) {
     `Child ${child.pid} did not exit. Review before restarting.`,
   );
 }
-export async function runDev({ root, stage }) {
+export function sessionEnvironment(sandbox, ports, args) {
+  const onboarding = args.includes("--onboarding");
+  const { app, host } = devEnvironment(sandbox, ports, "", process.execPath, onboarding);
+  if (onboarding) app.KLEIO_DEV_ONBOARDING = args.includes("--resume") ? "resume" : "fresh";
+  return { app, host };
+}
+
+export async function runDev({ root, stage, args = [] }) {
   preflight(root, "dev");
   await withLease(support, () =>
     withTarget({ root, profile: "dev", stage }, async ({ env, slot, budget }) => {
       const sandbox = privateDir(join(home, "Library/Application Support/Kleio Dev"));
       const logs = privateDir(join(sandbox, "logs"));
-      stage(
-        `Private session: ${sandbox}. Sign in separately. Rust saves can reset unsaved window state.`,
-      );
-      const ports = await freePorts();
-      assertPorts(ports);
+      const ports = args.includes("--onboarding") ? {} : await freePorts();
+      if (!args.includes("--onboarding")) assertPorts(ports);
       for (const port of [origin, ...Object.values(ports)]) await unoccupied(port);
-      const { app, host } = devEnvironment(sandbox, ports, "");
-      for (const profile of [app, host])
+      const { app, host } = sessionEnvironment(sandbox, ports, args);
+      stage(
+        host
+          ? `Private session: ${sandbox}. Sign in separately. Rust saves can reset unsaved window state.`
+          : `Offline onboarding (${app.KLEIO_DEV_ONBOARDING}): ${app.HOME}. No host or sign-in. Control-Option-W: Welcome, R: resume, 1–6: outcomes.`,
+      );
+      for (const profile of host ? [app, host] : [app])
         for (const [k, path] of Object.entries(profile))
           if (
             k.startsWith("XDG_") ||
             [
               "HOME",
               "TMPDIR",
-              "KLEIO_HOST_HOME",
               "KLEIO_PROJECTS_DIR",
               "KLEIO_HOME_CWD",
               "KLEIO_SIDECAR_CWD",
             ].includes(k)
           )
             privateDir(path);
-      for (const dir of [join(host.HOME, ".gg"), join(app.HOME, ".kleio")]) privateDir(dir);
+      if (host) privateDir(join(host.HOME, ".gg"));
+      privateDir(join(app.HOME, ".kleio"));
       const appDir = join(root, "gg-app");
       const signalController = new AbortController(),
         { signal } = signalController;
-      const compile = backendCompiler({ root, slot, env: app, budget, stage, signal });
+      const compile = host && backendCompiler({ root, slot, env: app, budget, stage, signal });
       let vite,
         tauri,
         watcher,
@@ -132,7 +143,7 @@ export async function runDev({ root, stage }) {
         interrupt = () => end(true);
       const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
       for (const name of signals) process.on(name, interrupt);
-      const base = host.KLEIO_PUBLIC_URL;
+      const base = host?.KLEIO_PUBLIC_URL;
       let healthySidecar;
       const endpoint = () => {
         const data = json(join(host.KLEIO_HOST_HOME, "sidecar.json"));
@@ -197,21 +208,38 @@ export async function runDev({ root, stage }) {
         stage("Private host and sidecar ready");
       }
       try {
-        const baseline = snapshotBackend(root);
-        const output = await compile(packages);
-        await execute(process.execPath, [output.cli, "init"], {
-          cwd: host.HOME,
-          env: host,
-          signal,
-        });
-        await restart(output);
-        output.commit();
-        const saved = join(sandbox, "app.env");
-        if (stat(saved)) owned(saved, false);
-        const admin = readFileSync(join(host.KLEIO_HOST_HOME, "secure/admin.token"), "utf8").trim();
-        const device = await appDevice(base, admin, saved);
-        writeAppEnv(saved, base, device.token);
-        save(join(app.HOME, "device.json"), { port: ports.api, token: device.token });
+        let baseline, authority;
+        if (host) {
+          baseline = snapshotBackend(root);
+          const output = await compile(packages);
+          await execute(process.execPath, sandboxInit(output.cli, host), {
+            cwd: host.HOME,
+            env: host,
+            signal,
+          });
+          authority = sandboxProbe(output, host).authority;
+          await restart(output);
+          output.commit();
+          // Never upgrade or replace an earlier standard device.
+          const saved = join(sandbox, "owner.env");
+          if (stat(saved)) owned(saved, false);
+          const device = await appDevice(
+            base,
+            async () => {
+              stage(
+                "Only for your own Mac. The Dev app can run shell commands and use accounts such as GitHub as you.",
+              );
+              await confirm("pair Dev as owner");
+              signal.throwIfAborted();
+              verify();
+              return sandboxOffer(output.cli, host, true);
+            },
+            saved,
+            true,
+          );
+          writeAppEnv(saved, base, device.token);
+          save(join(app.HOME, "device.json"), { port: ports.api, token: device.token });
+        }
         budget();
         vite = childProcess(
           join(appDir, "node_modules/.bin/vite"),
@@ -257,15 +285,30 @@ export async function runDev({ root, stage }) {
           join(logs, "tauri.log"),
           end,
         );
-        watcher = watchBackend({ root, compile, busy, restart, stage, signal, fatal, baseline });
+        if (host)
+          watcher = watchBackend({
+            root,
+            compile,
+            busy,
+            restart,
+            stage,
+            signal,
+            fatal,
+            baseline,
+            probe(output) {
+              const checked = sandboxProbe(output, host);
+              check(checked.authority === authority, "The private host identity changed.");
+              return checked.state;
+            },
+          });
         stage(`Watching. Leave this terminal open; Ctrl-C stops dev. Logs: ${logs}`);
         while (!signal.aborted) {
           await wait(2000);
           if (signal.aborted) break;
           verifyBinding(origin, vite.pid);
           if (reloading) continue;
-          const observed = verify();
-          if (observed !== healthySidecar) {
+          const observed = host && verify();
+          if (host && observed !== healthySidecar) {
             await waitForHealth(base, signal);
             healthySidecar = observed;
             stage("Replacement sidecar verified");
@@ -273,7 +316,7 @@ export async function runDev({ root, stage }) {
           if (stat(ready)?.mtimeMs >= launched) {
             const pid = Number(readFileSync(ready, "utf8"));
             if (pid !== lastPid && Number.isInteger(pid) && pid > 1) {
-              await waitForHealth(base, signal);
+              if (host) await waitForHealth(base, signal);
               stage(`Kleio Dev webview ready (PID ${pid})`);
               lastPid = pid;
             }

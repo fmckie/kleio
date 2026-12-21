@@ -17,10 +17,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   appModeProblems,
+  appDevice,
+  writeAppEnv,
   KEYCHAIN_SERVICE,
   launchLine,
   LOOPBACK_ACCOUNTS,
@@ -605,4 +607,54 @@ it("constructs fresh dev homes without importing login, Git, dotenv or provider 
     ])
       expect(env[key]).toBeUndefined();
   }
+});
+
+describe("private Dev device role", () => {
+  const base = "http://127.0.0.1:40123";
+  const token = "X".repeat(43);
+  afterEach(() => vi.unstubAllGlobals());
+  it("checks status for standard tokens and never mints over rejected or mismatched saved devices", async () => {
+    const saved = join(temp("kleio-device-"), "app.env");
+    writeAppEnv(saved, base, token);
+    const mint = vi.fn();
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 403 }))
+      .mockResolvedValueOnce(new Response("{}"));
+    vi.stubGlobal("fetch", request);
+    await expect(appDevice(base, mint, saved)).resolves.toEqual({ token, reused: true });
+    for (const status of [401, 403, 503]) {
+      request.mockResolvedValueOnce(new Response("{}", { status }));
+      await expect(appDevice(base, mint, saved, true)).rejects.toThrow(/no replacement/);
+    }
+    request.mockResolvedValueOnce(Response.json({ admin: true }));
+    await expect(appDevice(base, mint, saved)).rejects.toThrow(/no replacement/);
+    request.mockResolvedValueOnce(Response.json({ admin: true }));
+    await expect(appDevice(base, mint, saved, true)).resolves.toEqual({ token, reused: true });
+    expect(mint).not.toHaveBeenCalled();
+  });
+  it("honours cancellation before redemption and rejects the wrong grant", async () => {
+    const saved = join(temp("kleio-device-"), "owner.env");
+    const mint = vi
+      .fn()
+      .mockRejectedValueOnce(Error("cancelled"))
+      .mockResolvedValue({ code: "fixture" });
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    await expect(appDevice(base, mint, saved, true)).rejects.toThrow("cancelled");
+    expect(request).not.toHaveBeenCalled();
+    for (const owner of [true, false]) {
+      request.mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          payload: { token, ...(owner ? {} : { controlCredential: "fixture" }) },
+        }),
+      );
+      await expect(appDevice(base, mint, saved, owner)).rejects.toThrow(/role/);
+    }
+    request.mockResolvedValueOnce(
+      Response.json({ ok: true, payload: { token, controlCredential: "fixture" } }),
+    );
+    await expect(appDevice(base, mint, saved, true)).resolves.toEqual({ token, reused: false });
+  });
 });

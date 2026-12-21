@@ -5,7 +5,7 @@
  *
  * What's real: the kleio-host CLI from packages/kleio-host/dist (`init`,
  * `sidecar`, `serve`), the freshly bundled sidecar on the staged node, a
- * non-admin "iPhone (e2e)" device paired through the real pair-offer/redeem
+ * owner "iPhone (e2e)" device paired through the real pair-offer/redeem
  * flow, a chat session opened through the host, the Brain's add and edit
  * routes, and the store files they write. In Chromium, at 1440×900 and at
  * iPhone size: Setup (it opens by itself on a new device), the Brain card and
@@ -34,6 +34,7 @@
  * stdout. KEEP_SANDBOX=1 keeps T; E2E_VERBOSE=1 prints the host's and
  * sidecar's output.
  */
+import { sandboxInit, sandboxOffer } from "./host-operator.mjs";
 import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -190,14 +191,7 @@ function sidecarPid(env) {
 }
 
 async function pairPhone(env, api) {
-  const admin = readFileSync(join(env.KLEIO_HOST_HOME, "secure/admin.token"), "utf8").trim();
-  const offer = await (
-    await fetch(`${api}/kleio/pair/offer`, {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: admin, "content-type": "application/json" },
-      body: "{}",
-    })
-  ).json();
+  const offer = sandboxOffer(cli, env, true);
   const redeemed = await (
     await fetch(`${api}/kleio/pair/redeem`, {
       method: "POST",
@@ -209,11 +203,8 @@ async function pairPhone(env, api) {
       }),
     })
   ).json();
-  check(
-    redeemed.ok === true && typeof redeemed.payload?.token === "string",
-    "non-admin phone paired",
-  );
-  check(redeemed.payload.admin !== true, "the phone is not an admin");
+  check(redeemed.ok === true && typeof redeemed.payload?.token === "string", "owner phone paired");
+  check(!!redeemed.payload.controlCredential, "owner phone authorised");
   return redeemed.payload;
 }
 
@@ -426,7 +417,7 @@ function responsesFor({ api, phone }) {
     host: "sandbox.e2e",
     deviceId: phone.deviceId,
     label: phone.label,
-    admin: false,
+    admin: true,
   };
   return {
     sidecar_port: 45678,
@@ -770,7 +761,7 @@ async function main() {
   let host;
   let failure = null;
   try {
-    execFileSync(process.execPath, [cli, "init"], { env, stdio: "ignore" });
+    execFileSync(process.execPath, sandboxInit(cli, env), { env, stdio: "ignore" });
     sidecar = startJob("sidecar", ["sidecar"], env);
     await waitForLine(sidecar, /endpoint published/, 120_000, "sidecar start");
     host = startJob("host", ["serve"], env);

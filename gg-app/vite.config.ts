@@ -1,4 +1,5 @@
-import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const isolated = process.env.KLEIO_DEV_SESSION === "1";
@@ -26,9 +27,41 @@ const VENDOR_CHUNKS = [
   },
 ];
 
-// https://vite.dev/config/
-export default defineConfig(async () => ({
-  plugins: [react()],
+// Swap only app imports, not Tauri's own event/window transport or the adapter itself.
+function onboarding(mode: string): Plugin {
+  const src = normalizePath(fileURLToPath(new URL("./src/", import.meta.url)));
+  const adapter = `${src}dev-onboarding/bridge.ts`;
+  return {
+    name: "kleio-offline-onboarding",
+    apply: "serve",
+    enforce: "pre",
+    config: () => ({
+      define: { "import.meta.env.KLEIO_ONBOARDING": JSON.stringify(mode) },
+      server: {
+        headers: {
+          "Content-Security-Policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:21420 ipc:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'",
+          "Permissions-Policy": "microphone=(), camera=(), geolocation=()",
+        },
+      },
+    }),
+    resolveId(id, importer) {
+      if (!importer?.startsWith(src) || importer.startsWith(adapter)) return;
+      if (id === "@tauri-apps/api/core" || id === "@tauri-apps/plugin-process") return adapter;
+    },
+  };
+}
+
+const mode = process.env.KLEIO_DEV_ONBOARDING;
+export default defineConfig(({ command, isPreview }) => ({
+  plugins: [
+    react(),
+    command === "serve" &&
+      !isPreview &&
+      isolated &&
+      (mode === "fresh" || mode === "resume") &&
+      onboarding(mode),
+  ],
   envDir: isolated || process.env.KLEIO_LOCAL_BUILD ? false : undefined,
   define: {
     "import.meta.env.KLEIO_ISOLATED": JSON.stringify(isolated),

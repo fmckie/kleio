@@ -66,7 +66,10 @@ describe("explainError", () => {
       "Host refused the code (expired).",
     );
     expect(explainError(new Error("connection refused"))).toBe("connection refused");
-    expect(explainError("biometric denied:denied")).toBe("Touch ID was cancelled or didn't match.");
+    expect(explainError("biometric denied:denied")).toBe(
+      "Authentication was cancelled or failed. Try again.",
+    );
+    expect(explainError("denied:unavailable")).toMatch(/use another admin device/);
   });
 });
 

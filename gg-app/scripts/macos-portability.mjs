@@ -1,12 +1,13 @@
 import {
   existsSync,
+  lstatSync,
   readFileSync,
   readdirSync,
   realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,8 +16,15 @@ import { isMachO } from "./macos-release-checks.mjs";
 const workspace = fileURLToPath(new URL("../../", import.meta.url));
 
 function buildRoots(env) {
-  const home = homedir();
-  const roots = [home, workspace, env.CARGO_HOME, env.RUSTUP_HOME, env.CARGO_TARGET_DIR];
+  // A scratch HOME can hide the real developer path used by pnpm and the toolchain.
+  const roots = [
+    homedir(),
+    userInfo().homedir,
+    workspace,
+    env.CARGO_HOME,
+    env.RUSTUP_HOME,
+    env.CARGO_TARGET_DIR,
+  ];
   const paths = new Set();
   for (const root of roots.filter(Boolean)) {
     const path = resolve(workspace, root);
@@ -48,6 +56,39 @@ export function checkBuildPaths(root, env = process.env) {
   }
 }
 
+export function checkMacResources({ host, sidecar, runtime, version, installer }) {
+  if (
+    readFileSync(join(host, "VERSION"), "utf8") !== `${version}\n` ||
+    !readFileSync(join(host, "install-mini.sh")).equals(readFileSync(installer))
+  ) {
+    throw new Error("Stale Mac host resources");
+  }
+  for (const dir of [host, sidecar, dirname(runtime)]) {
+    if (
+      !lstatSync(dir).isDirectory() ||
+      readdirSync(dir, { recursive: true, withFileTypes: true }).some(
+        (entry) => !entry.isDirectory() && !entry.isFile(),
+      )
+    ) {
+      throw new Error(`Linked Mac resource in ${basename(dir)}`);
+    }
+    checkBuildPaths(dir);
+  }
+  for (const file of [join(host, "dist/cli.js"), join(sidecar, "app-sidecar.mjs")]) {
+    if (!statSync(file).isFile() || !statSync(file).size)
+      throw new Error(`Empty Mac resource: ${basename(file)}`);
+  }
+  for (const path of [
+    runtime,
+    join(host, "bin/kleio-link-host"),
+    join(host, "dist/bin/kleio-capture"),
+  ]) {
+    if (!isMachO(readFileSync(path)) || !(statSync(path).mode & 0o111)) {
+      throw new Error(`Not a Mac executable: ${basename(path)}`);
+    }
+  }
+}
+
 // pnpm's shims point into its virtual store, not the flattened payload.
 export function relocateMacShim(sidecar, shim) {
   const source = readFileSync(shim, "utf8");
@@ -69,6 +110,7 @@ export function relocateMacShim(sidecar, shim) {
     !/^[\w@./+-]+$/.test(name) ||
     name.startsWith("../") ||
     !existsSync(pkg) ||
+    !statSync(pkg).isFile() ||
     !realpathSync(pkg).startsWith(realpathSync(modules) + sep)
   ) {
     throw new Error(`Unresolved pnpm launcher: ${basename(shim)}`);

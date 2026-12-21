@@ -15,6 +15,20 @@ describe("parseGitHubSlug", () => {
     expect(parseGitHubSlug("ssh://git@github.com/o/r.git")).toBe("o/r");
   });
 
+  it("keeps account and non-path data out of shared repository links", () => {
+    expect(parseGitHubSlug("https://fixture:example@github.com/org/project.git")).toBe(
+      "org/project",
+    );
+    for (const url of [
+      "https://github.com/org/project.git?extra=fixture",
+      "https://github.com/org/project#fragment",
+      "git@github.com:org/project%3Fextra",
+      "https://github.com/../project",
+    ]) {
+      expect(parseGitHubSlug(url)).toBeNull();
+    }
+  });
+
   it("rejects non-GitHub remotes and junk", () => {
     expect(parseGitHubSlug("https://gitlab.com/o/r.git")).toBeNull();
     expect(parseGitHubSlug("git@bitbucket.org:o/r.git")).toBeNull();

@@ -9,8 +9,8 @@
 //!   person typed reaches it. The script copies the host into
 //!   `host-code/<VERSION>` and starts its three launchd jobs; its output goes
 //!   to the host's `logs/install.log`. Then this waits up to a minute for
-//!   `/kleio/health`, records the version in `host-code/current`, and removes
-//!   every copy but that one and the one before it. It reports each step to
+//!   `/kleio/health`, records the version in `host-code/current`, and retains
+//!   prior copies. It reports each step to
 //!   the webview: copying, starting, checking. Before any of that it looks
 //!   at what this Mac has (`plan_install`): a host this app didn't install
 //!   or a port something else holds stops it with nothing changed, and a
@@ -19,18 +19,15 @@
 //! - `kleio_host_install_cancel`: Cancel. It ends the installer (which runs
 //!   in its own process group), the health wait, or the pairing.
 //! - `kleio_this_mac_abandon`: backing out. A first install leaves
-//!   `host-code/.first-setup` until this Mac pairs with its host; while
-//!   that's there, this runs the script's `uninstall`, so nothing is left
-//!   behind. A first install that fails is rolled back the same way.
+//!   `host-code/.first-setup` until this Mac pairs. Never remove a committed host.
 //! - `kleio_this_mac_pair`: pairs the app with that host, as admin. The app
-//!   makes its device key, and the host's own command (`pair --admin
-//!   --for-key <key> --json`, which reads the admin token itself) makes a code
+//!   keeps its pending device key. A signed setup request makes a code
 //!   only that key may use, with no Allow asked. The app then pairs as
 //!   `kleio_link_pair` does. The code, and the ticket that carries it, are
 //!   never logged.
 //! - `kleio_host_update`: once a launch, when the app carries a newer host
-//!   than the one it installed, installs it, unless a run is holding the host
-//!   awake: the installer restarts the engine, which would end that run.
+//!   than the one it installed, checks for idle. The installer also requires
+//!   unloaded jobs; a power status cannot guarantee inactivity.
 
 use std::ffi::OsString;
 use std::fs;
@@ -51,7 +48,7 @@ use tauri::ipc::JavaScriptChannelId;
 use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
 
-use super::store;
+use super::{keychain, store};
 
 /// The host's three ports, as `install-mini.sh` sets them: its API (and
 /// `/kleio/health`), site previews and the link listener.
@@ -127,7 +124,7 @@ fn host_state(home: &Path) -> PathBuf {
 }
 
 pub fn install_log(home: &Path) -> PathBuf {
-    host_state(home).join("logs/install.log")
+    kleio_support(home).join("logs/install.log")
 }
 
 /// The bundled host's `VERSION` (`<app version>+<commit>`), checked as
@@ -233,6 +230,10 @@ pub enum ErrorKind {
     Offline,
     /// Cancel stopped it.
     Cancelled,
+    Busy,
+    RecoveryRequired,
+    ReconciliationRequired,
+    Incompatible,
     /// Anything else.
     Failed,
 }
@@ -256,6 +257,15 @@ impl InstallError {
 
 impl From<String> for InstallError {
     fn from(message: String) -> Self {
+        if message.contains("reconciliation_required") {
+            return reconcile();
+        }
+        if message.contains("recovery_required") {
+            return recovery();
+        }
+        if message.contains("incompatible") {
+            return incompatible();
+        }
         Self::new(ErrorKind::Failed, message)
     }
 }
@@ -470,6 +480,8 @@ fn installer_failure(errors: &[String], log: &str) -> InstallError {
         .collect();
     if said.iter().any(|line| line.starts_with(SCRIPT_REFUSAL)) {
         InstallError::new(ErrorKind::OtherHost, HAND_HOST)
+    } else if said.iter().any(|line| line.starts_with("host_busy:")) {
+        host_busy()
     } else if said.is_empty() {
         format!("Kleio couldn't set up this Mac's host. What happened is in {log}.").into()
     } else {
@@ -759,45 +771,17 @@ async fn look(home: &Path, ports: [u16; 3]) -> Result<Found, InstallError> {
     })
 }
 
-/// The code folders to remove once `current` moved from `previous`: all but
-/// those two. Files, and names starting with `.`, aren't code folders.
-pub fn to_remove(folders: &[String], current: &str, previous: Option<&str>) -> Vec<String> {
-    folders
-        .iter()
-        .filter(|name| {
-            name.as_str() != current
-                && Some(name.as_str()) != previous
-                && name.as_str() != "current"
-                && !name.starts_with('.')
-        })
-        .cloned()
-        .collect()
-}
-
-/// Records `version` as the one that answered, in `root/current`, then, if
-/// that moved it, removes the older copies. A copy that can't be removed is
-/// only logged: the next move tries again.
 pub fn record_current(root: &Path, version: &str) -> io::Result<()> {
     let current = root.join("current");
-    let previous = read_current(root);
     let staged = root.join(".current.tmp");
-    fs::write(&staged, format!("{version}\n"))?;
-    fs::rename(&staged, &current)?;
-    if previous.as_deref() == Some(version) {
-        return Ok(());
-    }
-    let folders: Vec<String> = fs::read_dir(root)?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect();
-    for name in to_remove(&folders, version, previous.as_deref()) {
-        match fs::remove_dir_all(root.join(&name)) {
-            Ok(()) => log::info!("kleio-host-install: removed the host's old copy {name}"),
-            Err(e) => log::warn!("kleio-host-install: couldn't remove the old copy {name}: {e}"),
-        }
-    }
-    Ok(())
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&staged)?;
+    writeln!(file, "{version}")?;
+    file.sync_all()?;
+    fs::rename(staged, current)?;
+    fs::File::open(root)?.sync_all()
 }
 
 /// The version `root/current` records: the host the app installed. None when
@@ -882,8 +866,114 @@ fn bundled_version(contents: &Path) -> Result<String, String> {
 
 // ── A first setup, and backing out of it ────────────────────────────────────
 
-/// In `host-code` from a first install until this Mac pairs with its host.
-/// While it's there nobody has used that host, so backing out removes it.
+fn reconcile() -> InstallError {
+    InstallError::new(ErrorKind::ReconciliationRequired,"Ask an administrator to check this Mac in Devices before pairing again. Its previous registration may still be active.")
+}
+fn recovery() -> InstallError {
+    InstallError::new(ErrorKind::RecoveryRequired,"Host administration needs independent recovery. Unlocking Kleio cannot replace the host key.")
+}
+fn host_busy() -> InstallError {
+    InstallError::new(
+        ErrorKind::Busy,
+        "Kleio left the host running. Finish work and try again when its services are stopped.",
+    )
+}
+fn incompatible() -> InstallError {
+    InstallError::new(
+        ErrorKind::Incompatible,
+        "This host needs a reviewed upgrade. Its existing devices and services were left alone.",
+    )
+}
+fn preflight(home: &Path, contents: &Path, first: bool) -> Result<bool, InstallError> {
+    let state = host_state(home);
+    let present = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(recovery()),
+    };
+    if !present(&state)? {
+        if !first
+            || present(&state.with_extension("installation"))?
+            || present(&state.with_extension("writer"))?
+            || present(&host_code_root(home).join("current"))?
+            || present(&home.join("Library/LaunchAgents/com.atlas.host.plist"))?
+        {
+            return Err(recovery());
+        }
+        return Ok(true);
+    }
+    let command = InstallCommand {
+        program: contents.join("MacOS/ggnode"),
+        args: vec![
+            contents.join("Resources/host/dist/cli.js").into(),
+            "preflight".into(),
+        ],
+        env: vec![("HOME", home.into()), ("PATH", INSTALL_PATH.into())],
+    };
+    match run_pair_command(&command, PAIR_COMMAND_TIMEOUT) {
+        Ok(line) if line.trim() == "authority-v2" => Ok(false),
+        Err(e) if e.ends_with(": busy") => Err(host_busy()),
+        Err(e) if e.contains("incompatible") => Err(incompatible()),
+        _ => Err(recovery()),
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingSetup {
+    operation: String,
+    public: String,
+}
+fn pending_setup(root: &Path, create: bool) -> Result<(PendingSetup, SecretKey), InstallError> {
+    let path = first_setup(root);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() && meta.len() <= 512 => {
+            let pending: PendingSetup =
+                serde_json::from_slice(&fs::read(path).map_err(|_| reconcile())?)
+                    .map_err(|_| reconcile())?;
+            if uuid::Uuid::parse_str(&pending.operation).is_err() {
+                return Err(reconcile());
+            }
+            let key = keychain::get(
+                &format!("setup-{}", pending.operation),
+                keychain::Secret::IrohKey,
+            )
+            .map_err(|_| reconcile())?
+            .and_then(|raw| super::link::decode_key(&raw))
+            .ok_or_else(reconcile)?;
+            if key.public().to_string() != pending.public {
+                return Err(reconcile());
+            }
+            Ok((pending, key))
+        }
+        Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
+            let key = SecretKey::generate();
+            let pending = PendingSetup {
+                operation: uuid::Uuid::new_v4().to_string(),
+                public: key.public().to_string(),
+            };
+            fs::create_dir_all(root).map_err(|_| reconcile())?;
+            keychain::put(
+                &format!("setup-{}", pending.operation),
+                keychain::Secret::IrohKey,
+                &super::link::encode_key(&key),
+            )?;
+            let mut file = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(path)
+                .map_err(|_| reconcile())?;
+            let data = serde_json::to_vec(&pending).map_err(|_| reconcile())?;
+            file.write_all(&data)
+                .and_then(|_| file.sync_all())
+                .and_then(|_| fs::File::open(root)?.sync_all())
+                .map_err(|_| reconcile())?;
+            Ok((pending, key))
+        }
+        _ => Err(reconcile()),
+    }
+}
+
+// This records setup intent, never proof that a host is unused.
 const FIRST_SETUP: &str = ".first-setup";
 
 fn first_setup(root: &Path) -> PathBuf {
@@ -905,7 +995,10 @@ pub(super) fn setup_recovery(home: &Path) -> Option<&'static str> {
 
 fn mark_first_setup(root: &Path) -> io::Result<()> {
     fs::create_dir_all(root)?;
-    fs::write(first_setup(root), "")
+    if !first_setup(root).try_exists()? {
+        fs::File::create_new(first_setup(root))?;
+    }
+    Ok(())
 }
 
 /// This Mac paired with its host: backing out no longer removes it.
@@ -956,8 +1049,28 @@ impl Setup {
 /// the code go, the state and logs stay. Without the mark of a first setup
 /// it does nothing (false), so a host in use is never removed by backing out.
 fn abandon_with(setup: &Setup) -> Result<bool, InstallError> {
-    if !first_setup(&setup.root).exists() {
+    let Some(base) = setup.root.parent() else {
         return Ok(false);
+    };
+    // A cancelled run cannot discard an existing, partially committed or paired host.
+    if !first_setup(&setup.root).is_file()
+        || [
+            setup.root.join("current"),
+            base.join("host"),
+            base.join("host.installation"),
+            base.join("host.writer"),
+        ]
+        .iter()
+        .any(|p| !matches!(fs::symlink_metadata(p),Err(e) if e.kind()==io::ErrorKind::NotFound))
+    {
+        return Ok(false);
+    }
+    if let Some((_, home)) = setup.install.env.iter().find(|(k, _)| *k == "HOME") {
+        let home = Path::new(home);
+        let (own, other) = host_jobs(home);
+        if own || other || pending_setup(&setup.root, false).is_err() {
+            return Ok(false);
+        }
     }
     setup.make_log_folder()?;
     let step: StepFn = Arc::new(|_| {});
@@ -1085,6 +1198,7 @@ pub async fn kleio_host_install(
     match plan_install(&found) {
         InstallPlan::Refuse(e) => Err(e),
         InstallPlan::Running { version } => {
+            preflight(&home, &contents, false)?;
             for at in [
                 InstallStep::Copying,
                 InstallStep::Starting,
@@ -1095,9 +1209,21 @@ pub async fn kleio_host_install(
             Ok(HostInstalled { version })
         }
         InstallPlan::Install { first } => {
+            let fresh = preflight(&home, &contents, first)?;
             let mut setup = Setup::at(&home, &contents, &version);
+            if fresh {
+                let (pending, _) = pending_setup(&setup.root, true)?;
+                setup
+                    .install
+                    .env
+                    .push(("KLEIO_PROVISION_ID", pending.operation.into()));
+                setup
+                    .install
+                    .env
+                    .push(("KLEIO_FIRST_KEY", pending.public.into()));
+            }
             apply_ports(&mut setup.install, ports);
-            set_up(&setup, first, step, stop, |log, stop| {
+            set_up(&setup, fresh, step, stop, |log, stop| {
                 wait_healthy(log, stop, ports)
             })
             .await?;
@@ -1156,7 +1282,7 @@ pub const OFFLINE: &str =
 
 /// The host's `pair` command for the app's key `key`, as it runs: the
 /// copied `ggnode` and `cli.js`, with only `HOME` and the system's `PATH`.
-/// The command reads the admin token itself; the app never touches it.
+/// The command signs locally; the app never touches the operator key.
 pub fn pair_command(home: &Path, code: &Path, key: &str) -> InstallCommand {
     InstallCommand {
         program: code.join("bin/ggnode"),
@@ -1352,7 +1478,7 @@ where
 /// Allow asked: the host makes a code only this app's new key may use. Then
 /// it saves and switches the pairing on, as `kleio_link_pair` does, so on a
 /// Mac the app relaunches to use it. The device is listed under the Mac's
-/// name. Pairing again (after setting up again) adds another admin device.
+/// name. A completed registration must be reconciled, never minted twice.
 /// `kleio_host_install_cancel` for `run` ends it as `cancelled`.
 #[tauri::command]
 pub async fn kleio_this_mac_pair(
@@ -1367,8 +1493,22 @@ pub async fn kleio_this_mac_pair(
         .ok_or_else(|| "Set up Kleio on this Mac first.".to_string())
         .and_then(|version| checked_version(&version))
         .map_err(InstallError::from)?;
-    let key = SecretKey::generate();
-    let mut command = pair_command(&home, &root.join(&version), &key.public().to_string());
+    if let Some(saved) = super::link::paired_record(&home) {
+        if this_mac_host(&home).as_deref() == Some(saved.host.as_str()) {
+            if super::remote().is_some_and(|r| {
+                r.transport.is_link() && r.device_id == saved.device_id && r.host == saved.host
+            }) && this_mac_keep_awake(&home).await.is_some()
+            {
+                clear_first_setup(&root);
+                return Ok(saved);
+            }
+            return Err(reconcile());
+        }
+    }
+    let (pending, key) = pending_setup(&root, false)?;
+    let mut command = pair_command(&home, &root.join(&version), &pending.public);
+    command.args[1] = "pair-setup".into();
+    command.args.insert(2, pending.operation.clone().into());
     apply_ports(&mut command, installed_ports(&home)?);
     let ask = || {
         let command = command.clone();
@@ -1396,6 +1536,10 @@ pub async fn kleio_this_mac_pair(
     .await
     .map_err(pair_error)?;
     clear_first_setup(&root);
+    let _ = keychain::delete(
+        &format!("setup-{}", pending.operation),
+        keychain::Secret::IrohKey,
+    );
     Ok(paired)
 }
 
@@ -1427,14 +1571,13 @@ pub enum HostUpdate {
 
 /// `current` (what `host-code/current` records), the app's `bundled`
 /// version and the host's `keepAwake` (None when it couldn't be asked) →
-/// what to do. Only a run holding the host awake waits: the installer
-/// restarts the engine, which would end it.
+/// what to do. Only explicit idle permits a further check.
 pub fn needs_update(current: Option<&str>, bundled: &str, keep_awake: Option<&str>) -> HostUpdate {
     match (current, keep_awake) {
         (None, _) => HostUpdate::NotInstalled,
         (Some(current), _) if current == bundled => HostUpdate::UpToDate,
-        (Some(_), None | Some("holding")) => HostUpdate::Waiting,
-        (Some(_), Some(_)) => HostUpdate::Update,
+        (Some(_), Some("idle")) => HostUpdate::Update,
+        (Some(_), _) => HostUpdate::Waiting,
     }
 }
 
@@ -1500,14 +1643,28 @@ pub async fn kleio_host_update(app: AppHandle) -> Result<HostUpdate, String> {
     let _installing = Installing::take()?;
     let step: StepFn = Arc::new(|step| log::info!("kleio-host-update: {step:?}"));
     let ports = installed_ports(&home)?;
+    if read_current(&host_code_root(&home)) != current
+        || this_mac_keep_awake(&home).await.as_deref() != Some("idle")
+    {
+        return Ok(HostUpdate::Waiting);
+    }
+    if let Err(e) = preflight(&home, &contents, false) {
+        if e.kind == ErrorKind::Busy {
+            return Ok(HostUpdate::Waiting);
+        }
+        return Err(e.message);
+    }
     let mut setup = Setup::at(&home, &contents, &bundled);
     apply_ports(&mut setup.install, ports);
-    set_up(&setup, false, step, Stop::never(), |log, stop| {
+    match set_up(&setup, false, step, Stop::never(), |log, stop| {
         wait_healthy(log, stop, ports)
     })
     .await
-    .map_err(|e| e.message)?;
-    Ok(HostUpdate::Update)
+    {
+        Ok(()) => Ok(HostUpdate::Update),
+        Err(e) if e.kind == ErrorKind::Busy => Ok(HostUpdate::Waiting),
+        Err(e) => Err(e.message),
+    }
 }
 
 #[tauri::command]
@@ -2160,6 +2317,13 @@ mod tests {
         assert!(!setup.log.exists());
 
         mark_first_setup(&setup.root).unwrap();
+        assert_eq!(abandon_with(&setup), Ok(false));
+        assert!(!dir.join("uninstalled").exists());
+        fs::remove_file(setup.root.join("current")).unwrap();
+        fs::create_dir(dir.join("host")).unwrap();
+        assert_eq!(abandon_with(&setup), Ok(false));
+        assert!(!dir.join("uninstalled").exists());
+        fs::remove_dir(dir.join("host")).unwrap();
         assert_eq!(abandon_with(&setup), Ok(true));
         assert!(dir.join("uninstalled").is_file());
         assert!(!first_setup(&setup.root).exists());
@@ -2398,16 +2562,21 @@ mod tests {
     }
 
     #[test]
-    fn only_the_current_copy_and_the_one_before_it_stay() {
-        let names: Vec<String> = ["1", "2", "3", "4.partial", ".x", "current"]
-            .map(String::from)
-            .to_vec();
-        assert_eq!(to_remove(&names, "3", Some("2")), ["1", "4.partial"]);
-        assert_eq!(to_remove(&names, "3", None), ["1", "2", "4.partial"]);
+    fn interrupted_recording_keeps_the_previous_marker() {
+        let root = temp_dir("previous");
+        record_current(&root, "1").unwrap();
+        fs::write(root.join(".current.tmp"), "pending").unwrap();
+        assert!(record_current(&root, "2").is_err());
+        assert_eq!(read_current(&root).as_deref(), Some("1"));
+        assert_eq!(
+            fs::read_to_string(root.join(".current.tmp")).unwrap(),
+            "pending"
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn recording_a_new_version_removes_the_older_copies() {
+    fn recording_a_new_version_preserves_prior_and_partial_copies() {
         let root = temp_dir("current");
         let copy = |name: &str| fs::create_dir_all(root.join(name).join("dist")).unwrap();
 
@@ -2429,7 +2598,7 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        assert_eq!(left, ["2", "3", "current"]);
+        assert_eq!(left, ["1", "2", "3", "3.partial", "current"]);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2646,11 +2815,18 @@ mod tests {
             HostUpdate::Waiting
         );
         assert_eq!(needs_update(Some(old), new, None), HostUpdate::Waiting);
-        // An update to do.
-        for keep_awake in ["idle", "off", "unavailable"] {
+        assert_eq!(
+            needs_update(Some(old), new, Some("idle")),
+            HostUpdate::Update
+        );
+        assert_eq!(
+            installer_failure(&["host_busy: existing service loaded".into()], "log").kind,
+            ErrorKind::Busy
+        );
+        for keep_awake in ["", "off", "unavailable", "unknown"] {
             assert_eq!(
                 needs_update(Some(old), new, Some(keep_awake)),
-                HostUpdate::Update,
+                HostUpdate::Waiting,
                 "{keep_awake}"
             );
         }

@@ -338,12 +338,36 @@ describe("KleioGate on a Mac", () => {
     expect(screen.getByRole("dialog", { name: "Pair" })).toBeDefined();
   });
 
+  it.each(["off", "holding", "unavailable", "unknown"])(
+    "leaves the host running when the engine reports %s",
+    async (keepAwake) => {
+      document.documentElement.classList.add("platform-macos");
+      answerMac({ active: ACTIVE, paired: null }, async () => ({
+        status: 200,
+        body: { keepAwake },
+      }));
+      render(
+        <KleioGate>
+          <p>the app</p>
+        </KleioGate>,
+      );
+      await screen.findByText("the app");
+      await waitFor(() =>
+        expect(invokeMock).toHaveBeenCalledWith(
+          "kleio_api",
+          expect.objectContaining({ path: "/kleio/host" }),
+        ),
+      );
+      expect(updates()).toBe(0);
+    },
+  );
+
   it("checks for a host update once, after the host answers", async () => {
     document.documentElement.classList.add("platform-macos");
     let up = false;
     answerMac({ active: ACTIVE, paired: null }, async () => {
       if (!up) throw new Error("offline");
-      return { status: 200 };
+      return { status: 200, body: { keepAwake: "idle" } };
     });
     const { rerender } = render(
       <KleioGate>

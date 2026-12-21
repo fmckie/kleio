@@ -417,7 +417,7 @@ export function FirstChat({
             <div className="fr-steel fr-connection">Connected to {hostLabel}</div>
             <KleioMark small />
             <h1>Choose your AI</h1>
-            {signIns.length > 0 && <p>Sign in with an account you already use.</p>}
+            {signIns.length > 0 && <p>Sign in with an existing account. No API key needed.</p>}
             {launch.length > 0 && (
               <div className="fc-accounts">
                 {launch

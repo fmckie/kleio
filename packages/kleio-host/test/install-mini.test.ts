@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +20,7 @@ const homes: string[] = [];
 
 /** A fake service-user home with a stand-in cli.js that echoes what it got. */
 const CLI_STANDIN =
-  "console.log(JSON.stringify({ args: process.argv.slice(2), port: process.env.KLEIO_HOST_PORT }));\n";
+  "if(['preflight','schema'].includes(process.argv[2])){if(process.env.FAKE_LEGACY)process.exit(1);console.log('authority-v2');if(process.env.FAKE_LATE_FAILURE)process.exitCode=1}else console.log(JSON.stringify({ args: process.argv.slice(2), port: process.env.KLEIO_HOST_PORT }));\n";
 
 function fakeHome(): string {
   const home = mkdtempSync(join(tmpdir(), "kleio-install-"));
@@ -78,6 +79,7 @@ interface Mac {
   install(env?: Record<string, string>, ...args: string[]): { status: number | null; out: string };
   calls(): string[];
   clearCalls(): void;
+  unload(): void;
   /** The jobs started (launchctl bootstrap), in order. */
   started(): string[];
   plist(label: string): string;
@@ -128,9 +130,11 @@ start() {
 }
 case "$1" in
   bootout) rm -f '${jobs}/'"$(basename "$2")" ;;
-  bootstrap) start "$(basename "$3" .plist)" ;;
+  bootstrap) [ -z "$FAKE_RACE" ] || exit 5
+    start "$(basename "$3" .plist)" ;;
   kickstart) [ ! -e '${jobs}/'"$(basename "$3")" ] || start "$(basename "$3")" ;;
-  print) [ -e '${jobs}/'"$(basename "$2")" ] || exit 113
+  print) [ -z "$FAKE_UNKNOWN" ] || exit 1
+    [ -e '${jobs}/'"$(basename "$2")" ] || exit 113
     printf '%s = {\\n\\tstate = running\\n\\tpid = %s\\n}\\n' "$2" "$(cat '${jobs}/'"$(basename "$2")")" ;;
 esac
 `,
@@ -157,6 +161,8 @@ if [ "$1" = status ]; then printf '{"Self":{"DNSName":"mini.tailnet.ts.net."}}\\
           PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
           HOME: home,
           KLEIO_NODE_BIN: process.execPath,
+          KLEIO_PROVISION_ID: "fa8bb701-695a-447e-b5bc-508dd32f3c33",
+          KLEIO_FIRST_KEY: "a".repeat(64),
           TAILSCALE_BIN: join(bin, "tailscale"),
           ...env,
         },
@@ -166,6 +172,9 @@ if [ "$1" = status ]; then printf '{"Self":{"DNSName":"mini.tailnet.ts.net."}}\\
     },
     calls,
     clearCalls: () => rmSync(log, { force: true }),
+    unload: () => {
+      for (const job of JOBS) rmSync(join(jobs, job), { force: true });
+    },
     started: () =>
       calls()
         .filter((c) => c.startsWith("launchctl bootstrap"))
@@ -175,7 +184,27 @@ if [ "$1" = status ]; then printf '{"Self":{"DNSName":"mini.tailnet.ts.net."}}\\
 }
 
 describe.skipIf(process.platform === "win32")("install-mini.sh", () => {
-  it("starts the link job after serve, then restarts it only when what it runs changed", () => {
+  it.each(["schema", "preflight"])("requires a clean exit from %s before install", (probe) => {
+    const mac = fakeMac();
+    if (probe === "preflight") mkdirSync(join(mac.home, STATE), { recursive: true });
+    for (const env of [{}, appEnv(mac, fakeApp(mac))]) {
+      const result = mac.install({ ...env, FAKE_LATE_FAILURE: "1" });
+      expect(result.status).not.toBe(0);
+      expect(result.out).toContain("incompatible");
+    }
+    expect(mac.calls()).toEqual([]);
+    expect(existsSync(join(mac.home, CODE_ROOT))).toBe(false);
+  });
+
+  it("refuses legacy host state before touching jobs or copying the app", () => {
+    const mac = fakeMac();
+    mkdirSync(join(mac.home, STATE), { recursive: true });
+    for (const env of [{}, appEnv(mac, fakeApp(mac))])
+      expect(mac.install({ ...env, FAKE_LEGACY: "1" }).status).not.toBe(0);
+    expect(mac.calls()).toEqual([]);
+    expect(existsSync(join(mac.home, CODE_ROOT))).toBe(false);
+  });
+  it("starts the link job after serve, deferring an upgrade until unloaded", () => {
     const mac = fakeMac();
 
     const first = mac.install();
@@ -196,14 +225,12 @@ describe.skipIf(process.platform === "win32")("install-mini.sh", () => {
       "<key>KLEIO_LINK_PORT</key><string>8445</string>",
     );
 
-    // Nothing it runs changed: phones stay connected.
     mac.clearCalls();
     const again = mac.install();
-    expect(again.status, again.out).toBe(0);
-    expect(mac.started()).toEqual(["com.kleio.host.sidecar", "com.kleio.host.serve"]);
-    expect(again.out).toContain(
-      "com.kleio.host.link: unchanged, left running so phones stay connected",
-    );
+    expect(again.status).toBe(1);
+    expect(again.out).toContain("host_busy");
+    expect(mac.calls().every((call) => call.startsWith("launchctl print"))).toBe(true);
+    mac.unload();
 
     // A new kleio-link-host.
     linkHost(mac.home, "2");
@@ -211,6 +238,7 @@ describe.skipIf(process.platform === "win32")("install-mini.sh", () => {
     expect(mac.install().status).toBe(0);
     expect(mac.started()).toEqual([...JOBS]);
 
+    mac.unload();
     // Another link port: serve and the link job agree on it.
     mac.clearCalls();
     expect(mac.install({ KLEIO_LINK_PORT: "9445" }).status).toBe(0);
@@ -301,12 +329,26 @@ function normalized(mac: Mac, text: string): string {
 describe.skipIf(process.platform === "win32")(
   "install-mini.sh with no variables (the mini)",
   () => {
-    // The fixtures were written by main's install-mini.sh at 3f10e6b3, before app
-    // mode: with none of its variables set, the mini gets exactly what it got.
-    it("writes the same jobs, makes the same calls and says the same", async () => {
+    it("leaves prior services and their jobs alone, including during v2 reinstalls", () => {
+      for (const label of ["com.atlas.host", "com.hermes.gateway", "com.kleio.desktop-host"]) {
+        const mac = fakeMac();
+        const prior = join(mac.home, "Library/LaunchAgents", label + ".plist");
+        mkdirSync(dirname(prior), { recursive: true });
+        writeFileSync(prior, "original");
+        for (const installed of [false, true]) {
+          if (installed) mkdirSync(join(mac.home, STATE), { recursive: true });
+          const r = mac.install();
+          expect(r.status).toBe(1);
+          expect(r.out).toContain("previous host footprint");
+          expect(readFileSync(prior, "utf8")).toBe("original");
+          expect(mac.calls()).toEqual([]);
+          expect(agents(mac)).toEqual([label + ".plist"]);
+        }
+      }
+    });
+    it("only manages the three Kleio jobs, without retiring earlier services", async () => {
       const mac = fakeMac();
-      mkdirSync(join(mac.home, "Library/LaunchAgents"), { recursive: true });
-      writeFileSync(join(mac.home, "Library/LaunchAgents/com.atlas.host.plist"), "<plist/>\n");
+      mkdirSync(join(mac.home, STATE), { recursive: true });
 
       const r = mac.install();
 
@@ -322,11 +364,7 @@ describe.skipIf(process.platform === "win32")(
       await expect(normalized(mac, r.out)).toMatchFileSnapshot(
         "./fixtures/install-mini/mini-out.txt",
       );
-      expect(
-        existsSync(
-          join(mac.home, "Library/LaunchAgents/retired-by-kleio-host/com.atlas.host.plist"),
-        ),
-      ).toBe(true);
+      expect(existsSync(join(mac.home, "Library/LaunchAgents/retired-by-kleio-host"))).toBe(false);
       expect(existsSync(join(mac.home, ".local/bin/kleio-host"))).toBe(true);
     });
   },
@@ -416,8 +454,16 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     mkdirSync(join(mac.home, "Library/LaunchAgents"), { recursive: true });
     writeFileSync(join(mac.home, "Library/LaunchAgents/com.atlas.host.plist"), "<plist/>\n");
 
+    const app = appEnv(mac, fakeApp(mac));
+    const blocked = mac.install(app);
+    expect(blocked.status).not.toBe(0);
+    expect(blocked.out).toContain("previous host footprint");
+    expect(mac.calls()).toEqual([]);
+    expect(agents(mac)).toEqual(["com.atlas.host.plist"]);
+    // An existing v2 installation can be updated without retiring unrelated jobs.
+    mkdirSync(join(mac.home, STATE), { recursive: true });
     // TAILSCALE_BIN is the stand-in, so Tailscale counts as installed.
-    const r = mac.install(appEnv(mac, fakeApp(mac)));
+    const r = mac.install(app);
 
     expect(r.status, r.out).toBe(0);
     expect(mac.calls().filter((c) => NOT_ASKED.includes(c.split(" ")[0] ?? ""))).toEqual([]);
@@ -492,30 +538,109 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     expect(r.status).toBe(1);
     expect(r.out).toContain("nothing was installed");
     expect(readdirSync(join(mac.home, CODE_ROOT))).toEqual([]);
-    expect(mac.calls()).toEqual([]);
+    expect(mac.calls()).toEqual(
+      JOBS.map((job) => `launchctl print gui/${process.getuid?.()}/${job}`),
+    );
     expect(agents(mac)).toEqual([]);
   });
 
-  it("run again, keeps the copy and leaves the link job running", () => {
+  it("never boots out or kills a loaded, unknown or racing host", () => {
     const mac = fakeMac();
     const env = appEnv(mac, fakeApp(mac));
     expect(mac.install(env).status).toBe(0);
     mac.clearCalls();
-
+    const before = JOBS.map((job) => mac.plist(job));
+    for (const mode of [env, { ...env, FAKE_UNKNOWN: "1" }]) {
+      const held = mac.install(mode);
+      expect(held.status).toBe(1);
+      expect(held.out).toContain("host_busy");
+      expect(JOBS.map((job) => mac.plist(job))).toEqual(before);
+      expect(mac.started()).toEqual([]);
+    }
+    mac.unload();
+    expect(mac.install({ ...env, FAKE_RACE: "1" }).status).not.toBe(0);
+    expect(mac.calls().some((call) => /bootout|kickstart/.test(call))).toBe(false);
+    expect(mac.started()).toEqual(["com.kleio.host.sidecar"]);
+    mac.clearCalls();
     const again = mac.install(env);
-
     expect(again.status, again.out).toBe(0);
     expect(again.out).toContain("(already there)");
-    expect(mac.started()).toEqual(["com.kleio.host.sidecar", "com.kleio.host.serve"]);
-    expect(again.out).toContain(
-      "com.kleio.host.link: unchanged, left running so phones stay connected",
-    );
+    expect(mac.started()).toEqual([...JOBS]);
+  });
+
+  it("rejects ambiguous versions, downgrades and cross-install removal before stopping jobs", () => {
+    const mac = fakeMac();
+    expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
+    const root = join(mac.home, CODE_ROOT);
+    writeFileSync(join(root, "current"), VERSION + "\n");
+    const before = JOBS.map((label) => mac.plist(label));
+    mac.clearCalls();
+    for (const name of ["2.1.9+bbbbbbbb", "2.2.0+cccccccc", "other"]) {
+      const r = mac.install(appEnv(mac, fakeApp(mac, name), name));
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("forward upgrade");
+    }
+    expect(mac.install({}, "uninstall").status).toBe(1);
+    expect(mac.install({ KLEIO_HOST_MODE: "app" }, "uninstall").status).toBe(1);
+    expect(mac.install().status).toBe(1);
+    expect(mac.calls()).toEqual([]);
+    expect(JOBS.map((label) => mac.plist(label))).toEqual(before);
+    expect(readdirSync(root).sort()).toEqual([VERSION, "current"]);
+  });
+
+  it.each(["partial", "incomplete", "symlink"])(
+    "never replaces a %s copy during upgrade",
+    (mode) => {
+      const mac = fakeMac();
+      const app = appEnv(mac, fakeApp(mac));
+      const root = join(mac.home, CODE_ROOT);
+      const target = join(root, VERSION + (mode === "partial" ? ".partial" : ""));
+      mkdirSync(root, { recursive: true });
+      if (mode === "symlink") symlinkSync(mac.root, target);
+      else mkdirSync(target);
+      writeFileSync(join(target, "keep"), "previous");
+      expect(mac.install(app).status).toBe(1);
+      expect(readFileSync(join(target, "keep"), "utf8")).toBe("previous");
+      expect(mac.calls()).toEqual([]);
+    },
+  );
+
+  it("does not leave an unrecognized fallback folder for automatic pruning", () => {
+    const mac = fakeMac();
+    expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
+    const root = join(mac.home, CODE_ROOT);
+    const unknown = join(root, "other");
+    writeFileSync(join(root, "current"), VERSION + "\n");
+    mkdirSync(unknown);
+    writeFileSync(join(unknown, "keep"), "customer");
+    const next = "2.3.0+abcdef12";
+    mac.clearCalls();
+    const r = mac.install(appEnv(mac, fakeApp(mac, next), next));
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("unrecognized previous host code");
+    expect(readFileSync(join(unknown, "keep"), "utf8")).toBe("customer");
+    expect(existsSync(join(root, next))).toBe(false);
+    expect(mac.calls()).toEqual([]);
+  });
+
+  it("preserves a reserved installation even when current was never recorded", () => {
+    const mac = fakeMac();
+    expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
+    writeFileSync(join(mac.home, STATE + ".installation"), "reserved");
+    mac.clearCalls();
+    const r = mac.install({ KLEIO_HOST_MODE: "app" }, "uninstall");
+    expect(r.status).toBe(1);
+    expect(mac.calls()).toEqual([]);
+    expect(existsSync(join(mac.home, CODE_ROOT, VERSION))).toBe(true);
+    expect(agents(mac)).toHaveLength(3);
   });
 
   it("moves the jobs to a new version's folder and keeps the one before", () => {
     const mac = fakeMac();
     expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
-    const next = "2.2.1+aaaaaaaa";
+    writeFileSync(join(mac.home, CODE_ROOT, "current"), VERSION + "\n");
+    const next = "2.10.1+aaaaaaaa";
+    mac.unload();
     mac.clearCalls();
 
     const r = mac.install(appEnv(mac, fakeApp(mac, next), next));
@@ -525,7 +650,9 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     expect(mac.plist("com.kleio.host.link")).toContain(
       `<string>${join(mac.home, CODE_ROOT, next, "bin/kleio-link-host")}</string>`,
     );
-    expect(readdirSync(join(mac.home, CODE_ROOT)).sort()).toEqual([VERSION, next]);
+    expect(readdirSync(join(mac.home, CODE_ROOT)).sort()).toEqual(
+      [VERSION, next, "current"].sort(),
+    );
   });
 
   it("uninstall removes the jobs and host-code, and keeps the state", () => {

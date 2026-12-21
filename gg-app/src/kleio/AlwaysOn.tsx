@@ -20,19 +20,29 @@ export function stayOnSteps(kind: HostKind, name: string): React.ReactNode[] {
   const reasons = kind.alwaysOn?.reasons ?? [];
   if (kind.os === "darwin") {
     const steps: React.ReactNode[] = [];
+    const optional: string[] = [];
     if (reasons.includes("sleeps_on_ac"))
-      steps.push("Turn on \u201cPrevent automatic sleeping when the display is off\u201d.");
+      steps.push("Turn on “Prevent automatic sleeping when the display is off”.");
     if (reasons.includes("no_autorestart"))
-      steps.push(
-        "Turn on \u201cStart up automatically after a power failure\u201d. Where it shows \u201cStart up when power is connected\u201d instead, choose \u201cAfter power failure\u201d.",
+      optional.push(
+        "Enable “Start up automatically after a power failure” or set “Start up when power is connected” to “After power failure”.",
       );
     if (reasons.includes("no_wake_for_network"))
-      steps.push("Turn on \u201cWake for network access\u201d.");
+      optional.push(
+        "Turn on \u201cWake for network access\u201d. Not every request wakes a sleeping Mac.",
+      );
+    if (optional.length > 0) {
+      steps.push(
+        <details className="conn-power-options">
+          <summary>Optional power settings</summary>
+          {optional.map((advice) => (
+            <div key={advice}>{advice}</div>
+          ))}
+        </details>,
+      );
+    }
     if (steps.length === 0) return [];
-    return [
-      "Choose Apple menu \u2192 System Settings, then click Energy in the sidebar. You may need to scroll down.",
-      ...steps,
-    ];
+    return ["Open Apple menu → System Settings, then click Energy.", ...steps];
   }
   if (kind.os === "win32" && reasons.includes("sleeps_on_ac"))
     return [
@@ -51,7 +61,8 @@ export function stayOnSteps(kind: HostKind, name: string): React.ReactNode[] {
 
 type State = "checking" | "yes" | "may_sleep" | "laptop" | "unknown";
 
-const DESCRIPTION = "Kleio runs on your host, so it answers only while the host is awake.";
+const DESCRIPTION =
+  "To use Kleio from a paired iPhone or Mac, keep the host awake and online. The display can sleep. Keeping the host awake may use more energy. Only using Kleio on the host? No changes needed.";
 
 /** The state in a word: the card's badge, and the name of the section's mark. */
 const STATE_WORD: Record<State, string> = {
@@ -73,9 +84,9 @@ function alwaysOnWords(
     state === "checking"
       ? `Checking whether ${name} stays on\u2026`
       : state === "yes"
-        ? `Yes. ${atStart(name)} stays on, so Kleio can answer any time.`
+        ? `${atStart(name)} is set to stay awake. It still needs a working connection.`
         : state === "may_sleep"
-          ? `${atStart(name)} may fall asleep.${steps.length > 0 ? ` To keep it on, do this on ${name} itself:` : ""}`
+          ? `${atStart(name)} may fall asleep.${steps.length > 0 ? ` Check these settings on ${name}:` : ""}`
           : state === "laptop"
             ? `Kleio works while ${name} is open and awake.`
             : `Couldn't check whether ${name} stays on.`;
@@ -149,10 +160,10 @@ export function AlwaysOnSection({
     heading.current?.focus({ preventScroll: true });
   }, [arrive]);
   return (
-    <section className="settings-card" aria-label="Always on">
+    <section className="settings-card" aria-label="Host availability">
       <div className="settings-section-head">
         <h3 className="settings-section-title" ref={heading} tabIndex={-1}>
-          Always on
+          Host availability
         </h3>
         <p className="settings-desc">{DESCRIPTION}</p>
       </div>

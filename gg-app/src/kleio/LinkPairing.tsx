@@ -156,7 +156,7 @@ export function TicketPaste({
         rows={3}
         data-modal-initial-focus={primary ? "" : undefined}
         placeholder={
-          primary ? "Paste the text from your host here" : '{"v":5,"type":"kleio-pair",…}'
+          primary ? "Paste the text from the other Mac here" : '{"v":5,"type":"kleio-pair",…}'
         }
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -336,8 +336,14 @@ export function LinkConfirm({
       {confirming && (
         <>
           <p className="modal-hint">
-            Pair over the Kleio link with this host? Check the pair code matches the one shown with
-            the QR code or pairing text.
+            {onDismiss
+              ? "Check that the Mac name and pair code below match what you see on the other Mac."
+              : "Pair over the Kleio link with this host? Check the pair code matches the one shown with the QR code or pairing text."}
+          </p>
+          <p className="modal-hint">
+            Use only your own host. It stores chats, runs commands and can use its GitHub account.
+            Chat and remote coding require admin access on a 2.4 host. The relay can see IP
+            addresses and connection times, not messages.
           </p>
           <dl className="kleio-facts">
             <dt>Host</dt>
@@ -381,7 +387,11 @@ export function LinkConfirm({
             <span className="conn-pair-label">Device code</span>{" "}
             <code className="conn-pair-code">{waitingCode}</code>
           </p>
-          <p className="modal-hint">Allow it on your host only if your host shows the same code.</p>
+          <p className="modal-hint">
+            {onDismiss
+              ? "On the other Mac, choose Allow only if it shows this device code."
+              : "Allow it on your host only if your host shows the same code."}
+          </p>
         </div>
       )}
       {error && (

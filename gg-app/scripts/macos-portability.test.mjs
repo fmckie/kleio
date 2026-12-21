@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
@@ -34,6 +34,18 @@ it("rejects local build paths in binary resources without echoing their contents
   const env = { CARGO_HOME: join(root, "private") };
   writeFileSync(join(sidecar, shim), `\0${env.CARGO_HOME}/registry/src\0`);
   expect(() => checkBuildPaths(sidecar, env)).toThrow(`Local build path in ${shim}`);
+});
+
+it("detects the login home even with a disposable HOME", () => {
+  const { sidecar, shim, root } = fixture();
+  writeFileSync(join(sidecar, shim), `../../../..${join(userInfo().homedir, "deps", "cli.js")}`);
+  const check = new URL("./macos-portability.mjs", import.meta.url);
+  const probe = `import {checkBuildPaths} from ${JSON.stringify(check.href)}; try {checkBuildPaths(process.argv[1])} catch(e) {console.log(e.message)}`;
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", probe, sidecar], {
+    env: { HOME: root, USERPROFILE: root },
+    encoding: "utf8",
+  });
+  expect(output.trim()).toBe(`Local build path in ${shim}`);
 });
 
 it("preserves rust flags and remaps custom paths with spaces as a single argument", () => {

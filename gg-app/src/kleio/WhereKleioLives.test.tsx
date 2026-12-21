@@ -134,6 +134,20 @@ describe("WhereKleioLives", () => {
     });
   }
 
+  it("explains where chats live and how to reconnect without starting setup", async () => {
+    answer("desktop");
+    render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+    await choosing();
+    expect(screen.getByText(/This Mac saves your chats/).textContent).toContain("admin");
+    expect(screen.getByText(/n0 helps/).textContent).toContain("IP addresses");
+    fireEvent.click(screen.getByRole("button", { name: "Setup help" }));
+    expect(screen.getByText(/Your host is the Mac/)).toBeTruthy();
+    expect(screen.getByText(/Kleio will retry automatically/)).toBeTruthy();
+    expect(screen.getByText(/online provider receives/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(calls("kleio_host_install")).toBe(0);
+  });
+
   it("explains sleep and the benefit of a separate host", async () => {
     answer("laptop");
     render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
@@ -540,6 +554,21 @@ describe("WhereKleioLives", () => {
   const RELAY_UNREACHABLE =
     "Kleio can't reach the relay in this QR code (example.com). Check this device is online, or try another network.";
 
+  it("gives the next step when the installer reports a generic host failure", async () => {
+    answer("desktop", {
+      install: async () => {
+        throw new Error(
+          "Kleio couldn't set up this Mac's host. What happened is in /Users/test/setup.log.",
+        );
+      },
+    });
+    render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+    await choosing();
+    setUp();
+    expect((await screen.findByRole("alert")).textContent).toContain("connected to the internet");
+    expect(document.body.textContent).not.toContain("/Users/");
+  });
+
   it("keeps the setup cause but leaves private diagnostic paths off screen", async () => {
     answer("desktop", {
       install: async () => {
@@ -626,4 +655,21 @@ describe("WhereKleioLives", () => {
     expect(steps()[0]).toBe("Copying Kleio onto this MacFailed");
     expect(screen.getByRole("alert").textContent).toBe("No.");
   });
+});
+
+it.each([
+  ["recoveryRequired", "independent recovery"],
+  ["incompatible", "reviewed upgrade"],
+  ["reconciliationRequired", "check Devices"],
+])("explains %s without inviting another automatic grant", async (kind, words) => {
+  answer("desktop", {
+    install: async () => {
+      throw { kind, message: "private diagnostic" };
+    },
+  });
+  render(<WhereKleioLives onAlreadyHaveHost={() => {}} />);
+  setUp();
+  expect((await screen.findByRole("alert")).textContent).toContain(words);
+  expect(buttons()).toEqual(["Back"]);
+  expect(calls("kleio_this_mac_pair")).toBe(0);
 });

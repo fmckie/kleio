@@ -3,19 +3,18 @@
 // old design wrote a plaintext "projection" (`~/.gg/device-tokens.json`) for a
 // separate bridge process to read. Here the proxy and the registry live in one
 // process, so raw tokens exist only in memory and `authenticate()` does the
-// constant-time compare directly. The encrypted store format (schema 1, AES-GCM
-// envelopes from file-keychain) is unchanged, so an existing
-// device-registry.json is read as-is (plan decision D3).
+// constant-time compare directly. Only v2 customer registrations can be served.
 
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import { flush } from "./authority-state.js";
 import type { SecretLock } from "./acl.js";
 import type { Keychain } from "./file-keychain.js";
 import { err, ok, type Result } from "./result.js";
 
-const STORE_SCHEMA = 1;
+const STORE_SCHEMA = 2;
 const FILE_MODE = 0o600;
 
 /** Non-secret device view. */
@@ -50,7 +49,9 @@ export interface PushRegistration {
   readonly registeredAt: string;
 }
 
-interface DeviceRecord {
+export interface DeviceRecord {
+  readonly origin?: "customer";
+  readonly setupOperation?: string;
   readonly deviceId: string;
   readonly label: string;
   readonly created: string;
@@ -71,6 +72,7 @@ interface DeviceRecord {
 }
 
 interface StoreDocument {
+  readonly installation: string;
   readonly version: number;
   readonly devices: DeviceRecord[];
 }
@@ -89,6 +91,8 @@ export interface MintResult {
 }
 
 export interface MintOptions {
+  readonly valid?: () => boolean;
+  readonly setupOperation?: string;
   readonly admin?: boolean;
   /** The device's key on the link, from the link listener (64 lowercase hex characters). */
   readonly linkKey?: string;
@@ -146,10 +150,11 @@ export function linkAllowDocument(devices: readonly PairedDevice[]): LinkAllowDo
 export interface DeviceRegistry {
   /** Load the store and recover raw tokens into memory. */
   init(): Promise<void>;
+  settled(): Promise<void>;
   list(): PairedDevice[];
   get(deviceId: string): PairedDevice | undefined;
   mint(label: string, options?: MintOptions): Promise<Result<MintResult, RegistryError>>;
-  revoke(deviceId: string): Promise<Result<PairedDevice[], RegistryError>>;
+  revoke(deviceId: string, valid?: () => boolean): Promise<Result<PairedDevice[], RegistryError>>;
   /** Best-effort lastSeen update; never throws. Rate-limited by the caller. */
   touch(deviceId: string): Promise<void>;
   /**
@@ -175,6 +180,10 @@ export interface DeviceRegistry {
 }
 
 export interface DeviceRegistryDeps {
+  readonly setup?: { operation: string; firstKey: string | null };
+  readonly committed?: (data: string) => void;
+  readonly installation?: string;
+  readonly commit?: (expected: string, write: () => Promise<void>) => Promise<void>;
   readonly keychain: Keychain;
   /** Encrypted store path (0600). */
   readonly storePath: string;
@@ -191,7 +200,18 @@ export interface DeviceRegistryDeps {
   readonly secretLock?: SecretLock;
 }
 
-function isDeviceRecord(value: unknown): value is DeviceRecord {
+function registration(value: unknown) {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== "object") return false;
+  const r = value as Partial<PushRegistration>;
+  return (
+    typeof r.token === "string" &&
+    r.token.length > 0 &&
+    (r.env === "sandbox" || r.env === "production") &&
+    typeof r.registeredAt === "string"
+  );
+}
+export function isDeviceRecord(value: unknown): value is DeviceRecord {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return (
@@ -201,6 +221,8 @@ function isDeviceRecord(value: unknown): value is DeviceRecord {
     (record.lastSeen === null || typeof record.lastSeen === "string") &&
     typeof record.revoked === "boolean" &&
     typeof record.encToken === "string" &&
+    registration(record.push) &&
+    registration(record.liveStart) &&
     (record.admin === undefined || typeof record.admin === "boolean") &&
     (record.linkKey === undefined || isLinkKey(record.linkKey)) &&
     (record.listVersion === undefined ||
@@ -208,7 +230,7 @@ function isDeviceRecord(value: unknown): value is DeviceRecord {
   );
 }
 
-function toPaired(record: DeviceRecord): PairedDevice {
+export function toPaired(record: DeviceRecord): PairedDevice {
   return {
     deviceId: record.deviceId,
     label: record.label,
@@ -255,9 +277,11 @@ export async function atomicWrite(
       await writeFile(tmp, data, { encoding: "utf8", mode });
     }
     await chmod(tmp, mode);
+    flush(tmp);
     for (let attempt = 0; ; attempt += 1) {
       try {
         await rename(tmp, path);
+        flush(dirname(path), true);
         return;
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code;
@@ -277,6 +301,8 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
   const randomToken = deps.randomToken ?? ((): string => randomBytes(32).toString("base64url"));
   const log = deps.log ?? ((): void => {});
   const { keychain, storePath } = deps;
+  const installation = deps.installation ?? "standalone";
+  let snapshot = "";
 
   let records: DeviceRecord[] = [];
   /** deviceId → raw token bytes, only for records whose envelope decrypted. */
@@ -288,22 +314,35 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     );
   }
 
-  // Writes go out one at a time, and each serialises `records` when its turn
-  // comes, not when it was asked for. Otherwise a slow lastSeen write that
-  // started before a mint finishes after it and puts back a device list
-  // without the new device (reproduced: the paired phone vanished on disk).
-  let writeChain: Promise<void> = Promise.resolve();
-
-  function persistStore(): Promise<void> {
-    const next = writeChain
-      .catch(() => {})
-      .then(async () => {
-        const doc: StoreDocument = { version: STORE_SCHEMA, devices: records };
-        await atomicWrite(storePath, `${JSON.stringify(doc, null, 2)}\n`, FILE_MODE);
-        await writeLinkAllow();
-      });
-    writeChain = next;
-    return next;
+  // Queue the mutation and rollback together, not just the file rename.
+  let pending: Promise<void> = Promise.resolve();
+  function serial<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
+    return (...args: A) => {
+      const next = pending.then(() => fn(...args));
+      pending = next.then(
+        () => {},
+        () => {},
+      );
+      return next;
+    };
+  }
+  async function persistStore() {
+    const doc: StoreDocument = { version: STORE_SCHEMA, installation, devices: records };
+    const data = `${JSON.stringify(doc, null, 2)}\n`;
+    const write = async () => {
+      await atomicWrite(
+        storePath,
+        data,
+        FILE_MODE,
+        deps.installation ? deps.secretLock : undefined,
+      );
+      await writeLinkAllow();
+    };
+    if (deps.commit) await deps.commit(snapshot, write);
+    else await write();
+    // A lost writer fence after rename must leave the reader stale, not trusted.
+    snapshot = data;
+    deps.committed?.(data);
   }
 
   /** The allow-list as last written, so an unchanged one isn't written again. */
@@ -333,16 +372,26 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     rawByDevice.clear();
     try {
       const raw = await readFile(storePath, "utf8");
-      const parsed = JSON.parse(raw) as { readonly version?: unknown; readonly devices?: unknown };
-      if (parsed.version !== STORE_SCHEMA || !Array.isArray(parsed.devices)) {
-        throw new Error("device registry schema is invalid");
+      const parsed = JSON.parse(raw) as StoreDocument;
+      if (!Array.isArray(parsed.devices) || !parsed.devices.every(isDeviceRecord))
+        throw Error("device registry contains a malformed record");
+      if (parsed.version !== STORE_SCHEMA || parsed.installation !== installation)
+        throw Error("device registry schema is invalid");
+      const ids = new Set<string>();
+      for (const row of parsed.devices) {
+        if (
+          row.origin !== "customer" ||
+          !/^[-a-zA-Z0-9]+$/.test(row.deviceId) ||
+          row.deviceId === installation ||
+          ids.has(row.deviceId)
+        )
+          throw Error("device registry contains a malformed record");
+        ids.add(row.deviceId);
       }
-      records = parsed.devices.filter(isDeviceRecord);
-      if (records.length !== parsed.devices.length) {
-        throw new Error("device registry contains a malformed record");
-      }
+      records = parsed.devices;
+      snapshot = raw;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (deps.installation || (e as NodeJS.ErrnoException).code !== "ENOENT") {
         throw new Error(`device registry initialization failed: ${messageOf(e)}`, { cause: e });
       }
     }
@@ -360,9 +409,8 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     log(`[registry] loaded ${records.length} device(s) from ${storePath}`);
     // The allow-list may be missing or behind (a failed write, a restore).
     writtenAllow = null;
-    const allow = writeChain.catch(() => {}).then(writeLinkAllow);
-    writeChain = allow;
-    await allow;
+    deps.committed?.(snapshot);
+    await writeLinkAllow();
   }
 
   function list(): PairedDevice[] {
@@ -378,6 +426,12 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     label: string,
     options: MintOptions = {},
   ): Promise<Result<MintResult, RegistryError>> {
+    if (options.valid?.() === false) return err({ kind: "invalid", message: "issuer revoked" });
+    if (
+      options.setupOperation !== undefined &&
+      (deps.setup?.operation !== options.setupOperation || deps.setup.firstKey !== options.linkKey)
+    )
+      return err({ kind: "invalid", message: "reconciliation_required" });
     const trimmed = label.trim();
     if (trimmed.length === 0) {
       return err({ kind: "io", message: "a non-empty label is required" });
@@ -393,8 +447,18 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     const enc = keychain.encrypt(token);
     if (!enc.ok) return err({ kind: "keychain", message: enc.error.message });
 
+    const id = randomId();
+    if (
+      id === installation ||
+      !/^[-a-zA-Z0-9]+$/.test(id) ||
+      get(id) ||
+      (options.setupOperation !== undefined && (!linkKey || !options.admin || records.length > 0))
+    )
+      return err({ kind: "invalid", message: "reconciliation_required" });
     const record: DeviceRecord = {
-      deviceId: randomId(),
+      origin: "customer",
+      ...(options.setupOperation ? { setupOperation: options.setupOperation } : {}),
+      deviceId: id,
       label: trimmed,
       created: now().toISOString(),
       lastSeen: null,
@@ -411,7 +475,6 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
       r.liveStart = null;
     }
     records.push(record);
-    rawByDevice.set(record.deviceId, Buffer.from(token, "utf8"));
     try {
       await persistStore();
     } catch (e) {
@@ -423,6 +486,7 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
       }
       return err({ kind: "io", message: messageOf(e) });
     }
+    rawByDevice.set(record.deviceId, Buffer.from(token, "utf8"));
     const superseded = older.map((r) => r.deviceId);
     if (superseded.length > 0) {
       log(
@@ -432,7 +496,11 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     return ok({ device: toPaired(record), token, superseded });
   }
 
-  async function revoke(deviceId: string): Promise<Result<PairedDevice[], RegistryError>> {
+  async function revoke(
+    deviceId: string,
+    valid?: () => boolean,
+  ): Promise<Result<PairedDevice[], RegistryError>> {
+    if (valid?.() === false) return err({ kind: "invalid", message: "issuer revoked" });
     const record = records.find((r) => r.deviceId === deviceId);
     if (!record) return err({ kind: "not_found", message: `no device with id ${deviceId}` });
     const was = record.revoked;
@@ -457,10 +525,12 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
     const record = records.find((r) => r.deviceId === deviceId);
     if (!record || record.revoked)
       return err({ kind: "not_found", message: `no live device ${deviceId}` });
+    const previous = record.push;
     record.push = push;
     try {
       await persistStore();
     } catch (e) {
+      record.push = previous;
       return err({ kind: "io", message: messageOf(e) });
     }
     return ok(toPaired(record));
@@ -487,10 +557,12 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
   async function touch(deviceId: string): Promise<void> {
     const record = records.find((r) => r.deviceId === deviceId);
     if (!record) return;
+    const before = record.lastSeen;
     record.lastSeen = now().toISOString();
     try {
       await persistStore();
     } catch (e) {
+      record.lastSeen = before;
       log(`[registry] failed to persist lastSeen for ${deviceId}: ${messageOf(e)}`);
     }
   }
@@ -524,15 +596,16 @@ export function createDeviceRegistry(deps: DeviceRegistryDeps): DeviceRegistry {
   }
 
   return {
-    init,
+    init: serial(init),
+    settled: () => pending,
     list,
-    setPush,
-    setLiveStart,
+    setPush: serial(setPush),
+    setLiveStart: serial(setLiveStart),
     get,
-    mint,
-    revoke,
-    touch,
-    setListVersion,
+    mint: serial(mint),
+    revoke: serial(revoke),
+    touch: serial(touch),
+    setListVersion: serial(setListVersion),
     authenticate,
   };
 }

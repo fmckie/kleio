@@ -170,8 +170,8 @@ beforeEach(async () => {
     storePath: join(home, "secure", "device-registry.json"),
   });
   await registry.init();
-  const phone = await registry.mint("Phone");
-  const laptop = await registry.mint("Laptop");
+  const phone = await registry.mint("Phone", { admin: true });
+  const laptop = await registry.mint("Laptop", { admin: true });
   if (!phone.ok || !laptop.ok) throw new Error("mint");
   PHONE = { [DEVICE_TOKEN_HEADER]: phone.value.token };
   LAPTOP = { [DEVICE_TOKEN_HEADER]: laptop.value.token };

@@ -13,6 +13,7 @@ const AUTHOR_WINDOW_SLACK_MS = 5 * 60 * 1000;
 async function git(cwd: string, args: string[], input?: string): Promise<string> {
   const { stdout } = await runBackgroundGit(args, {
     cwd,
+    passive: true,
     timeoutMs: GIT_TIMEOUT_MS,
     maxBuffer: 10 * 1024 * 1024,
     input,

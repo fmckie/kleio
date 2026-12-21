@@ -4,6 +4,7 @@
 // aren't staged again: the app already ships them (binaries/ggnode, sidecar/).
 //
 //   node scripts/stage-host.mjs [--link-bin <path>] [--no-capture]
+//   node scripts/stage-host.mjs --check-only <resource-root>
 //
 // On a Mac it builds @kleio/host, its page and PDF capture helper
 // (build-capture.sh, needs Xcode) and kleio-link-host (cargo, release), then
@@ -37,7 +38,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { portableRustEnv } from "./macos-portability.mjs";
+import { checkMacResources, portableRustEnv } from "./macos-portability.mjs";
 
 import { stageRoot } from "./kleio/stage.mjs";
 
@@ -48,8 +49,10 @@ const hostPackage = join(repoRoot, "packages", "kleio-host");
 const linkManifest = join(repoRoot, "packages", "kleio-link", "Cargo.toml");
 export const HOST_OUT = join(stageRoot(join(appRoot, "src-tauri")), "host");
 
-/** `--link-bin <path>` and `--no-capture`; anything else is a mistake. */
 export function parseArgs(argv) {
+  if (argv.length === 2 && argv[0] === "--check-only" && argv[1] && !argv[1].startsWith("--")) {
+    return { checkOnly: resolve(argv[1]) };
+  }
   const options = { linkBin: undefined, capture: true };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -75,7 +78,7 @@ export function hostVersion(version, commit) {
  * together beside `outDir` and renamed into place, so a failure leaves no
  * half-staged folder for the app build to pick up.
  */
-export function stageHost({ hostDir, linkBin, outDir, version, capture = true }) {
+export function stageHost({ hostDir, linkBin, outDir, version, capture = true, resources }) {
   const dist = join(hostDir, "dist");
   const installer = join(hostDir, "scripts", "install-mini.sh");
   const helper = join(dist, "bin", "kleio-capture");
@@ -105,9 +108,26 @@ export function stageHost({ hostDir, linkBin, outDir, version, capture = true })
   copyFileSync(installer, join(partial, "install-mini.sh"));
   writeFileSync(join(partial, "package.json"), '{ "type": "module" }\n');
   writeFileSync(join(partial, "VERSION"), `${version}\n`);
+  if (resources) checkMacResources({ ...resources, host: partial, version, installer });
   rmSync(outDir, { recursive: true, force: true });
   renameSync(partial, outDir);
   return outDir;
+}
+
+function checkoutVersion() {
+  const appVersion = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8")).version;
+  const commit = execFileSync("git", ["rev-parse", "--short=8", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  }).trim();
+  return hostVersion(appVersion, commit);
+}
+
+function macResources(root, triple) {
+  return {
+    sidecar: join(root, "sidecar"),
+    runtime: join(root, "binaries", `ggnode-${triple}`),
+  };
 }
 
 function main() {
@@ -116,13 +136,28 @@ function main() {
     return;
   }
   const options = parseArgs(process.argv.slice(2));
+  if (options.checkOnly) {
+    const triple = { arm64: "aarch64-apple-darwin", x64: "x86_64-apple-darwin" }[process.arch];
+    if (!triple) throw new Error("Unsupported Mac architecture");
+    const version = checkoutVersion();
+    checkMacResources({
+      ...macResources(options.checkOnly, triple),
+      host: join(options.checkOnly, "host"),
+      version,
+      installer: join(hostPackage, "scripts/install-mini.sh"),
+    });
+    console.log(`Mac resource check passed: ${version}`);
+    return;
+  }
   const run = (cmd, args, env) => execFileSync(cmd, args, { cwd: repoRoot, stdio: "inherit", env });
   run("pnpm", ["--filter", "@kleio/host", "build"]);
   // After the host build: it empties dist/, where the helper goes.
   if (options.capture) run("sh", [join(hostPackage, "scripts", "build-capture.sh")]);
   let linkBin = options.linkBin;
+  let resources;
   if (!linkBin) {
     const triple = execFileSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).trim();
+    if (options.capture) resources = macResources(dirname(HOST_OUT), triple);
     // As deploy-mini.sh builds it for the mini.
     run(
       "cargo",
@@ -145,13 +180,15 @@ function main() {
       process.env.CARGO_TARGET_DIR || join(repoRoot, "packages", "kleio-link", "target");
     linkBin = join(resolve(repoRoot, target), triple, "release", "kleio-link-host");
   }
-  const appVersion = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8")).version;
-  const commit = execFileSync("git", ["rev-parse", "--short=8", "HEAD"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  }).trim();
-  const version = hostVersion(appVersion, commit);
-  stageHost({ hostDir: hostPackage, linkBin, outDir: HOST_OUT, version, capture: options.capture });
+  const version = checkoutVersion();
+  stageHost({
+    hostDir: hostPackage,
+    linkBin,
+    outDir: HOST_OUT,
+    version,
+    capture: options.capture,
+    resources,
+  });
   console.log(
     `staged the host ${version}: ${HOST_OUT}` +
       (options.capture ? "" : " (no capture helper: not for a release)"),

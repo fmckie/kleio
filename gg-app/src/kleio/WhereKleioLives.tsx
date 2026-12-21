@@ -3,7 +3,7 @@
 // pairing window. "This Mac" installs the host the app carries, starts it and
 // pairs this Mac with it as admin (thisMac.ts), one row for each step, then
 // reopens the app by itself. Cancel stops it wherever it is, and backing out
-// leaves nothing behind. What a failure offers depends on its kind. A Mac to
+// keeps committed state. What a failure offers depends on its kind. A Mac to
 // buy for Kleio, or a server, aren't offered yet.
 
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { THIS_MAC } from "./host-name";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { noteFirstPairing } from "../app-entry-view";
 import { pairingNetworkFailure } from "./kleioLink";
+import { authorityProblem } from "./useKleioRemote";
 import { StepBadge } from "./StepBadge";
 import {
   newRun,
@@ -58,12 +59,21 @@ export const REOPEN_WAIT_MS = 8000;
 /** What a failed install or pairing threw, in the words and with the kind the picker shows. */
 function shownError(e: unknown): SetupError {
   const error = setupError(e);
+  const problem = authorityProblem(error.kind);
+  if (problem) return { kind: error.kind, message: problem };
   // Offline only if connecting couldn't get through too: navigator.onLine can be stuck false.
   if (navigator.onLine === false && pairingNetworkFailure(error.message)) {
     return { kind: "offline", message: OFFLINE };
   }
   // Installer stderr can include a private log path or a pairing payload.
   const message = error.message.trim().split("What happened is in ")[0].trim();
+  if (message === "Kleio couldn't set up this Mac's host.") {
+    return {
+      kind: error.kind,
+      message:
+        "Kleio couldn’t start on this Mac. Keep it awake and connected to the internet, then try again.",
+    };
+  }
   const sensitive =
     /[\r\n{}]|\/Users\/|:\/\/|\b(?:token|password|secret|bearer|api[-_ ]?key)\b|[a-z0-9_-]{40,}/i;
   return {
@@ -125,7 +135,7 @@ export function WhereKleioLives({
     return () => window.clearTimeout(id);
   }, [done, stuck]);
 
-  /** Removes what a first setup installed, if this Mac never paired with it. */
+  // Only uncommitted setup can be abandoned.
   const backOut = async (): Promise<void> => {
     try {
       await thisMac.abandon();
@@ -337,7 +347,7 @@ export function WhereKleioLives({
                 >
                   Pair with it
                 </button>
-              ) : (
+              ) : authorityProblem(failed.error.kind) ? null : (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -371,6 +381,14 @@ export function WhereKleioLives({
         <p>
           Kleio installs a background service. It starts at login and runs after you quit. Work
           pauses when this Mac sleeps.
+        </p>
+        <p>
+          This Mac saves your chats and manages other devices as an admin. Pair only your own
+          devices. Admin devices can run commands and use this Mac’s GitHub account.
+        </p>
+        <p>
+          Setup needs internet. By default, n0 helps connect your devices. It can see IP addresses
+          and connection times, not your messages.
         </p>
         {kind === "laptop" && <p>Keep the lid open while Kleio works.</p>}
         {kind === "unknown" && <p>On a laptop, keep the lid open.</p>}

@@ -48,6 +48,7 @@ it("retains last good on compile failure, waits for idle and retries on the next
   const close = watchBackend({
     root,
     compile,
+    probe: () => "stable",
     busy: () => busy,
     restart,
     stage: () => {},
@@ -100,6 +101,7 @@ it("reconciles changes made between the initial build and watcher registration",
   const close = watchBackend({
     root,
     baseline,
+    probe: () => "stable",
     compile,
     signal: ctl.signal,
     restart: vi.fn(),
@@ -141,3 +143,55 @@ if (process.platform !== "win32")
     resetInactiveOutput(output, null);
     expect(existsSync(join(output, "unverified-dist/legacy.js"))).toBe(true);
   });
+
+it.each(["missing", "unsupported", "timeout", "changed"])(
+  "keeps both jobs and bank on %s preflight, then retries on save",
+  async (problem) => {
+    const root = mkdtempSync(join(tmpdir(), "kleio-reload-"));
+    for (const dir of [...packages.map((p) => `packages/${p}/src`), "gg-app"])
+      mkdirSync(join(root, dir), { recursive: true });
+    const baseline = snapshotBackend(root),
+      file = join(root, "packages/kleio-host/src/index.ts");
+    writeFileSync(file, "change");
+    const ctl = new AbortController(),
+      commit = vi.fn(),
+      restart = vi.fn(),
+      fatal = vi.fn(),
+      stage = vi.fn();
+    let refused = true,
+      calls = 0;
+    const close = watchBackend({
+      root,
+      baseline,
+      signal: ctl.signal,
+      compile: async () => ({ commit }),
+      restart,
+      fatal,
+      stage,
+      busy() {
+        if (refused && problem === "timeout") throw Error("timeout");
+        return false;
+      },
+      probe() {
+        if (!refused) return "stable";
+        if (problem === "unsupported") throw Error("incompatible");
+        if (problem === "missing") return;
+        return String(++calls);
+      },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(stage).toHaveBeenCalledWith(expect.stringMatching(/^Reload blocked/)),
+      );
+      for (const fn of [fatal, restart, commit]) expect(fn).not.toHaveBeenCalled();
+      refused = false;
+      writeFileSync(file, "after review");
+      await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce(), { timeout: 5000 });
+      expect(restart).toHaveBeenCalledOnce();
+      expect(fatal).not.toHaveBeenCalled();
+    } finally {
+      ctl.abort();
+      await close();
+    }
+  },
+);

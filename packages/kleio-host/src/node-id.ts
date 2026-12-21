@@ -63,7 +63,7 @@ export async function settleNodeId(
   if (stored !== null) {
     if (!isNodeId(stored)) {
       return err(
-        `${options.path} doesn't hold a node ID. Admin devices' credentials are bound to it, so it isn't replaced: put back the name it held (the host's Tailscale name, if it had one), or delete it to settle a new one and pair admin devices again.`,
+        `${options.path} doesn't hold a node ID. Admin devices' credentials are bound to it, so it is not replaced. Keep this installation intact for recovery.`,
       );
     }
     return ok({ nodeId: stored, source: "stored" });

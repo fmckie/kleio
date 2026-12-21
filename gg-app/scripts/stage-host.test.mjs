@@ -10,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { checkMacResources } from "./macos-portability.mjs";
 import { hostVersion, parseArgs, stageHost } from "./stage-host.mjs";
 
 const srcTauri = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri");
@@ -88,6 +90,45 @@ describe("stageHost", () => {
     expect(readFileSync(join(b.outDir, "VERSION"), "utf8")).toBe(`${VERSION}\n`);
   });
 
+  it("checks the host version and installer against the source", () => {
+    const b = built();
+    const host = stageHost({ ...b, version: VERSION });
+    const installer = join(b.hostDir, "scripts/install-mini.sh");
+    expect(() => checkMacResources({ host, installer, version: "2.3.0+abcdabcd" })).toThrow(
+      /Stale/,
+    );
+    writeFileSync(installer, "different");
+    expect(() => checkMacResources({ host, installer, version: VERSION })).toThrow(/Stale/);
+  });
+
+  it("preserves the previous host if Mac resources are not portable", () => {
+    const b = built();
+    stageHost({ ...b, version: VERSION });
+    const sidecar = join(b.outDir, "..", "sidecar");
+    mkdirSync(sidecar);
+    const runtime = join(b.outDir, "..", "binaries", "ggnode");
+    mkdirSync(dirname(runtime));
+    const macho = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
+    for (const file of [runtime, b.linkBin, join(b.hostDir, "dist/bin/kleio-capture")])
+      writeFileSync(file, macho, { mode: 0o755 });
+    const next = () =>
+      stageHost({ ...b, version: "2.3.0+abcdabcd", resources: { runtime, sidecar } });
+    writeFileSync(join(sidecar, "app-sidecar.mjs"), fileURLToPath(import.meta.url));
+    expect(next).toThrow(/Local build path/);
+    expect(readFileSync(join(b.outDir, "VERSION"), "utf8")).toBe(`${VERSION}\n`);
+    writeFileSync(join(sidecar, "app-sidecar.mjs"), "clean");
+    const linked = join(sidecar, "linked");
+    symlinkSync(b.hostDir, linked, "junction");
+    expect(next).toThrow(/Linked Mac resource/);
+    rmSync(linked);
+    if (process.platform === "win32") {
+      expect(next).toThrow(/Not a Mac executable/);
+    } else {
+      next();
+      expect(readFileSync(join(b.outDir, "VERSION"), "utf8")).toBe("2.3.0+abcdabcd\n");
+    }
+  });
+
   it("stages no source maps or type declarations", () => {
     const b = built();
 
@@ -145,6 +186,20 @@ describe("hostVersion", () => {
 });
 
 describe("parseArgs", () => {
+  it("does not combine read-only inspection with build flags", () => {
+    expect(parseArgs(["--check-only", "local build"])).toEqual({
+      checkOnly: resolve("local build"),
+    });
+    for (const args of [
+      [],
+      ["--no-capture"],
+      ["root", "--no-capture"],
+      ["root", "--link-bin", "link"],
+    ]) {
+      expect(() => parseArgs(["--check-only", ...args])).toThrow(/--check-only/);
+    }
+  });
+
   it("reads --link-bin and --no-capture", () => {
     expect(parseArgs([])).toEqual({ linkBin: undefined, capture: true });
     expect(parseArgs(["--link-bin", "/tmp/kleio-link-host", "--no-capture"])).toEqual({

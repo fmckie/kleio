@@ -33,12 +33,16 @@ describe("stayOnSteps", () => {
     expect(steps[0]).toContain("System Settings, then click Energy");
     expect(steps[1]).toContain("Prevent automatic sleeping when the display is off");
     expect(steps[2]).toContain("Wake for network access");
+    expect(steps[2]).toContain("Optional power settings");
+    expect(steps[2]).toContain("Not every request wakes");
+    expect(steps[1]).not.toContain("Optional");
     expect(steps.join(" ")).not.toContain("power failure");
   });
 
   it("names the Mac's power-failure setting when that is the one that's off", () => {
     const steps = stepsOf(host("darwin", ["no_autorestart"]));
     expect(steps).toHaveLength(2);
+    expect(steps[1]).toContain("Optional power settings");
     expect(steps[1]).toContain("Start up automatically after a power failure");
   });
 
@@ -75,9 +79,7 @@ describe("AlwaysOnCard", () => {
     const card = screen.getByRole("region", { name: "Always on" });
     expect(within(card).getByText("May sleep")).toBeTruthy();
     expect(
-      within(card).getByText(
-        "mac-mini may fall asleep. To keep it on, do this on mac-mini itself:",
-      ),
+      within(card).getByText("mac-mini may fall asleep. Check these settings on mac-mini:"),
     ).toBeTruthy();
     expect(within(card).getAllByRole("listitem")).toHaveLength(2);
   });
@@ -86,7 +88,7 @@ describe("AlwaysOnCard", () => {
     render(<AlwaysOnCard kind={host("darwin", [], "yes")} name="mac-mini" />);
     const card = screen.getByRole("region", { name: "Always on" });
     expect(
-      within(card).getByText("Yes. mac-mini stays on, so Kleio can answer any time."),
+      within(card).getByText("mac-mini is set to stay awake. It still needs a working connection."),
     ).toBeTruthy();
     expect(within(card).queryByRole("listitem")).toBeNull();
   });
@@ -95,13 +97,13 @@ describe("AlwaysOnCard", () => {
     render(<AlwaysOnCard kind={host("darwin", ["sleeps_on_ac"])} name="this Mac" />);
     const card = screen.getByRole("region", { name: "Always on" });
     expect(
-      within(card).getByText(
-        "This Mac may fall asleep. To keep it on, do this on this Mac itself:",
-      ),
+      within(card).getByText("This Mac may fall asleep. Check these settings on this Mac:"),
     ).toBeTruthy();
     cleanup();
     render(<AlwaysOnCard kind={host("darwin", [], "yes")} name="this Mac" />);
-    expect(screen.getByText("Yes. This Mac stays on, so Kleio can answer any time.")).toBeTruthy();
+    expect(
+      screen.getByText("This Mac is set to stay awake. It still needs a working connection."),
+    ).toBeTruthy();
   });
 });
 
@@ -140,7 +142,7 @@ describe("AlwaysOnSection", () => {
       cleanup();
 
       render(<AlwaysOnSection kind={kind} name="mac-mini" />);
-      const section = screen.getByRole("region", { name: "Always on" });
+      const section = screen.getByRole("region", { name: "Host availability" });
       expect(said(section)).toEqual(cardSaid);
       expect(section.querySelector(".badge")).toBeNull();
       // The state in a word, for a screen reader and on hover: never by colour alone.
@@ -162,7 +164,7 @@ describe("AlwaysOnSection", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     render(<AlwaysOnSection kind={host("darwin", ["sleeps_on_ac"])} name="mac-mini" arrive />);
-    const heading = screen.getByRole("heading", { name: "Always on" });
+    const heading = screen.getByRole("heading", { name: "Host availability" });
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(scrollIntoView.mock.contexts[0]).toBe(heading);
     expect(document.activeElement).toBe(heading);

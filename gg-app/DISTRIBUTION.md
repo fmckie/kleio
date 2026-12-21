@@ -1,7 +1,20 @@
 # gg-app distribution (macOS / Windows / Linux)
 
-How the packaged desktop app ships and runs identically on all three OSes — not
-just under `pnpm tauri dev`.
+## 2.4.0 release hold
+
+Apple silicon, macOS 14+, iPhone project build 57 for alignment only. This is an unsigned
+Mac candidate. Do not publish an updater, restart a running host or offer a pilot until the
+[host continuity gates](../docs/kleio-host-authority.md) and signed acceptance pass.
+Older hosts can execute tasks for standard devices. Review and upgrade the host before
+pairing; only grant admin to your own trusted devices. Never replace a legacy installation.
+
+Build from the reviewed commit with fresh resources. `publish:update --dry-run` still signs
+and normally submits to Apple. A later normal run rebuilds, so a prior dry run is not approval
+for new bytes. Require approved promotion of the exact tested DMG, app archive, signature
+and manifest after Gatekeeper, clean Mac, a real first reply within five minutes, reboot,
+sleep/wake, revocation and upgrade/rollback checks. No signing or publishing in PR preparation.
+
+## Background
 
 This is mostly upstream distribution documentation. The fork imports the source
 but restricts publication jobs to `KenKaiii/gg-framework`. Local integration does
@@ -78,10 +91,14 @@ correctly skipped (they don't exist on the build machine).
 ## Build & verify locally
 
 ```bash
-pnpm --filter @kleio/coder build      # produce dist/app-sidecar.js
+pnpm --filter @kleio/coder... build         # rebuild the engine and workspace dependencies
 pnpm --filter gg-app stage:node             # download + stage the Node runtime
 pnpm --filter gg-app bundle:sidecar         # esbuild bundle + copy externals
 node gg-app/scripts/smoke-sidecar.mjs       # boot bundled node + sidecar, hit /state
+# Mac distribution builds also require a fresh host (includes ad-hoc signing of capture):
+pnpm --filter gg-app stage:host
+# Mac only: read-only version, installer, path and executable checks
+node gg-app/scripts/stage-host.mjs --check-only gg-app/src-tauri
 pnpm --filter gg-app tauri build            # full installer
 ```
 
@@ -90,6 +107,27 @@ Stage the runtime + sidecar **before** `tauri build` (as above). The Tauri
 NOT run `prebundle`, because on macOS the nested binaries are code-signed
 between staging and bundling (see below); re-staging inside the build would
 overwrite those signatures with unsigned files.
+
+### Offline Mac resource verification
+
+Use a detached build tree with current sources and a self-contained dependency tree.
+Symlinking to another checkout can embed its path in esbuild module names even with a
+scratch HOME. Do not reuse an ignored `host/` or `sidecar/` after a checkout change.
+`VERSION` identifies a commit, not uncommitted edits: match the input files as well.
+For an isolated build, replace `gg-app/src-tauri` in the check above with its resource root
+(containing `host`, `binaries` and `sidecar`); run the check from the source checkout.
+
+For unsigned resource tests, use the already built resources, not the signing commands
+above. In a network-restricted sandbox with a disposable temporary directory, test both
+relocated layouts using their bundled runtime, not a developer Node installation:
+
+```bash
+"$CONTENTS/MacOS/ggnode" gg-app/scripts/smoke-sidecar.mjs --mac-contents "$CONTENTS"
+"$HOST_CODE/bin/ggnode" gg-app/scripts/smoke-sidecar.mjs --host-code "$HOST_CODE"
+```
+
+Use disposable copies only. These probes create a fresh home and loopback sessions;
+they do not start the installed host or prove that a signed desktop app will launch.
 
 ### macOS code signing of nested binaries
 

@@ -29,6 +29,7 @@ export function RemoveItem({
   label,
   confirm,
   busyText,
+  hintFirst = false,
   hint,
   onRemove,
   describeError,
@@ -38,13 +39,15 @@ export function RemoveItem({
   label?: string;
   confirm: string;
   busyText: string;
-  hint: string;
+  hintFirst?: boolean;
+  hint: string | React.ReactElement;
   onRemove: () => Promise<void>;
   describeError: (e: unknown) => string;
 }): React.ReactElement {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hintId = useId();
   const itemRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLButtonElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -56,8 +59,7 @@ export function RemoveItem({
       return;
     }
     (asking ? keepRef : askRef).current?.focus();
-    // The hint opens under the buttons, and Remove ends its page: without this
-    // it can open below the fold, unread at the moment of deciding.
+    // Keep the explanation and both choices together when the section grows.
     if (asking) itemRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [asking]);
   // Why it couldn't, likewise.
@@ -78,14 +80,22 @@ export function RemoveItem({
     }
   }
 
+  const Hint = typeof hint === "string" ? "p" : "div";
+  const explanation = asking && (
+    <Hint id={hintId} className="st-danger-hint">
+      {hint}
+    </Hint>
+  );
   return (
     <div className="st-danger-item" ref={itemRef}>
       <span className="st-danger-what">{what}</span>
+      {hintFirst && explanation}
       <span className="st-danger-actions">
         {asking ? (
           <>
             <button
               ref={keepRef}
+              aria-describedby={hintId}
               type="button"
               className="btn btn-ghost btn-sm"
               disabled={busy}
@@ -98,6 +108,7 @@ export function RemoveItem({
             </button>
             <button
               type="button"
+              aria-describedby={hintId}
               className="btn btn-sm btn-destructive is-confirm"
               disabled={busy}
               onClick={() => void remove()}
@@ -117,7 +128,7 @@ export function RemoveItem({
           </button>
         )}
       </span>
-      {asking && <p className="st-danger-hint">{hint}</p>}
+      {!hintFirst && explanation}
       {error && (
         <p className="st-danger-error" role="alert">
           {error}

@@ -1,9 +1,9 @@
-# GG Coder, the desktop app
+# Kleio desktop app
 
-The Tauri 2 desktop app. React 19 + Vite webview over the full GG Coder agent. This is the
-upstream app imported into this fork, not Kleio Desktop. The CLI shares its engine.
-This local integration is uncommitted and unpublished; the upstream-branded app
-release workflow is disabled in the fork by a repository guard.
+Kleio 2.4.0 is a personal-device Mac release candidate. This Tauri 2 app uses React and Vite
+and shares the agent engine with the CLI. Standard pairings are for status and disconnect only.
+Explicitly approved admin devices share the host account, including files, shell and GitHub.
+See [setup and upgrade limits](../README.md#install).
 
 **Download it:** [latest release](https://github.com/fmckie/kleio/releases/latest)
 (Apple silicon Mac `.dmg`). Feature tour is in the
@@ -95,7 +95,7 @@ node gg-app/scripts/e2e-remote-outputs.mjs
 
 - **Real:** the `kleio-host` CLI from `packages/kleio-host/dist`. It runs `init` and
   `serve` in a temp folder, with the API and the preview origin on free loopback ports. The
-  phone is paired through the real offer and redeem flow. The script also writes a real PDF
+  test phone is explicitly paired as an owner through the real offer and redeem flow. The script also writes a real PDF
   and a two-file site.
 - **Faked:** the Tauri shell. The webview runs at the iPhone layout (390×844, iPhone user
   agent). Its file, site and API commands are bridged to real HTTP calls that carry the
@@ -124,8 +124,9 @@ To cover them, run this smoke test on the simulator against the real Mac mini:
 ## Shipping
 
 Packaging (bundled per-platform Node runtime, single-file esbuild sidecar, externals,
-signing/notarization) is in [DISTRIBUTION.md](DISTRIBUTION.md). Releases fire from a `v*`
-git tag. Version bumps go through `pnpm --filter gg-app bump`, never by hand.
+signing/notarization) is in [DISTRIBUTION.md](DISTRIBUTION.md). The fork uses a separately approved
+Mac release and the `kleio-v<version>` tag, not an upstream tag trigger. Version bumps go
+through `pnpm --filter gg-app bump`. Do not bump the 2.4.0 candidate again.
 
 Debug log: `~/.gg/gg-app-sidecar.log`. Each window's sidecar appends to it, tagged with its
 own `sid=`.

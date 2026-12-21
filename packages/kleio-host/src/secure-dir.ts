@@ -4,7 +4,7 @@
 // "lock" means on Windows. Elsewhere the lock is a no-op and the POSIX modes
 // (0700 folder, 0600 files) do the job, as before.
 
-import { chmod, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
+import { open, chmod, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AclError, LockKind, SecretLock } from "./acl.js";
 import { generateMasterKey } from "./file-keychain.js";
@@ -109,7 +109,7 @@ async function entryKind(path: string): Promise<"dir" | "file" | "other" | null>
 
 /**
  * Lock every secret that exists: `secure/` and each file in it (master key,
- * control root, admin.token, device registry), and the API key files and
+ * control root, operator signing key, device registry), and the API key files and
  * sidecar.json beside it. This repairs an ACL that has drifted and covers
  * files written before the host locked them. Missing ones are skipped (the
  * supervisor can start before `init`); symlinks are left alone.
@@ -131,4 +131,16 @@ export async function lockSecrets(
     if ((await entryKind(file)) === "file") targets.push([file, "file"]);
   }
   return lockAll(lock, targets);
+}
+
+export async function writePrivate(path: string, data: string | Buffer, lock: SecretLock) {
+  const file = await open(path, "wx", 0o600);
+  try {
+    const result = await lock.lock(path, "file");
+    if (!result.ok) throw Error("cannot secure host state");
+    await file.writeFile(data);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
 }

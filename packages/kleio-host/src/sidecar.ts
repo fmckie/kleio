@@ -100,6 +100,8 @@ export function createSidecarSupervisor(options: SidecarSupervisorOptions): Side
   let child: ChildProcess | null = null;
   let current: SidecarEndpoint | null = null;
   let stopping = false;
+  let retry: NodeJS.Timeout | undefined;
+  let publishing = Promise.resolve();
   let crashes = 0;
   let lastStart = 0;
   let readyResolve: ((e: SidecarEndpoint) => void) | null = null;
@@ -125,23 +127,29 @@ export function createSidecarSupervisor(options: SidecarSupervisorOptions): Side
           env,
           stdio: ["ignore", "pipe", "pipe"],
         });
+    const launched = child;
     const pid = child.pid ?? -1;
     log(`[sidecar] spawned pid=${pid}`);
     if (child.stdout) {
       createInterface({ input: child.stdout }).on("line", (line) => {
+        if (child !== launched || stopping) return;
         if (line.startsWith(HANDSHAKE)) {
           const port = Number(line.slice(HANDSHAKE.length).split(/\s+/)[0]);
-          if (Number.isInteger(port) && port > 0) {
-            current = { port, token, pid, startedAt: new Date(lastStart).toISOString() };
-            void atomicWrite(
-              options.endpointPath,
-              `${JSON.stringify(current)}\n`,
-              0o600,
-              secretLock,
-            ).then(
-              () => log(`[sidecar] listening on 127.0.0.1:${port}; endpoint published`),
-              (e) => log(`[sidecar] endpoint publish failed: ${String(e)}`),
-            );
+          if (!current && Number.isInteger(port) && port > 0 && port <= 65535) {
+            const endpoint = { port, token, pid, startedAt: new Date(lastStart).toISOString() };
+            current = endpoint;
+            // A slow rename from an earlier child must not supersede its replacement.
+            publishing = publishing
+              .then(async () => {
+                await atomicWrite(
+                  options.endpointPath,
+                  `${JSON.stringify(endpoint)}\n`,
+                  0o600,
+                  secretLock,
+                );
+                log(`[sidecar] listening on 127.0.0.1:${port}; endpoint published`);
+              })
+              .catch((e) => log(`[sidecar] endpoint publish failed: ${String(e)}`));
             readyResolve?.(current);
           }
           return;
@@ -152,11 +160,17 @@ export function createSidecarSupervisor(options: SidecarSupervisorOptions): Side
     if (child.stderr) {
       createInterface({ input: child.stderr }).on("line", (line) => log(`[sidecar:err] ${line}`));
     }
-    child.on("exit", (code, signal) => {
+    child.on("error", () => log("[sidecar] child process error"));
+    // A failed spawn emits error and close without exit. Reap each child only once.
+    child.once("close", exited);
+    child.once("exit", exited);
+    function exited(code: number | null, signal: NodeJS.Signals | null): void {
+      if (child !== launched) return;
       log(`[sidecar] exited code=${code} signal=${signal}`);
       child = null;
+      // A crash before the handshake must keep the original startup waiter.
+      if (current) resetReady();
       current = null;
-      resetReady();
       if (stopping) return;
       if (Date.now() - lastStart > crashWindowMs) crashes = 0;
       crashes += 1;
@@ -167,29 +181,38 @@ export function createSidecarSupervisor(options: SidecarSupervisorOptions): Side
       }
       const delay = Math.min(30_000, 1000 * 2 ** (crashes - 1));
       log(`[sidecar] respawning in ${delay}ms`);
-      setTimeout(launch, delay).unref();
-    });
+      retry = setTimeout(() => {
+        retry = undefined;
+        if (!stopping && !child) launch();
+      }, delay);
+    }
   }
 
   return {
     start() {
-      if (child) return;
+      if (child || retry) return;
       stopping = false;
       launch();
     },
     ready: () => readyPromise,
     async stop() {
       stopping = true;
+      clearTimeout(retry);
+      retry = undefined;
       const c = child;
-      if (!c) return;
+      if (!c) return publishing;
       await new Promise<void>((resolve) => {
         const t = setTimeout(() => {
           c.kill("SIGKILL");
         }, stopGraceMs);
-        c.once("exit", () => {
+        const done = () => {
           clearTimeout(t);
+          c.off("exit", done);
+          c.off("close", done);
           resolve();
-        });
+        };
+        c.once("exit", done);
+        c.once("close", done);
         if (!ipcStop) {
           c.kill("SIGTERM");
           return;
@@ -202,6 +225,7 @@ export function createSidecarSupervisor(options: SidecarSupervisorOptions): Side
           c.kill("SIGKILL");
         }
       });
+      await publishing;
     },
     endpoint: () => current,
   };
@@ -214,6 +238,7 @@ export async function readSidecarEndpoint(path: string): Promise<SidecarEndpoint
     if (
       Number.isInteger(parsed.port) &&
       (parsed.port as number) > 0 &&
+      (parsed.port as number) <= 65535 &&
       typeof parsed.token === "string" &&
       parsed.token.length > 0
     ) {

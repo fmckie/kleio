@@ -41,7 +41,7 @@ You live inside their design. It's expensive. And your usage runs out fast.
 
 ## What Kleio is
 
-Kleio is an all-in-one AI app for your Mac. It brings the best ideas from across AI into one place:
+Kleio is a personal AI app for your Mac. It brings the best ideas from across AI into one place:
 bots like Grok's, a voice agent, animated videos, long-running goals and a coding agent.
 
 The Mac where Kleio runs is called your **host**. It can be your laptop. If you want work to
@@ -100,8 +100,8 @@ what matters about you.
 ### Code
 
 Point Kleio at a project and hand it the work. It reads, writes and runs commands in your project
-folder on the host. It stops destructive git commands and catastrophic shell commands before they
-run.
+folder on the host. Its command checks are safeguards, not a sandbox. Tools and shell commands run as
+the host user and can use accounts signed in there, including GitHub.
 
 Stuck in the middle of a build? Start a message with `@help`. Helper answers while the build keeps
 going. It can read your project, but it can't change it.
@@ -183,17 +183,28 @@ in `.dmg` under **Assets**. Open it, drag Kleio to Applications and open Kleio t
 [manual setup](packages/kleio-host/README.md#install-on-the-mini).
 [Pairing instructions](packages/kleio-host/README.md#pair-a-device).
 
-### First chat in the next version
+### First chat in Kleio 2.4.0 (release candidate)
 
-1. Choose **Use Kleio on this Mac**. Kleio sets itself up and reopens. No second Mac or phone needed.
-2. In **Settings → Setup**, choose **Connect AI** and sign in with a supported account you already use.
-   If you already have a working connection, skip this step.
-3. Choose **Start chatting**. Type a question or edit a suggestion, then send it.
+For a new installation only. If you already have a host, keep it and its data. Do not reset it
+or remove locks to retry setup. A verified upgrade and recovery path is still required.
+
+1. On an Apple silicon Mac with macOS 14 or later, connect to the internet and choose
+   **Get started on this Mac**. Kleio sets up a background service and reopens. No second Mac needed.
+2. Choose your AI and sign in with a supported account. No separate API key needed. Your provider
+   may require a paid plan and receives the messages you send it.
+3. Type a question or edit a suggestion, then send it.
 
 **Want work to continue when you close your laptop?** On a Mac you can leave awake, follow the
-same setup. In **Settings → Connection → Pair a device**, choose **Show pairing QR**, then
-**Copy pairing text**. Keep it private. On the new laptop, choose **Connect to a host**, paste the
+same setup. Update the host first; changing just the client cannot restrict an older host.
+Pair only your own devices. Standard access on a 2.4 host allows status and disconnect only.
+For chat and remote coding, in **Settings → Connection → Pair a device**, select **Grant admin
+access to my own device for chat and remote coding**, then **Show pairing code** and
+**Copy pairing text**. Keep it private. On the new laptop, choose **Connect to another Mac**, paste the
 text and confirm the host. Approve the laptop on the other Mac only if the device codes match.
+Admin devices share chats and files, can manage devices and can publish using the host's
+GitHub account. Review paired devices and revoke any you no longer control. Standard devices
+are never promoted automatically. The first Mac runs Kleio and stores the conversations. If it sleeps or disconnects, wake it and
+restore its connection. Let the laptop reconnect before trying to pair again.
 
 Kleio for Mac updates itself. There is no Intel, Windows or Linux release.
 

@@ -60,7 +60,19 @@ it("isolates the debug context, both desktop windows and staged resources", () =
   expect(dev.bundle.resources).toEqual([]);
   expect(dev.bundle.externalBin).toEqual([]);
   expect(readFileSync(join(native, "dev-context/Info.plist"), "utf8")).toContain(dev.identifier);
-  expect(
-    readFileSync(join(native, "src/windows.rs"), "utf8").match(/data_store_identifier/g),
-  ).toHaveLength(2);
+  const windows = readFileSync(join(native, "src/windows.rs"), "utf8");
+  const stores = [...windows.matchAll(/\.data_store_identifier\(\*b"([^"]+)"\)/g)];
+  expect(windows.match(/\.data_store_identifier\(/g)).toHaveLength(3);
+  expect(stores.map((match) => match[1])).toEqual([
+    "KleioDevSetup001",
+    "KleioDevStore001",
+    "KleioDevStore001",
+  ]);
+  expect(windows).toMatch(
+    /#\[cfg\(kleio_dev\)\]\s*let builder = if dev_session::onboarding\(\) \{\s*builder\s*\.data_store_identifier\(\*b"KleioDevSetup001"\)/,
+  );
+  expect(windows).toMatch(/else \{\s*builder\.data_store_identifier\(\*b"KleioDevStore001"\)/);
+  expect(windows).toMatch(
+    /#\[cfg\(kleio_dev\)\]\s*let win = win\s*\.data_store_identifier\(\*b"KleioDevStore001"\)/,
+  );
 });

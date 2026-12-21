@@ -100,7 +100,11 @@ export async function getGitHubCI(
 async function context(cwd: string): Promise<{ slug: string; sha: string } | null> {
   const [slug, head] = await Promise.all([
     getGitHubRepoSlug(cwd),
-    runBackgroundGit(["rev-parse", "--verify", "HEAD"], { cwd, timeoutMs: 2000 }).catch(() => null),
+    runBackgroundGit(["rev-parse", "--verify", "HEAD"], {
+      cwd,
+      passive: true,
+      timeoutMs: 2000,
+    }).catch(() => null),
   ]);
   return slug && head ? { slug, sha: head.stdout.trim() } : null;
 }

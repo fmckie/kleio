@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // kleio-host CLI.
 //
-//   kleio-host init                      create state dir, keys, first admin token (prints it once)
+//   kleio-host init                      validate existing state; --provision <operation UUID> reserves a new host
 //   kleio-host sidecar                   run the sidecar supervisor (launchd job 1)
 //   kleio-host serve                     run the HTTP host (launchd job 2)
 //   kleio-host pair [--admin] [--label]  mint a pair code: the code, its QR code and pairing text;
@@ -16,19 +16,27 @@
 //   kleio-host capture-check [--no-sites] check page capture can't reach this Mac's network
 //
 // `pair`/`devices`/`revoke`/`status` are thin HTTP clients against the local
-// host using the admin token from `secure/admin.token` (written by `init`).
+// host. Management signs a single-use challenge; health needs no proof.
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { createInterface, type Interface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { OPERATOR, CHALLENGE, proof, operatorProofs } from "./operator-proof.js";
+import {
+  openRegistry,
+  currentAuthority,
+  operatorKey,
+  preflight,
+  provision,
+} from "./host-authority.js";
+import { assess } from "./authority-migration.js";
 import { createSecretLock, type SecretLock } from "./acl.js";
-import { createDeviceRegistry, type PairedDevice } from "./device-registry.js";
-import { createFileKeychain } from "./file-keychain.js";
-import { createHost, DEVICE_TOKEN_HEADER } from "./host.js";
+import { type PairedDevice } from "./device-registry.js";
+import { createHost } from "./host.js";
 import { checkedPublicUrl } from "./public-url.js";
 import { apnsConfigFromEnv, createApnsPusher } from "./apns.js";
 import { runCaptureCheck } from "./capture-check.js";
@@ -62,10 +70,11 @@ import {
   watchText,
 } from "./link-cli.js";
 import { readLinkPublicKey, readPairPublicKey } from "./link-secrets.js";
-import { settleNodeId, type NodeIdSource } from "./node-id.js";
+import { isNodeId } from "./node-id.js";
+import { bytes, classify } from "./authority-state.js";
 import { createPairOfferStore, type PairClaimState, type PairOfferState } from "./pair-offer.js";
 import { hostPaths, type HostPaths } from "./paths.js";
-import { ensureLinkSecrets, ensureSecure, lockFailureMessage, lockSecrets } from "./secure-dir.js";
+import { lockFailureMessage, lockSecrets } from "./secure-dir.js";
 import { createRingStore } from "./sse-ring.js";
 import { createSidecarSupervisor } from "./sidecar.js";
 import { sidecarAppEnv } from "./sidecar-env.js";
@@ -86,18 +95,6 @@ async function mustLockSecrets(p: HostPaths, lock: SecretLock): Promise<void> {
 
 function readControlRoot(p: HostPaths): string {
   return readFileSync(p.controlRootKey).toString("base64url");
-}
-
-async function openRegistry(p: HostPaths, lock: SecretLock) {
-  const registry = createDeviceRegistry({
-    keychain: createFileKeychain({ keyPath: p.masterKey }),
-    storePath: p.registry,
-    linkAllowPath: p.linkAllow,
-    secretLock: lock,
-    log,
-  });
-  await registry.init();
-  return registry;
 }
 
 function listenPort(): number {
@@ -122,13 +119,11 @@ function linkPort(): number {
   return port;
 }
 
-/** The link as `serve` runs it: its secrets are made by now (ensureLinkSecrets). */
+/** The link as `serve` runs it: its secrets were validated at startup. */
 function linkOptions(p: HostPaths, publicKey: string, pairKey: string): LinkOptions {
   const upstreamToken = readFileSync(p.linkUpstreamToken, "utf8").trim();
   if (!isUpstreamToken(upstreamToken)) {
-    throw new Error(
-      `${p.linkUpstreamToken} isn't a token. Remove it and start kleio-host again to make a new one, then restart kleio-link-host.`,
-    );
+    throw new Error("recovery_required: invalid link secret");
   }
   return {
     port: linkPort(),
@@ -165,35 +160,21 @@ function previewOrigin(publicUrl: string | undefined): { port: number; base: str
   return { port, base: url.origin };
 }
 
-const NODE_ID_SOURCE: Readonly<Record<NodeIdSource, string>> = {
-  stored: "stored",
-  public_url: "KLEIO_PUBLIC_URL's host name, now stored",
-  link_key: "from the link key, now stored",
-};
-
 // ------------------------------------------------------------------ commands
 
 async function init(p: HostPaths, lock: SecretLock): Promise<void> {
-  const secured = await ensureSecure(p, lock);
-  if (!secured.ok) throw new Error(lockFailureMessage(secured.error));
-  const registry = await openRegistry(p, lock);
-  const adminTokenPath = p.adminToken;
-  if (existsSync(adminTokenPath) && registry.list().some((d) => d.admin && !d.revoked)) {
-    log(`[init] already initialised at ${p.home}`);
-    return;
+  const args = process.argv.slice(3);
+  if (args.length === 0) preflight(p);
+  else {
+    if (
+      args[0] !== "--provision" ||
+      !args[1] ||
+      !(args.length === 2 || (args.length === 4 && args[2] === "--first-key"))
+    )
+      throw Error("invalid_intent");
+    await provision(p, lock, { operation: args[1], firstKey: args[3] ?? null }, publicBase());
   }
-  const minted = await registry.mint(`${hostname()} admin`, { admin: true });
-  if (!minted.ok) throw new Error(minted.error.message);
-  // Written inside the locked secure/, so it inherits the lock; then locked itself.
-  writeFileSync(adminTokenPath, minted.value.token, { mode: 0o600 });
-  chmodSync(adminTokenPath, 0o600);
-  const locked = await lock.lock(adminTokenPath, "file");
-  if (!locked.ok) {
-    throw new Error(lockFailureMessage({ path: adminTokenPath, error: locked.error }));
-  }
-  log(
-    `[init] state at ${p.home}; local admin device ${minted.value.device.deviceId} (token in secure/admin.token)`,
-  );
+  log("[init] host authority verified");
 }
 
 async function sidecar(p: HostPaths, lock: SecretLock): Promise<void> {
@@ -225,23 +206,16 @@ async function sidecar(p: HostPaths, lock: SecretLock): Promise<void> {
 
 async function serve(p: HostPaths, lock: SecretLock): Promise<void> {
   await mustLockSecrets(p, lock);
-  const registry = await openRegistry(p, lock);
-  // A host set up before the link has neither of its secrets yet.
-  const linkSecrets = await ensureLinkSecrets(p, lock);
-  if (!linkSecrets.ok) throw new Error(lockFailureMessage(linkSecrets.error));
+  const registry = await openRegistry(p, lock, log);
   const publicUrl = publicBase();
   const linkKey = await readLinkPublicKey(p.linkKey);
   if (!linkKey.ok) throw new Error(linkKey.error);
   const pairKey = await readPairPublicKey(p.linkPairKey);
   if (!pairKey.ok) throw new Error(pairKey.error);
   const link = linkOptions(p, linkKey.value, pairKey.value);
-  const node = await settleNodeId({
-    path: p.nodeId,
-    ...(publicUrl !== undefined ? { publicUrl } : {}),
-    linkPublicKey: () => Promise.resolve(linkKey),
-  });
-  if (!node.ok) throw new Error(node.error);
-  log(`[host] node ID ${node.value.nodeId} (${NODE_ID_SOURCE[node.value.source]})`);
+  const nodeId = bytes(p.nodeId).toString().trim();
+  if (!isNodeId(nodeId)) throw Error("recovery_required");
+  log(`[host] node ID ${nodeId} (stored)`);
   if (publicUrl === undefined) {
     log(
       "[host] no KLEIO_PUBLIC_URL: devices reach this host over the link only, site previews are off, and the Apps sign-in ends on Composio's own page",
@@ -261,7 +235,24 @@ async function serve(p: HostPaths, lock: SecretLock): Promise<void> {
     cacheDir: defaultCacheDir(),
     log,
   });
+  const pin = currentAuthority(p);
+  const current = () => {
+    try {
+      const v = currentAuthority(p);
+      return (
+        pin.generation === v.generation && pin.installation === v.installation && registry.current()
+      );
+    } catch {
+      return false;
+    }
+  };
   const host = createHost({
+    current,
+    operator: operatorProofs(() => {
+      const v = currentAuthority(p);
+      operatorKey(p, v);
+      return v;
+    }),
     apns,
     capture,
     diagnosticsDir: p.logs,
@@ -289,7 +280,7 @@ async function serve(p: HostPaths, lock: SecretLock): Promise<void> {
     listenPort: listenPort(),
     ...(publicUrl !== undefined ? { publicBaseUrl: publicUrl } : {}),
     ...(preview ? { previewPort: preview.port, previewBaseUrl: preview.base } : {}),
-    nodeId: node.value.nodeId,
+    nodeId,
     link,
     registry,
     offers: createPairOfferStore(),
@@ -308,15 +299,27 @@ async function serve(p: HostPaths, lock: SecretLock): Promise<void> {
   await host.start();
 }
 
-function adminCall(
-  p: HostPaths,
+async function adminCall(p: HostPaths, method: string, path: string, body?: unknown) {
+  const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
+  const challenge = await localCall("POST", CHALLENGE);
+  if (challenge.status === 429) throw Error("busy");
+  if (challenge.status !== 200) throw Error("recovery_required");
+  const header = proof(
+    p,
+    challenge.body as Parameters<typeof proof>[1],
+    method,
+    path,
+    data ?? Buffer.alloc(0),
+  );
+  return localCall(method, path, header, data);
+}
+function localCall(
   method: string,
   path: string,
-  body?: unknown,
+  header?: string,
+  data?: Buffer,
 ): Promise<{ status: number; body: unknown }> {
-  const token = readFileSync(p.adminToken, "utf8").trim();
   return new Promise((resolve, reject) => {
-    const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const req = request(
       {
         host: "127.0.0.1",
@@ -324,7 +327,7 @@ function adminCall(
         method,
         path,
         headers: {
-          [DEVICE_TOKEN_HEADER]: token,
+          ...(header ? { [OPERATOR]: header } : {}),
           ...(data ? { "content-type": "application/json", "content-length": data.length } : {}),
         },
       },
@@ -341,6 +344,7 @@ function adminCall(
         });
       },
     );
+    req.setTimeout(10000, () => req.destroy(Error("host timeout")));
     req.on("error", reject);
     if (data) req.write(data);
     req.end();
@@ -351,7 +355,7 @@ function adminCall(
 async function linkState(p: HostPaths): Promise<{ read: LinkStateRead; key: string | null }> {
   const key = await readLinkPublicKey(p.linkKey);
   if (!key.ok) return { read: { kind: "missing" }, key: null };
-  // kleio-link-host doesn't start without it: `serve` makes it.
+  // Provisioning supplies the pairing key; startup cannot replace it.
   const pairKey = await readPairPublicKey(p.linkPairKey);
   if (!pairKey.ok) return { read: { kind: "missing" }, key: key.value };
   const read = await readLinkState(p.linkDir, key.value, pairKey.value, new Date());
@@ -529,22 +533,53 @@ async function main(): Promise<void> {
   const cmd = process.argv[2];
   const p = hostPaths();
   const lock = createSecretLock({ platform: process.platform, env: process.env, log });
+  if (["init", "serve", "sidecar", "preflight"].includes(cmd ?? "") && classify(p) === "busy")
+    throw Error("busy");
+  if (cmd === "sidecar" || cmd === "serve") preflight(p, false);
   switch (cmd) {
+    case "recover":
+      // No production custody or independent checkpoint provider is approved.
+      throw Error("recovery_required");
+    case "schema":
+      process.stdout.write("authority-v2\n");
+      return;
+    case "preflight":
+      preflight(p);
+      process.stdout.write("authority-v2\n");
+      return;
+    case "assess":
+      process.stdout.write(`${JSON.stringify(assess(p))}\n`);
+      return;
     case "init":
       return init(p, lock);
     case "sidecar":
       return sidecar(p, lock);
     case "serve":
       return serve(p, lock);
+    case "pair-code": {
+      const r = await adminCall(p, "POST", "/kleio/pair/offer", { admin: flag("--admin") });
+      if (r.status !== 200) throw Error("pairing refused");
+      const { code, display, expiresAt } = r.body as {
+        code: string;
+        display: string;
+        expiresAt: number;
+      };
+      process.stdout.write(`${JSON.stringify({ code, display, expiresAt })}\n`);
+      return;
+    }
+    case "pair-setup":
     case "pair": {
       // The Mac app pairing itself with the host it installed: its key, no Allow.
+      const setupOperation = cmd === "pair-setup" ? process.argv[3] : undefined;
+      if (cmd === "pair-setup" && (!setupOperation || !flag("--for-key") || !flag("--admin")))
+        throw Error("reconciliation_required");
       const forKey = pairForKeyArgs(process.argv.slice(3));
       if (forKey !== null) {
         if (!forKey.ok) throw new Error(forKey.error);
         const { admin, forKey: key } = forKey.value;
         const line = pairForKeyLine(
           key,
-          await adminCall(p, "POST", "/kleio/pair/offer", { admin, forKey: key }),
+          await adminCall(p, "POST", "/kleio/pair/offer", { admin, forKey: key, setupOperation }),
         );
         if (!line.ok) throw new Error(line.error);
         process.stdout.write(`${line.value}\n`);
@@ -559,6 +594,11 @@ async function main(): Promise<void> {
         ticket?: string | null;
         ticketError?: string | null;
       };
+      process.stdout.write(
+        b.admin
+          ? "Owner device only: this grants admin, chats, files, shell commands and GitHub access as the host account. Never share this code.\n"
+          : "Personal devices only. Standard pairing allows connection status, not chats, Code or host accounts. Use --admin only for your own trusted device.\n",
+      );
       process.stdout.write(
         `\n  Pair code:  ${b.display}${b.admin ? "   (admin)" : ""}\n  Expires:    ${new Date(b.expiresAt).toLocaleTimeString()}\n\n`,
       );
@@ -617,7 +657,7 @@ async function main(): Promise<void> {
     }
     default:
       process.stderr.write(
-        "usage: kleio-host <init|sidecar|serve|pair|devices|revoke|status|capture-check>\n",
+        "usage: kleio-host <assess|preflight|recover|init|sidecar|serve|pair|devices|revoke|status|capture-check>\n",
       );
       process.exit(2);
   }

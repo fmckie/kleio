@@ -12,7 +12,7 @@
 #      deleted), and puts .prev's copies in their place. .prev itself stays as
 #      it is. A .prev from before Kleio's link has no bin/kleio-link-host and
 #      no link job: the link job is stopped, and its plist goes aside too.
-#   3. Restarts the launchd jobs the way install-mini.sh does: the sidecar,
+#   3. Starts the previously unloaded launchd jobs: the sidecar,
 #      then serve, then the link job if .prev has one.
 #   4. Waits up to HEALTH_WAIT seconds for /kleio/health, and for
 #      kleio-link-host to be on a relay if it's back, trying once a second,
@@ -20,10 +20,8 @@
 #      the state.
 #
 # Code only: the host's state and ~/.gg stay as they are, the link's files
-# included. Restoring a snapshot
-# from ~/kleio-backups/ would drop pairings and chats made since, so it is a
-# manual step (README, "Restore a state snapshot"). If the connection drops
-# part-way, run this again: it starts from .prev each time.
+# included. The running snapshot is not a recovery point. If the connection drops
+# part-way, preserve and review the interrupted copies before retrying.
 #
 #   --dry-run   print the script it would run on the mini, and run nothing
 set -eu
@@ -66,6 +64,31 @@ UID_="$(id -u)"
 for f in "$PREV/dist/cli.js" "$PREV/sidecar/app-sidecar.mjs"; do
   [ -f "$f" ] || { echo "Nothing to roll back to: $f is missing." >&2; exit 1; }
 done
+NODE=$(command -v node || echo /opt/homebrew/bin/node)
+probe=$(KLEIO_HOST_HOME="$STATE" "$NODE" "$CODE/dist/cli.js" preflight) &&
+  [ "$probe" = authority-v2 ] || { echo 'incompatible or recovery_required: no changes' >&2; exit 1; }
+probe=$(KLEIO_HOST_HOME="$STATE" "$NODE" "$PREV/dist/cli.js" preflight) &&
+  [ "$probe" = authority-v2 ] || { echo 'incompatible previous host: no changes' >&2; exit 1; }
+require_unloaded() {
+  uid=$(id -u)
+  for job in $LABELS "$LINK_LABEL"; do
+    if launchctl print "gui/$uid/$job" >/dev/null 2>&1; then
+      echo "host_busy: $job is loaded" >&2
+      exit 1
+    elif [ "$?" -ne 113 ]; then
+      echo "host_busy: cannot verify $job is unloaded" >&2
+      exit 1
+    fi
+  done
+}
+require_unloaded
+for d in dist sidecar bin; do
+  pending="$CODE/.rollback-$d"
+  if [ -e "$pending" ] || [ -L "$pending" ]; then
+    echo "Unfinished rollback at $pending; inspect before retrying." >&2
+    exit 1
+  fi
+done
 ASIDE="$CODE/.rolled-back-$STAMP"
 mkdir "$ASIDE" "$ASIDE/LaunchAgents"
 
@@ -76,23 +99,10 @@ probe="$ASIDE/.clone-probe"
 if cp -c "$probe" "$probe.copy" 2>/dev/null; then CP="cp -cRp"; fi
 rm -f "$probe" "$probe.copy"
 
-# bootout returns before the job is gone; a bootstrap racing it fails, so
-# wait for it.
-bootout() {
-  launchctl bootout "gui/$UID_/$1" 2>/dev/null || true
-  i=0
-  while launchctl print "gui/$UID_/$1" >/dev/null 2>&1; do
-    i=$((i + 1))
-    if [ "$i" -ge 100 ]; then echo "warning: $1 did not unload in 10s" >&2; break; fi
-    sleep 0.1
-  done
-}
-
 # 2. .prev's copies go next to the live folders first, so the swap is renames.
 # bin/ (kleio-link-host) only if .prev has one: from before Kleio's link it
 # has none, and the live one goes aside with nothing in its place.
 for d in dist sidecar bin; do
-  [ ! -e "$CODE/.rollback-$d" ] || rm -rf "$CODE/.rollback-$d"
   [ ! -d "$PREV/$d" ] || $CP "$PREV/$d" "$CODE/.rollback-$d"
 done
 swapped=""
@@ -100,9 +110,10 @@ part_way() {
   status=$?
   [ "$status" = 0 ] && return 0
   echo "Rollback stopped part-way (swapped:${swapped:- nothing}). What it moved aside is in $ASIDE;" >&2
-  echo ".prev is untouched, so running it again is safe." >&2
+  echo ".prev is untouched; inspect the interrupted copies before retrying." >&2
 }
 trap part_way EXIT
+require_unloaded
 for d in dist sidecar bin; do
   [ ! -e "$CODE/$d" ] || mv "$CODE/$d" "$ASIDE/$d"
   [ ! -e "$CODE/.rollback-$d" ] || mv "$CODE/.rollback-$d" "$CODE/$d"
@@ -129,23 +140,18 @@ if [ -f "$PREV/LaunchAgents/$LINK_LABEL.plist" ] && [ -x "$CODE/bin/kleio-link-h
   swapped="$swapped $LINK_LABEL.plist"
   LINK=1
 else
-  bootout "$LINK_LABEL"
   if [ -f "$AGENTS/$LINK_LABEL.plist" ]; then
     mv -f "$AGENTS/$LINK_LABEL.plist" "$ASIDE/LaunchAgents/$LINK_LABEL.plist"
     swapped="$swapped $LINK_LABEL.plist"
     echo "$LINK_LABEL: stopped, as .prev is from before Kleio's link; its plist is in $ASIDE"
   fi
 fi
-# install-mini.sh restarts the link job next time, whatever runs now.
-rm -f "$CODE/.link-job"
 echo "code: back to .prev; what it replaced is in $ASIDE"
 
 # 3. Restart the jobs as install-mini.sh does: the sidecar first, so the
 # endpoint file exists before serve reads it, then serve, then the link.
 restart() {
-  bootout "$1"
   launchctl bootstrap "gui/$UID_" "$AGENTS/$1.plist"
-  launchctl kickstart -k "gui/$UID_/$1"
   launchctl print "gui/$UID_/$1" >/dev/null 2>&1 || { echo "failed to start $1" >&2; exit 1; }
   echo "restarted $1"
 }
@@ -217,7 +223,7 @@ if [ -z "$backup" ] || [ ! -d "$backup" ]; then
 fi
 echo "Rolled back. The host's state and ~/.gg were left as they are."
 if [ -n "$backup" ]; then
-  echo "The snapshot taken before the deploy: $backup (README: Restore a state snapshot)"
+  echo "The snapshot taken before the deploy: $backup (diagnostic copy only; do not restore)"
 fi
 EOF
 }

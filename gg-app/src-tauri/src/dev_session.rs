@@ -1,6 +1,15 @@
 pub const ACTIVE: bool = cfg!(kleio_dev);
 pub const NAME: &str = if ACTIVE { "Kleio Dev" } else { "Kleio" };
 
+#[cfg(kleio_dev)]
+pub fn onboarding() -> bool {
+    match std::env::var("KLEIO_DEV_ONBOARDING") {
+        Err(std::env::VarError::NotPresent) => false,
+        Ok(mode) if matches!(mode.as_str(), "fresh" | "resume") => true,
+        _ => panic!("invalid Dev onboarding profile"),
+    }
+}
+
 pub fn validate() {
     assert_eq!(
         ACTIVE,
@@ -12,7 +21,7 @@ pub fn validate() {
         assert!(cfg!(all(debug_assertions, target_os = "macos")));
         verify_mac();
         assert!(
-            crate::kleio::remote().is_some(),
+            onboarding() || crate::kleio::remote().is_some(),
             "missing private dev device"
         );
     }
@@ -53,7 +62,7 @@ fn verify_mac() {
         .to_str()
         .unwrap();
     let root = std::path::Path::new(user).join("Library/Application Support/Kleio Dev");
-    let home = root.join("app");
+    let home = root.join(if onboarding() { "onboarding" } else { "app" });
     for dir in [&root, &home] {
         assert_eq!(dir.canonicalize().unwrap(), *dir);
         let s = dir.symlink_metadata().unwrap();
@@ -66,6 +75,9 @@ fn verify_mac() {
 
 #[cfg(kleio_dev)]
 pub fn device() -> Option<crate::kleio::Remote> {
+    if onboarding() {
+        return None;
+    }
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -154,6 +166,12 @@ fn dev_cannot_manage_a_host_or_pair() {
         assert!(!allowed(command));
     }
     assert!(allowed("kleio_remote_status"));
+}
+
+#[cfg(kleio_dev)]
+#[tauri::command]
+pub fn onboarding_providers() -> serde_json::Value {
+    crate::auth::auth_status_snapshot(None)
 }
 
 #[tauri::command]

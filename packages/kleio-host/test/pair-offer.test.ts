@@ -230,6 +230,51 @@ describe("createPairOfferStore — invariants", () => {
     expect(f.store.peek().active).toBe(false);
   });
 
+  it("does not interrupt a device already approved by key or minting at expiry", async () => {
+    const c = clock();
+    const store = createPairOfferStore({ now: c.now });
+    const mint = async () => payloadFor("Mac", 1);
+    const via = { linkKey: "a".repeat(64) };
+    const setup = store.offer(mint, { forKey: { ...via, allowedBy: "Admin" } });
+    expect(store.withdraw(setup.offerId)).toBe(false);
+    expect((await store.redeem(setup.code, NONCE, "Mac", via, true)).ok).toBe(true);
+    const active = store.offer(mint);
+    const result = store.redeem(active.code, NONCE, "Mac");
+    c.advance(PAIR_OFFER_TTL_MS);
+    expect(store.withdraw(setup.offerId)).toBe(false);
+    expect(store.withdraw(active.offerId)).toBe(false);
+    expect((await result).ok).toBe(true);
+    const expired = store.offer(mint);
+    c.advance(PAIR_OFFER_TTL_MS);
+    expect(store.withdraw(expired.offerId)).toBe(false);
+  });
+
+  it("withdraws only the exact unapproved offer, even with equal expiry and concurrent mint", async () => {
+    const store = createPairOfferStore({ now: () => 1000, hold: async () => {} });
+    const mint = async () => payloadFor("Phone", 1);
+    const old = store.offer(mint),
+      current = store.offer(mint);
+    expect(old.expiresAt).toBe(current.expiresAt);
+    expect(store.withdraw(old.offerId)).toBe(false);
+    expect(JSON.stringify(store.peek())).not.toContain(current.offerId);
+    const via = { linkKey: "a".repeat(64) };
+    await store.redeem(current.code, NONCE, "Phone", via, true);
+    expect(store.decide(true, "Admin").ok).toBe(true);
+    expect(store.withdraw(current.offerId)).toBe(false);
+    const active = store.offer(mint);
+    const result = store.redeem(active.code, NONCE, "Phone");
+    expect(store.withdraw(active.offerId)).toBe(false);
+    expect((await result).ok).toBe(true);
+    expect(store.withdraw(active.offerId)).toBe(false);
+    const waiting = store.offer(mint);
+    await store.redeem(waiting.code, NONCE, "Phone", via, true);
+    expect(store.withdraw(waiting.offerId)).toBe(true);
+    expect(store.withdraw(waiting.offerId)).toBe(false);
+    expect(await store.redeem(waiting.code, NONCE, "Phone", via, true)).toMatchObject({
+      reason: "denied",
+    });
+  });
+
   it("a failing mint leaves the offer live and consumes no attempt", async () => {
     const store = createPairOfferStore();
     let fail = true;
@@ -459,7 +504,10 @@ describe("createPairOfferStore: a device over the link waits for an admin's Allo
     const c = clock();
     const store = createPairOfferStore({ now: c.now, hold: async () => {} });
     let mints = 0;
-    const { code } = store.offer(async (label) => payloadFor(label, (mints += 1)));
+    const { code } = store.offer(async (label, _via, _by, valid) => {
+      if (!valid()) throw Error("retired before registry write");
+      return payloadFor(label, (mints += 1));
+    });
     return {
       store,
       advance: c.advance,

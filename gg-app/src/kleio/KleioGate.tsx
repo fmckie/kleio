@@ -22,6 +22,7 @@ import { ConfirmModal } from "../ConfirmModal";
 import { isPhone } from "../platform";
 import { isKleioDown, type LinkHealth } from "./connectionDiagnosis";
 import { activeLink, linkRetryMs, linkVerdict, rememberReached } from "./hostReach";
+import { getHostInfo } from "./kleioApi";
 import type { LinkStatus } from "./kleioLink";
 import { FirstRunBackdrop } from "./FirstRun";
 import { shortHost } from "./host-name";
@@ -145,13 +146,25 @@ export function KleioGate({
       import.meta.env.KLEIO_ISOLATED ||
       import.meta.env.KLEIO_LOCAL ||
       reach !== "ok" ||
+      !active ||
+      restart ||
       updateAsked.current ||
       !canHostHere()
     )
       return;
-    updateAsked.current = true;
-    thisMac.update().catch(() => console.warn("kleio: could not update this Mac's host"));
-  }, [reach]);
+    let cancelled = false;
+    // Unknown activity must not trigger a restart.
+    void getHostInfo()
+      .then(({ keepAwake }) => {
+        if (cancelled || updateAsked.current || keepAwake !== "idle") return;
+        updateAsked.current = true;
+        return thisMac.update();
+      })
+      .catch(() => console.warn("kleio: host update deferred"));
+    return () => {
+      cancelled = true;
+    };
+  }, [reach, active, restart]);
 
   // Once the app is up it stays up; a later drop is handled inside the app.
   if (!restart && active && reach === "ok")

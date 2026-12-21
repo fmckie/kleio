@@ -53,9 +53,9 @@ const METHOD_LABEL: Record<AuthMethod, string> = { oauth: "OAuth", apikey: "API 
 
 /** What is true of every model inside the ring. Tinfoil is secure hardware, not your own. */
 const PRIVATE_LINE_WITH_TINFOIL =
-  "Inside the ring, models run on your host or in secure hardware, so your chats stay yours.";
-/** The same, while Tinfoil isn't in the ring: nothing there runs anywhere but the host. */
-const PRIVATE_LINE = "Inside the ring, models run on your host, so your chats stay yours.";
+  "Inside the ring, messages go to your configured server. Tinfoil processes messages remotely in secure hardware.";
+const PRIVATE_LINE =
+  "Inside the ring, messages go to your configured model server. Check where it runs before sharing sensitive information.";
 
 /** A private server's state, in a word or two. */
 function serverWords(server: PrivateServerState): string {
@@ -324,7 +324,7 @@ export function ProvidersPage({
         ? privateLine
         : connected.length > 0
           ? `${privateLine} Outside it, your messages go to the company you picked.`
-          : `${privateLine} Nothing goes to a cloud provider yet.`}
+          : `${privateLine} No cloud account is connected here.`}
     </p>
   );
 
