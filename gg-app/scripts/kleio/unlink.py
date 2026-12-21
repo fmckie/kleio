@@ -86,28 +86,18 @@ def cargo_locks(debug, device):
     return locks
 
 
-def check_openers(path):
+def check_openers(path, opened):
     if sys.platform == 'darwin':
         lib = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
         holders = (ctypes.c_int * 2)()
         size = lib.proc_listpidspath(1, 0, os.fsencode(path), 0, holders, ctypes.sizeof(holders))
         # Our own still-open descriptor must be the only reference, even after hashing.
         require(size == ctypes.sizeof(ctypes.c_int) and holders[0] == os.getpid())
+    elif sys.platform == 'linux':
+        # A kernel lease checks every opener without relying on visibility of other processes' /proc entries.
+        fcntl.fcntl(opened.fileno(), fcntl.F_SETLEASE, fcntl.F_WRLCK)
     else:
-        for pid in os.listdir('/proc'):
-            if not pid.isdecimal() or int(pid) == os.getpid():
-                continue
-            proc = os.path.join('/proc', pid)
-            try:
-                if os.stat(proc).st_uid != os.getuid():
-                    continue
-                for entry in os.scandir(os.path.join(proc, 'fd')):
-                    try:
-                        require(os.readlink(entry.path) != path)
-                    except FileNotFoundError:
-                        continue
-            except (FileNotFoundError, ProcessLookupError):
-                continue
+        raise RuntimeError('Cannot check open files')
 
 
 def remove(request):
@@ -141,10 +131,12 @@ def remove(request):
             require(lease.st_ino == request['lease'] and os.path.samestat(owner, os.lstat(slot)))
             for lock_name, lock_fd in locks:
                 require(os.path.samestat(os.fstat(lock_fd), os.stat(lock_name, dir_fd=debug, follow_symlinks=False)))
-            check_openers(os.path.join(path, name))
+            check_openers(os.path.join(path, name), opened)
             after = os.stat(name, dir_fd=fd, follow_symlinks=False)
             require(os.path.samestat(before, after) and after.st_nlink == 1)
             require(before.st_ctime_ns == after.st_ctime_ns and before.st_mtime_ns == after.st_mtime_ns)
+            if sys.platform == 'linux':
+                require(fcntl.fcntl(opened.fileno(), fcntl.F_GETLEASE) == fcntl.F_WRLCK)
             os.unlink(name, dir_fd=fd)
     for _, lock_fd in locks:
         os.close(lock_fd)

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -44,6 +45,22 @@ export function portableRustEnv(env = process.env) {
   return { ...env, CARGO_ENCODED_RUSTFLAGS: args.filter(Boolean).join("\x1f") };
 }
 
+// These exact upstream binaries already contain their own /Users/runner paths before staging.
+const vendorBinaries = new Map([
+  [
+    "opensrc/bin/opensrc-darwin-arm64",
+    "fdc3f6cf8c36e6b9ed35a3004745381232ad2e0765b31286adf8d59546f75be3",
+  ],
+  [
+    "opensrc/bin/opensrc-darwin-x64",
+    "fb87e2fac9704b2a5a8d0512b3e28bf9321a95f7fdbd5ba894f683fd827e35db",
+  ],
+  [
+    "@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.18.7.dylib",
+    "c1a5b5633b21aeb8a229abf7d062e07e4d778c0b44ed43cd1f93362bda58c322",
+  ],
+]);
+
 export function checkBuildPaths(root, env = process.env) {
   const prefixes = buildRoots(env).map((path) => Buffer.from(path + sep));
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
@@ -51,6 +68,9 @@ export function checkBuildPaths(root, env = process.env) {
     const path = join(entry.parentPath, entry.name);
     const bytes = readFileSync(path);
     if (prefixes.some((prefix) => bytes.includes(prefix))) {
+      const packagePath = relative(join(root, "node_modules"), path).split(sep).join("/");
+      const expected = vendorBinaries.get(packagePath);
+      if (expected && createHash("sha256").update(bytes).digest("hex") === expected) continue;
       throw new Error(`Local build path in ${relative(root, path)}`);
     }
   }

@@ -198,7 +198,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1195,
+        "tracked": 1196,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -323,6 +323,24 @@
       "owner": "Kleio release engineering",
       "reason": "The development watcher and its tests use the actual on-disk engine directory name to route rebuilds.",
       "removeWhen": "Retire the exact line when its process boundary or source layout changes."
+    },
+    {
+      "id": "mac-portability-vendor-fixture",
+      "path": "gg-app/scripts/macos-portability.test.mjs",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "../../packages/ggcoder/node_modules/opensrc/bin/${name}"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio release engineering",
+      "reason": "The portability test reads the installed vendor binary from the engine's on-disk dependency path.",
+      "removeWhen": "Retire this path when the dependency or engine directory changes."
     },
     {
       "id": "mac-process-boundary",

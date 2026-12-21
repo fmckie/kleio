@@ -207,6 +207,14 @@ if (process.platform !== "win32") {
     } finally {
       closeSync(fd);
     }
+    await applyPlan(
+      plan,
+      "1",
+      true,
+      () => {},
+      () => idle,
+    );
+    expect(existsSync(file)).toBe(false);
   });
   it("cannot unlink while a competing builder holds Cargo's target lock", async () => {
     const { file, item, slot } = fixture();

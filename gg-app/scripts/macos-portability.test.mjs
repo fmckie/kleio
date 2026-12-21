@@ -32,7 +32,27 @@ function fixture() {
 it("rejects local build paths in binary resources without echoing their contents", () => {
   const { sidecar, shim, root } = fixture();
   const env = { CARGO_HOME: join(root, "private") };
-  writeFileSync(join(sidecar, shim), `\0${env.CARGO_HOME}/registry/src\0`);
+  writeFileSync(join(sidecar, shim), `\0${join(env.CARGO_HOME, "registry", "src")}\0`);
+  expect(() => checkBuildPaths(sidecar, env)).toThrow(`Local build path in ${shim}`);
+});
+
+it("distinguishes upstream runner paths from modified or misplaced binaries", () => {
+  const { root, sidecar, shim } = fixture();
+  const name = "opensrc-darwin-arm64";
+  const path = join(sidecar, "node_modules", "opensrc", "bin", name);
+  const bytes = readFileSync(
+    new URL(`../../packages/ggcoder/node_modules/opensrc/bin/${name}`, import.meta.url),
+  );
+  const env = { CARGO_HOME: "/Users/runner/.cargo", CARGO_TARGET_DIR: root };
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, bytes);
+  expect(bytes.includes("/Users/runner/.cargo/")).toBe(true);
+  expect(() => checkBuildPaths(sidecar, env)).not.toThrow();
+  const changed = Buffer.concat([bytes, Buffer.from(join(root, "local"))]);
+  writeFileSync(path, changed);
+  expect(() => checkBuildPaths(sidecar, env)).toThrow("Local build path");
+  writeFileSync(path, bytes);
+  writeFileSync(join(sidecar, shim), process.platform === "win32" ? changed : bytes);
   expect(() => checkBuildPaths(sidecar, env)).toThrow(`Local build path in ${shim}`);
 });
 

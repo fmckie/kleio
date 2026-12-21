@@ -229,7 +229,8 @@ it("stages a local host separately without sharing an updater or distribution bu
   const fixture = built();
   const { appConfig } = await import("./kleio/install.mjs");
   const { stageRoot } = await import("./kleio/stage.mjs");
-  const payload = dirname(fixture.outDir);
+  // Windows CI keeps the checkout and temp fixtures on different drives.
+  const payload = resolve(srcTauri, "../../local build/app");
   expect(stageRoot(srcTauri, {})).toBe(srcTauri);
   expect(() => stageRoot(srcTauri, { KLEIO_LOCAL_STAGE: payload })).toThrow();
   const { bundle } = appConfig(payload);
@@ -237,7 +238,8 @@ it("stages a local host separately without sharing an updater or distribution bu
   expect(isAbsolute(bundle.externalBin[0])).toBe(false);
   expect(resolve(srcTauri, bundle.externalBin[0])).toBe(join(payload, "binaries/ggnode"));
   expect(bundle.createUpdaterArtifacts).toBe(false);
-  expect(bundle.resources[fixture.outDir]).toBe("host/");
+  expect(bundle.resources[join(payload, "host")]).toBe("host/");
+  expect(bundle.resources[join(payload, "sidecar")]).toBe("sidecar/");
   stageHost({ ...fixture, version: VERSION });
   expect(readFileSync(join(fixture.outDir, "dist/bin/kleio-capture"), "utf8")).toBe("capture\n");
 });
