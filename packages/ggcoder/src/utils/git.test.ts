@@ -55,12 +55,19 @@ describe("isGitRepo", () => {
     vi.stubEnv("PATH", nested);
     vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
     try {
-      await expect(isGitRepo(nested)).resolves.toBe(false);
-      await expect(getGitDirtyFileCount(nested)).rejects.toMatchObject({ code: "NO_WORKTREE" });
-      await writeFile(path.join(cwd, ".git"), "gitdir: elsewhere\n");
-      await expect(isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
+      // Windows may already have cached an absolute git.exe before the simulated Mac PATH.
+      vi.resetModules();
+      const macGit = await import("./git.js");
+      await expect(macGit.isGitRepo(nested)).resolves.toBe(false);
+      await expect(macGit.getGitDirtyFileCount(nested)).rejects.toMatchObject({
+        code: "NO_WORKTREE",
+      });
+      const marker = path.join(cwd, ".git");
+      await writeFile(marker, "gitdir: elsewhere\n");
+      await expect(macGit.isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
+      await rm(marker);
       await mkdir(path.join(nested, ".git"));
-      await expect(isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(macGit.isGitRepo(nested)).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
       vi.unstubAllGlobals();
     }
