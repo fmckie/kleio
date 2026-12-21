@@ -1034,6 +1034,9 @@ describe("toAnthropicThinking", () => {
   it.each([
     "claude-sonnet-5-5",
     "claude-sonnet-5.5",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5.6",
+    "claude-opus-5-6",
     "claude-haiku-5-5",
     "claude-haiku-5.5",
     // Fable/Mythos 5.x accept xhigh (platform.claude.com effort docs); it used

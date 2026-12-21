@@ -266,6 +266,52 @@ describe("streamAnthropic request shaping", () => {
     ]);
   });
 
+  it.each([
+    { model: "claude-opus-5-6", thinking: undefined, direct: true },
+    { model: "claude-sonnet-5-6", thinking: "xhigh", direct: true },
+    { model: "claude-sonnet-5-6", thinking: "medium", direct: false },
+  ] as const)(
+    "uses adaptive thinking on $model (direct=$direct)",
+    async ({ model, thinking, direct }) => {
+      const { default: Anthropic } = await import("@anthropic-ai/sdk");
+      const sdk = Anthropic as unknown as { nextError: Error | null; nextEvents: unknown[] | null };
+      sdk.nextError = null;
+      sdk.nextEvents = [
+        {
+          type: "message_delta",
+          delta: { stop_reason: "schema_enforcement_failed" },
+          usage: { output_tokens: 1 },
+        },
+        { type: "message_stop" },
+      ];
+      const response = await unifiedStream({
+        provider: "anthropic",
+        model,
+        baseUrl: direct ? "https://api.anthropic.com" : "https://gateway.example.com",
+        apiKey: "test",
+        messages: [{ role: "user", content: "hi" }],
+        thinking,
+        temperature: 0.3,
+        topP: 0.8,
+        providerOptions: { top_k: 10, ...(direct ? { speed: "fast" } : {}) },
+      });
+      expect(response.stopReason).toBe("error");
+      const [body, request] = createMock.mock.calls.at(-1)!;
+      expect(body).toMatchObject({
+        model,
+        thinking: { type: "adaptive", display: "summarized" },
+        output_config: { effort: thinking ?? "medium" },
+      });
+      for (const key of ["speed", "temperature", "top_p", "top_k"])
+        expect(body).not.toHaveProperty(key);
+      const betas = request.headers?.["anthropic-beta"] ?? "";
+      expect(betas.includes("thinking-binding-controls-2026-08-01")).toBe(direct);
+      if (direct)
+        expect(body.thinking.block_binding).toEqual({ prefix_mismatch_behavior: "drop_block" });
+      else expect(body.thinking).not.toHaveProperty("block_binding");
+    },
+  );
+
   it("merges providerOptions into the request without overriding core fields", async () => {
     const { default: Anthropic } = await import("@anthropic-ai/sdk");
     const AnthropicMock = Anthropic as unknown as {

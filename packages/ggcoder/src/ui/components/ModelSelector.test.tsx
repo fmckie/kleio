@@ -44,7 +44,7 @@ function renderSelector() {
         onSelect={onSelect}
         onCancel={vi.fn()}
         loggedInProviders={["anthropic"]}
-        currentModel="claude-opus-5-5"
+        currentModel="claude-opus-5-6"
         currentProvider="anthropic"
       />
     </ThemeContext.Provider>,
@@ -78,7 +78,7 @@ describe("ModelSelector — a model that spends real money", () => {
   it("asks first, defaults to Cancel, and switches only on the explicit yes", async () => {
     const view = renderSelector();
     try {
-      // From Claude Opus 5.5, one step down is Claude Opus 5.5 Fast.
+      // From Claude Opus 5.6, one step down is Claude Opus 5.5 Fast.
       await press({ downArrow: true });
       await press({ return: true });
       expect(view.onSelect).not.toHaveBeenCalled();

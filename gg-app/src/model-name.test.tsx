@@ -25,6 +25,11 @@ describe("modelDisplayName (footer label)", () => {
     expect(modelDisplayName(MODELS, "gemini-3-flash")).toBe("Gemini 3.5 Flash");
   });
 
+  it("names legacy pins and the unpaid Fast fallback without listing them", () => {
+    expect(modelDisplayName(MODELS, "claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(modelDisplayName(MODELS, "claude-sonnet-5-5")).toBe("Claude Sonnet 5.5");
+  });
+
   it("falls back to the raw id when the model isn't in the list", () => {
     expect(modelDisplayName(MODELS, "unknown-model")).toBe("unknown-model");
   });

@@ -167,9 +167,9 @@ class ScriptedSession {
 
   #messages = [];
   #sessionId = "acp-fixture-session";
-  #model = "claude-opus-5-5";
+  #model = "claude-opus-5-6";
   #provider = "anthropic";
-  #thinking;
+  #thinking = "medium";
 
   constructor(signal, hooks, context) {
     this.signal = signal;
@@ -691,7 +691,7 @@ process.stderr.write(`seeded=${JSON.stringify(seeded)}\n`);
 
 await runAcpMode({
   provider: "anthropic",
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   cwd,
   version: "0.0.0-test",
   // Short soft deadline for the late-answer test only.

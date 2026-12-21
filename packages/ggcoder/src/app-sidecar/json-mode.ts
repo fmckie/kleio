@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { runJsonMode } from "../modes/json-mode.js";
 import type { Provider } from "@kleio/ai";
+import { headlessDefaultModel } from "../core/resolve-start.js";
 import { parseThinkingLevel } from "../cli/thinking-arg.js";
 
 /**
@@ -55,7 +56,7 @@ export async function runJsonModeIfRequested(): Promise<boolean> {
   await runJsonMode({
     message: positionals[0] ?? "",
     provider: (values.provider ?? "anthropic") as Provider,
-    model: values.model ?? "claude-opus-5-5",
+    model: values.model ?? headlessDefaultModel("anthropic"),
     cwd: process.cwd(),
     systemPrompt: values["system-prompt"],
     agentPrompt: values["agent-prompt"],

@@ -30,7 +30,7 @@ export interface ProviderAuthLookup {
 export function headlessDefaultModel(provider: Provider, access?: ModelAccess): string {
   return ["openai", "glm", "moonshot", "minimax", "huggingface", "openrouter"].includes(provider)
     ? getDefaultModel(provider, access).id
-    : "claude-opus-5-5";
+    : "claude-opus-5-6";
 }
 
 export async function resolveHeadlessDefault(

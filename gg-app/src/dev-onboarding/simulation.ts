@@ -12,7 +12,7 @@ const current = "dev.setup.current";
 const outcome = "dev.setup.outcome";
 const models = [
   { provider: "openai", id: "gpt-6.3-astra", name: "GPT-6.3 Astra" },
-  { provider: "anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+  { provider: "anthropic", id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
 ] as const;
 const cwd = "/simulated/projects";
 type Provider = (typeof models)[number]["provider"];

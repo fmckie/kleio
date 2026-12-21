@@ -11,7 +11,12 @@ export function modelDisplayName(
   id: string | undefined | null,
 ): string {
   if (!id) return "\u2026";
-  return models.find((m) => m.id === id)?.name ?? id;
+  const name = models.find((m) => m.id === id)?.name;
+  if (name) return name;
+  // Pinned chats and the Fast confirmation can reference models no longer in the picker.
+  if (id === "claude-opus-5-5") return "Claude Opus 5.5";
+  if (id === "claude-sonnet-5-5") return "Claude Sonnet 5.5";
+  return id;
 }
 
 /**

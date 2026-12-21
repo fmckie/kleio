@@ -338,6 +338,10 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     isDirectAnthropicApi(options.baseUrl) &&
     !anthropicServerFallback.disabled.has(fallbackKey);
   const isM4 = options.provider === "minimax" && options.model === "MiniMax-M4";
+  const isClaude56 =
+    options.provider === "anthropic" && /^(?:claude-)?(?:opus|sonnet)-5[-.]6$/.test(options.model);
+  // Compaction and tool changes can invalidate individual signed blocks in a resumed chat.
+  const bindThinking = isClaude56 && isDirectAnthropicApi(options.baseUrl);
   const { system: rawSystem, messages } = toAnthropicMessages(downgradedMessages, cacheControl, {
     fallbackBlocks: useServerFallback,
     allowUnsignedThinking: isM4,
@@ -345,6 +349,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   // Fast mode (`speed: "fast"` + its beta) is a first-party-API feature; never
   // send it to Anthropic-compatible endpoints (MiniMax, gateways).
   const useFastMode =
+    !isClaude56 &&
     options.speed === "fast" &&
     options.provider === "anthropic" &&
     isDirectAnthropicApi(options.baseUrl);
@@ -364,7 +369,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   let thinking: Anthropic.ThinkingConfigParam | undefined;
   let outputConfig: Record<string, unknown> | undefined;
 
-  const effort = options.thinking ?? (isM4 ? "max" : undefined);
+  const effort = options.thinking ?? (isM4 ? "max" : isClaude56 ? "medium" : undefined);
   if (effort) {
     const t = toAnthropicThinking(effort, maxTokens, options.model);
     thinking = t.thinking;
@@ -394,7 +399,13 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     max_tokens: maxTokens,
     messages,
     ...(system ? { system: system as Anthropic.MessageCreateParams["system"] } : {}),
-    ...(thinking ? { thinking } : {}),
+    ...(thinking
+      ? {
+          thinking: bindThinking
+            ? { ...thinking, block_binding: { prefix_mismatch_behavior: "drop_block" } }
+            : thinking,
+        }
+      : {}),
     ...(outputConfig
       ? { output_config: outputConfig as unknown as Anthropic.MessageCreateParams["output_config"] }
       : {}),
@@ -451,8 +462,14 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   // Caller-supplied provider-specific body fields; they only fill unset fields.
   const params = mergeProviderOptions(baseParams, options.providerOptions);
 
-  // Adaptive thinking models (Fable 5.2, Opus 5.5/5, Opus 4.8/4.7/4.6, Sonnet 5.5/5, Haiku 5.5)
-  // don't need the interleaved-thinking beta — they have it built in.
+  if (isClaude56) {
+    delete params.temperature;
+    delete params.top_p;
+    delete params.top_k;
+    if (bindThinking) Reflect.deleteProperty(params, "speed");
+  }
+
+  // Adaptive models have interleaved thinking built in.
   const hasAdaptiveThinking = isM4 || isAdaptiveThinkingModel(options.model);
 
   const betaHeaders = [
@@ -469,6 +486,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     // so a pre-warmed cache expires before the user's first turn. cacheControl.ttl
     // is only "1h" on the first-party endpoint (see toAnthropicCacheControl).
     ...(cacheControl?.ttl === "1h" ? ["extended-cache-ttl-2025-04-11"] : []),
+    ...(bindThinking ? ["thinking-binding-controls-2026-08-01"] : []),
     ...(useServerFallback ? [SERVER_FALLBACK_BETA] : []),
     ...(useFastMode ? [FAST_MODE_BETA] : []),
   ];

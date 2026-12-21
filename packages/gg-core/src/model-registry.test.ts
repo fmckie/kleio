@@ -8,6 +8,7 @@ import {
   getAllModels,
   getModel,
   registerRuntimeModels,
+  resolveSavedModel,
   getAuthStorageKey,
   getAuthStorageKeys,
   getContextWindow,
@@ -120,7 +121,7 @@ describe("model registry invariants", () => {
     expect(withoutPaidTier("not-a-model")).toBe("not-a-model");
     // Compaction summaries never land on a fast (premium) tier.
     expect(getSummaryModel("openai", "gpt-6.1-sol-fast").id).toBe("gpt-6-luna");
-    expect(getSummaryModel("anthropic", "claude-opus-5-5-fast").id).toBe("claude-sonnet-5-5");
+    expect(getSummaryModel("anthropic", "claude-opus-5-5-fast").id).toBe("claude-sonnet-5-6");
   });
 
   it("treats MiMo UltraSpeed as real money and strips it back to MiMo-V2.6-Pro", () => {
@@ -171,26 +172,40 @@ describe("model registry invariants", () => {
   });
 });
 
-describe("Claude Sonnet 5.5", () => {
-  it("replaces Sonnet 5 in the catalog and Anthropic defaults", () => {
-    const model = getModel("claude-sonnet-5-5");
+describe("Claude 5.6", () => {
+  it.each([
+    ["opus", "Opus", "high"],
+    ["sonnet", "Sonnet", "medium"],
+  ])("lists %s 5.6 and keeps explicit 5.5 pins out of the picker", (line, name, costTier) => {
+    const id = `claude-${line}-5-6`;
+    const previous = `claude-${line}-5-5`;
+    const model = getModel(id);
     expect(model).toEqual({
-      id: "claude-sonnet-5-5",
-      name: "Claude Sonnet 5.5",
+      id,
+      name: `Claude ${name} 5.6`,
       provider: "anthropic",
       contextWindow: 1_000_000,
       maxOutputTokens: 128_000,
       supportsThinking: true,
+      requiresThinking: true,
       supportsImages: true,
       supportsVideo: false,
-      costTier: "medium",
+      costTier,
       defaultThinkingLevel: "medium",
       maxThinkingLevel: "max",
     });
-    expect(getModelsForProvider("anthropic")).toContain(model);
+    const listed = getModelsForProvider("anthropic");
+    expect(listed).toContain(model);
+    expect(listed.map((m) => m.id)).not.toContain(previous);
+    expect(resolveSavedModel("anthropic", previous)?.id).toBe(previous);
+    expect(resolveSavedModel("anthropic", id)).toBe(model);
+  });
+
+  it("defaults to standard Sonnet 5.6 and never offers an unsupported paid 5.6 tier", () => {
     expect(getModel("claude-sonnet-5")).toBeUndefined();
-    expect(getDefaultModel("anthropic")).toBe(model);
-    expect(getSummaryModel("anthropic", "claude-opus-5-5")).toBe(model);
+    expect(getModel("claude-opus-5-6-fast")).toBeUndefined();
+    expect(getDefaultModel("anthropic").id).toBe("claude-sonnet-5-6");
+    expect(getSummaryModel("anthropic", "claude-opus-5-6")).toBe(getDefaultModel("anthropic"));
   });
 });
 
@@ -263,28 +278,28 @@ describe("getSummaryModel when the catalog changes", () => {
     }, assert);
   }
 
-  it("summarizes on the current model instead of crashing when Sonnet 5.5 is removed", () => {
+  it("summarizes on the current model instead of crashing when Sonnet 5.6 is removed", () => {
     // Regression: the Anthropic pick was a hardcoded id with a non-null
-    // assertion, so removing Sonnet 5.5 broke every Anthropic compaction.
-    withoutModel("claude-sonnet-5-5", () => {
-      expect(getSummaryModel("anthropic", "claude-opus-5-5").id).toBe("claude-opus-5-5");
+    // assertion, so removing Sonnet 5.6 broke every Anthropic compaction.
+    withoutModel("claude-sonnet-5-6", () => {
+      expect(getSummaryModel("anthropic", "claude-opus-5-6").id).toBe("claude-opus-5-6");
     });
   });
 
   it("picks up a newly added model carrying the summary tag, with no code change", () => {
     const sonnetNext: ModelInfo = {
-      ...(getModel("claude-sonnet-5-5") as ModelInfo),
+      ...(getModel("claude-sonnet-5-6") as ModelInfo),
       id: "claude-sonnet-6",
       name: "Claude Sonnet 6",
     };
     withCatalog(
       (models) => {
-        // A new Sonnet replaces 5.5, listed where its predecessor was.
-        const index = models.findIndex((m) => m.id === "claude-sonnet-5-5");
+        // A new Sonnet replaces 5.6, listed where its predecessor was.
+        const index = models.findIndex((m) => m.id === "claude-sonnet-5-6");
         models.splice(index, 1, sonnetNext);
       },
       () => {
-        expect(getSummaryModel("anthropic", "claude-opus-5-5")).toBe(sonnetNext);
+        expect(getSummaryModel("anthropic", "claude-opus-5-6")).toBe(sonnetNext);
       },
     );
   });
@@ -471,8 +486,10 @@ describe("model registry context windows", () => {
     ).toBe("high");
   });
 
-  it("starts the Claude 5.5 family at medium, matching the API and Claude Code", () => {
+  it("starts Claude 5.5 and 5.6 at medium", () => {
     for (const id of [
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "claude-opus-5-5",
       "claude-opus-5-5-fast",
       "claude-sonnet-5-5",

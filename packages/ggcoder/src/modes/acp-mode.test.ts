@@ -576,11 +576,17 @@ describe("ACP mode over stdio", () => {
     // anything about ggcoder.
     expect(model).toMatchObject({ category: "model", type: "select" });
     expect(thinking).toMatchObject({ category: "thought_level", type: "select" });
-    expect(model.currentValue).toBe("claude-opus-5-5");
+    expect(model.currentValue).toBe("claude-opus-5-6");
     expect(model.options.length).toBeGreaterThan(1);
-    expect(model.options.some((option) => option.value === "claude-opus-5-5")).toBe(true);
-    expect(thinking.currentValue).toBe("off");
-    expect(thinking.options[0]).toMatchObject({ value: "off" });
+    expect(model.options.some((option) => option.value === "claude-opus-5-6")).toBe(true);
+    expect(thinking.currentValue).toBe("medium");
+    expect(thinking.options.map((option) => option.value)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
 
     client.send({
       jsonrpc: "2.0",
@@ -610,6 +616,7 @@ describe("ACP mode over stdio", () => {
     // Flash Lite's ceiling is `high`, so the ladder must shrink with the model
     // rather than keep offering a level it would silently ignore.
     const flashLiteLevels = afterModel.find((option) => option.id === "thinking")!.options;
+    expect(flashLiteLevels[0]).toMatchObject({ value: "off" });
     expect(flashLiteLevels.some((option) => option.value === "max")).toBe(false);
     expect(flashLiteLevels.at(-1)).toMatchObject({ value: "high" });
     // The level set before the switch is still legal here, so it must survive.
@@ -627,7 +634,8 @@ describe("ACP mode over stdio", () => {
     });
     const options = (await client.until(3)).at(-1)!.result!.configOptions as ConfigOption[];
     const thinking = options.find((option) => option.id === "thinking")!;
-    expect(thinking.currentValue).toBe("max");
+    // Opus 5.6 starts at medium, which Kimi maps to high.
+    expect(thinking.currentValue).toBe("high");
     expect(thinking.options.map((option) => option.value)).toEqual(["low", "high", "max"]);
     client.send({
       jsonrpc: "2.0",

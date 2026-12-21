@@ -258,5 +258,5 @@ it("loads the current plan before choosing the JSON and RPC default", async () =
   };
   expect(await resolveHeadlessDefault(login, "openai")).toBe("gpt-6-luna");
   expect(await resolveHeadlessDefault(auth("openai"), "openai")).toBe("gpt-6.3-astra");
-  expect(await resolveHeadlessDefault(auth("anthropic"), "anthropic")).toBe("claude-opus-5-5");
+  expect(await resolveHeadlessDefault(auth("anthropic"), "anthropic")).toBe("claude-opus-5-6");
 });
