@@ -20,7 +20,7 @@ const homes: string[] = [];
 
 /** A fake service-user home with a stand-in cli.js that echoes what it got. */
 const CLI_STANDIN =
-  "if(['preflight','schema'].includes(process.argv[2])){if(process.env.FAKE_LEGACY)process.exit(1);console.log('authority-v2');if(process.env.FAKE_LATE_FAILURE)process.exitCode=1}else console.log(JSON.stringify({ args: process.argv.slice(2), port: process.env.KLEIO_HOST_PORT }));\n";
+  "if(['preflight','schema'].includes(process.argv[2])){if(process.env.FAKE_LEGACY)process.exit(1);console.log(process.argv[3]==='--setup'?'setup-v2':'authority-v2');if(process.env.FAKE_LATE_FAILURE)process.exitCode=1}else console.log(JSON.stringify({ args: process.argv.slice(2), port: process.env.KLEIO_HOST_PORT }));\n";
 
 function fakeHome(): string {
   const home = mkdtempSync(join(tmpdir(), "kleio-install-"));
@@ -135,6 +135,9 @@ case "$1" in
   kickstart) [ ! -e '${jobs}/'"$(basename "$3")" ] || start "$(basename "$3")" ;;
   print) [ -z "$FAKE_UNKNOWN" ] || exit 1
     [ -e '${jobs}/'"$(basename "$2")" ] || exit 113
+    exe=$KLEIO_NODE_BIN
+    [ "$(basename "$2")" != com.kleio.host.link ] || exe=$KLEIO_HOST_CODE/bin/kleio-link-host
+    printf '\\tpath = %s\\n\\tprogram = %s\\n' "$HOME/Library/LaunchAgents/$(basename "$2").plist" "\${FAKE_PROGRAM:-$exe}"
     printf '%s = {\\n\\tstate = running\\n\\tpid = %s\\n}\\n' "$2" "$(cat '${jobs}/'"$(basename "$2")")" ;;
 esac
 `,
@@ -544,6 +547,44 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     expect(agents(mac)).toEqual([]);
   });
 
+  it("resumes only the matching complete first setup without restarting loaded jobs", () => {
+    const mac = fakeMac();
+    const env = appEnv(mac, fakeApp(mac));
+    const root = join(mac.home, CODE_ROOT);
+    const mark = join(root, ".first-setup");
+    const operation = "fa8bb701-695a-447e-b5bc-508dd32f3c33";
+    const intent = JSON.stringify({ operation, public: "a".repeat(64) });
+    mkdirSync(root, { recursive: true });
+    writeFileSync(mark, intent);
+    expect(mac.install(env).status).toBe(0);
+    mkdirSync(join(mac.home, STATE), { recursive: true });
+    expect(mac.started()).toEqual([...JOBS]);
+    mac.clearCalls();
+    const retry = { ...env, KLEIO_PROVISION_ID: "", KLEIO_RESUME_ID: operation };
+    const before = JOBS.map(mac.plist);
+    const resumed = mac.install(retry);
+    expect(resumed.status, resumed.out).toBe(0);
+    expect(resumed.out).toContain("(resumed)");
+    expect(existsSync(join(root, "current"))).toBe(false);
+    for (const change of [
+      { FAKE_PROGRAM: "/other/node" },
+      { FAKE_UNKNOWN: "1" },
+      { FAKE_LATE_FAILURE: "1" },
+    ])
+      expect(mac.install({ ...retry, ...change }).status).not.toBe(0);
+    expect(JOBS.map(mac.plist)).toEqual(before);
+    const plist = join(mac.home, "Library/LaunchAgents", `${JOBS[1]}.plist`);
+    writeFileSync(plist, before[1] + "<!-- changed -->\n");
+    expect(mac.install(retry).status).not.toBe(0);
+    expect(mac.plist(JOBS[1])).toContain("changed");
+    writeFileSync(plist, before[1]!);
+    rmSync(join(mac.root, "jobs", JOBS[2]));
+    expect(mac.install(retry).status).not.toBe(0);
+    expect(mac.calls().every((call) => call.startsWith("launchctl print"))).toBe(true);
+    expect(readFileSync(mark, "utf8")).toBe(intent);
+    expect(existsSync(join(root, "current"))).toBe(false);
+  });
+
   it("never boots out or kills a loaded, unknown or racing host", () => {
     const mac = fakeMac();
     const env = appEnv(mac, fakeApp(mac));
@@ -605,6 +646,32 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     },
   );
 
+  it.each(["file", "directory", "link"])(
+    "refuses an interrupted current %s before copying or touching jobs",
+    (kind) => {
+      const mac = fakeMac();
+      expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
+      mac.unload();
+      mac.clearCalls();
+      const root = join(mac.home, CODE_ROOT);
+      const tmp = join(root, ".current.tmp");
+      writeFileSync(join(root, "current"), VERSION + "\n");
+      if (kind === "link") symlinkSync(join(root, "absent"), tmp);
+      else if (kind === "directory") mkdirSync(tmp);
+      else writeFileSync(tmp, "pending");
+      const before = JOBS.map((job) => mac.plist(job));
+      const next = "2.3.0+abcdef12";
+      const result = mac.install(appEnv(mac, fakeApp(mac, next), next));
+      expect(result.status).toBe(1);
+      expect(result.out).toContain("recovery_required");
+      expect(mac.calls()).toEqual([]);
+      expect(JOBS.map((job) => mac.plist(job))).toEqual(before);
+      expect(readFileSync(join(root, "current"), "utf8")).toBe(VERSION + "\n");
+      expect(readdirSync(root).sort()).toEqual([".current.tmp", VERSION, "current"]);
+      if (kind === "file") expect(readFileSync(tmp, "utf8")).toBe("pending");
+    },
+  );
+
   it("does not leave an unrecognized fallback folder for automatic pruning", () => {
     const mac = fakeMac();
     expect(mac.install(appEnv(mac, fakeApp(mac))).status).toBe(0);
@@ -621,6 +688,61 @@ describe.skipIf(process.platform === "win32")("install-mini.sh in app mode (On t
     expect(readFileSync(join(unknown, "keep"), "utf8")).toBe("customer");
     expect(existsSync(join(root, next))).toBe(false);
     expect(mac.calls()).toEqual([]);
+  });
+
+  it("leaves unknown code alone when first setup fails and the app backs out", () => {
+    const mac = fakeMac();
+    const root = join(mac.home, CODE_ROOT);
+    mkdirSync(join(root, "other"), { recursive: true });
+    writeFileSync(join(root, "other/keep"), "previous");
+    writeFileSync(join(root, ".first-setup"), "pending");
+    const attempt = mac.install(appEnv(mac, fakeApp(mac)));
+    expect(attempt.status).toBe(1);
+    expect(attempt.out).toContain("unrecognized previous host code");
+    expect(mac.calls()).toEqual([]);
+    const back = mac.install({ KLEIO_HOST_MODE: "app" }, "uninstall");
+    expect(back.status, back.out).toBe(0);
+    expect(readFileSync(join(root, "other/keep"), "utf8")).toBe("previous");
+    expect(mac.calls().every((c) => c.startsWith("launchctl print"))).toBe(true);
+  });
+
+  it("never treats a state directory as permission to remove unknown files", () => {
+    const mac = fakeMac();
+    const root = join(mac.home, CODE_ROOT);
+    mkdirSync(root, { recursive: true });
+    mkdirSync(join(mac.home, STATE), { recursive: true });
+    writeFileSync(join(root, ".keep"), "previous");
+    const result = mac.install({ KLEIO_HOST_MODE: "app" }, "uninstall");
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(root, ".keep"), "utf8")).toBe("previous");
+    expect(mac.calls()).toEqual([]);
+  });
+
+  it("preserves pending setup and jobs even if state appeared before cancellation", () => {
+    const mac = fakeMac();
+    const env = appEnv(mac, fakeApp(mac));
+    const root = join(mac.home, CODE_ROOT);
+    mkdirSync(root, { recursive: true });
+    const mark = join(root, ".first-setup");
+    writeFileSync(mark, "pending");
+    expect(mac.install(env).status).toBe(0);
+    const before = JOBS.map((job) => mac.plist(job));
+    mac.clearCalls();
+    const app = { KLEIO_HOST_MODE: "app" };
+    for (const mode of [app, { ...app, FAKE_UNKNOWN: "1" }]) {
+      const result = mac.install(mode, "uninstall");
+      expect(result.status).toBe(1);
+      expect(result.out).toContain("host_busy");
+    }
+    mac.unload();
+    const back = mac.install(app, "uninstall");
+    expect(back.status).toBe(0);
+    expect(back.out).toContain("untouched");
+    expect(mac.calls().every((c) => c.startsWith("launchctl print"))).toBe(true);
+    expect(JOBS.map((job) => mac.plist(job))).toEqual(before);
+    expect(readFileSync(mark, "utf8")).toBe("pending");
+    expect(mac.install(env).out).toContain("(already there)");
+    expect(mac.started()).toEqual([...JOBS]);
   });
 
   it("preserves a reserved installation even when current was never recorded", () => {

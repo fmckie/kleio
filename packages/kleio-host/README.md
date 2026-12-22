@@ -247,9 +247,22 @@ what it always did.
 - Only a matching version or a forward release can replace recorded app code. A different
   hash at the same version is not enough. Unknown version folders and interrupted copies
   require review; the installer does not delete them to retry.
-- `uninstall` in app mode refuses recorded installations, reservations and writer locks.
-  For an abandoned uncommitted setup it removes `host-code/`. The state stays.
+- Backing out never uninstalls a host. The app can clear only a verified, uncommitted
+  `.first-setup` marker. It keeps uncertain intent for retry, as well as keys, code, jobs,
+  state and locks. An interrupted `host-code/.current.tmp` requires review before upgrade.
+- Explicit app-mode `uninstall` refuses recorded installations, reservations and writer
+  locks. It removes only a single unrecorded copy with matching jobs, not a pending setup.
+  Removal includes extra files inside that version directory. The state stays.
+- First-setup cancellation lets the current copy, provisioning or job-start batch finish.
+  Retry can reuse all three matching loaded jobs without restarting them after verifying
+  the saved operation, device key and installed code. Partial or unknown jobs need review.
 - The app records the version that last answered `/kleio/health` in `host-code/current`.
+
+**2.4 shared updater hold:** the app checks the paired host's identity and idle status,
+but idle does not exclude new work or unload jobs. Only compatible v2 code with unloaded
+jobs can be installed. Keep the shared channel on hold until existing hosts have a verified
+upgrade or exclusion path, a controlled handoff and independently verified recovery.
+A successful code rollback or synthetic restore does not meet those requirements.
 
 ## Develop against a local host
 

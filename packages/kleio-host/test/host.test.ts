@@ -22,7 +22,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDeviceRegistry, type DeviceRegistry } from "../src/device-registry.js";
+import {
+  createDeviceRegistry,
+  type DeviceRegistry,
+  type DeviceRegistryDeps,
+} from "../src/device-registry.js";
 import { createFileKeychain, generateMasterKey } from "../src/file-keychain.js";
 import { createHost, CONTROL_HEADER, DEVICE_TOKEN_HEADER, type Host } from "../src/host.js";
 import type { ApnsPusher } from "../src/apns.js";
@@ -312,6 +316,91 @@ async function pairByAdminOffer(adminToken: string, label: string): Promise<Pair
 // ---------------------------------------------------------------- tests
 
 describe("host: auth boundary", () => {
+  async function reopen(commit?: DeviceRegistryDeps["commit"]) {
+    await host.stop();
+    registry = createDeviceRegistry({
+      keychain: createFileKeychain({ keyPath: join(home, "secure", "headless-master.key") }),
+      storePath: join(home, "secure", "device-registry.json"),
+      commit,
+    });
+    await registry.init();
+    offers = createPairOfferStore();
+    host = await startHost();
+  }
+
+  it("drains a pending revocation even past the normal stop timeout", async () => {
+    let block = false;
+    let writing = false;
+    let release!: () => void;
+    const pause = new Promise<void>((done) => (release = done));
+    await reopen(async (_, write) => {
+      if (block) {
+        writing = true;
+        await pause;
+      }
+      await write();
+    });
+    const admin = await pairAdmin();
+    const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(200);
+    await registry.settled();
+    block = true;
+    const request = call("DELETE", "/kleio/devices/self", { headers }).catch(() => null);
+    let returned = false;
+    try {
+      await vi.waitFor(() => expect(writing).toBe(true), WAIT);
+      const stops = [host.stop(), host.stop()].map((stop) => stop.then(() => (returned = true)));
+      await new Promise((done) => setTimeout(done, 2100));
+      expect(returned).toBe(false);
+      release();
+      await Promise.all(stops);
+      const saved = JSON.parse(readFileSync(join(home, "secure", "device-registry.json"), "utf8"));
+      expect(saved.devices).toContainEqual(
+        expect.objectContaining({ deviceId: admin.deviceId, revoked: true }),
+      );
+    } finally {
+      release();
+      await registry.settled();
+      await request;
+    }
+    await reopen();
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(401);
+  });
+
+  it("does not submit a late redemption to the stopped registry", async () => {
+    const admin = await pairAdmin();
+    const offer = await call("POST", "/kleio/pair/offer", {
+      headers: { [DEVICE_TOKEN_HEADER]: admin.token },
+      body: { admin: true },
+    });
+    expect(offer.status).toBe(200);
+    const mint = vi.spyOn(registry, "mint");
+    const stop = host.stop();
+    const late = await offers.redeem(offer.body.code, newRedemptionNonce(), "Late phone");
+    expect(late.ok).toBe(false);
+    expect(mint).not.toHaveBeenCalled();
+    await stop;
+    await reopen();
+    expect(registry.list()).toHaveLength(1);
+  });
+
+  it("a drained queue does not turn a failed revocation into success", async () => {
+    let fail = false;
+    await reopen(async (_, write) => {
+      if (fail) throw Error("fixture write failed");
+      await write();
+    });
+    const admin = await pairAdmin();
+    const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(200);
+    await registry.settled();
+    fail = true;
+    expect((await call("DELETE", "/kleio/devices/self", { headers })).status).toBe(500);
+    await reopen();
+    expect(registry.get(admin.deviceId)?.revoked).toBe(false);
+    expect((await call("GET", "/kleio/host", { headers })).status).toBe(200);
+  });
+
   it("waits for local lastSeen writes before checking authority, without ignoring external changes", async () => {
     await host.stop();
     let writing = false;

@@ -886,7 +886,7 @@ export function createHost(options: HostOptions): Host {
     }
     // lastSeen at most once a minute per device; never on the request path.
     const last = touched.get(device.deviceId) ?? 0;
-    if (Date.now() - last > 60_000) {
+    if (!stopped && Date.now() - last > 60_000) {
       touched.set(device.deviceId, Date.now());
       void background(registry.touch(device.deviceId));
     }
@@ -916,6 +916,7 @@ export function createHost(options: HostOptions): Host {
 
   function mintPayloadFor(admin: boolean, setupOperation?: string): PayloadMinter {
     return async (label, via: RedeemVia, allowedBy, valid) => {
+      if (stopped) throw Error("host stopped");
       const minted = await registry.mint(label ?? (admin ? "Admin device" : "Device"), {
         admin,
         valid,
@@ -2629,6 +2630,7 @@ export function createHost(options: HostOptions): Host {
   }
 
   async function revokeCustomer(id: string, valid?: () => boolean) {
+    if (stopped) throw Error("host stopped");
     const result = await registry.revoke(id, valid);
     if (result.ok) {
       dropStreams(id);
@@ -3037,6 +3039,7 @@ export function createHost(options: HostOptions): Host {
           registeredAt: (options.now?.() ?? new Date()).toISOString(),
         };
       }
+      if (stopped) return json(res, 503, { error: "stopping" });
       const r = await registry.setLiveStart(auth.device.deviceId, reg);
       if (!r.ok)
         return json(res, r.error.kind === "not_found" ? 404 : 500, { error: r.error.kind });
@@ -3062,6 +3065,7 @@ export function createHost(options: HostOptions): Host {
         const env = parsed.env === "production" ? "production" : "sandbox";
         push = { token, env, registeredAt: (options.now?.() ?? new Date()).toISOString() };
       }
+      if (stopped) return json(res, 503, { error: "stopping" });
       const r = await registry.setPush(auth.device.deviceId, push);
       if (!r.ok)
         return json(res, r.error.kind === "not_found" ? 404 : 500, { error: r.error.message });
@@ -3502,7 +3506,7 @@ export function createHost(options: HostOptions): Host {
       }
       json(res, 200, info.value);
       const got = info.value.listVersion;
-      if (auth.device.listVersion !== got) {
+      if (!stopped && auth.device.listVersion !== got) {
         const list = relayList;
         void background(
           (async () => {
@@ -4052,8 +4056,9 @@ export function createHost(options: HostOptions): Host {
         log(`[link] listening on http://127.0.0.1:${port} for kleio-link-host`);
       }
     },
+    // The CLI exits after stop: drain the authority writer outside the socket timeout.
     stop: () =>
-      new Promise((resolve) => {
+      new Promise<void>((resolve) => {
         stopped = true;
         // Page and PDF captures still running stop (their helpers are killed).
         shows.stop();
@@ -4098,7 +4103,7 @@ export function createHost(options: HostOptions): Host {
         ]);
         void Promise.all([closed, flushed, written]).then(() => resolve());
         setTimeout(resolve, 2000).unref();
-      }),
+      }).then(() => registry.settled()),
   };
   return self;
 }
