@@ -72,7 +72,7 @@ export function KleioHome({
   // The voice screen covers this one and moves its own waves: these hold still.
   const covered = useCallOpen();
   // Her natural voice is set up on the host. Voice agent means a call either way:
-  // without it, pressing says what's needed (Brief me is the menu bar's and ⌘⇧B).
+  // without it, pressing says what’s needed.
   const voiceReady = useVoiceReady();
   const [voiceNeedsKey, setVoiceNeedsKey] = useState(false);
   // Paired is not enough: the Mac mini has to be answering right now.
@@ -215,7 +215,6 @@ export function KleioHome({
       tip: "Specialists (⌘⇧L)",
     },
   ];
-  // ⌘⇧B starts the same call only while voice is set up; otherwise it briefs.
   const talkTitle = voiceReady
     ? "Talk to Kleio: ask what's happening, or plan something out (⌘⇧B)"
     : "Talk to Kleio out loud. Needs an OpenAI key on your host.";
@@ -271,7 +270,7 @@ export function KleioHome({
           />
         ))}
         <KleioPlate
-          className="home-brief"
+          className="home-voice"
           label="Voice agent"
           dimmed={!voiceEnabled}
           disabled={!voiceEnabled}

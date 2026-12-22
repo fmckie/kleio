@@ -70,7 +70,6 @@ export type GoalsAgentOptions = Omit<
   | "agentContext"
   | "systemPrompt"
   | "promptCacheKeyPrefix"
-  | "getSystemPromptTail"
   | "onEnterPlan"
   | "onExitPlan"
   | "planSubmissionGate"

@@ -206,7 +206,6 @@ import {
 } from "./projects.js";
 import { createHomeThreads, type SidecarCall, type SidecarReply } from "./home-thread.js";
 import { createAskNotifier } from "./ask-push.js";
-import { createBriefing, type BriefJob } from "./brief.js";
 import {
   createVoice,
   isBrainToolName,
@@ -750,6 +749,50 @@ function isLoopbackAddress(host: string): boolean {
 /** Why a pairing offer has no link ticket (POST /kleio/pair/offer's `ticketError`). */
 type OfferTicketError = "no_link" | LinkTicketError["kind"];
 
+// Only the retired host cache is disposable, never a link, transcript or unknown format.
+async function retireBriefCache(dir: string, log: (line: string) => void): Promise<void> {
+  const file = join(dir, "brief.json");
+  try {
+    const stat = await lstat(file);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 1024 * 1024) return;
+    const cache = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    if (
+      cache?.version !== 1 ||
+      Object.keys(cache).sort().join(",") !== "heard,outcomes,version" ||
+      !(
+        cache.heard === null ||
+        (typeof cache.heard === "object" &&
+          "at" in cache.heard &&
+          Number.isFinite(cache.heard.at) &&
+          "since" in cache.heard &&
+          Number.isFinite(cache.heard.since))
+      ) ||
+      !Array.isArray(cache.outcomes) ||
+      cache.outcomes.length > 50 ||
+      !cache.outcomes.every(
+        (item: unknown) =>
+          typeof item === "object" &&
+          item !== null &&
+          "target" in item &&
+          typeof item.target === "string" &&
+          /^[sg]:/.test(item.target) &&
+          "phase" in item &&
+          (item.phase === "done" || item.phase === "failed") &&
+          "endedAt" in item &&
+          Number.isFinite(item.endedAt),
+      )
+    )
+      return;
+    const current = await lstat(file);
+    if (current.ino !== stat.ino || current.dev !== stat.dev || current.ctimeMs !== stat.ctimeMs)
+      return;
+    await rm(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      log("[host] Could not retire the old briefing cache");
+  }
+}
+
 export function createHost(options: HostOptions): Host {
   const listenHost = options.listenHost ?? "127.0.0.1";
   if (!isLoopbackAddress(listenHost)) {
@@ -1050,7 +1093,6 @@ export function createHost(options: HostOptions): Host {
             // A group member's work shows on its group's activity instead.
             if (lf && !(groups?.owns(sessionId) ?? false))
               liveActivities.onFrame(sessionId, lf, outcome?.text);
-            if (!(groups?.owns(sessionId) ?? false)) briefing.onFrame(sessionId, raw);
             const blobNudge = blobs?.onFrame(sessionId, raw) ?? null;
             groups?.onFrame(sessionId, raw);
             askNotifier.onFrame(sessionId, raw, !(groups?.owns(sessionId) ?? false));
@@ -1203,12 +1245,6 @@ export function createHost(options: HostOptions): Host {
   // Set by stop(). A poll that was already in flight when the host stopped
   // must not track sessions or open upstreams into a dead server.
   let stopped = false;
-  // "Brief me" (brief.ts): how each job ended, for the spoken briefing.
-  const briefing = createBriefing({
-    statePath: join(dirname(options.sidecarEndpointPath), "brief.json"),
-    now: () => (options.now?.() ?? new Date()).getTime(),
-    log,
-  });
   // Key files an admin device can set from Settings -> Setup (env keys win).
   const voiceKeyPath =
     options.voice?.keyPath ?? join(dirname(options.sidecarEndpointPath), "openai.key");
@@ -1227,8 +1263,6 @@ export function createHost(options: HostOptions): Host {
     secretLock,
     log,
   });
-  // Group names as the groups last said them, for the briefing.
-  const groupTitles = new Map<string, string>();
   // Lock-screen Live Activities, updated from here while the phone is locked.
   // The iPhone Live Activity per session / group (live-activity.ts).
   const liveActivities = createLiveActivityTracker({
@@ -1239,7 +1273,6 @@ export function createHost(options: HostOptions): Host {
       ),
     log,
     now: () => (options.now?.() ?? new Date()).getTime(),
-    onEnd: (target, state) => briefing.ended({ target, ...describeJob(target), state }),
   });
   // What POST /session asked for, so push-to-start can name the activity.
   // In memory only: after a restart an unknown session reads as a "Chat".
@@ -1265,20 +1298,6 @@ export function createHost(options: HostOptions): Host {
     const k = sessionKinds.get(sessionId);
     if (k?.mode === "code") return base("code", basename(k.cwd) || "Code");
     return base("chat", k?.title ?? "Chat");
-  }
-  /** Every job showing now, named for the briefing. */
-  function currentJobs(): BriefJob[] {
-    return liveActivities
-      .snapshot()
-      .map(({ target, state }) => ({ target, ...describeJob(target), state }));
-  }
-  /** A Live Activity target's kind and name, for the briefing. */
-  function describeJob(target: string): { kind: LiveAttributes["kind"]; title: string } {
-    if (target.startsWith("g:")) {
-      return { kind: "group", title: groupTitles.get(target.slice(2)) ?? "" };
-    }
-    const { kind, title } = describeSession(target.slice(2));
-    return { kind, title };
   }
   // `ask_user` questions pushed to the phone (ask-push.ts): through the Live
   // Activity when one is (or can be started) on the phone, else a plain alert.
@@ -1343,7 +1362,6 @@ export function createHost(options: HostOptions): Host {
     const s = live.get(sessionId);
     s?.upstream?.destroy();
     live.delete(sessionId);
-    briefing.forget(sessionId);
     replies.forget(sessionId);
     await persistTracked().catch(() => {});
   }
@@ -1470,7 +1488,6 @@ export function createHost(options: HostOptions): Host {
           if (apns?.configured) await apns.notify(n, ownerDevices());
         },
         onLive: (groupId, title, state, alert, fresh) => {
-          groupTitles.set(groupId, title);
           return liveActivities.set(`g:${groupId}`, state, {
             fresh: fresh === true,
             ...(alert
@@ -1772,8 +1789,9 @@ export function createHost(options: HostOptions): Host {
 
   // ------------------------------------------------------------------ proxy
 
-  /** The sidecar API is JSON; 8 MiB is well above any real prompt or attachment. */
   const PROXY_BODY_MAX = 8 * 1024 * 1024;
+  // Match the sidecar's /prompt envelope for 100 decimal MB of base64-encoded images.
+  const PROMPT_BODY_MAX = 128 * 1024 * 1024;
 
   /** Note a new session's mode and cwd from its POST /session request. */
   function rememberKind(sessionId: string, raw: Buffer): void {
@@ -1795,11 +1813,13 @@ export function createHost(options: HostOptions): Host {
     /** The body, when the caller has already read it off the stream. */
     preRead?: Buffer,
   ): Promise<void> {
+    const limit =
+      req.method === "POST" && url.pathname === "/prompt" ? PROMPT_BODY_MAX : PROXY_BODY_MAX;
     const body =
       preRead ??
       (req.method === "GET" || req.method === "HEAD"
         ? Buffer.alloc(0)
-        : await readBody(req, PROXY_BODY_MAX));
+        : await readBody(req, limit));
     if (body === null) return json(res, 413, { error: "body too large" });
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(req.headers)) {
@@ -3109,30 +3129,6 @@ export function createHost(options: HostOptions): Host {
       return json(res, 200, { ok: true });
     }
 
-    // "Brief me" (Siri on the phone, the app's voice on the desktop): what
-    // needs you, what finished, what is still working, in a few sentences.
-    // Read-only. Marks the endings heard for every device; `all` repeats the
-    // last day's.
-    if (req.method === "POST" && path === "/kleio/brief") {
-      const started = Date.now();
-      const body = await readBody(req, 256);
-      if (body === null) return json(res, 413, { error: "bad_request" });
-      let p: { all?: unknown } = {};
-      if (body.length) {
-        try {
-          p = JSON.parse(body.toString("utf8")) as typeof p;
-        } catch {
-          return json(res, 400, { error: "bad_request" });
-        }
-      }
-      const all = typeof p === "object" && p !== null && p.all === true;
-      const b = briefing.brief(currentJobs(), { all });
-      log(
-        `[brief] ${auth.device.label}${all ? " (all)" : ""}: ${b.items.length} item(s) in ${Date.now() - started} ms`,
-      );
-      return json(res, 200, b);
-    }
-
     // Kleio's conversational voice (voice.ts). Talking: any paired device.
     // The OpenAI key and the voice: an admin device's Settings.
     if (path === "/kleio/voice" && req.method === "GET") {
@@ -3148,11 +3144,9 @@ export function createHost(options: HostOptions): Host {
       const fromSidecar = await sidecarJson("GET", "/brain");
       const brain = fromSidecar?.status === 200 ? parseBrain(fromSidecar.body) : null;
       if (!brain) log(`[voice] the Brain is unavailable for this call`);
-      // What's new, without marking it heard: she still tells them about it.
       const now = new Date(options.now?.() ?? new Date());
       const instructions = voiceInstructions({
         now,
-        brief: briefing.brief(currentJobs(), { peek: true }).spoken,
         brain: brain?.prompt ?? null,
       });
       // Devices still say which microphone they have (?mic=); GPT-Live handles
@@ -4019,7 +4013,6 @@ export function createHost(options: HostOptions): Host {
     link: linkListener,
     start: async () => {
       await startPreview();
-      await briefing.load();
       await new Promise<void>((resolve, reject) => {
         const failed = (e: Error): void => {
           // No API, no point serving previews: free the port for the next try.
@@ -4055,6 +4048,7 @@ export function createHost(options: HostOptions): Host {
         }
         log(`[link] listening on http://127.0.0.1:${port} for kleio-link-host`);
       }
+      await retireBriefCache(dirname(options.sidecarEndpointPath), log);
     },
     // The CLI exits after stop: drain the authority writer outside the socket timeout.
     stop: () =>
@@ -4099,7 +4093,6 @@ export function createHost(options: HostOptions): Host {
           home?.flush(),
           blobs?.flush(),
           groups?.flush(),
-          briefing.flush(),
         ]);
         void Promise.all([closed, flushed, written]).then(() => resolve());
         setTimeout(resolve, 2000).unref();

@@ -42,7 +42,6 @@ vi.mock("./kleioApi", async (importOriginal) => ({
   getShowPart: api.getShowPart,
   createFileShow: api.createFileShow,
 }));
-vi.mock("./BriefPanel", () => ({ briefMe: vi.fn() }));
 vi.mock("../agent", () => ({
   openProjectPath: vi.fn(),
   openUrl: vi.fn(async () => {}),
@@ -597,6 +596,10 @@ it("keeps the Mac draft intact when voice setup is declined and never starts a c
     });
     expect(await screen.findByRole("button", { name: "Set up voice" })).toBeDefined();
     expect(screen.getByRole("dialog").textContent).toContain("billed separately");
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Older hosts also send OpenAI a summary",
+    );
+    expect(screen.queryByRole("button", { name: /brief me/i })).toBeNull();
     expect(api.getSetupStatus).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("dialog")).toBeNull();

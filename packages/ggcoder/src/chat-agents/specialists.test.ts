@@ -21,6 +21,7 @@ describe("specialist chat agents", () => {
   it("configures Therapist with a cached isolated prompt and the full toolset", () => {
     const options = optionsFor("therapist");
     expect(options.systemPrompt).toContain(THERAPIST_CHAT_SYSTEM_PROMPT);
+    expect(options.systemPrompt).toContain("Kleio chats");
     expect(options.systemPrompt).toContain("- Active agent: therapist");
     expect(options.promptCacheKeyPrefix).toBe("ggchat:therapist");
     expect(options.sessionRootDir).toBe(path.resolve("/tmp/gg/chat-sessions/therapist"));
@@ -35,6 +36,7 @@ describe("specialist chat agents", () => {
   it("configures Research with a cached isolated prompt and the full toolset", () => {
     const options = optionsFor("research");
     expect(options.systemPrompt).toContain(RESEARCH_CHAT_SYSTEM_PROMPT);
+    expect(options.systemPrompt).toContain("Kleio chats");
     expect(options.systemPrompt).toContain("- Active agent: research");
     expect(options.systemPrompt).toMatch(/- Current date: \d{4}-\d{2}-\d{2}/);
     expect(options.promptCacheKeyPrefix).toBe("ggchat:research");

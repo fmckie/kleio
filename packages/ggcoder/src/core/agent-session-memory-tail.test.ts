@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@kleio/ai";
+import type { AgentSessionOptions } from "./agent-session.js";
+import { kleioCapabilities } from "../app-sidecar/kleio-capabilities.js";
 import type * as GgAgentModule from "@kleio/agent";
 import type * as McpModule from "./mcp/index.js";
 import { useFakeHome } from "../test-support/fake-home.js";
@@ -62,7 +64,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-async function createSession(getSystemPromptTail?: () => string) {
+async function createSession(getSystemPromptTail?: AgentSessionOptions["getSystemPromptTail"]) {
   const { AgentSession } = await import("./agent-session.js");
   const session = new AgentSession({
     provider: "anthropic",
@@ -119,6 +121,22 @@ describe("AgentSession dynamic system prompt tail", () => {
       expect(session.getMessages()[0]?.content).toBe(
         "stable role prompt\n\n<!-- uncached -->\nnew memory",
       );
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it("refreshes Kleio's inventory before each turn, including tool-free turns", async () => {
+    const session = await createSession(kleioCapabilities);
+    try {
+      await session.prompt("what can you do?");
+      await session.prompt("text only", undefined, { disableTools: true });
+      await session.prompt("and now?");
+      expect(observedPrompts[0]).toContain("Tools in this session:");
+      expect(observedPrompts[0]).toContain("Settings → Apps");
+      expect(observedPrompts[1]).toContain("No tools are available for this turn.");
+      expect(observedPrompts[1]).not.toContain("Tools in this session:");
+      expect(observedPrompts[2]).toBe(observedPrompts[0]);
     } finally {
       await session.dispose();
     }

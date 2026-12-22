@@ -1257,7 +1257,6 @@ fn check_route(method: &str, path: &str, session: Option<&str>) -> Result<bool, 
             // The host's OS and whether it stays on, for the app's words
             // when it can't be reached (connectionDiagnosis.ts).
             | ["kleio", "host"]
-            | ["kleio", "brief"]
             // Whether notifications quote what was said: any device reads it,
             // an admin device changes it (kleio-host notification-settings.ts).
             | ["kleio", "notifications"]
@@ -1314,7 +1313,7 @@ fn check_route(method: &str, path: &str, session: Option<&str>) -> Result<bool, 
     }
 }
 
-/// A one-off client for a Live Activity answer or a Siri briefing (brief.rs):
+/// A one-off client for a Live Activity answer:
 /// short timeout (iOS gives an intent little time), the device token from `r`.
 #[cfg(target_os = "ios")]
 pub(super) fn answer_client(r: &super::Remote) -> Result<reqwest::Client, String> {
@@ -2070,7 +2069,6 @@ mod tests {
             ("GET", "/kleio/home"),
             ("POST", "/kleio/home/new"),
             ("GET", "/kleio/models"),
-            ("POST", "/kleio/brief"),
             ("GET", "/kleio/notifications"),
             ("POST", "/kleio/notifications"),
             ("GET", "/kleio/voice"),
@@ -2301,6 +2299,7 @@ mod tests {
     #[test]
     fn kleio_api_rejects_everything_else() {
         for p in [
+            "/kleio/brief",
             "/kleio/connections/callback",
             "/kleio/connections/callback?code=x",
             "/kleio/connections/callback/x",

@@ -911,8 +911,7 @@ export function createGroups(options: GroupsOptions): Groups {
             : await live(gid, {
                 phase: "done",
                 line: "Done",
-                // How it ended, for "Brief me" (the lock screen shows a
-                // detail only with a question).
+                // The Live Activity uses the final reply for its completion summary.
                 ...(last ? { detail: clip(`${last.authorName}: ${last.text}`, 140) } : {}),
               });
       // The activity already lit the phone up: no second buzz.

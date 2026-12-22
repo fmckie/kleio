@@ -405,9 +405,6 @@ html:root {
 .kleio-home > .home-version-row {
   margin-top: auto;
 }
-.kleio-home > .home-quiet {
-  margin-bottom: auto;
-}
 /* ── Plates (KleioPlate.tsx): the desktop's ways in ──
    Upstream's plate buttons in crimson on stone: three 124×46 pixel canvases (socket, plate, lip)
    at --plate-scale, the word in Alagard on its 16px grid. Bone on the plate's #b31d30 is 5.6:1,
@@ -666,119 +663,6 @@ html:root .kleio-home > .home-actions > .kleio-plate:nth-child(6) {
 }
 .kleio-gate-card {
   position: relative;
-}
-
-/* ── "Brief me" (BriefPanel.tsx) ──
-   On the home screen: a small domed button under the main ones. The panel: a small
-   card over any screen, bottom right (like a toast, above them), with the
-   words as captions. Three bars breathe while Kleio speaks. */
-.home > .home-quiet {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  max-width: 100%;
-  animation: reveal-up 460ms var(--ease-out) 400ms both;
-}
-
-.brief-panel {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: calc(var(--z-toast) + 1);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(380px, calc(100vw - 36px));
-  max-height: min(60vh, 520px);
-  padding: 14px 14px 12px 16px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
-  color: var(--text);
-  animation: toast-in 0.32s var(--ease-expo);
-}
-.brief-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.brief-title {
-  flex: 1 1 auto;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.brief-close {
-  flex: none;
-}
-.brief-text {
-  margin: 0;
-  overflow-y: auto;
-  font-size: 15px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-.brief-text.is-muted {
-  color: var(--text-muted);
-}
-.brief-text.is-error {
-  color: var(--error);
-}
-.brief-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.brief-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.brief-orb {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  width: 22px;
-  height: 22px;
-  justify-content: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--kleio-crimson) 22%, transparent);
-}
-.brief-orb > span {
-  width: 3px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--kleio-crimson-hi);
-}
-.brief-orb.is-speaking > span {
-  animation: brief-bar 0.9s ease-in-out infinite;
-}
-.brief-orb.is-speaking > span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.brief-orb.is-speaking > span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes brief-bar {
-  0%,
-  100% {
-    height: 5px;
-  }
-  50% {
-    height: 13px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home > .home-quiet,
-  .brief-panel,
-  .brief-orb.is-speaking > span {
-    animation: none;
-  }
 }
 
 .settings-desc.is-error {

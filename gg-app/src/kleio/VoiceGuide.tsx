@@ -39,7 +39,7 @@ export const VOICE_GUIDE: readonly GuideSection[] = [
         id: "read",
         icon: ChatsCircleIcon,
         title: "Catch you up on your work",
-        body: "She can read any chat, coding session, specialist or group chat, see how your projects are going, and brief you on what needs you, what finished and what failed.",
+        body: "Ask her to check a chat, coding session, specialist, group chat or project and tell you how it’s going.",
       },
       {
         id: "show",

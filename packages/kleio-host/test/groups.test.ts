@@ -1086,6 +1086,7 @@ describe("groups: Live Activity", () => {
     expect(lines()).toEqual(["update:Starting…", "end:Done"]);
     expect(lines().at(-1)).toBe("end:Done");
     expect(lives.at(-1)!.state.phase).toBe("done");
+    expect(lives.at(-1)!.state.summary).toBe("Chef: All good.");
     expect(lives.every((l) => !l.alert)).toBe(true);
   });
 

@@ -23,7 +23,6 @@
 //! link pairing's requests to the link's socket ([`Transport`]).
 
 pub mod biometric;
-pub mod brief;
 pub mod commands;
 pub mod files;
 pub use commands::host_auth;

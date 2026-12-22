@@ -8,7 +8,7 @@
 //   Cmd/Ctrl+Shift+A    arrange all windows into a grid
 //   Cmd/Ctrl+Shift+K    the remote host pane
 //   Cmd/Ctrl+Shift+L    specialists and group chats (remote mode only, like the button)
-//   Cmd/Ctrl+Shift+B    talk to Kleio, or hear the briefing (like the Home button)
+//   Cmd/Ctrl+Shift+B    talk to Kleio (like the Home button)
 //
 // On macOS the system's own "Move focus to next window" may take Cmd+` before
 // the page sees it; it cycles the same windows, in the system's order.

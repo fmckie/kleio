@@ -622,7 +622,7 @@ describe("on the iPhone, Kleio's Home", () => {
     document.body.innerHTML = `
       <div class="home kleio-home">
         <div class="home-version-row"><button class="kleio-status is-up">Connected to mac-mini-1</button></div>
-        <div class="home-actions">${plates}<button class="kleio-plate home-brief">Voice agent</button></div>
+        <div class="home-actions">${plates}<button class="kleio-plate home-voice">Voice agent</button></div>
         <button class="home-settings" aria-label="Settings"></button>
       </div>`;
   });
@@ -661,9 +661,9 @@ describe("on the iPhone, Kleio's Home", () => {
   });
 
   it("leaves a plate its full height: no rule left from the pills squeezes it", () => {
-    const brief = document.querySelector(".home-brief");
-    if (!brief) throw new Error("no .home-brief");
-    expect(phoneStyle(brief, "height")?.value).toBe("calc(46px * var(--s))");
+    const voice = document.querySelector(".home-voice");
+    if (!voice) throw new Error("no .home-voice");
+    expect(phoneStyle(voice, "height")?.value).toBe("calc(46px * var(--s))");
   });
 });
 

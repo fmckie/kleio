@@ -146,7 +146,7 @@ describe("createVoice", () => {
     const names = sent.session.delegation.responses.tools.map((t) => t.name);
     expect(names.at(-2)).toBe("remember");
     expect(names.at(-1)).toBeUndefined();
-    expect(names).toContain("get_briefing");
+    expect(names).not.toContain("get_briefing");
   });
 
   it("refuses a reply without an SDP answer", async () => {
@@ -236,24 +236,26 @@ describe("the Brain", () => {
 
   it("tells her what she remembers, or that she remembers nothing", () => {
     const now = new Date("2026-10-07T09:30:00Z");
-    const withBrain = voiceInstructions({ now, brief: "All quiet.", brain: "- [m1] Likes tea." });
+    const withBrain = voiceInstructions({ now, brain: "- [m1] Likes tea." });
     expect(withBrain).toContain("- [m1] Likes tea.");
     expect(withBrain).toMatch(/save it with remember/);
-    const without = voiceInstructions({ now, brief: "All quiet.", brain: null });
+    const without = voiceInstructions({ now, brain: null });
     expect(without).toMatch(/memory isn't available/);
     expect(without).not.toMatch(/save it with remember/);
   });
 });
 
 describe("the session", () => {
-  it("tells Kleio who she is, the time and what's new", () => {
+  it("explains voice limits, app connections and the time without an opening work summary", () => {
     const text = voiceInstructions({
       now: new Date("2026-10-07T09:30:00Z"),
-      brief: "Chef finished. Here are three dinner ideas.",
     });
     expect(text).toContain("You are Kleio");
     expect(text).toContain("7 October");
-    expect(text).toContain("What's new right now: Chef finished. Here are three dinner ideas.");
+    expect(text).not.toContain("What's new right now:");
+    expect(text).toContain("Settings → Apps");
+    expect(text).toContain("cannot call directly by voice");
+    expect(text).toContain("Never assume an account is connected");
     expect(text).toMatch(/send_plan only after they say yes/);
     expect(text).toContain("the files and documents they made");
     // Coding work: a project's name and a brief, read back and agreed first.
@@ -274,7 +276,7 @@ describe("the session", () => {
   });
 
   it("shows files and pages beside her, says so in a few words, and takes them down", () => {
-    const text = voiceInstructions({ now: new Date("2026-10-07T09:30:00Z"), brief: "x" });
+    const text = voiceInstructions({ now: new Date("2026-10-07T09:30:00Z") });
     expect(text).not.toContain("show_file");
     // A file she talks about goes up unasked; a page when they ask to see it.
     expect(text).toContain("When you start talking about a file, show it without being asked");
@@ -300,7 +302,6 @@ describe("the session", () => {
 
   it("offers only reading tools and the agreed-plan pair, run through the backend", () => {
     expect(VOICE_TOOLS.map((t) => t.name)).toEqual([
-      "get_briefing",
       "list_specialists",
       "read_specialist",
       "list_groups",

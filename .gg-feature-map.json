@@ -316,7 +316,7 @@
       "id": "voice",
       "name": "Voice Agent",
       "area": "Conversations",
-      "say": "Talk with live captions, hear a briefing and confirm instructions before Kleio sends them.",
+      "say": "Talk with live captions, review your work and confirm instructions before Kleio sends them.",
       "files": [
         "gg-app/src/kleio/VoiceMode.tsx",
         "gg-app/src/kleio/VoiceGuide.tsx",
@@ -324,13 +324,9 @@
         "gg-app/src/kleio/VoiceOrb.tsx",
         "gg-app/src/kleio/voiceCall.ts",
         "gg-app/src/kleio/voiceTools.ts",
-        "gg-app/src/kleio/kleioVoice.ts",
-        "gg-app/src/kleio/BriefPanel.tsx",
         "gg-app/src/kleio/ShowPanel.tsx",
-        "gg-app/src-tauri/src/kleio/brief.rs",
         "gg-app/src-tauri/src/kleio/show.rs",
         "packages/kleio-host/src/voice.ts",
-        "packages/kleio-host/src/brief.ts",
         "packages/kleio-host/src/show.ts"
       ],
       "links": [

@@ -39,7 +39,7 @@ import { DictationCard } from "./DictationCard";
 import { KeyField, KeyForm, setupKeyError } from "./KeyForm";
 import { quotableMemories } from "./quotableMemories";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
-import { keyError, OPENAI_KEYS_URL, VOICE_LABELS, VOICE_NOTICE } from "./VoiceCard";
+import { keyError, OPENAI_KEYS_URL, VOICE_LABELS, voiceNotice } from "./VoiceCard";
 import { VoiceGuide } from "./VoiceGuide";
 import { setVoiceReady, talkToKleio } from "./VoiceMode";
 
@@ -141,7 +141,7 @@ export function KleioPage({
               ask="Remove OpenAI key"
               confirm="Remove OpenAI key"
               busyText="Removing…"
-              hint="Talk now stops until a key is added again, and Brief me reads in the system's own voice."
+              hint="Talk now stops until a key is added again."
               onRemove={async () => tookVoice(await removeVoiceKey())}
               describeError={keyError}
             />
@@ -214,7 +214,7 @@ function VoiceSection({
                 : "Her voice lives on your host."}
         </p>
 
-        <p className="kl-caption">{VOICE_NOTICE}</p>
+        <p className="kl-caption">{voiceNotice(status)}</p>
         {status && !status.ready && (
           <p className="kl-quiet-line">
             Voice needs an OpenAI API key. Signing in to an AI provider doesn’t give Kleio a voice
