@@ -229,6 +229,12 @@ const responses = {
 
 function initScript(payload) {
   const { responses, appVersion } = payload;
+  // Each section's welcome would cover the screen being captured.
+  const sections = ["chat", "code", "motion", "goals", "specialists", "voice"];
+  localStorage.setItem(
+    "kleio.welcomes",
+    JSON.stringify(Object.fromEntries(sections.map((section) => [section, "seen"]))),
+  );
   const callbacks = new Map();
   // event name → set of callback ids registered through `plugin:event|listen`.
   const eventHandlers = new Map();

@@ -13,6 +13,7 @@ export const KLEIO_CHANGELOG: ChangelogEntry[] = [
       "Update the host before pairing. Updating a client alone does not restrict an older host. Review existing devices and revoke any you no longer trust. Kleio does not automatically promote standard devices.",
       "Host setup keeps older installations in place and stops if it cannot verify your saved state. If setup asks for recovery, keep your original Mac and files. Do not reset the host or delete its locks.",
       "Ordinary chat no longer checks Git on startup outside a worktree. Creating a GitHub repository now explains which Mac publishes your project.",
+      "Each section introduces itself the first time you open it: what it does, with examples to start from. See them again from `Settings → General`.",
     ],
   },
   {

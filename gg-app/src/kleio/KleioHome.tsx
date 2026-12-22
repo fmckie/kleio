@@ -30,6 +30,8 @@ import { diagnosisText } from "./connectionDiagnosis";
 import { useHostReach, useHostReachWords } from "./hostReach";
 import { shortHost } from "./host-name";
 import { KleioPlate } from "./KleioPlate";
+import { Welcome } from "./welcome/LazyWelcome";
+import { markWelcomed, welcomeOwed } from "./welcomeSeen";
 
 interface Props {
   /** Chat with Kleio: upstream's Chat screen (the general agent), on the Mac mini. */
@@ -75,6 +77,7 @@ export function KleioHome({
   // without it, pressing says what’s needed.
   const voiceReady = useVoiceReady();
   const [voiceNeedsKey, setVoiceNeedsKey] = useState(false);
+  const [voiceWelcome, setVoiceWelcome] = useState(false);
   // Paired is not enough: the Mac mini has to be answering right now.
   const reach = useHostReach();
   // Over Kleio's link, why it isn't (diagnoseLink's words).
@@ -218,6 +221,14 @@ export function KleioHome({
   const talkTitle = voiceReady
     ? "Talk to Kleio: ask what's happening, or plan something out (⌘⇧B)"
     : "Talk to Kleio out loud. Needs an OpenAI key on your host.";
+  function openVoice(): void {
+    if (welcomeOwed("voice", false)) setVoiceWelcome(true);
+    else void voiceAgent();
+  }
+  function closeVoiceWelcome(): void {
+    markWelcomed("voice");
+    setVoiceWelcome(false);
+  }
   async function voiceAgent(): Promise<void> {
     if (mac) return talkToKleio();
     if (!(await callKleio())) setVoiceNeedsKey(true);
@@ -226,7 +237,11 @@ export function KleioHome({
   return (
     <div className="home kleio-home" data-tauri-drag-region>
       {backgroundOn && (
-        <HomeDither waveColor={KLEIO_WAVES} backgroundColor={KLEIO_BACKGROUND} paused={covered} />
+        <HomeDither
+          waveColor={KLEIO_WAVES}
+          backgroundColor={KLEIO_BACKGROUND}
+          paused={covered || voiceWelcome}
+        />
       )}
       <div className="home-version-row">
         <button
@@ -276,9 +291,22 @@ export function KleioHome({
           disabled={!voiceEnabled}
           {...(voiceReady ? { "aria-keyshortcuts": "Meta+Shift+B" } : {})}
           title={talkTitle}
-          onClick={() => void voiceAgent()}
+          onClick={openVoice}
         />
       </div>
+      {voiceWelcome && (
+        <Welcome
+          section="voice"
+          {...(voiceReady === false ? { startLabel: "Add an OpenAI key" } : {})}
+          onStart={() => {
+            closeVoiceWelcome();
+            // This Mac's own voice prompt takes the key; elsewhere it's in Settings.
+            if (voiceReady === false && !mac) onSettings("kleio");
+            else void voiceAgent();
+          }}
+          onClose={closeVoiceWelcome}
+        />
+      )}
       {voiceNeedsKey && (
         <ConfirmModal
           title="Voice agent needs an OpenAI key"

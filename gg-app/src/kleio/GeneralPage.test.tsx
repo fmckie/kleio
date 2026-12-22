@@ -38,6 +38,7 @@ import {
 import { SettingsHeaderProvider } from "../settings-header";
 import { toast } from "../toast";
 import { GeneralPage } from "./GeneralPage";
+import { markWelcomed, welcomeOwed, WELCOMES_KEY } from "./welcomeSeen";
 
 const FOLDER = "/Users/you/gg-projects";
 const GRANTED: PermissionsStatus = { applicable: true, granted: true };
@@ -433,6 +434,17 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
     expect(screen.queryByText(/awake/i)).toBeNull();
   });
 
+  it("lets every section introduce itself again", async () => {
+    markWelcomed("chat");
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show welcomes again" }));
+    expect(welcomeOwed("chat", true)).toBe(true);
+    expect(toast).toHaveBeenCalledWith(
+      "Each section will introduce itself the next time you open it.",
+    );
+    localStorage.removeItem(WELCOMES_KEY);
+  });
+
   it("orders the page: the folder, then Permissions and Effects", async () => {
     await renderPage({ permissions: NOT_GRANTED });
 
@@ -441,6 +453,7 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
       "Permissions",
       "Sound",
       "Home background",
+      "Welcomes",
     ]);
     expect(
       screen

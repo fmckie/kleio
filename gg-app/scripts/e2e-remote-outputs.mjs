@@ -173,6 +173,8 @@ async function writeOutputs(browser, demo) {
 // ── The webview, with the Tauri shell bridged to the host ────────────────────
 
 function initScript({ responses }) {
+  // Each section's welcome would cover the screen this clicks through.
+  localStorage.setItem("kleio.welcomes", JSON.stringify({ code: "seen" }));
   const callbacks = new Map();
   const eventHandlers = new Map();
   let nextId = 1;

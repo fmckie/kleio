@@ -19,6 +19,8 @@ import { RadioButton } from "./RadioButton";
 import { WindowLayoutButton } from "./WindowLayoutButton";
 import { MetalButton } from "./MetalButton";
 import { useWindowFocused } from "./useWindowFocused";
+import { Welcome } from "./kleio/welcome/LazyWelcome";
+import { useWelcome } from "./kleio/welcomeSeen";
 import {
   isSessionLost,
   reconnectingWords,
@@ -27,7 +29,8 @@ import {
 } from "./session-renewal";
 
 interface Props {
-  onChosen: (cwd: string) => void;
+  /** `draft` goes in the new session's composer, unsent. */
+  onChosen: (cwd: string, draft?: string) => void;
   onClose?: () => void;
   initialAgent?: ChatAgentId;
   /** Which non-coding workspace this picker opens. Defaults to chat. */
@@ -151,11 +154,15 @@ export function ChatPicker({
     };
   }, [copy, mode, renewals]);
 
-  function choose(session?: RecentSession): void {
+  // Setup opens a first chat itself, so one chat doesn't mean Chats is known.
+  const known = sessions.length > (mode === "chat" ? 1 : 0);
+  const [welcome, closeWelcome] = useWelcome(mode, loading || error || reconnecting ? null : known);
+
+  function choose(session?: RecentSession, draft?: string): void {
     if (busy || !projectsRoot) return;
     setBusy(true);
     void selectWorkspace(mode, projectsRoot, session?.path, session?.chatAgent ?? initialAgent)
-      .then(() => onChosen(projectsRoot))
+      .then(() => (draft ? onChosen(projectsRoot, draft) : onChosen(projectsRoot)))
       .catch(() => setBusy(false));
   }
 
@@ -329,6 +336,20 @@ export function ChatPicker({
           </ul>
         )}
       </div>
+      {welcome && (
+        <Welcome
+          section={mode}
+          onStart={() => {
+            closeWelcome();
+            choose();
+          }}
+          onPick={({ say, fill }) => {
+            closeWelcome();
+            choose(undefined, fill ?? say);
+          }}
+          onClose={closeWelcome}
+        />
+      )}
     </div>
   );
 }

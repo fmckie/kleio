@@ -18,6 +18,7 @@ import {
 } from "./agent";
 import { folderPlace } from "./HostFoldersModal";
 import { useKleioRemote } from "./kleio/useKleioRemote";
+import { WELCOMES_KEY } from "./kleio/welcomeSeen";
 import { ProjectPicker } from "./ProjectPicker";
 import { announceSessionRenewed } from "./session-renewal";
 import themeCss from "./kleio/kleio-theme.css?raw";
@@ -463,5 +464,49 @@ describe("ProjectPicker after the host restarts", () => {
 
     expect(await screen.findByText("Projects could not be loaded.")).toBeDefined();
     expect(screen.queryByText("No projects yet.")).toBeNull();
+  });
+});
+
+describe("ProjectPicker's welcome", () => {
+  function open(projects: DiscoveredProject[]) {
+    localStorage.removeItem(WELCOMES_KEY);
+    getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
+    waitForReadyMock.mockResolvedValue();
+    readProjectsMock.mockResolvedValue(projects);
+    listSessionsMock.mockResolvedValue([]);
+    selectProjectMock.mockResolvedValue();
+    const onChosen = vi.fn();
+    render(<ProjectPicker onChosen={onChosen} />);
+    return onChosen;
+  }
+
+  it("holds a picked example until a project is chosen, then hands it over", async () => {
+    // Another tool's project doesn't make Kleio's Code known.
+    const onChosen = open([PROJECT]);
+    const example = "Explain how this project fits together";
+    fireEvent.click(await screen.findByRole("button", { name: example }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(example);
+    fireEvent.click(screen.getByTitle(PROJECT.path));
+    fireEvent.click((await screen.findAllByRole("button", { name: "+ New session" }))[0]!);
+    await waitFor(() => expect(onChosen).toHaveBeenCalledWith(PROJECT.path, example));
+  });
+
+  it("forgets the example when asked", async () => {
+    const onChosen = open([PROJECT]);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add a dark mode to the settings page" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Forget the example" }));
+    expect(screen.queryByText("Add a dark mode to the settings page")).toBeNull();
+    fireEvent.click(screen.getByTitle(PROJECT.path));
+    fireEvent.click((await screen.findAllByRole("button", { name: "+ New session" }))[0]!);
+    await waitFor(() => expect(onChosen).toHaveBeenCalledExactlyOnceWith(PROJECT.path));
+  });
+
+  it("leaves someone with Kleio projects alone", async () => {
+    open([{ ...PROJECT, sources: ["codex", "ggcoder"] }]);
+    await screen.findByTitle(PROJECT.path);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

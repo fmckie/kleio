@@ -2479,9 +2479,12 @@ function App(): React.ReactElement {
   // and force a re-hydrate against the new sidecar. Bumping the nonce re-runs
   // the hydrate effect even when needsProject is already false (switching
   // sessions from the reopened picker), which flipping the boolean alone won't.
-  function onProjectChosen(): void {
+  function onProjectChosen(_cwd?: string, draft?: string): void {
     // Picker → workspace crossfades like every other screen change.
-    withViewTransition(resetForChosenProject);
+    withViewTransition(() => {
+      resetForChosenProject();
+      setDraftPending(draft ?? null);
+    });
   }
   function resetForChosenProject(): void {
     checklistFetchRef.current++;
@@ -2559,6 +2562,21 @@ function App(): React.ReactElement {
     setIntroPending(false);
     if (readyRef.current) submitTextRef.current(INTRODUCE_PROMPT, INTRODUCE_LABEL);
   }, [introPending, needsProject, showPicker, hydrated]);
+
+  // kleio: an example picked in a section's welcome, put in the composer once
+  // its session has opened, after anything already typed there. Never sent.
+  const [draftPending, setDraftPending] = useState<string | null>(null);
+  useEffect(() => {
+    if (draftPending === null) return;
+    if (needsProject || showPicker) {
+      setDraftPending(null);
+      return;
+    }
+    if (!hydrated) return;
+    setDraftPending(null);
+    const typed = inputRef.current?.value.trimEnd();
+    fillComposer(typed ? `${typed}\n\n${draftPending}` : draftPending);
+  }, [draftPending, needsProject, showPicker, hydrated]);
 
   // kleio (iPhone): a tapped notification opens what it is about, from any
   // screen. An agent or group opens on its Kleio page; a chat or project is
@@ -2851,10 +2869,11 @@ function App(): React.ReactElement {
   // to the home screen; choosing a session resets and re-hydrates this window.
   if (showPicker) {
     const pickerProps = {
-      onChosen: () =>
+      onChosen: (_cwd: string, draft?: string) =>
         withViewTransition(() => {
           setShowPicker(false);
           resetForChosenProject();
+          setDraftPending(draft ?? null);
         }),
       onClose: () =>
         withViewTransition(() => {

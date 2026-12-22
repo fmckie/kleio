@@ -1666,10 +1666,6 @@ html.platform-ios .cast-page .cast-first {
 html.platform-ios .cast-first .cast-slot.is-hero {
   --size: 96px;
 }
-html.platform-ios .cast-welcome .cast-examples {
-  flex-wrap: wrap;
-  justify-content: center;
-}
 /* A keyboard shortcut a phone can't press. */
 html.platform-ios .cast-welcome .cast-tip {
   display: none;
@@ -1738,9 +1734,6 @@ html.platform-ios .cast-form .cast-shuffle {
 html.platform-ios .cast-form .cast-se-prompt,
 html.platform-ios .cast-form .cast-brain .dropdown-trigger,
 html.platform-ios .cast-page .cast-btn-lg {
-  height: 44px;
-}
-html.platform-ios .cast-welcome .cast-example {
   height: 44px;
 }
 

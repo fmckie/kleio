@@ -154,15 +154,18 @@ export function GoalContextField({
  * keeps the plain form in the page.
  */
 export function GoalForm({
+  start,
   onCancel,
   onCreated,
 }: {
+  /** An example to start from (the section's welcome). */
+  start?: { name: string; goal: string };
   onCancel: () => void;
   /** Called after the goal exists and this window is pointed at it. */
   onCreated: (goal: GoalSummary) => void;
 }): React.ReactElement {
-  const [name, setName] = useState("");
-  const [goal, setGoal] = useState("");
+  const [name, setName] = useState(start?.name ?? "");
+  const [goal, setGoal] = useState(start?.goal ?? "");
   const [context, setContext] = useState<ContextPick[]>([]);
   const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState(false);

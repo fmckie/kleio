@@ -12,6 +12,7 @@ import {
 } from "../agent";
 import { GoalList, contextSummary } from "./GoalList";
 import { announceSessionRenewed } from "../session-renewal";
+import { WELCOMES_KEY } from "../kleio/welcomeSeen";
 import themeCss from "../kleio/kleio-theme.css?raw";
 
 vi.mock("../agent", () => ({
@@ -378,5 +379,30 @@ describe("GoalList after the host restarts", () => {
 
     expect(await screen.findByText(/No goals yet/)).toBeDefined();
     expect(screen.queryByText("Reconnecting to your host…")).toBeNull();
+  });
+});
+
+describe("GoalList's welcome", () => {
+  it("fills the new goal from the picked example, and forgets it on Cancel", async () => {
+    localStorage.removeItem(WELCOMES_KEY);
+    renderList([]);
+    const example = "Compare five competitors and find our opening";
+    fireEvent.click(await screen.findByRole("button", { name: example }));
+    const form = await screen.findByRole("dialog", { name: "New goal" });
+    expect(screen.getAllByRole("dialog")).toEqual([form]);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Competitors");
+    expect((screen.getByLabelText("Goal") as HTMLTextAreaElement).value).toBe(example);
+    expect(createGoalMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "+ New goal" })[0]!);
+    expect((screen.getByLabelText("Goal") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("leaves someone with goals alone", async () => {
+    localStorage.removeItem(WELCOMES_KEY);
+    renderList([GOAL]);
+    await screen.findByText("API latency");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

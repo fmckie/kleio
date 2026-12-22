@@ -16,7 +16,15 @@
         "gg-app/src/kleio/KleioHome.tsx",
         "gg-app/src/kleio/settingsIntent.ts",
         "gg-app/src-tauri/src/kleio/host_install.rs",
-        "gg-app/src/kleio/StepBadge.tsx"
+        "gg-app/src/kleio/StepBadge.tsx",
+        "gg-app/src/kleio/welcomeSeen.ts",
+        "gg-app/src/kleio/welcome/Welcome.tsx",
+        "gg-app/src/kleio/welcome/LazyWelcome.tsx",
+        "gg-app/src/kleio/welcome/content.ts",
+        "gg-app/src/kleio/welcome/scenes.ts",
+        "gg-app/src/kleio/welcome/art.ts",
+        "gg-app/src/kleio/welcome/icons.ts",
+        "gg-app/src/kleio/welcome/welcome.css"
       ],
       "links": [
         "devices",

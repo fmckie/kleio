@@ -34,6 +34,11 @@ export const DEVICES = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
 };
 
+/** Every section's welcome already seen, so none covers a scene; a scene about them passes its own. */
+const WELCOMED = JSON.stringify(
+  Object.fromEntries(["chat", "code", "motion", "goals", "specialists", "voice"].map((s) => [s, "seen"])),
+);
+
 /** Runs in the page before the app: the Tauri shell, faked. Every command goes
  *  to Node (`__ggHost`), so a scene answers it with ordinary functions. */
 function fakeTauri({ storage }) {
@@ -157,7 +162,9 @@ export async function withApp(device, scene, fn) {
       return { __reject: String(e?.message ?? e) };
     }
   });
-  await context.addInitScript(fakeTauri, { storage: { "kleio-setup-seen": "1", ...scene.storage } });
+  await context.addInitScript(fakeTauri, {
+    storage: { "kleio-setup-seen": "1", "kleio.welcomes": WELCOMED, ...scene.storage },
+  });
   const page = await context.newPage();
   if (scene.now) await page.clock.setFixedTime(scene.now);
   page.on("pageerror", (e) => errors.push(`pageerror: ${String(e).slice(0, 300)}`));
