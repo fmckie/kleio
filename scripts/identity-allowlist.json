@@ -169,6 +169,42 @@
       "removeWhen": "Only after legacy provider guidance is no longer supported."
     },
     {
+      "id": "app-picker-welcome-native-source",
+      "path": "gg-app/src/ProjectPicker.tsx",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "projects.some((p) => p.sources.includes(\"ggcoder\"))"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio framework maintainers",
+      "reason": "Compares the engine's persisted SessionSource identifier, so projects from other tools don't skip the Code welcome. Not shown to people.",
+      "removeWhen": "Only after the engine's SessionSource identifier is migrated."
+    },
+    {
+      "id": "app-picker-welcome-native-source-test",
+      "path": "gg-app/src/ProjectPicker.test.tsx",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "sources: [\"codex\", \"ggcoder\"]"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio framework maintainers",
+      "reason": "Fixture for the persisted SessionSource identifier read by the Code welcome.",
+      "removeWhen": "Only after the engine's SessionSource identifier is migrated."
+    },
+    {
       "id": "app-sidecar-legacy-login-translation",
       "path": "packages/ggcoder/src/app-sidecar.ts",
       "scope": "content",
@@ -198,7 +234,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1196,
+        "tracked": 1198,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -411,7 +447,7 @@
         "literal": "ggcoder"
       },
       "expectedOccurrences": {
-        "tracked": 1606,
+        "tracked": 1609,
         "packed": 0
       },
       "bucket": "compatibility",

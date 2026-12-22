@@ -219,7 +219,7 @@ const WAIT = { timeout: 10_000, interval: 20 } as const;
 
 /**
  * The newest frame id the host has recorded for a session, from its ring file.
- * The host runs everything a frame triggers (nudges, Live Activity, briefing)
+ * The host runs everything a frame triggers (nudges, Live Activity)
  * in the same step that records it, so this is "the host has handled frame n".
  */
 function ringSeq(sessionId: string): number {
@@ -448,7 +448,7 @@ describe("host: auth boundary", () => {
       "/events?session=owner",
       "/kleio/home",
       "/kleio/workspace/files/list",
-      "/kleio/brief",
+      "/kleio/voice",
       "/kleio/connections",
       "/kleio/setup",
       "/future-api",
@@ -529,6 +529,17 @@ describe("host: auth boundary", () => {
     expect(seen.token).toBe(sidecar.token);
     // The fake records headers it got; make sure the device token was stripped.
     expect(JSON.stringify(seen)).not.toContain(admin.token);
+  });
+
+  it("forwards image prompts above the ordinary proxy cap without raising other route limits", async () => {
+    const headers = { [DEVICE_TOKEN_HEADER]: (await pairAdmin()).token, "x-gg-session": "s1" };
+    const data = "A".repeat(8 * 1024 * 1024);
+    const body = {
+      attachments: [{ kind: "image", name: "photo.jpg", mediaType: "image/jpeg", data }],
+    };
+    expect((await call("POST", "/prompt", { headers, body })).status).toBe(202);
+    expect(sidecar.prompts.at(-1)?.body.attachments[0].data.length).toBe(data.length);
+    expect((await call("POST", "/session", { headers, body })).status).toBe(413);
   });
 
   it("revoking a device closes its open event streams, not just future requests", async () => {
@@ -1755,47 +1766,44 @@ describe("host: notifications that quote nothing (/kleio/notifications)", () => 
   });
 });
 
-describe("host: Brief me (POST /kleio/brief)", () => {
-  const tick = (ms = 60): Promise<void> => new Promise((r) => setTimeout(r, ms));
+it("retires only the obsolete briefing cache and leaves chats and unrelated files alone", async () => {
+  await host.stop();
+  const cache = join(home, "brief.json");
+  const chat = join(home, "chat.json");
+  writeFileSync(chat, "saved conversation");
+  writeFileSync(
+    cache,
+    JSON.stringify({
+      version: 1,
+      heard: null,
+      outcomes: [
+        {
+          target: "s:sample",
+          kind: "chat",
+          title: "Chat",
+          phase: "done",
+          startedAt: 1,
+          endedAt: 5,
+          gist: "private excerpt",
+        },
+      ],
+    }),
+  );
+  host = await startHost();
+  expect(readdirSync(home)).not.toContain("brief.json");
+  expect(readFileSync(chat, "utf8")).toBe("saved conversation");
+  await host.stop();
+  const unrelated = JSON.stringify({ version: 1, heard: null, outcomes: [{ report: "keep" }] });
+  writeFileSync(cache, unrelated);
+  host = await startHost();
+  expect(readFileSync(cache, "utf8")).toBe(unrelated);
+});
 
-  it("says what's working and what failed, once; a paired owner device; never unauthenticated", async () => {
-    const admin = await pairAdmin();
-    const phone = await registry.mint("Phone", { admin: true });
-    if (!phone.ok) throw new Error("mint");
-    const A = { [DEVICE_TOKEN_HEADER]: admin.token };
-    const P = { [DEVICE_TOKEN_HEADER]: phone.value.token };
-    expect((await call("POST", "/kleio/brief", { body: {} })).status).toBe(401);
-    expect((await call("POST", "/kleio/brief", { headers: P, body: [] })).status).toBe(200);
-
-    const created = await call("POST", "/session", {
-      headers: A,
-      body: { mode: "code", cwd: "/Users/me/projects/gg-framework" },
-    });
-    const sid = created.body.sessionId as string;
-    await sidecar.whenListening(sid);
-    const emit = (type: string, data: Record<string, unknown> = {}): void =>
-      sidecar.emit(sid, `data: ${JSON.stringify({ type, data })}`);
-    emit("run_start", { text: "go" });
-    emit("tool_call_start", { toolCallId: "c1", name: "bash" });
-    await handled(sid, 3);
-    let b = await call("POST", "/kleio/brief", { headers: P, body: {} });
-    expect(b.status).toBe(200);
-    expect(b.body.spoken).toBe(
-      "Nothing needs you right now. Code in gg-framework is working. Running a command.",
-    );
-
-    emit("error", { message: "429", headline: "Claude usage limit reached." });
-    emit("run_end", { failed: true });
-    await handled(sid, 5);
-    // Asked again straight after: the same news, plus the failure.
-    b = await call("POST", "/kleio/brief", { headers: A, body: {} });
-    expect(b.body.spoken).toBe(
-      "Nothing needs you right now. Code in gg-framework failed. Claude usage limit reached.",
-    );
-    expect(b.body.items).toMatchObject([
-      { kind: "code", name: "Code in gg-framework", phase: "failed" },
-    ]);
-  });
+it("does not serve the retired briefing route, even to an admin", async () => {
+  const admin = await pairAdmin();
+  expect((await call("POST", "/kleio/brief", { body: {} })).status).toBe(401);
+  const headers = { [DEVICE_TOKEN_HEADER]: admin.token };
+  expect((await call("POST", "/kleio/brief", { headers, body: {} })).status).toBe(404);
 });
 
 describe("host: Talk to Kleio (/kleio/voice)", () => {
@@ -1864,6 +1872,7 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     expect((await call("GET", "/kleio/voice")).status).toBe(401);
     expect((await call("GET", "/kleio/voice", { headers: P })).body).toMatchObject({
       ready: false,
+      sendsWorkSummary: false,
       voice: "marin",
     });
     expect((await postSdp("/kleio/voice/call", OFFER, P)).body).toEqual({ error: "no_key" });
@@ -1897,7 +1906,7 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     expect(sessions).toHaveLength(1);
     expect(sessions[0]).toMatchObject({
       audio: { output: { voice: "cedar" } },
-      instructions: expect.stringContaining("All quiet."),
+      instructions: expect.stringContaining("Settings → Apps"),
     });
     // An app that still says which microphone it has is fine: GPT-Live handles the room itself.
     expect((await postSdp("/kleio/voice/call?mic=far", OFFER, P)).status).toBe(201);
@@ -1986,8 +1995,8 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     );
   });
 
-  it("her opening summary doesn't use up the user's next briefing", async () => {
-    await hostWithFakeOpenAI();
+  it("keeps recent work out of the initial voice session", async () => {
+    const { sessions } = await hostWithFakeOpenAI();
     const admin = await pairAdmin();
     const A = { [DEVICE_TOKEN_HEADER]: admin.token };
     await call("POST", "/kleio/voice/key", { headers: A, body: { key: KEY } });
@@ -2005,8 +2014,10 @@ describe("host: Talk to Kleio (/kleio/voice)", () => {
     await handled(sid, 4);
 
     expect((await postSdp("/kleio/voice/call", OFFER, A)).status).toBe(201);
-    const b = await call("POST", "/kleio/brief", { headers: A, body: {} });
-    expect(b.body.spoken).toContain("Code in api failed.");
+    expect(sessions).toHaveLength(1);
+    expect(JSON.stringify(sessions[0])).not.toMatch(
+      /Code in api|Claude usage limit reached|What's new right now|get_briefing/,
+    );
   });
 });
 

@@ -1,5 +1,7 @@
 import path from "node:path";
 import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { PROVIDER_IMAGE_BYTE_BUDGET } from "@kleio/ai";
 import { shrinkToFit, validateVisionImage } from "../utils/image.js";
 
 // ── Chat attachments (images / videos / files dropped into the input) ──────
@@ -17,46 +19,65 @@ interface PreparedAttachment extends AppAttachment {
   path?: string;
 }
 
+export async function prepareAttachmentData(
+  attachments: AppAttachment[],
+): Promise<AppAttachment[]> {
+  const out: AppAttachment[] = [];
+  for (const { kind, name, mediaType, data } of attachments) {
+    const item = { kind, name, mediaType, data };
+    if (kind === "image") {
+      try {
+        const resized = await shrinkToFit(Buffer.from(data, "base64"), mediaType);
+        const validatedType = await validateVisionImage(resized.buffer);
+        if (validatedType) {
+          item.mediaType = validatedType;
+          item.data = resized.buffer.toString("base64");
+        } else item.kind = "file";
+      } catch {
+        item.kind = "file";
+      }
+    }
+    out.push(item);
+  }
+
+  const images = out.filter((a) => a.kind === "image");
+  let remaining = PROVIDER_IMAGE_BYTE_BUDGET;
+  if (images.reduce((sum, a) => sum + a.data.length, 0) <= remaining) return out;
+  // Give small images their original size, then share the remaining base64 budget equally.
+  images.sort((a, b) => a.data.length - b.data.length);
+  for (const [i, image] of images.entries()) {
+    const maxBytes = Math.floor(remaining / (images.length - i) / 4) * 3;
+    if (Buffer.byteLength(image.data, "base64") > maxBytes) {
+      const resized = await shrinkToFit(
+        Buffer.from(image.data, "base64"),
+        image.mediaType,
+        maxBytes,
+      );
+      if (resized.buffer.length > maxBytes) throw new RangeError("Too many images for one message");
+      image.mediaType = resized.mediaType;
+      image.data = resized.buffer.toString("base64");
+    }
+    remaining -= image.data.length;
+  }
+  return out;
+}
+
 export async function prepareAttachments(
   cwd: string,
   attachments: AppAttachment[],
+  previews?: AppAttachment[],
 ): Promise<PreparedAttachment[]> {
+  const out: PreparedAttachment[] = previews ?? (await prepareAttachmentData(attachments));
   const dir = path.join(cwd, ".gg", "uploads");
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
-  const out: PreparedAttachment[] = [];
-  for (const a of attachments) {
-    // Sanitize the filename and prefix with a short timestamp to avoid clobber.
+  for (const [i, a] of attachments.entries()) {
     const safe = a.name.replace(/[^\w.-]+/g, "_").slice(-80) || "file";
-    const fileName = `${Date.now().toString(36)}-${safe}`;
-    const filePath = path.join(dir, fileName);
-    const buf = Buffer.from(a.data, "base64");
-    // Validate and cap image attachments before they become native image content
-    // blocks. Anthropic applies a 2000 px per-dimension cap once conversation
-    // history contains more than 20 images, so every attachment must be safe for
-    // later turns too. Keep the original on disk, but send the resized bytes.
-    // Corrupt or unsupported images become plain files so they cannot reject the
-    // entire provider request.
-    let prepared: PreparedAttachment = { ...a };
-    if (a.kind === "image") {
-      try {
-        const resized = await shrinkToFit(buf, a.mediaType);
-        const validatedType = await validateVisionImage(resized.buffer);
-        prepared = validatedType
-          ? {
-              ...a,
-              mediaType: validatedType,
-              data: resized.buffer.toString("base64"),
-            }
-          : { ...a, kind: "file" };
-      } catch {
-        prepared = { ...a, kind: "file" };
-      }
-    }
+    const filePath = path.join(dir, `${randomUUID()}-${safe}`);
     try {
-      await fs.writeFile(filePath, buf);
-      out.push({ ...prepared, path: filePath });
+      await fs.writeFile(filePath, Buffer.from(a.data, "base64"), { flag: "wx" });
+      out[i]!.path = filePath;
     } catch {
-      out.push({ ...prepared });
+      // The model can still use native media if the workspace isn't writable.
     }
   }
   return out;

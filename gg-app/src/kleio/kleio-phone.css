@@ -1666,10 +1666,6 @@ html.platform-ios .cast-page .cast-first {
 html.platform-ios .cast-first .cast-slot.is-hero {
   --size: 96px;
 }
-html.platform-ios .cast-welcome .cast-examples {
-  flex-wrap: wrap;
-  justify-content: center;
-}
 /* A keyboard shortcut a phone can't press. */
 html.platform-ios .cast-welcome .cast-tip {
   display: none;
@@ -1738,9 +1734,6 @@ html.platform-ios .cast-form .cast-shuffle {
 html.platform-ios .cast-form .cast-se-prompt,
 html.platform-ios .cast-form .cast-brain .dropdown-trigger,
 html.platform-ios .cast-page .cast-btn-lg {
-  height: 44px;
-}
-html.platform-ios .cast-welcome .cast-example {
   height: 44px;
 }
 
@@ -2064,19 +2057,6 @@ html.platform-ios .modal.host-folders-modal > .host-folders-body {
   flex: 0 1 auto;
   min-height: 0;
   max-height: none;
-}
-
-/* "Brief me": the panel spans the bottom of the phone, above the home
-   indicator, with room for a thumb on its buttons. */
-html.platform-ios .brief-panel {
-  left: calc(var(--safe-left) + 12px);
-  right: calc(var(--safe-right) + 12px);
-  bottom: calc(var(--safe-bottom) + 12px);
-  width: auto;
-  max-height: 55vh;
-}
-html.platform-ios .brief-action {
-  min-height: 44px;
 }
 
 /* "Talk to Kleio" on the iPhone: the whole screen, clear of the notch and the

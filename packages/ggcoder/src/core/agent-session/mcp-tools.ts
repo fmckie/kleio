@@ -59,6 +59,11 @@ export class McpToolRegistry {
     return this.catalog?.promote(names) ?? [];
   }
 
+  // Cached stubs can be promoted before the server has actually connected.
+  liveToolNames(): string[] {
+    return [...this.liveTools.keys()];
+  }
+
   /** Forget every MCP tool before a provider-switch reconnect re-adds them. */
   clearMcpTools(): void {
     this.catalog?.removeWhere((name) => name.startsWith("mcp__"));

@@ -102,7 +102,7 @@ function ctxOf(canvas: HTMLCanvasElement | null): Ctx | null {
   return ctx;
 }
 
-function paint(
+export function paintPlate(
   back: HTMLCanvasElement | null,
   plate: HTMLCanvasElement | null,
   front: HTMLCanvasElement | null,
@@ -140,6 +140,60 @@ function paint(
   }
 }
 
+export interface PlateSpring {
+  /** Head for `target`, in art pixels from rest, with a push of `kick`. */
+  move: (target: number, kick?: number) => void;
+  /** Be at `y` now, at rest. */
+  jump: (y: number) => void;
+  stop: () => void;
+}
+
+/** A damped spring that moves a plate's face, never above `highest`. */
+export function plateSpring(face: HTMLElement, highest = -4): PlateSpring {
+  const reduced =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sp = { y: 0, v: 0, target: 0, raf: 0 };
+  const place = (y: number): void => {
+    face.style.setProperty("--plate-y", String(y));
+  };
+  const step =
+    (last: number) =>
+    (t: number): void => {
+      const dt = Math.min(0.033, (t - last) / 1000 || 0.016);
+      // Stiff and a little under-damped: a release overshoots and wobbles.
+      const a = -520 * (sp.y - sp.target) - 15 * sp.v;
+      sp.v += a * dt;
+      sp.y += sp.v * dt;
+      place(Math.round(Math.max(highest, Math.min(PRESS + 1, sp.y))));
+      if (Math.abs(sp.v) < 0.5 && Math.abs(sp.y - sp.target) < 0.3) {
+        sp.y = sp.target;
+        sp.v = 0;
+        place(sp.target);
+        sp.raf = 0;
+        return;
+      }
+      sp.raf = requestAnimationFrame(step(t));
+    };
+  return {
+    move: (target, kick = 0) => {
+      sp.target = target;
+      if (reduced) {
+        sp.y = target;
+        place(target);
+        return;
+      }
+      sp.v += kick;
+      if (!sp.raf) sp.raf = requestAnimationFrame(step(performance.now()));
+    },
+    jump: (y) => {
+      sp.y = sp.target = y;
+      place(y);
+    },
+    stop: () => cancelAnimationFrame(sp.raf),
+  };
+}
+
 interface Props extends Omit<
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   "children" | "type" | "aria-disabled"
@@ -166,7 +220,7 @@ export function KleioPlate({
   useEffect(() => {
     let seed = 0;
     for (const ch of label) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-    paint(backRef.current, plateRef.current, frontRef.current, (seed % 97) + 3);
+    paintPlate(backRef.current, plateRef.current, frontRef.current, (seed % 97) + 3);
   }, [label]);
 
   // A damped spring moves the plate: rest 0, lifted on hover, sunk on press.
@@ -174,53 +228,20 @@ export function KleioPlate({
     const btn = btnRef.current;
     const face = faceRef.current;
     if (!btn || !face) return;
-    const reduced =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const sp = { y: 0, v: 0, target: 0, held: false, raf: 0 };
-    const place = (y: number): void => {
-      face.style.setProperty("--plate-y", String(y));
-    };
-    const step =
-      (last: number) =>
-      (t: number): void => {
-        const dt = Math.min(0.033, (t - last) / 1000 || 0.016);
-        // Stiff and a little under-damped: a release overshoots and wobbles.
-        const a = -520 * (sp.y - sp.target) - 15 * sp.v;
-        sp.v += a * dt;
-        sp.y += sp.v * dt;
-        place(Math.round(Math.max(-4, Math.min(PRESS + 1, sp.y))));
-        if (Math.abs(sp.v) < 0.5 && Math.abs(sp.y - sp.target) < 0.3) {
-          sp.y = sp.target;
-          sp.v = 0;
-          place(sp.target);
-          sp.raf = 0;
-          return;
-        }
-        sp.raf = requestAnimationFrame(step(t));
-      };
-    const move = (target: number, kick = 0): void => {
-      sp.target = target;
-      if (reduced) {
-        sp.y = target;
-        place(target);
-        return;
-      }
-      sp.v += kick;
-      if (!sp.raf) sp.raf = requestAnimationFrame(step(performance.now()));
-    };
+    const { move, jump, stop } = plateSpring(face);
+    let held = false;
     const rest = (): number => (dimmedRef.current ? PRESS : 0);
     const enter = (): void => {
-      if (!dimmedRef.current && !sp.held) move(LIFT, -30);
+      if (!dimmedRef.current && !held) move(LIFT, -30);
     };
     const down = (e: PointerEvent): void => {
       if (e.button !== 0) return;
-      sp.held = true;
+      held = true;
       move(PRESS, 160);
     };
     const release = (leaving: boolean): void => {
-      if (sp.held) {
-        sp.held = false;
+      if (held) {
+        held = false;
         move(leaving || dimmedRef.current ? rest() : LIFT, -40);
       } else if (leaving) move(rest(), 20);
     };
@@ -239,10 +260,9 @@ export function KleioPlate({
     btn.addEventListener("keydown", keyDown);
     btn.addEventListener("keyup", keyUp);
     moveRef.current = move;
-    sp.y = sp.target = rest();
-    place(sp.y);
+    jump(rest());
     return () => {
-      cancelAnimationFrame(sp.raf);
+      stop();
       moveRef.current = null;
       btn.removeEventListener("pointerenter", enter);
       btn.removeEventListener("pointerdown", down);

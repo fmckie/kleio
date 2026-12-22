@@ -16,6 +16,8 @@ import {
 } from "./agent";
 import { Badge } from "./Badge";
 import { sourceStyle } from "./source-style";
+import { Welcome } from "./kleio/welcome/LazyWelcome";
+import { useWelcome } from "./kleio/welcomeSeen";
 import { ListSkeleton } from "./Skeleton";
 import { BackButton } from "./BackButton";
 import { WindowLayoutButton } from "./WindowLayoutButton";
@@ -56,7 +58,7 @@ function SourceTag({
 
 interface Props {
   /** Called after the agent has been re-pointed at `cwd` (+ optional session). */
-  onChosen: (cwd: string) => void;
+  onChosen: (cwd: string, draft?: string) => void;
   /**
    * When set, open straight to this project's session list (used by the "back
    * to sessions" affordance from inside a project). Falls back to the full
@@ -98,6 +100,16 @@ export function ProjectPicker({
   // Read again once the host's restarted engine has this window's session back.
   const renewals = useSessionRenewals();
   const [reconnecting, setReconnecting] = useState(false);
+
+  // Projects from other coding tools are listed too, and don't mean Kleio's Code is known.
+  const known = projects.some((p) => p.sources.includes("ggcoder"));
+  const [welcome, closeWelcome] = useWelcome(
+    "code",
+    loading || loadError || reconnecting || selected ? null : known,
+  );
+  // An example picked in the welcome, waiting for the project it will run in.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const chosen = (cwd: string): void => (waiting ? onChosen(cwd, waiting) : onChosen(cwd));
 
   const q = query.trim().toLowerCase();
   const filteredProjects = q
@@ -194,7 +206,7 @@ export function ProjectPicker({
     // Rust now resolves this command only after the daemon session is ready.
     // A failed resume therefore stays in the picker and shows its real cause.
     void selectProject(cwd, sessionPath)
-      .then(() => onChosen(cwd))
+      .then(() => chosen(cwd))
       .catch((reason: unknown) => {
         const message = reason instanceof Error ? reason.message : String(reason);
         setResumeError(
@@ -331,6 +343,22 @@ export function ProjectPicker({
         </span>
       </div>
 
+      {waiting && (
+        <p className="welcome-waiting" role="status">
+          <span>
+            Pick a project and this will be waiting: <q>{waiting}</q>
+          </span>
+          <button
+            type="button"
+            className="welcome-forget"
+            aria-label="Forget the example"
+            title="Forget the example"
+            onClick={() => setWaiting(null)}
+          >
+            <XIcon size={12} weight="bold" aria-hidden="true" />
+          </button>
+        </p>
+      )}
       {!selected ? (
         <div className="picker-list">
           {loading && <ListSkeleton rows={6} />}
@@ -460,8 +488,20 @@ export function ProjectPicker({
           onClose={() => setShowNew(false)}
           onCreated={(cwd) => {
             setShowNew(false);
-            onChosen(cwd);
+            chosen(cwd);
           }}
+        />
+      )}
+      {welcome && (
+        <Welcome
+          section="code"
+          // The projects are right behind it.
+          onStart={closeWelcome}
+          onPick={({ say }) => {
+            closeWelcome();
+            setWaiting(say);
+          }}
+          onClose={closeWelcome}
         />
       )}
       {showHostFolders && remoteHost && (

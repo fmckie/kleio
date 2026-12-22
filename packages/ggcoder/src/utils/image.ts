@@ -425,6 +425,23 @@ export async function validateVisionImage(buffer: Buffer): Promise<string | null
   }
 }
 
+async function decodeApplePhoto(buffer: Buffer): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kleio-photo-"));
+  try {
+    const input = path.join(dir, "input.heic");
+    const output = path.join(dir, "output.png");
+    await fs.writeFile(input, buffer, { mode: 0o600 });
+    await execFileAsync(
+      "/usr/bin/sips",
+      ["-Z", String(VISUAL_MAX_EDGE), "-s", "format", "png", input, "--out", output],
+      { timeout: 20_000 },
+    );
+    return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * Downscale an image buffer so it fits within both the visual token budget
  * ({@link boundedSize}) and MAX_IMAGE_BYTES. Preserves format (PNG→PNG,
@@ -434,9 +451,23 @@ export async function validateVisionImage(buffer: Buffer): Promise<string | null
 export async function shrinkToFit(
   buffer: Buffer,
   mediaType: string,
+  maxBytes = MAX_IMAGE_BYTES,
 ): Promise<{ buffer: Buffer; mediaType: string }> {
   const sharp = await loadSharp();
   const meta = await sharp(buffer).metadata();
+  if (meta.format === "heif") {
+    // Bundled libvips lacks Apple's HEVC codec. ImageIO handles it on the Mac host.
+    const source =
+      process.platform === "darwin" && meta.compression === "hevc"
+        ? await decodeApplePhoto(buffer)
+        : buffer;
+    const jpeg = await sharp(source, { failOn: "error" })
+      .rotate()
+      .resize(VISUAL_MAX_EDGE, VISUAL_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    return shrinkToFit(jpeg, "image/jpeg", maxBytes);
+  }
   const origW = meta.width ?? 4096;
   const origH = meta.height ?? 4096;
   const bounded = boundedSize(origW, origH);
@@ -451,7 +482,7 @@ export async function shrinkToFit(
   }
 
   // Short-circuit: within both limits — return as-is.
-  if (!exceedsDim && buffer.length <= MAX_IMAGE_BYTES) {
+  if (!exceedsDim && buffer.length <= maxBytes) {
     return { buffer, mediaType };
   }
 
@@ -473,13 +504,13 @@ export async function shrinkToFit(
   let height = bounded.height;
 
   // Encode at the budget-capped size first — often this is already under
-  // MAX_IMAGE_BYTES and we're done.
+  // maxBytes and we're done.
   {
     const first = await sharp(buffer)
       .resize(width, height, { fit: "inside", withoutEnlargement: true })
       .toFormat(outFormat)
       .toBuffer();
-    if (first.length <= MAX_IMAGE_BYTES) {
+    if (first.length <= maxBytes) {
       return { buffer: first, mediaType: outMediaType };
     }
   }
@@ -495,7 +526,7 @@ export async function shrinkToFit(
       .toFormat(outFormat)
       .toBuffer();
 
-    if (result.length <= MAX_IMAGE_BYTES) {
+    if (result.length <= maxBytes) {
       return { buffer: result, mediaType: outMediaType };
     }
 
@@ -508,7 +539,7 @@ export async function shrinkToFit(
 
   // Last resort: aggressive JPEG compression at small size
   const result = await sharp(buffer)
-    .resize(Math.round(width * 0.5), Math.round(height * 0.5), {
+    .resize(Math.max(1, Math.round(width * 0.5)), Math.max(1, Math.round(height * 0.5)), {
       fit: "inside",
       withoutEnlargement: true,
     })

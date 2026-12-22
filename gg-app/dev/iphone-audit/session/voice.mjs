@@ -4,8 +4,8 @@ import { AREA, probe } from "./common.mjs";
 
 await both({ area: AREA }, async (app) => {
   const { page } = app;
-  const talk = page.locator(".home-brief").first();
-  console.log(`\n-- ${app.device} home-brief: "${await talk.innerText().catch(() => "(none)")}"`);
+  const talk = page.locator(".home-voice").first();
+  console.log(`\n-- ${app.device} home-voice: "${await talk.innerText().catch(() => "(none)")}"`);
   await app.tap(talk);
   await app.settle(3500);
   await app.capture("voice-orb", { scroll: false });

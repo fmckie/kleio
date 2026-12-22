@@ -81,7 +81,14 @@ vi.mock("./kleioApi", async (importOriginal) => {
 });
 
 function voice(ready: boolean, name = "marin"): VoiceStatus {
-  return { ready, voice: name, model: "gpt-live", voices: ["marin", "cedar"], speed: 1 };
+  return {
+    ready,
+    sendsWorkSummary: false,
+    voice: name,
+    model: "gpt-live",
+    voices: ["marin", "cedar"],
+    speed: 1,
+  };
 }
 function setup(keys: Partial<SetupStatus["keys"]> = {}, admin = true): SetupStatus {
   return { admin, keys: { openai: "missing", composio: "missing", typesafe: "missing", ...keys } };
@@ -262,8 +269,18 @@ describe("KleioPage's voice", () => {
     await renderPage();
     expect(
       within(region("Voice")).getByText(
-        "Two-way voice needs an OpenAI API key saved on your host, separate from ChatGPT sign-in. API use is billed separately. OpenAI receives your microphone audio, a work briefing, available Brain memories and preferences, and anything Kleio reads during the call, including chats, files and project details.",
+        "Two-way voice needs an OpenAI API key saved on your host, separate from ChatGPT sign-in. API use is billed separately. OpenAI receives your microphone audio, available Brain memories and preferences, and anything Kleio reads during the call, including chats, files and project details.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("discloses automatic work summaries until the host rules them out", async () => {
+    const oldHost = voice(true);
+    delete oldHost.sendsWorkSummary;
+    vi.mocked(getVoiceStatus).mockResolvedValue(oldHost);
+    await renderPage();
+    expect(
+      within(region("Voice")).getByText(/Older hosts also send OpenAI a summary/),
     ).toBeTruthy();
   });
 
@@ -614,11 +631,7 @@ describe("KleioPage's Remove group", () => {
 
     expect(removeVoiceKey).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(button("Keep"));
-    expect(
-      screen.getByText(
-        "Talk now stops until a key is added again, and Brief me reads in the system's own voice.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Talk now stops until a key is added again.")).toBeTruthy();
 
     fireEvent.click(button("Keep"));
     expect(removeVoiceKey).not.toHaveBeenCalled();

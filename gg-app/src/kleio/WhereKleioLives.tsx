@@ -23,15 +23,7 @@ import { noteFirstPairing } from "../app-entry-view";
 import { pairingNetworkFailure } from "./kleioLink";
 import { authorityProblem } from "./useKleioRemote";
 import { StepBadge } from "./StepBadge";
-import {
-  newRun,
-  OFFLINE,
-  setupError,
-  thisMac,
-  type MacKind,
-  type SetupError,
-  type SetupStep,
-} from "./thisMac";
+import { newRun, OFFLINE, setupError, thisMac, type SetupError, type SetupStep } from "./thisMac";
 
 type Phase =
   | { readonly kind: "choose" }
@@ -92,7 +84,6 @@ export function WhereKleioLives({
   onAlreadyHaveHost: () => void;
 }): React.ReactElement {
   const [help, setHelp] = useState(false);
-  const [kind, setKind] = useState<MacKind | null>(null);
   const [phase, setPhase] = useState<Phase>(() =>
     resume
       ? {
@@ -112,17 +103,6 @@ export function WhereKleioLives({
   // The run of setup under way, by the number Cancel names it with.
   const run = useRef(0);
   const cancelAsked = useRef(false);
-
-  useEffect(() => {
-    let alive = true;
-    thisMac.kind().then(
-      (k) => alive && setKind(k),
-      () => alive && setKind("unknown"),
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // A Mac applies a pairing at launch, so it reopens by itself once paired.
   const done = phase.kind === "done";
@@ -378,20 +358,6 @@ export function WhereKleioLives({
       </button>
       <div id="local-setup" className="kleio-gate-text">
         <strong>Kleio sets itself up and reopens. No other device needed.</strong>
-        <p>
-          Kleio installs a background service. It starts at login and runs after you quit. Work
-          pauses when this Mac sleeps.
-        </p>
-        <p>
-          This Mac saves your chats and manages other devices as an admin. Pair only your own
-          devices. Admin devices can run commands and use this Mac’s GitHub account.
-        </p>
-        <p>
-          Setup needs internet. By default, n0 helps connect your devices. It can see IP addresses
-          and connection times, not your messages.
-        </p>
-        {kind === "laptop" && <p>Keep the lid open while Kleio works.</p>}
-        {kind === "unknown" && <p>On a laptop, keep the lid open.</p>}
       </div>
       <button type="button" className="fc-remote" onClick={onAlreadyHaveHost}>
         <LinkIcon size={18} aria-hidden="true" />

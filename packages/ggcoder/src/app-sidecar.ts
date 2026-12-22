@@ -23,7 +23,8 @@ import { createAppErrorPayload } from "./app-error.js";
 import { runSubagentWorkerMode } from "./modes/subagent-worker-mode.js";
 import type { Provider, ThinkingLevel } from "@kleio/ai";
 import { setStreamDiagnostic } from "@kleio/agent";
-import { AgentSession } from "./core/agent-session.js";
+import { AgentSession, type SessionToolInventory } from "./core/agent-session.js";
+import { kleioCapabilities } from "./app-sidecar/kleio-capabilities.js";
 import { RunLifecycle } from "./core/run-lifecycle.js";
 import { RunClaim } from "./core/run-claim.js";
 import { IdleWakeController } from "./core/idle-wake.js";
@@ -1114,6 +1115,12 @@ async function createSession(
     thinkingLevel,
     // Image previews go to the app as WebP, which reach the phone a tenth the size.
     toolDetails: withAppImagePreviews,
+    getSystemPromptTail: (tools: SessionToolInventory) => {
+      const context = [kleioCapabilities(tools)];
+      if (mode === "chat") context.push(memoryStore.renderForPrompt(), jiwaStore.renderForPrompt());
+      if (mode === "code" && !goal && deps.tldr?.enabled) context.push(tldrInstructions);
+      return context.join("\n\n");
+    },
     sessionId: resumeSessionPath,
     signal: abort.signal,
     // Keep MCP startup off the readiness path in both modes.
@@ -1142,8 +1149,6 @@ async function createSession(
         ...buildMemoryTools(memoryStore),
         ...buildJiwaTools(jiwaStore),
       ],
-      getSystemPromptTail: () =>
-        `${memoryStore.renderForPrompt()}\n\n${jiwaStore.renderForPrompt()}`,
     };
     // A persona runs on General's transcript namespace with no handoff tool.
     session = opts.persona
@@ -1184,7 +1189,6 @@ async function createSession(
     session = new AgentSession({
       ...baseSessionOptions,
       additionalTools: [askUserTool],
-      getSystemPromptTail: () => (deps.tldr?.enabled ? tldrInstructions : ""),
       // A run must not end mid-plan with nothing submitted: nobody could review it.
       planSubmissionGate: true,
       // Plan mode belongs only to the coding agent.

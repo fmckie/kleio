@@ -53,7 +53,6 @@ vi.mock("./voiceCall", () => ({
 // The orb and the waves are WebGL: not something jsdom can draw.
 vi.mock("./VoiceOrb", () => ({ VoiceOrb: () => null }));
 vi.mock("../HomeDither", () => ({ HomeDither: () => null }));
-vi.mock("./BriefPanel", () => ({ briefMe: vi.fn() }));
 vi.mock("./liveActivity", () => ({ startLiveActivity: vi.fn(async () => {}) }));
 vi.mock("../agent", () => ({ openProjectPath: vi.fn(), sendPrompt: vi.fn() }));
 vi.mock("../useDictation", () => ({

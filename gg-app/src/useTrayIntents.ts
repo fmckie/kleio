@@ -88,8 +88,8 @@ export function useTrayIntents({
         case "update":
           void appUpdate.install();
           break;
-        // Talk to Kleio (or hear the briefing) over whatever this window shows.
-        case "brief":
+        // Talk to Kleio over whatever this window shows.
+        case "talk":
           void talkToKleio();
           break;
         // Route to the session picker for the requested mode. On Home that's the

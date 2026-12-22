@@ -36,6 +36,8 @@ pub(crate) fn guess_media_type(path: &Path) -> String {
     match ext.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
         "gif" => "image/gif",
         "webp" => "image/webp",
         "bmp" => "image/bmp",
@@ -154,6 +156,8 @@ pub(crate) fn image_extension_for(media_type: &str) -> Option<&'static str> {
     match media_type {
         "image/png" => Some("png"),
         "image/jpeg" => Some("jpg"),
+        "image/heic" => Some("heic"),
+        "image/heif" => Some("heif"),
         "image/gif" => Some("gif"),
         "image/webp" => Some("webp"),
         "image/bmp" => Some("bmp"),
@@ -238,6 +242,15 @@ pub(crate) fn open_url(webview: WebviewWindow, url: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropped_iphone_photos_are_images() {
+        for (name, ext) in [("IMG_5015.HEIC", "heic"), ("photo.heif", "heif")] {
+            let mime = guess_media_type(Path::new(name));
+            assert_eq!(mime, format!("image/{ext}"));
+            assert_eq!(image_extension_for(&mime), Some(ext));
+        }
+    }
 
     #[test]
     fn open_image_data_only_writes_known_image_extensions() {

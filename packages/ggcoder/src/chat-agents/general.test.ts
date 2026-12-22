@@ -30,6 +30,8 @@ describe("General chat agent", () => {
     const options = optionsOf(agent);
 
     expect(options.systemPrompt).toContain(GENERAL_CHAT_SYSTEM_PROMPT);
+    expect(options.systemPrompt).toContain("Kleio chats");
+    expect(options.systemPrompt).not.toContain("GG Chat");
     expect(options.systemPrompt).toContain("Durable memory curation:");
     expect(options.systemPrompt).toContain("Jiwa curation:");
     expect(options.systemPrompt).toContain(

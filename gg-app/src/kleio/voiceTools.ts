@@ -11,7 +11,6 @@
 // speak after a read, and a few per turn at most.
 
 import {
-  getBrief,
   getHome,
   listBlobs,
   listGroupMessages,
@@ -66,7 +65,6 @@ const BRAIN_TOOLS = new Set([
  * specialist's reply, a chat's or coding session's latest).
  */
 const READS = new Set([
-  "get_briefing",
   "list_specialists",
   "read_specialist",
   "list_groups",
@@ -774,8 +772,7 @@ export function createVoiceTools(deps: VoiceToolsDeps): VoiceTools {
   const drafts = new Map<string, Draft>();
   let seq = 0;
   let userTurns = 0;
-  // The user's turn when Kleio last read others' words. The opening briefing
-  // (in her instructions) counts, so nothing changes before they first speak.
+  // Block changes before the first user turn and after reading others’ words.
   let lastRead = 0;
   // Chats started in the current user turn.
   let chatsTurn = -1;
@@ -1051,11 +1048,6 @@ export function createVoiceTools(deps: VoiceToolsDeps): VoiceTools {
   }
 
   const tools: Record<string, (args: Record<string, unknown>) => Promise<ToolOutput>> = {
-    async get_briefing(args) {
-      const b = await getBrief(args.everything === true);
-      return { briefing: b.spoken };
-    },
-
     async list_specialists() {
       const blobs = await listBlobs();
       return {

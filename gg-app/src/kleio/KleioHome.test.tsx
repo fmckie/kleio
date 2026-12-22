@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { authStatusWithError, getLocalModels, getSettings, listGoals } from "../agent";
 import { toast } from "../toast";
 import { diagnoseLink, diagnosisText, type Diagnosis } from "./connectionDiagnosis";
@@ -10,7 +10,7 @@ import { shortHost } from "./host-name";
 import type * as KleioApi from "./kleioApi";
 import type * as VoiceCall from "./voiceCall";
 import { startCall } from "./voiceCall";
-import { briefMe } from "./BriefPanel";
+import { markWelcomed, WELCOMES_KEY } from "./welcomeSeen";
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn(async () => "0.73.2") }));
 vi.mock("../HomeDither", () => ({
@@ -24,7 +24,6 @@ vi.mock("./voiceCall", async (importOriginal) => ({
   useCallOpen: () => voice.open,
   startCall: vi.fn(async () => undefined),
 }));
-vi.mock("./BriefPanel", () => ({ briefMe: vi.fn(async () => undefined) }));
 vi.mock("./kleioApi", async (original) => ({
   ...(await original<typeof KleioApi>()),
   listBlobs: async () => [],
@@ -108,6 +107,7 @@ afterEach(() => {
   voice.open = false;
   reach.value = "connected";
   reach.words = null;
+  localStorage.removeItem(WELCOMES_KEY);
 });
 
 describe("KleioHome", () => {
@@ -195,6 +195,7 @@ describe("KleioHome", () => {
   });
 
   it("calls it Voice agent without voice set up too, and says what it needs instead of briefing", async () => {
+    markWelcomed("voice");
     const p = renderHome();
     await waitFor(() => expect(getSettings).toHaveBeenCalled());
     // The host's answer (no voice) can land late; set it until it holds.
@@ -214,7 +215,7 @@ describe("KleioHome", () => {
     expect(box.textContent).toContain(
       "Kleio talks out loud with OpenAI's voice, so it needs an OpenAI key saved on your host. You add it in Settings, under Kleio.",
     );
-    expect(briefMe).not.toHaveBeenCalled();
+    expect(screen.queryByText("Your briefing")).toBeNull();
     expect(startCall).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
@@ -225,10 +226,42 @@ describe("KleioHome", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open Kleio settings" }));
     expect(p.onSettings).toHaveBeenCalledWith("kleio");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(briefMe).not.toHaveBeenCalled();
+    expect(screen.queryByText("Your briefing")).toBeNull();
+  });
+
+  it("introduces voice before the first call, then starts it straight from the tap", async () => {
+    renderHome();
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    act(() => setVoiceReady(true));
+    fireEvent.click(screen.getByRole("button", { name: "Voice agent" }));
+    const welcome = await screen.findByRole("dialog", {
+      name: "Voice agent Let’s talk it through",
+    });
+    expect(screen.getByTestId("waves").dataset.paused).toBe("true");
+    expect(startCall).not.toHaveBeenCalled();
+    // Things to say, not buttons: there is nothing to fill in.
+    expect(within(welcome).getByText("Catch me up on my website project").tagName).toBe("Q");
+    act(() => setVoiceReady(true));
+    fireEvent.click(within(welcome).getByRole("button", { name: "Start the call" }));
+    await waitFor(() => expect(startCall).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("waves").dataset.paused).toBe("false");
+    act(() => setVoiceReady(false));
+  });
+
+  it("offers the key instead of a call when the first welcome finds none", async () => {
+    const p = renderHome();
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    act(() => setVoiceReady(false));
+    fireEvent.click(screen.getByRole("button", { name: "Voice agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add an OpenAI key" }));
+    expect(p.onSettings).toHaveBeenCalledWith("kleio");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(startCall).not.toHaveBeenCalled();
   });
 
   it("starts a call when voice is set up, with no window in the way", async () => {
+    markWelcomed("voice");
     renderHome();
     await waitFor(() => expect(getSettings).toHaveBeenCalled());
     const talk = await waitFor(() => {
@@ -241,7 +274,7 @@ describe("KleioHome", () => {
     fireEvent.click(talk);
     await waitFor(() => expect(startCall).toHaveBeenCalledOnce());
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(briefMe).not.toHaveBeenCalled();
+    expect(screen.queryByText("Your briefing")).toBeNull();
     act(() => setVoiceReady(false));
   });
 
@@ -278,7 +311,7 @@ describe("KleioHome", () => {
         expect(plate.classList.contains("kleio-plate")).toBe(true);
         expect(plate.querySelectorAll("canvas[aria-hidden='true']")).toHaveLength(3);
       }
-      expect(talk.classList.contains("home-brief")).toBe(true);
+      expect(talk.classList.contains("home-voice")).toBe(true);
       expect(talk.getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+B");
       expect(document.querySelector(".home-quiet, .kleio-cloisonne")).toBeNull();
       act(() => setVoiceReady(false));

@@ -100,6 +100,8 @@ const responses = {
 /** Runs in the page before the app: the Tauri shell, faked and recorded. */
 function fakeTauri({ responses }) {
   localStorage.setItem("kleio-setup-seen", "1");
+  // Each section's welcome would cover the screen this clicks through.
+  localStorage.setItem("kleio.welcomes", JSON.stringify({ code: "seen" }));
   const callbacks = new Map();
   const eventHandlers = new Map();
   const calls = [];

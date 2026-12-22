@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { error as logError, attachConsole } from "@tauri-apps/plugin-log";
 import App from "./App";
-import { BriefPanel } from "./kleio/BriefPanel";
 import { VoiceMode } from "./kleio/VoiceMode";
 import { KleioGate } from "./kleio/KleioGate";
 import { FileViewerProvider } from "./kleio/FileViewerProvider";
@@ -99,8 +98,6 @@ if (new URLSearchParams(window.location.search).get("whatsnew") === "1") {
           {/* Opens a file at full size over any of them (FileViewer.tsx). */}
           <FileViewerProvider>
             <App />
-            {/* "Brief me" and "Talk to Kleio": over any screen, once connected to the Mac mini. */}
-            <BriefPanel />
             <VoiceMode />
           </FileViewerProvider>
         </HostReachProvider>

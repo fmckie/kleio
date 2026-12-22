@@ -16,6 +16,7 @@ import { toast } from "../toast";
 import { isThisMac, shortHost } from "./host-name";
 import { HostNotifications } from "./HostNotifications";
 import { useKleioRemote } from "./useKleioRemote";
+import { showWelcomesAgain } from "./welcomeSeen";
 
 interface Props {
   /** Called with the saved folder, so the screen can say so. */
@@ -263,6 +264,22 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
             Home background
           </h2>
           <HomeBackgroundButton />
+        </section>
+        <section className="kl-quiet st-row" aria-labelledby={`${id}-welcomes`}>
+          <h2 className="st-label" id={`${id}-welcomes`}>
+            Welcomes
+          </h2>
+          <button
+            type="button"
+            className="modal-btn"
+            onClick={() =>
+              showWelcomesAgain()
+                ? toast("Each section will introduce itself the next time you open it.")
+                : toast("Couldn't save that on this device.", "error")
+            }
+          >
+            Show welcomes again
+          </button>
         </section>
       </div>
     </div>

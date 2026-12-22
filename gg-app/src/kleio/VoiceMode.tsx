@@ -35,7 +35,6 @@ import { HomeDither } from "../HomeDither";
 import { useHomeBackgroundEnabled } from "../home-background";
 import { getVoiceStatus } from "./kleioApi";
 import { KLEIO_BACKGROUND, KLEIO_WAVES } from "./kleioWaves";
-import { briefMe } from "./BriefPanel";
 import { useFileViewer } from "./viewerContext";
 import { boxWithin, flipTransform, pageZoom, type Box } from "./flip";
 import { ShowPanel, showHeadline } from "./ShowPanel";
@@ -101,18 +100,10 @@ export async function callKleio(): Promise<boolean> {
   return ready;
 }
 
-/**
- * Talk to Kleio when her voice is set up; otherwise the spoken briefing.
- * Call it straight from a tap, click or menu (the microphone asks then).
- */
 export async function talkToKleio(): Promise<void> {
-  if (canHostHere()) {
+  if (canHostHere() || !(await callKleio())) {
     window.dispatchEvent(new Event("kleio-talk"));
-    return;
   }
-  const ready = voiceReady ?? (await refreshVoiceReady());
-  if (ready) await startCall();
-  else await briefMe();
 }
 
 // ── What the screen says ───────────────────────────────────────────────────
@@ -410,11 +401,7 @@ export function VoiceMode(): React.ReactElement | null {
   if (call.phase === "idle")
     return asking ? (
       <Suspense fallback={null}>
-        <TalkPrompt
-          onClose={() => setAsking(false)}
-          onCall={() => void startCall()}
-          onBrief={() => void briefMe()}
-        />
+        <TalkPrompt onClose={() => setAsking(false)} onCall={() => void startCall()} />
       </Suspense>
     ) : null;
   return <VoiceScreen call={call} />;

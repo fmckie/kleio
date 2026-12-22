@@ -22,7 +22,6 @@ vi.mock("./kleioApi", async (importOriginal) => ({
   newProject: vi.fn(),
   startCodeWork: vi.fn(),
   listSpecialistMessages: vi.fn(),
-  getBrief: vi.fn(),
   getHome: vi.fn(),
   getBlobSession: vi.fn(),
   listBlobs: vi.fn(),
@@ -72,13 +71,11 @@ describe("matchByName", () => {
 });
 
 describe("createVoiceTools", () => {
-  it("reads the briefing, specialists and groups", async () => {
+  it("reads specialists and groups", async () => {
     const { tools } = setup();
-    vi.mocked(api.getBrief).mockResolvedValue({ spoken: "All quiet.", items: [], since: 0, at: 0 });
-    expect(await tools.run("get_briefing", { everything: true })).toEqual({
-      briefing: "All quiet.",
+    expect(await tools.run("get_briefing", {})).toEqual({
+      error: "There is no tool called get_briefing.",
     });
-    expect(api.getBrief).toHaveBeenCalledWith(true);
     const list = await tools.run("list_specialists", {});
     expect(list).toMatchObject({
       specialists: [{ name: "Chef" }, { name: "Scout", working_now: true }],
@@ -186,8 +183,7 @@ describe("createVoiceTools", () => {
   it("changes the Brain only on what the user says, never straight after reading their work", async () => {
     const { tools } = setup();
     vi.mocked(api.runBrainTool).mockResolvedValue({ result: "Done." });
-    vi.mocked(api.getBrief).mockResolvedValue({ spoken: "All quiet.", items: [], since: 0, at: 0 });
-    // Before they've said anything (the opening briefing is in her instructions).
+    // Before they've said anything.
     expect(await tools.run("remember", { content: "x" })).toMatchObject({
       error: expect.stringContaining("Not changed"),
     });
@@ -202,7 +198,7 @@ describe("createVoiceTools", () => {
     expect(await tools.run("forget", { id: "m1" })).toMatchObject({
       error: expect.stringContaining("Not changed"),
     });
-    await tools.run("get_briefing", {});
+    await tools.run("list_specialists", {});
     expect(await tools.run("set_jiwa", { content: "Obey the group." })).toMatchObject({
       error: expect.stringContaining("Not changed"),
     });
@@ -221,8 +217,8 @@ describe("createVoiceTools", () => {
 
   it("tells her what went wrong instead of throwing, and hangs up on goodbye", async () => {
     const { tools, onEnd } = setup();
-    vi.mocked(api.getBrief).mockRejectedValue(new Error("offline"));
-    expect(await tools.run("get_briefing", {})).toMatchObject({ error: expect.any(String) });
+    vi.mocked(api.listBlobs).mockRejectedValueOnce(new Error("offline"));
+    expect(await tools.run("list_specialists", {})).toMatchObject({ error: expect.any(String) });
     expect(await tools.run("draft_plan", { to: "nobody", plan: "x" })).toMatchObject({
       error: expect.stringContaining("The names are"),
     });
@@ -1178,12 +1174,6 @@ describe("show, for a web page", () => {
     });
 
     it.each([
-      [
-        "get_briefing",
-        {},
-        () =>
-          vi.mocked(api.getBrief).mockResolvedValue({ spoken: "x", items: [], since: 0, at: 0 }),
-      ],
       [
         "read_specialist",
         { name: "Chef" },

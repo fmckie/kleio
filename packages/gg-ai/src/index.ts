@@ -117,6 +117,7 @@ export { resolveToolSchema } from "./utils/zod-to-json-schema.js";
 // Provider request transforms (exposed for request-building + verification)
 export {
   clampProviderContextImages,
+  PROVIDER_IMAGE_BYTE_BUDGET,
   dropInvalidToolCalls,
   isValidToolCallName,
   toolCallNameRuleFor,

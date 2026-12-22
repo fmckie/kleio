@@ -22,7 +22,7 @@ import { ListSkeleton } from "../Skeleton";
 import { buildSummaryLineParts } from "../tool-format";
 import { useWindowFocused } from "../useWindowFocused";
 import { AgentAvatar, BlobAvatar, BlobOutline } from "./BlobAvatar";
-import { JOB_EXAMPLES, whereItRunsShort } from "./BlobForm";
+import { whereItRunsShort } from "./BlobForm";
 import { describeSchedule, formatClock, formatWhen, plainSummary } from "./blobFormat";
 import { castFoot, castKind, castOf, castOffer, SHELVES_SHOWN, type CastActor } from "./castLayout";
 import { ClampText } from "./ClampText";
@@ -48,8 +48,6 @@ const RUNS_SHOWN = 2;
 const CLOCK_MS = 30_000;
 /** How long the profile says a run has started. */
 const STARTED_MS = 2500;
-/** The first run's example jobs (JOB_EXAMPLES), each with a place's outline. */
-const EXAMPLE_SHAPES = ["orb", "mochi", "drop"] as const;
 
 const vars = (v: Record<string, string | number>): React.CSSProperties => v as React.CSSProperties;
 
@@ -101,7 +99,6 @@ export function CastList({
   hostLabel,
   onClose,
   onCreate,
-  onCreateFrom,
   onChanged,
   onOpen,
   onEdit,
@@ -119,8 +116,6 @@ export function CastList({
   hostLabel: string;
   onClose: () => void;
   onCreate: () => void;
-  /** A new specialist starting from one of the first run's example jobs. */
-  onCreateFrom: (job: string) => void;
   /** The profile ran or switched on a schedule: read the specialists again. */
   onChanged: () => Promise<void>;
   /** Open this specialist's chat. */
@@ -288,12 +283,7 @@ export function CastList({
           </p>
         )}
         {blobs !== null && !some && (
-          <FirstRun
-            hostLabel={hostLabel}
-            onCreate={onCreate}
-            onCreateFrom={onCreateFrom}
-            windowFocused={windowFocused}
-          />
+          <FirstRun hostLabel={hostLabel} onCreate={onCreate} windowFocused={windowFocused} />
         )}
         {some && shown.length === 0 && (
           <div className="picker-empty cast-none">No specialists match “{query.trim()}”.</div>
@@ -756,12 +746,10 @@ function Profile({
 function FirstRun({
   hostLabel,
   onCreate,
-  onCreateFrom,
   windowFocused,
 }: {
   hostLabel: string;
   onCreate: () => void;
-  onCreateFrom: (job: string) => void;
   windowFocused: boolean;
 }): React.ReactElement {
   const place = (shape: "mochi" | "drop" | "star" | "ghost", far: boolean): React.ReactElement => (
@@ -806,21 +794,6 @@ function FirstRun({
         >
           + Create your first specialist
         </MetalButton>
-        <div className="cast-examples" role="group" aria-label="Example jobs">
-          <span className="cast-ex-label">Or start from</span>
-          {JOB_EXAMPLES.map((x, i) => (
-            <button
-              key={x.label}
-              type="button"
-              className="cast-example"
-              title={x.job}
-              onClick={() => onCreateFrom(x.job)}
-            >
-              <BlobOutline shape={EXAMPLE_SHAPES[i] ?? "orb"} size={18} />
-              {x.label}
-            </button>
-          ))}
-        </div>
         <p className="cast-tip">
           Open Specialists from anywhere with <kbd>⌘⇧L</kbd>
         </p>

@@ -27,7 +27,11 @@ export function fileToPending(file: File): Promise<PendingAttachment> {
       // data:<mime>;base64,<data> — strip the prefix for the raw payload.
       const comma = result.indexOf(",");
       const data = comma >= 0 ? result.slice(comma + 1) : result;
-      const mediaType = file.type || "application/octet-stream";
+      const photo = /\.(heic|heif)$/i.exec(file.name)?.[1]?.toLowerCase();
+      const mediaType =
+        photo && (!file.type || file.type === "application/octet-stream")
+          ? `image/${photo}`
+          : file.type || "application/octet-stream";
       const kind = kindForType(mediaType);
       resolve({
         id: nextId(),
@@ -35,21 +39,16 @@ export function fileToPending(file: File): Promise<PendingAttachment> {
         name: file.name || `pasted.${mediaType.split("/")[1] ?? "bin"}`,
         mediaType,
         data,
-        previewUrl: kind === "image" ? result : undefined,
+        previewUrl: kind === "image" ? `data:${mediaType};base64,${data}` : undefined,
       });
     };
     reader.readAsDataURL(file);
   });
 }
 
-/** Most attachment data one message can carry, in file bytes (decimal MB, as
- *  Finder shows sizes). Attachments travel as base64, a third larger than the
- *  file, inside a request body that is refused over 10 MiB by the sidecar
- *  (`MAX_HTTP_BODY_BYTES` in @kleio/coder's src/utils/http-body.ts) and over
- *  8 MiB by a paired Kleio host's proxy (`PROXY_BODY_MAX`,
- *  packages/kleio-host/src/host.ts). 6 MB of files encodes to 8 MB, which fits
- *  both with room left for the message text. */
-const MAX_ATTACHMENT_BYTES = 6_000_000;
+// Decimal file bytes, before base64. Only images can use the larger message budget.
+const MAX_ATTACHMENT_BYTES = 100_000_000;
+const MAX_NON_IMAGE_BYTES = 6_000_000;
 
 /** Size of the file behind an attachment's base64 `data`. */
 function attachmentBytes(a: Attachment): number {
@@ -60,13 +59,20 @@ function attachmentBytes(a: Attachment): number {
 /** Why these attachments can't go in one message, or null when they fit. The
  *  composer checks before sending, since an oversized message never arrives. */
 export function oversizedAttachmentsMessage(attachments: readonly Attachment[]): string | null {
-  const total = attachments.reduce((sum, a) => sum + attachmentBytes(a), 0);
-  if (total <= MAX_ATTACHMENT_BYTES) return null;
+  const files = attachments.filter((a) => a.kind !== "image");
+  const fileBytes = files.reduce((sum, a) => sum + attachmentBytes(a), 0);
+  const filesTooLarge = fileBytes > MAX_NON_IMAGE_BYTES;
+  const over = filesTooLarge ? files : attachments;
+  const total = filesTooLarge
+    ? fileBytes
+    : attachments.reduce((sum, a) => sum + attachmentBytes(a), 0);
+  const limit = filesTooLarge ? MAX_NON_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
+  if (total <= limit) return null;
   const sizes =
     `(${(total / 1_000_000).toFixed(1)} MB; ` +
-    `a message can carry up to ${MAX_ATTACHMENT_BYTES / 1_000_000} MB)`;
-  const [only] = attachments;
-  return attachments.length === 1 && only
+    `a message can carry up to ${limit / 1_000_000} MB${over.length < attachments.length ? " of non-image files" : ""})`;
+  const [only] = over;
+  return over.length === 1 && only
     ? `${only.name} is too large to send ${sizes}. ` +
         "Remove it and mention the file's path in your message instead."
     : `These attachments are too large to send together ${sizes}. ` +

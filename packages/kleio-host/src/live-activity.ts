@@ -329,8 +329,6 @@ export function createLiveActivityTracker(opts: {
   /** ms */
   now?: () => number;
   minIntervalMs?: number;
-  /** A job ended (done, failed or stopped), with or without an activity. */
-  onEnd?: (target: string, state: LiveState) => void;
 }): LiveActivityTracker {
   const log = opts.log ?? ((): void => {});
   const now = opts.now ?? Date.now;
@@ -435,11 +433,6 @@ export function createLiveActivityTracker(opts: {
       asks.delete(target);
       states.delete(target);
       clearPace(target);
-      try {
-        opts.onEnd?.(target, change.state);
-      } catch (e) {
-        log(`[live] ${target} end hook failed: ${String(e)}`);
-      }
       const reg = regs.get(target);
       // The activity is over; its token is spent.
       regs.delete(target);

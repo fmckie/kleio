@@ -40,8 +40,9 @@ export function SetupHelp({
             <p>One Mac is enough. Your host is the Mac that runs Kleio and saves your chats.</p>
             <ol className="fr-guide">
               <li>
-                <strong>Use this Mac</strong> to start here. Stay online during setup. Work pauses
-                while this Mac sleeps.
+                <strong>Use this Mac</strong> to start here. Kleio installs a background service
+                that starts at login and runs after you quit. Work pauses when this Mac sleeps. On a
+                laptop, keep the lid open.
               </li>
               <li>
                 <strong>Connect to another Mac</strong> only if you already use Kleio there. Keep
@@ -49,6 +50,14 @@ export function SetupHelp({
                 are online. Kleio will retry automatically.
               </li>
             </ol>
+            <p>
+              This Mac saves your chats and manages other devices as an admin. Pair only your own
+              devices. Admin devices can run commands and use this Mac’s GitHub account.
+            </p>
+            <p>
+              Setup needs internet. By default, n0 helps connect your devices. It can see IP
+              addresses and connection times, not your messages.
+            </p>
             <p className="fr-footnote">
               You’ll choose your AI next. An online provider receives the messages you send, even
               when Kleio runs on this Mac.

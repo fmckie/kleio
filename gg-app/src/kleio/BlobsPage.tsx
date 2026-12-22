@@ -40,6 +40,8 @@ import {
 } from "./kleioApi";
 import { ThreadChat } from "./ThreadChat";
 import { useKleioRemote } from "./useKleioRemote";
+import { Welcome } from "./welcome/LazyWelcome";
+import { useWelcome } from "./welcomeSeen";
 
 const REFRESH_MS = 10_000;
 
@@ -93,6 +95,10 @@ export function BlobsPage({
   }, [view.kind, onListChange]);
 
   const count = blobs?.length ?? null;
+  const [welcome, closeWelcome] = useWelcome(
+    "specialists",
+    view.kind === "list" && count !== null ? count > 0 : null,
+  );
   useEffect(() => {
     onCountChange?.(count);
   }, [count, onCountChange]);
@@ -155,17 +161,32 @@ export function BlobsPage({
   }
 
   return (
-    <CastShelf
-      blobs={blobs}
-      error={error}
-      onClose={onClose}
-      onCreate={() => setView({ kind: "create" })}
-      onCreateFrom={(job) => setView({ kind: "create", job })}
-      onChanged={load}
-      onOpen={(id) => setView({ kind: "detail", id })}
-      onEdit={(id) => setView({ kind: "edit", id })}
-      {...(onOpenApps ? { onOpenApps } : {})}
-    />
+    <>
+      <CastShelf
+        blobs={blobs}
+        error={error}
+        onClose={onClose}
+        onCreate={() => setView({ kind: "create" })}
+        onChanged={load}
+        onOpen={(id) => setView({ kind: "detail", id })}
+        onEdit={(id) => setView({ kind: "edit", id })}
+        {...(onOpenApps ? { onOpenApps } : {})}
+      />
+      {welcome && (
+        <Welcome
+          section="specialists"
+          onStart={() => {
+            closeWelcome();
+            setView({ kind: "create" });
+          }}
+          onPick={({ say }) => {
+            closeWelcome();
+            setView({ kind: "create", job: say });
+          }}
+          onClose={closeWelcome}
+        />
+      )}
+    </>
   );
 }
 
@@ -174,8 +195,6 @@ interface ListProps {
   error: string | null;
   onClose: () => void;
   onCreate: () => void;
-  /** The first run: a new specialist starting from an example job. */
-  onCreateFrom: (job: string) => void;
   /** The profile changed something on the host: read the list again. */
   onChanged: () => Promise<void>;
   onOpen: (id: string) => void;

@@ -1,0 +1,348 @@
+/* ── A section's welcome (Welcome.tsx) ──
+   The scene is art pixels at 2x, the nameplate is Home's plate, and the card's corners are cut
+   in steps as the plates' are. It loads with the first welcome, after every other sheet. */
+.welcome-backdrop {
+  padding: 12px;
+  --backdrop: rgb(6 3 4 / 0.72);
+  background: var(--backdrop);
+}
+/* Casts the shadow: the card's own would be cut off with its corners. */
+.welcome-lift {
+  display: flex;
+  max-height: 100%;
+  min-height: 0;
+  filter: drop-shadow(0 0 1px var(--kleio-edge)) drop-shadow(0 26px 40px rgb(0 0 0 / 0.6));
+}
+.welcome {
+  --start-side: #5e101d;
+  --cut: 4px;
+  --step: calc(var(--cut) * 2);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--kleio-surface);
+  color: var(--kleio-ink);
+  font-family: var(--sans);
+  text-align: center;
+  view-transition-name: gg-modal;
+  clip-path: polygon(
+    0 var(--step),
+    var(--cut) var(--step),
+    var(--cut) var(--cut),
+    var(--step) var(--cut),
+    var(--step) 0,
+    calc(100% - var(--step)) 0,
+    calc(100% - var(--step)) var(--cut),
+    calc(100% - var(--cut)) var(--cut),
+    calc(100% - var(--cut)) var(--step),
+    100% var(--step),
+    100% calc(100% - var(--step)),
+    calc(100% - var(--cut)) calc(100% - var(--step)),
+    calc(100% - var(--cut)) calc(100% - var(--cut)),
+    calc(100% - var(--step)) calc(100% - var(--cut)),
+    calc(100% - var(--step)) 100%,
+    var(--step) 100%,
+    var(--step) calc(100% - var(--cut)),
+    var(--cut) calc(100% - var(--cut)),
+    var(--cut) calc(100% - var(--step)),
+    0 calc(100% - var(--step))
+  );
+}
+.welcome:focus {
+  outline: none;
+}
+.welcome :is(button, h2, h3, p, ul, li) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.welcome button {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.welcome button:focus-visible {
+  outline: 2px solid var(--kleio-ink);
+  outline-offset: -2px;
+}
+
+.welcome-scene {
+  position: relative;
+  flex: none;
+  height: 208px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.welcome-scene canvas {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 208px;
+  translate: -50% 0;
+  image-rendering: pixelated;
+}
+.welcome .welcome-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--kleio-ink);
+}
+.welcome-close-edge {
+  fill: var(--bg);
+}
+html:not(.platform-ios) .welcome .welcome-close:hover {
+  background: var(--kleio-raised);
+  color: var(--kleio-ink);
+}
+/* Set into the floor: half over the scene, half over the words. */
+.kleio-plate.welcome-name {
+  --plate-scale: calc(4 / 3);
+  align-self: center;
+  margin-top: -31px;
+  pointer-events: none;
+}
+
+.welcome-body {
+  padding: 14px 32px 12px;
+}
+.welcome h2 {
+  font:
+    400 32px/36px "Alagard",
+    serif;
+  -webkit-font-smoothing: none;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.welcome .welcome-say {
+  max-width: 47ch;
+  margin: 8px auto 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.welcome .welcome-try {
+  margin: 20px 0 8px;
+  padding-left: 8px;
+  color: var(--kleio-muted);
+  font: 400 13px/1.5 var(--sans);
+  letter-spacing: 0;
+  text-align: left;
+}
+.welcome-list {
+  list-style: none;
+  border-block: 1px solid var(--kleio-rule-strong);
+}
+.welcome-list li + li {
+  border-top: 1px solid var(--kleio-rule-strong);
+}
+.welcome .welcome-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px;
+  background: transparent;
+  color: var(--kleio-ink);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: left;
+}
+.welcome-row > :nth-child(2) {
+  flex: 1;
+  text-wrap: balance;
+}
+.welcome-row q {
+  quotes: "“" "”";
+}
+.welcome-row > svg {
+  flex: none;
+  color: var(--kleio-muted);
+}
+.welcome-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.welcome button.welcome-row:active {
+  background: var(--kleio-raised);
+  color: var(--kleio-ink);
+}
+html:not(.platform-ios) .welcome button.welcome-row:hover {
+  background: var(--kleio-raised);
+  color: var(--kleio-ink);
+}
+html:not(.platform-ios) .welcome button.welcome-row:hover > svg {
+  color: var(--primary);
+}
+.welcome .welcome-note {
+  margin-top: 14px;
+  color: var(--kleio-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+/* Holds the card's foot: a short window scrolls the words behind it. */
+.welcome-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px 0;
+  background: var(--kleio-surface);
+  color: var(--kleio-ink);
+}
+.welcome .welcome-start {
+  min-height: 44px;
+  padding: 0 24px;
+  border-radius: 4px;
+  background: var(--kleio-crimson);
+  box-shadow: 0 3px 0 var(--start-side);
+  color: var(--kleio-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+html:not(.platform-ios) .welcome .welcome-start:hover {
+  background: var(--kleio-crimson-hi);
+  color: #fff;
+}
+.welcome .welcome-start:active {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--start-side);
+}
+.welcome .welcome-start:focus-visible {
+  outline-offset: 2px;
+}
+.welcome .welcome-later {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+html:not(.platform-ios) .welcome .welcome-later:hover {
+  background: var(--kleio-raised);
+  color: var(--kleio-ink);
+}
+
+/* An example picked in Code waits here for its project (ProjectPicker.tsx). */
+.welcome-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 var(--kleio-gutter, 28px);
+  padding: 8px 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.welcome-waiting q {
+  quotes: "“" "”";
+  color: var(--kleio-ink);
+}
+.welcome-waiting .welcome-forget {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+html:not(.platform-ios) .welcome-waiting .welcome-forget:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.welcome-waiting .welcome-forget:focus-visible {
+  outline: 2px solid var(--kleio-ink);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-lift {
+    animation: welcome-arrive 420ms var(--ease-out) backwards;
+  }
+  .welcome-body > * {
+    animation: welcome-settle 380ms var(--ease-out) 140ms backwards;
+  }
+}
+@keyframes welcome-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.97);
+  }
+}
+@keyframes welcome-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 480px) {
+  .welcome-body {
+    padding: 12px 20px 8px;
+  }
+  .welcome-foot {
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 12px 0 4px;
+  }
+  .welcome :is(.welcome-start, .welcome-later) {
+    width: 100%;
+  }
+}
+/* A short window gives the scene's sky back to the words. */
+@media (max-height: 660px) {
+  .welcome-scene {
+    height: 140px;
+  }
+  .welcome .welcome-try {
+    margin-top: 14px;
+  }
+  .welcome-foot {
+    margin-top: 0;
+  }
+}
+html.platform-ios .welcome {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+}
+html.platform-ios .welcome .welcome-close {
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+}
+html.platform-ios .welcome-waiting .welcome-forget {
+  width: 44px;
+  height: 44px;
+  margin: 0 -12px 0 auto;
+}

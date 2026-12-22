@@ -1,6 +1,7 @@
 import { json, readBody } from "./http.js";
+import { MAX_HTTP_BODY_BYTES, readCappedBody } from "../utils/http-body.js";
 import { PROMPT_COMMANDS } from "../core/prompt-commands.js";
-import { type AppAttachment, prepareAttachments } from "./attachments.js";
+import { type AppAttachment, prepareAttachmentData, prepareAttachments } from "./attachments.js";
 import {
   isWorkflowCommandText,
   countAssistantMessages,
@@ -13,6 +14,23 @@ import { buildKenContext, lastAssistantText } from "./ken-context.js";
 import { saveAutopilot } from "./app-settings.js";
 import type { SessionRouteContext } from "./route-context.js";
 import type http from "node:http";
+
+// 100 MB becomes 133,333,336 base64 bytes; 128 MiB leaves room for JSON and text.
+const PROMPT_BODY_MAX = 128 * 1024 * 1024;
+
+function promptFits(raw: string, attachments: AppAttachment[], checked = attachments): boolean {
+  let remaining = Buffer.byteLength(raw);
+  let total = 0;
+  let nonImages = 0;
+  for (const [i, a] of attachments.entries()) {
+    const bytes = Buffer.byteLength(a.data, "base64");
+    total += bytes;
+    if (checked[i]?.kind === "image" && a.mediaType.startsWith("image/"))
+      remaining -= a.data.length;
+    else nonImages += bytes;
+  }
+  return total <= 100_000_000 && nonImages <= 6_000_000 && remaining <= MAX_HTTP_BODY_BYTES;
+}
 
 export function handlePromptRoutes(
   ctx: SessionRouteContext,
@@ -75,7 +93,7 @@ export function handlePromptRoutes(
     // it. A bare release would let an early-returning request (bad JSON, or a
     // prompt that queued) clear a claim another request is still holding.
     let claimedStart = false;
-    void readBody(req, res)
+    void readCappedBody(req, res, PROMPT_BODY_MAX)
       .then(async (raw) => {
         if (raw === null) return;
         let text: string;
@@ -106,9 +124,41 @@ export function handlePromptRoutes(
           json(res, 400, { error: "invalid JSON body" });
           return;
         }
+        if (
+          typeof text !== "string" ||
+          attachments.some(
+            (a) =>
+              typeof a?.data !== "string" ||
+              typeof a.name !== "string" ||
+              typeof a.mediaType !== "string" ||
+              !["image", "file", "video"].includes(a.kind),
+          )
+        ) {
+          json(res, 400, { error: "invalid prompt" });
+          return;
+        }
+        if (!promptFits(raw, attachments)) {
+          json(res, 413, { error: "request body too large" });
+          return;
+        }
         if (!text.trim() && attachments.length === 0) {
           json(res, 400, { error: "empty prompt" });
           return;
+        }
+        // Charge undecodable images as files before saving anything or accepting the turn.
+        let previews: AppAttachment[] = [];
+        if (attachments.length) {
+          try {
+            previews = await prepareAttachmentData(attachments);
+          } catch (error) {
+            if (error instanceof RangeError) json(res, 413, { error: "too many images" });
+            else json(res, 400, { error: "could not prepare images" });
+            return;
+          }
+          if (!promptFits(raw, attachments, previews)) {
+            json(res, 413, { error: "request body too large" });
+            return;
+          }
         }
         // Before the run checks below, so the run claim stays synchronous with them.
         if (meta?.scheduled !== true) await ctx.startGoalFromMessage(text);
@@ -139,7 +189,7 @@ export function handlePromptRoutes(
           // .gg/uploads first so the queued media rides the same native-block
           // path as a non-queued attachment prompt when it drains.
           const prepared =
-            attachments.length > 0 ? await prepareAttachments(ctx.cwd, attachments) : [];
+            attachments.length > 0 ? await prepareAttachments(ctx.cwd, attachments, previews) : [];
           const count = ctx.session.queueMessage(text, prepared);
           ctx.broadcast("queued", { count, messages: ctx.session.listQueuedMessages() });
           json(res, 202, { queued: true, count });
@@ -212,7 +262,7 @@ export function handlePromptRoutes(
             if (attachments.length > 0) {
               // Persist each attachment under .gg/uploads so files are inspectable
               // by the agent's tools, then prompt with the media as native blocks.
-              const prepared = await prepareAttachments(ctx.cwd, attachments);
+              const prepared = await prepareAttachments(ctx.cwd, attachments, previews);
               await ctx.session.promptWithAttachments(text, prepared);
             } else {
               // Pass the raw text straight through. AgentSession.prompt() is the
@@ -280,7 +330,7 @@ export function handlePromptRoutes(
   if (method === "POST" && url === "/ken/prompt") {
     if (ctx.mode !== "code") {
       json(res, 404, {
-        error: `Ken is not available in GG ${ctx.mode === "chat" ? "Chat" : "Motion"}.`,
+        error: `Ken is not available in Kleio ${ctx.mode === "chat" ? "chats" : "Motion"}.`,
       });
       return true;
     }

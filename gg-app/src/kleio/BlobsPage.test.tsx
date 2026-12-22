@@ -27,6 +27,7 @@ import {
   type Blob,
   type Schedule,
 } from "./kleioApi";
+import { welcomeOwed, WELCOMES_KEY } from "./welcomeSeen";
 import type * as KleioApi from "./kleioApi";
 import { useKleioRemote } from "./useKleioRemote";
 import type { HistoryEntry } from "../agent";
@@ -784,30 +785,28 @@ describe("the Cast shelf", () => {
     expect(within(profile("Herald")).getByRole("status")).toBeTruthy();
   });
 
-  it("starts the first specialist from an example job", async () => {
+  it("welcomes the first visit, and starts a specialist from its example", async () => {
+    localStorage.removeItem(WELCOMES_KEY);
     await renderCast(0);
-    const examples = screen.getByRole("group", { name: "Example jobs" });
-    expect(within(examples).getByText("Or start from")).toBeTruthy();
-    const jobs = within(examples).getAllByRole("button");
-    expect(jobs.map((b) => b.textContent)).toEqual([
-      "Morning news",
-      "Weekly meal plan",
-      "Research on request",
-    ]);
-    // Each wears a waiting place's outline, and says its job when pointed at.
-    for (const b of jobs) expect(b.querySelectorAll(".blob-av-outline")).toHaveLength(1);
-    const plan = jobs[1] as HTMLElement;
-    expect(plan.title).toMatch(/^Every Sunday at 5pm, plan three dinners/);
-    fireEvent.click(plan);
-    const form = screen.getByText("new agent form").closest("[data-form]");
-    expect(form?.getAttribute("data-form")).toBe("cast");
-    expect(screen.getByText(`starting job: ${plan.title}`)).toBeTruthy();
-    // The big button still starts from nothing.
+    const welcome = await screen.findByRole("dialog", { name: "Specialists Meet your new team" });
+    const job = "Every weekday at 6pm, teach me some Spanish";
+    fireEvent.click(within(welcome).getByRole("button", { name: job }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(`starting job: ${job}`)).toBeTruthy();
+    // The big button still starts from nothing, and the welcome stays away.
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Create your first specialist/ }));
     expect(screen.getByText("new agent form")).toBeTruthy();
     expect(screen.queryByText(/^starting job:/)).toBeNull();
+  });
+
+  it("doesn't introduce specialists to someone who has some", async () => {
+    localStorage.removeItem(WELCOMES_KEY);
+    await renderCast(7);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(welcomeOwed("specialists", false)).toBe(false);
   });
 
   it("gives the list's error line its padding back, which the page's reset would take", () => {
@@ -829,7 +828,7 @@ describe("the Cast shelf", () => {
     expect(wide).not.toMatch(/\.cast-p-head \.blob-av/);
   });
 
-  it("holds the profile's buttons and the example jobs still with reduced motion", async () => {
+  it("holds the profile's buttons still with reduced motion", async () => {
     const block = /@media \(prefers-reduced-motion: reduce\) \{\n([\s\S]*?)\n\}\n?$/.exec(castCss);
     const still = (/^\s*([^{]+)\{/.exec(block?.[1] ?? "")?.[1] ?? "")
       .split(",")
@@ -841,16 +840,9 @@ describe("the Cast shelf", () => {
     const parts = [...document.querySelectorAll(".cast-p-actions > *")];
     expect(parts.length).toBe(4);
     for (const el of parts) expect(el.matches(".cast-page *")).toBe(true);
-    cleanup();
-    await renderCast(0);
-    const examples = [...document.querySelectorAll(".cast-example, .cast-ex-label")];
-    expect(examples).toHaveLength(4);
-    for (const el of examples) expect(el.matches(".cast-page *")).toBe(true);
     // They only change colour under the pointer, which the block switches off; nothing of theirs is animated.
     const rules = castCss.replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const m of rules.matchAll(
-      /([^{}]*\.cast-(?:example|ex-label|p-started|p-error)[^{}]*)\{([^{}]*)\}/g,
-    ))
+    for (const m of rules.matchAll(/([^{}]*\.cast-(?:p-started|p-error)[^{}]*)\{([^{}]*)\}/g))
       expect(m[2]).not.toMatch(/\banimation/);
   });
 
@@ -954,17 +946,6 @@ describe("the Cast shelf", () => {
       expect(document.querySelector(".cast-first .cast-stage")).toBeTruthy();
       expect(document.querySelector(".kleio-first")).toBeNull();
       expect(screen.getByRole("button", { name: /Create your first specialist/ })).toBeTruthy();
-    });
-  });
-
-  it("offers the iPhone the example jobs to start the first specialist from", async () => {
-    await asPhone(async () => {
-      await renderCast(0);
-      const examples = screen.getByRole("group", { name: "Example jobs" });
-      const [first] = within(examples).getAllByRole("button");
-      if (!first) throw new Error("no example job");
-      fireEvent.click(first);
-      expect(screen.getByText(`starting job: ${first.title}`)).toBeTruthy();
     });
   });
 });

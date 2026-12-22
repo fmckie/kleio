@@ -14,6 +14,7 @@ import {
 } from "./agent";
 import { ChatPicker } from "./ChatPicker";
 import { announceSessionRenewed } from "./session-renewal";
+import { WELCOMES_KEY } from "./kleio/welcomeSeen";
 import phoneCss from "./kleio/kleio-phone.css?raw";
 import themeCss from "./kleio/kleio-theme.css?raw";
 import chromeCss from "./kleio/kleio-chrome.css?raw";
@@ -562,5 +563,54 @@ describe("the Chats browser", () => {
     } finally {
       document.documentElement.classList.remove("platform-ios");
     }
+  });
+});
+
+describe("ChatPicker's welcome", () => {
+  function open(sessions: RecentSession[], mode: "chat" | "motion" = "chat") {
+    localStorage.removeItem(WELCOMES_KEY);
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockResolvedValue(sessions);
+    selectWorkspaceMock.mockResolvedValue();
+    const onChosen = vi.fn();
+    render(<ChatPicker mode={mode} onChosen={onChosen} />);
+    return onChosen;
+  }
+
+  it("opens a new chat with the picked example as its draft", async () => {
+    // Setup opened one chat already, which doesn't make Chats known.
+    const onChosen = open([session]);
+    const example = "Plan a long weekend in Lisbon with two kids";
+    fireEvent.click(await screen.findByRole("button", { name: example }));
+    await waitFor(() => expect(onChosen).toHaveBeenCalledWith("/workspaces", example));
+    expect(selectWorkspaceMock).toHaveBeenCalledWith("chat", "/workspaces", undefined, "general");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("fills Motion's composer with its starter, for the person to finish", async () => {
+    const onChosen = open([], "motion");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "A launch video for something new" }),
+    );
+    await waitFor(() => expect(onChosen).toHaveBeenCalledOnce());
+    expect(onChosen.mock.calls[0]?.[1]).toBe("Make a product launch video for: ");
+  });
+
+  it("leaves someone with chats alone, and waits for a list it could read", async () => {
+    open([session, { ...session, id: "chat-2", path: "/sessions/chat-2.jsonl", preview: "Two" }]);
+    await screen.findByText("Two");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+
+    localStorage.removeItem(WELCOMES_KEY);
+    readSettingsMock.mockResolvedValue({ ok: false, reconnecting: false, error: "offline" });
+    render(<ChatPicker onChosen={vi.fn()} />);
+    await screen.findByText("Chats could not be loaded.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem(WELCOMES_KEY)).toBeNull();
   });
 });

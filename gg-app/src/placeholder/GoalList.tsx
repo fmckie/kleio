@@ -11,6 +11,8 @@ import {
   useHostLabel,
   useSessionRenewals,
 } from "../session-renewal";
+import { Welcome } from "../kleio/welcome/LazyWelcome";
+import { useWelcome } from "../kleio/welcomeSeen";
 import "./placeholder.css";
 
 /** How often the open goal list refreshes each goal's status. */
@@ -67,6 +69,11 @@ export function GoalList({
   const [busy, setBusy] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [start, setStart] = useState<{ name: string; goal: string }>();
+  const [welcome, closeWelcome] = useWelcome(
+    "goals",
+    loading || loadError || reconnecting ? null : goals.length > 0,
+  );
   const [query, setQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<GoalSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -323,9 +330,28 @@ export function GoalList({
         )}
       </div>
 
+      {welcome && (
+        <Welcome
+          section="goals"
+          onStart={() => {
+            closeWelcome();
+            setShowNew(true);
+          }}
+          onPick={({ say, name = "" }) => {
+            closeWelcome();
+            setStart({ name, goal: say });
+            setShowNew(true);
+          }}
+          onClose={closeWelcome}
+        />
+      )}
       {showNew && (
         <GoalForm
-          onCancel={() => setShowNew(false)}
+          {...(start ? { start } : {})}
+          onCancel={() => {
+            setShowNew(false);
+            setStart(undefined);
+          }}
           onCreated={(goal) => {
             setShowNew(false);
             onChosen(goal.path);

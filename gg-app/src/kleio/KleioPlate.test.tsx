@@ -108,9 +108,9 @@ describe("KleioPlate", () => {
   });
 
   it("keeps the class and the attributes it is given", () => {
-    render(<KleioPlate className="home-brief" label="Brief me" title="Hear it" />);
-    const plate = screen.getByRole("button", { name: "Brief me" });
-    expect(plate.className).toBe("kleio-plate home-brief");
-    expect(plate.getAttribute("title")).toBe("Hear it");
+    render(<KleioPlate className="home-voice" label="Voice agent" title="Talk to Kleio" />);
+    const plate = screen.getByRole("button", { name: "Voice agent" });
+    expect(plate.className).toBe("kleio-plate home-voice");
+    expect(plate.getAttribute("title")).toBe("Talk to Kleio");
   });
 });

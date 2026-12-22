@@ -297,6 +297,12 @@ export interface PromptRunOptions {
   capThinking?: boolean;
 }
 
+export interface SessionToolInventory {
+  active: readonly string[];
+  deferred: readonly string[];
+  mcp: readonly string[];
+}
+
 export interface AgentSessionOptions {
   provider: Provider;
   model: string;
@@ -324,7 +330,7 @@ export interface AgentSessionOptions {
    */
   agentRole?: "subagent" | "primary";
   /** Synchronous volatile prompt suffix, refreshed immediately before every run. */
-  getSystemPromptTail?: () => string;
+  getSystemPromptTail?: (tools: SessionToolInventory) => string;
   sessionId?: string;
   continueRecent?: boolean;
   maxTokens?: number;
@@ -2299,7 +2305,7 @@ export class AgentSession {
 
   /** Auto-compact if needed, run agent loop with auth retry, and persist messages. */
   private async runLoopInner(options: PromptRunOptions = {}): Promise<void> {
-    await this.prepareSystemPromptForRequest();
+    await this.prepareSystemPromptForRequest(options.disableTools);
     // One-shot cache-key marker per session so turn_end cacheRead numbers
     // in the log can be traced back to a specific routing namespace —
     // particularly useful when sub-agents inherit `parentKey:subagent`.
@@ -4191,11 +4197,11 @@ export class AgentSession {
    * prompt. After that the prompt is a cached prefix and is left alone: the
    * new language is announced by {@link announceNewLanguages} instead.
    */
-  private async prepareSystemPromptForRequest(): Promise<void> {
+  private async prepareSystemPromptForRequest(disableTools = false): Promise<void> {
     if (this.refreshActiveLanguages() && !this.hasReply()) {
       await this.rebuildSystemPromptInPlace();
     }
-    this.refreshSystemPromptTail();
+    this.refreshSystemPromptTail(disableTools);
   }
 
   private hasReply(): boolean {
@@ -4289,12 +4295,19 @@ export class AgentSession {
    * the tail. Putting it in the prefix means every model switch rewrites cached
    * bytes and the next turn pays a full cache write instead of a read.
    */
-  private withSystemPromptTail(basePrompt: string): string {
+  private withSystemPromptTail(basePrompt: string, disableTools = false): string {
     const tailParts: string[] = [];
     const orchestration = this.orchestrationPolicyTail();
     if (orchestration) tailParts.push(orchestration);
-    const hostTail = this.opts.getSystemPromptTail?.();
-    if (hostTail) tailParts.push(hostTail);
+    if (this.opts.getSystemPromptTail) {
+      const active = disableTools ? [] : this.tools.map((tool) => tool.name);
+      const hostTail = this.opts.getSystemPromptTail({
+        active,
+        deferred: disableTools ? [] : this.deferredToolNamesForPrompt(active),
+        mcp: disableTools ? [] : this.mcp.liveToolNames(),
+      });
+      if (hostTail) tailParts.push(hostTail);
+    }
     if (tailParts.length === 0) return basePrompt;
     return `${basePrompt}\n\n<!-- uncached -->\n${tailParts.join("\n\n")}`;
   }
@@ -4322,8 +4335,8 @@ export class AgentSession {
    * byte-identical afterwards, so this is safe to call on every model /
    * thinking-level change.
    */
-  private refreshSystemPromptTail(): void {
-    const content = this.withSystemPromptTail(this.baseSystemPrompt);
+  private refreshSystemPromptTail(disableTools = false): void {
+    const content = this.withSystemPromptTail(this.baseSystemPrompt, disableTools);
     if (this.messages[0]?.role === "system") {
       if (this.messages[0].content === content) return;
       this.messages[0] = { role: "system", content };
