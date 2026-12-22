@@ -516,6 +516,10 @@ export interface RecentSession {
   path: string;
   preview: string;
   lastActiveDisplay: string;
+  /** Absent from an older host. */
+  lastActiveMs?: number;
+  /** Whose message is its newest; absent from an older host, and mid-turn. */
+  lastFrom?: "user" | "assistant";
   messageCount: number;
   chatAgent?: ChatAgentId;
   /**

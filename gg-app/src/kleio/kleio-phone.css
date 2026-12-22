@@ -152,34 +152,10 @@ html.platform-ios .app > .home {
   padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bottom) + 24px);
   gap: 24px;
 }
-html.platform-ios .home > .home-settings {
-  top: calc(var(--safe-top) + 10px);
-  right: 16px;
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .home > .home-version-corner {
-  bottom: calc(var(--safe-bottom) + 8px);
-}
-
 /* A tab bar that floats over its page (Specialists and Groups) keeps clear
    of the home indicator. Settings' own is in the page's flow, below. */
 html.platform-ios .settings-tab-dock {
   bottom: calc(var(--safe-bottom) + 4px);
-}
-
-/* Home's ways in are the desktop's plates (kleio-theme.css), two to a row
-   where the desktop has three, two and one: three need 388px even at the
-   art's 1×, and the column is 345. At the desktop's own 4/3 two rows fit in
-   341px, each plate is 165 by 61 (a whole target), and an art pixel is four
-   of the screen's, so the pixel art stays sharp. In order: Chat and Code,
-   Motion and Goals, Specialists and Voice agent. */
-html.platform-ios .kleio-home > .home-actions {
-  --plate-scale: calc(4 / 3);
-  grid-template-columns: repeat(4, calc((124px * var(--plate-scale) - var(--plate-gap)) / 2));
-}
-html.platform-ios .kleio-home > .home-actions > .kleio-plate:is(:nth-child(4), :nth-child(6)) {
-  grid-column: span 2;
 }
 
 /* No window title bar to clear, so the desktop's 34–40px chrome gutters go;

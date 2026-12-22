@@ -146,6 +146,7 @@ import { RemoteHostModal } from "./kleio/LazyRemoteHostModal"; // kleio: registr
 import { KleioScreen } from "./kleio/LazyKleioScreen";
 import type { KleioScreenTab } from "./kleio/KleioScreen";
 import { KleioHome } from "./kleio/KleioHome";
+import { useStay, type VisitedSection } from "./kleio/refined/visits";
 import { KleioBadge } from "./kleio/KleioBadge";
 import { useKleioRemote } from "./kleio/useKleioRemote";
 import { NewPairingNotice } from "./kleio/LazyNewPairingNotice";
@@ -276,6 +277,17 @@ const SCHEDULE_COMMAND: SlashCommand = {
   aliases: ["sched"],
   description: "Run a prompt on a repeating schedule — <prompt> | 15m | [times]",
   source: "built-in",
+};
+
+/** The section each page before a session belongs to (refined/visits.ts). */
+const ENTRY_SECTIONS: Record<EntryView, VisitedSection | null> = {
+  home: null,
+  settings: null,
+  chats: "chat",
+  projects: "code",
+  motion: "motion",
+  goals: "goals",
+  kleio: "specialists",
 };
 
 /** kleio (iPhone): the agent or group a tapped notification opens. `key`
@@ -2732,6 +2744,15 @@ function App(): React.ReactElement {
   }, [goalWorkersOpen]);
 
   const kleioShown = showKleioOverlay || (needsProject && entryView === "kleio");
+  useStay(
+    kleioShown
+      ? "specialists"
+      : !needsProject
+        ? workspaceMode === "code" && state?.goal
+          ? "goals"
+          : workspaceMode
+        : ENTRY_SECTIONS[entryView],
+  );
   useEffect(() => {
     if (!kleioShown) setKleioOpen(null);
   }, [kleioShown]);
@@ -2787,6 +2808,7 @@ function App(): React.ReactElement {
               })
             }
             onBlobs={() => withViewTransition(() => setEntryView("kleio"))}
+            onSpecialist={(agentId) => openTapped({ kind: "agent", agentId })}
             onSettings={(tab) =>
               withViewTransition(() => {
                 setSettingsProvider(null);

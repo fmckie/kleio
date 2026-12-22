@@ -1,0 +1,522 @@
+/* ── The refined pages' shared pieces (this folder) ──
+   Colours are the theme's own tokens under their roles here; only the ones the theme has no
+   token for are new. Every class starts with rf-, so nothing outside this folder changes. */
+:root {
+  --rf-bg: var(--bg);
+  --rf-desk: #131011; /* a page */
+  --rf-deck: var(--surface-1); /* the working page */
+  --rf-surface: var(--kleio-surface);
+  --rf-raised: var(--surface-3);
+  --rf-rule: #322b2c;
+  --rf-edge: var(--kleio-edge);
+  --rf-hair: var(--kleio-rule);
+  --rf-wash: rgb(246 241 241 / 0.05);
+  --rf-wash-on: rgb(246 241 241 / 0.09);
+  --rf-text: var(--kleio-ink);
+  --rf-soft: var(--kleio-text-2);
+  --rf-muted: var(--kleio-muted);
+  --rf-crimson: #b31d30; /* the plates' own red */
+  --rf-crimson-hi: #c42638;
+  --rf-under: #5e101d;
+  --rf-bone: #f3e9e6;
+  --rf-accent: var(--primary-hi);
+  --rf-done: var(--kleio-done);
+  --rf-warn: #e0a95c;
+  --rf-scrim: rgb(6 3 4 / 0.72);
+  --rf-shade: rgb(0 0 0 / 0.6);
+  --rf-sheen: rgb(255 255 255 / 0.14);
+  --rf-ember: rgb(150 22 36 / 0.24);
+  --rf-ember-low: rgb(150 22 36 / 0.09);
+
+  --rf-body: 400 16px/26px var(--sans);
+  --rf-ui: 400 14px/20px var(--sans);
+  --rf-small: 400 13px/18px var(--sans);
+  --rf-didot: Didot, "Bodoni 72", "Bodoni MT", "Times New Roman", serif;
+  --rf-display: 400 26px/34px var(--rf-didot);
+
+  --rf-r: 4px;
+  --rf-r-soft: 8px;
+  --rf-r-big: 14px;
+  --rf-ease: var(--ease-out);
+  --rf-glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --rf-tap: 36px;
+}
+html.platform-ios {
+  --rf-tap: 44px;
+}
+
+.rf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Controls ── */
+.rf-go,
+.rf-text,
+.rf-quiet,
+.rf-icon-btn,
+.rf-back,
+.rf-seg button {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: var(--rf-r);
+  font: var(--rf-ui);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:is(.rf-go, .rf-text, .rf-quiet, .rf-icon-btn, .rf-back, .rf-seg button):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-go {
+  min-height: var(--rf-tap);
+  padding: 0 16px;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  font-weight: 600;
+  box-shadow: 0 3px 0 var(--rf-under);
+}
+html:not(.platform-ios) .rf-go:hover:not(:disabled) {
+  background: var(--rf-crimson-hi);
+  color: var(--rf-text);
+}
+.rf-go:active:not(:disabled) {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--rf-under);
+}
+.rf-go.is-big {
+  min-height: 44px;
+  padding: 0 24px;
+}
+.rf-go:disabled,
+.rf-text:disabled,
+.rf-quiet:disabled {
+  background: var(--rf-raised);
+  color: var(--rf-muted);
+  box-shadow: none;
+  cursor: default;
+}
+.rf-text,
+.rf-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--rf-tap);
+  padding: 0 10px;
+  background: transparent;
+  color: var(--rf-soft);
+}
+.rf-quiet {
+  gap: 8px;
+  padding: 0 12px;
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+}
+html:not(.platform-ios) :is(.rf-text, .rf-quiet):hover:not(:disabled),
+.rf-quiet[aria-expanded="true"] {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+.rf-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--rf-tap);
+  height: var(--rf-tap);
+  padding: 0;
+  background: transparent;
+  color: var(--rf-soft);
+}
+html:not(.platform-ios) .rf-icon-btn:hover:not(:disabled) {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+
+/* ── A panel that opens in place (Fold.tsx) ── */
+.rf-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--rf-ease);
+}
+.rf-fold.is-open {
+  grid-template-rows: 1fr;
+}
+.rf-fold-in {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms,
+    visibility 0s 280ms;
+}
+.rf-fold.is-open > .rf-fold-in {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 180ms,
+    visibility 0s;
+}
+.rf-fold-arrow {
+  flex: none;
+  transition: rotate 240ms var(--rf-ease);
+}
+[aria-expanded="true"] > .rf-fold-arrow {
+  rotate: 180deg;
+}
+
+/* ── Choices side by side (Segmented.tsx) ── */
+.rf-seg {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+}
+.rf-seg.is-pill {
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--rf-surface);
+  color: var(--rf-soft);
+}
+.rf-seg.is-line {
+  display: flex;
+  border-bottom: 1px solid var(--rf-hair);
+}
+.rf-seg-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--rf-r);
+  background: var(--rf-edge);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 420ms var(--rf-glide),
+    width 420ms var(--rf-glide),
+    opacity 200ms;
+}
+.rf-seg.is-line > .rf-seg-mark {
+  background: transparent;
+}
+.rf-seg.is-line > .rf-seg-mark::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  bottom: -1px;
+  left: 7px;
+  height: 2px;
+  background: var(--rf-accent);
+}
+.rf-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--rf-soft);
+}
+.rf-seg.is-line button {
+  flex: 1;
+  min-height: 40px;
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) .rf-seg button:hover,
+.rf-seg button[aria-pressed="true"] {
+  color: var(--rf-text);
+}
+.rf-seg button:disabled {
+  color: var(--rf-muted);
+  cursor: default;
+}
+html.platform-ios .rf-seg button {
+  min-height: 44px;
+}
+
+/* ── A small panel where you pressed, a sheet on the iPhone (Popover.tsx) ── */
+.rf-panel {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: var(--rf-raised);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  box-shadow:
+    0 0 0 1px var(--rf-hair),
+    0 2px 6px var(--rf-shade),
+    0 24px 64px var(--rf-shade);
+  transform-origin: 0 0;
+}
+.rf-panel.is-roomy {
+  width: 380px;
+}
+.rf-panel.is-wide {
+  width: 392px;
+}
+.rf-panel[data-up="true"] {
+  transform-origin: 0 100%;
+}
+.rf-panel-in {
+  padding: 16px;
+}
+.rf-panel h2 {
+  margin: 0 0 10px;
+  font: 400 22px/28px var(--rf-didot);
+  letter-spacing: 0;
+}
+.rf-panel h2:focus {
+  outline: none;
+}
+.rf-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: var(--rf-scrim);
+  color: var(--rf-text);
+}
+.rf-panel.is-sheet {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 86%;
+  border-radius: 24px 24px 0 0;
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+.rf-panel.is-sheet > .rf-panel-in {
+  padding: 24px max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 16px)
+    max(20px, env(safe-area-inset-left));
+}
+
+/* ── The two sides (SideDock.tsx) ──
+   The aside holds the room; what is inside it slides, so it can also float over the page. */
+.rf-side {
+  --w: 272px;
+  position: relative;
+  z-index: 4;
+  flex: none;
+  width: 0;
+  transition: width 520ms var(--rf-glide);
+}
+.rf-side.is-right {
+  --w: 352px;
+}
+.rf-side.is-open {
+  width: var(--w);
+}
+.rf-side-in {
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--w);
+  padding-right: 8px;
+  border-radius: var(--rf-r-big);
+  color: var(--rf-text);
+  translate: calc(-100% - 12px) 0;
+  visibility: hidden;
+  transition:
+    translate 520ms var(--rf-glide),
+    visibility 0s 520ms;
+}
+.rf-side.is-right > .rf-side-in {
+  inset: 0 0 0 auto;
+  padding: 0 0 0 8px;
+  translate: calc(100% + 12px) 0;
+}
+.rf-side:is(.is-open, .is-over) > .rf-side-in {
+  translate: 0 0;
+  visibility: visible;
+  transition:
+    translate 520ms var(--rf-glide),
+    visibility 0s;
+}
+.rf-side.is-over > .rf-side-in {
+  padding: 0 4px;
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  box-shadow:
+    0 0 0 1px var(--rf-hair),
+    0 24px 64px var(--rf-shade);
+}
+.rf-side-edge {
+  position: absolute;
+  top: 60px;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 12px;
+}
+.rf-side-edge.is-right {
+  right: 0;
+  left: auto;
+}
+.rf-side-open.is-away {
+  opacity: 0;
+}
+.rf-side-open.is-right > svg,
+.rf-side.is-right .rf-side-keep > svg {
+  scale: -1 1;
+}
+
+/* ── A section's head (RoomHeader.tsx) ── */
+.rf-band {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+}
+.rf-band-scene {
+  position: relative;
+  width: 100%;
+  height: 156px;
+  overflow: hidden;
+  background: var(--rf-bg);
+  color: var(--rf-text);
+  pointer-events: none;
+}
+.rf-band-scene > canvas {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  image-rendering: pixelated;
+  translate: -50% 0;
+}
+.rf-band-plate {
+  --plate-scale: calc(4 / 3);
+  margin-top: -24px;
+}
+.rf-back {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--rf-tap);
+  padding: 0 12px 0 6px;
+  background: var(--rf-surface);
+  color: var(--rf-soft);
+}
+html:not(.platform-ios) .rf-back:hover {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+/* The window's own buttons sit in this corner. */
+html.platform-macos .rf-band > .rf-back {
+  top: 42px;
+}
+html.platform-ios .rf-band > .rf-back {
+  top: calc(env(safe-area-inset-top) + 6px);
+}
+.rf-band-end {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+}
+html.platform-ios .rf-band-end {
+  top: calc(env(safe-area-inset-top) + 6px);
+}
+html.platform-ios .rf-band-scene {
+  height: 190px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-panel {
+    animation: rf-pop 320ms var(--rf-ease);
+  }
+  .rf-panel.is-sheet {
+    animation: rf-sheet 420ms var(--rf-glide);
+  }
+  .rf-veil {
+    animation: rf-fade 240ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.rf-fold, .rf-fold-in, .rf-fold-arrow, .rf-seg-mark, .rf-side, .rf-side-in, .rf-go) {
+    transition: none !important;
+  }
+}
+@keyframes rf-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+@keyframes rf-sheet {
+  from {
+    transform: translateY(103%);
+  }
+}
+@keyframes rf-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── Rooms travel ──
+   A plate pressed on one page lands on the next, and a section's scene grows into its window. */
+::view-transition-group(room-plate),
+::view-transition-group(room-scene),
+::view-transition-group(room-window) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--rf-ease);
+}
+::view-transition-group(room-window) {
+  z-index: 1;
+}
+::view-transition-group(room-scene) {
+  z-index: 2;
+  overflow: hidden;
+}
+::view-transition-group(room-plate) {
+  z-index: 3;
+}
+::view-transition-old(room-scene),
+::view-transition-new(room-scene) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+}
+::view-transition-new(room-window):only-child,
+::view-transition-new(room-scene):only-child {
+  animation: rf-rise 420ms var(--rf-ease) both;
+}
+::view-transition-old(room-window):only-child,
+::view-transition-old(room-scene):only-child,
+::view-transition-old(room-plate):only-child {
+  animation: rf-sink 220ms ease-in both;
+}
+@keyframes rf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+@keyframes rf-sink {
+  to {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+}

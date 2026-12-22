@@ -473,6 +473,44 @@ describe("discoverProjects (ggcoder store)", () => {
     expect(sessions[0]?.preview).toBe("Keep the original project title");
   });
 
+  it("says when a session was last active and whose message is its newest", async () => {
+    const projectPath = path.join(tmp, "projects", "last-active");
+    await fs.mkdir(projectPath, { recursive: true });
+    const asked = new Date(Date.now() - 120_000).toISOString();
+    const answered = new Date(Date.now() - 60_000).toISOString();
+    const message = (role: string, timestamp: string) => ({
+      type: "message",
+      timestamp,
+      message: { role, content: "Compare the three quotes" },
+    });
+    await writeSessionRecords(projectPath, "answered.jsonl", {
+      id: "answered",
+      timestamp: asked,
+      records: [message("user", asked), message("assistant", answered)],
+    });
+    await writeSessionRecords(projectPath, "asked.jsonl", {
+      id: "asked",
+      timestamp: asked,
+      records: [message("user", asked)],
+    });
+    await writeSessionRecords(projectPath, "working.jsonl", {
+      id: "working",
+      timestamp: asked,
+      records: [message("user", asked), message("tool", answered)],
+    });
+
+    const sessions = await listRecentSessions(projectPath);
+    const byId = Object.fromEntries(sessions.map((session) => [session.id, session]));
+
+    expect(byId.answered).toMatchObject({
+      lastActiveMs: Date.parse(answered),
+      lastFrom: "assistant",
+    });
+    expect(byId.asked).toMatchObject({ lastActiveMs: Date.parse(asked), lastFrom: "user" });
+    expect(byId.working).toMatchObject({ lastActiveMs: Date.parse(answered) });
+    expect(byId.working).not.toHaveProperty("lastFrom");
+  });
+
   it("collapses compaction checkpoints and keeps a legacy saved label", async () => {
     const projectPath = path.join(tmp, "projects", "checkpoint-title");
     await fs.mkdir(projectPath, { recursive: true });

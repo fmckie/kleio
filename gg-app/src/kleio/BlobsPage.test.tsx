@@ -791,6 +791,7 @@ describe("the Cast shelf", () => {
     const welcome = await screen.findByRole("dialog", { name: "Specialists Meet your new team" });
     const job = "Every weekday at 6pm, teach me some Spanish";
     fireEvent.click(within(welcome).getByRole("button", { name: job }));
+    fireEvent.click(within(welcome).getByRole("button", { name: "Start with this" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(`starting job: ${job}`)).toBeTruthy();
     // The big button still starts from nothing, and the welcome stays away.

@@ -61,6 +61,12 @@ export function markWelcomed(section: WelcomeSection): void {
   if (marks && marks[section] !== "seen") write({ ...marks, [section]: "seen" });
 }
 
+/** Whether no section has introduced itself here yet: someone's first day, as far as this device knows. */
+export function newHere(): boolean {
+  const marks = read();
+  return marks !== null && !Object.values(marks).includes("seen");
+}
+
 /** Every section introduces itself once more, work or not. False if that couldn't be kept. */
 export function showWelcomesAgain(): boolean {
   return write(Object.fromEntries(WELCOME_SECTIONS.map((section) => [section, "again"])));

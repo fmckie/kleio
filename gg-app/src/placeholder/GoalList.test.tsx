@@ -388,6 +388,7 @@ describe("GoalList's welcome", () => {
     renderList([]);
     const example = "Compare five competitors and find our opening";
     fireEvent.click(await screen.findByRole("button", { name: example }));
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     const form = await screen.findByRole("dialog", { name: "New goal" });
     expect(screen.getAllByRole("dialog")).toEqual([form]);
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Competitors");

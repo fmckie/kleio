@@ -485,6 +485,7 @@ describe("ProjectPicker's welcome", () => {
     const onChosen = open([PROJECT]);
     const example = "Explain how this project fits together";
     fireEvent.click(await screen.findByRole("button", { name: example }));
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(example);
     fireEvent.click(screen.getByTitle(PROJECT.path));
@@ -497,6 +498,7 @@ describe("ProjectPicker's welcome", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Add a dark mode to the settings page" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     fireEvent.click(screen.getByRole("button", { name: "Forget the example" }));
     expect(screen.queryByText("Add a dark mode to the settings page")).toBeNull();
     fireEvent.click(screen.getByTitle(PROJECT.path));

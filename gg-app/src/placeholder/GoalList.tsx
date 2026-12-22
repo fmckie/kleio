@@ -13,6 +13,7 @@ import {
 } from "../session-renewal";
 import { Welcome } from "../kleio/welcome/LazyWelcome";
 import { useWelcome } from "../kleio/welcomeSeen";
+import { goalNews, useNews } from "../kleio/refined/news";
 import "./placeholder.css";
 
 /** How often the open goal list refreshes each goal's status. */
@@ -73,6 +74,15 @@ export function GoalList({
   const [welcome, closeWelcome] = useWelcome(
     "goals",
     loading || loadError || reconnecting ? null : goals.length > 0,
+  );
+  const [news, closeNews] = useNews(
+    "goals",
+    loading || loadError || reconnecting || welcome
+      ? null
+      : (since) =>
+          goalNews(goals, since, (goal) => {
+            choose(goal);
+          }),
   );
   const [query, setQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<GoalSummary | null>(null);
@@ -337,12 +347,20 @@ export function GoalList({
             closeWelcome();
             setShowNew(true);
           }}
-          onPick={({ say, name = "" }) => {
+          onPick={(goal, { name = "" }) => {
             closeWelcome();
-            setStart({ name, goal: say });
+            setStart({ name, goal });
             setShowNew(true);
           }}
           onClose={closeWelcome}
+        />
+      )}
+      {news && (
+        <Welcome
+          section="goals"
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
         />
       )}
       {showNew && (

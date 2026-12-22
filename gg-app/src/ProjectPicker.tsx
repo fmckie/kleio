@@ -18,6 +18,9 @@ import { Badge } from "./Badge";
 import { sourceStyle } from "./source-style";
 import { Welcome } from "./kleio/welcome/LazyWelcome";
 import { useWelcome } from "./kleio/welcomeSeen";
+import { listProjects as listKleioProjects, type ProjectSummary } from "./kleio/kleioApi";
+import { codeNews, useNews } from "./kleio/refined/news";
+import { awaySince } from "./kleio/refined/visits";
 import { ListSkeleton } from "./Skeleton";
 import { BackButton } from "./BackButton";
 import { WindowLayoutButton } from "./WindowLayoutButton";
@@ -106,6 +109,30 @@ export function ProjectPicker({
   const [welcome, closeWelcome] = useWelcome(
     "code",
     loading || loadError || reconnecting || selected ? null : known,
+  );
+  // What Kleio has been doing in its projects, asked only after some time away.
+  const [working, setWorking] = useState<readonly ProjectSummary[] | null>(null);
+  useEffect(() => {
+    if (awaySince("code") === null) return;
+    let gone = false;
+    void listKleioProjects()
+      .then((read) => read.projects ?? [])
+      .catch(() => [])
+      .then((read) => {
+        if (!gone) setWorking(read);
+      });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  const [news, closeNews] = useNews(
+    "code",
+    loading || loadError || reconnecting || selected || welcome || !working
+      ? null
+      : (since) =>
+          codeNews(projects, working, since, (project) => {
+            openProject(project);
+          }),
   );
   // An example picked in the welcome, waiting for the project it will run in.
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -497,11 +524,19 @@ export function ProjectPicker({
           section="code"
           // The projects are right behind it.
           onStart={closeWelcome}
-          onPick={({ say }) => {
+          onPick={(words) => {
             closeWelcome();
-            setWaiting(say);
+            setWaiting(words);
           }}
           onClose={closeWelcome}
+        />
+      )}
+      {news && (
+        <Welcome
+          section="code"
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
         />
       )}
       {showHostFolders && remoteHost && (

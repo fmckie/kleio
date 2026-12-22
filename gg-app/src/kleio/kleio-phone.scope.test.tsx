@@ -611,8 +611,8 @@ describe("on the iPhone, a Code session", () => {
 });
 
 // Home's ways in are the desktop's plates on the iPhone too (KleioHome.tsx).
-// The desktop's grid is three, two and one, which a 393px screen can't hold:
-// the phone sets them two to a row, at the desktop's own scale.
+// Three to a row don't fit a 393px screen: the phone sets them two to a row,
+// at the desktop's own scale.
 describe("on the iPhone, Kleio's Home", () => {
   beforeEach(() => {
     document.documentElement.classList.add("platform-ios");
@@ -621,9 +621,9 @@ describe("on the iPhone, Kleio's Home", () => {
       .join("");
     document.body.innerHTML = `
       <div class="home kleio-home">
-        <div class="home-version-row"><button class="kleio-status is-up">Connected to mac-mini-1</button></div>
-        <div class="home-actions">${plates}<button class="kleio-plate home-voice">Voice agent</button></div>
-        <button class="home-settings" aria-label="Settings"></button>
+        <div class="rf-home-low"><div class="home-actions">${plates}<button class="kleio-plate home-voice">Voice agent</button></div></div>
+        <div class="rf-status-row"><button class="rf-status is-up">mac-mini-1</button></div>
+        <button class="rf-icon-btn rf-home-gear" aria-label="Settings"></button>
       </div>`;
   });
   afterEach(() => {
@@ -637,27 +637,21 @@ describe("on the iPhone, Kleio's Home", () => {
     expect(phoneStyle(row, "display")).toMatchObject({ value: "grid" });
     expect(phoneStyle(row, "--plate-scale")).toMatchObject({
       value: "calc(4 / 3)",
-      sheet: "./kleio-phone.css",
+      sheet: "./refined/home.css",
     });
-    expect(phoneStyle(row, "grid-template-columns")?.value).toMatch(/^repeat\(4, /);
-    const plates = [...row.querySelectorAll(".kleio-plate")];
-    expect(plates).toHaveLength(6);
-    for (const plate of plates)
-      expect(phoneStyle(plate, "grid-column"), plate.textContent ?? "").toMatchObject({
-        value: "span 2",
-      });
+    expect(phoneStyle(row, "grid-template-columns")?.value).toBe("repeat(2, auto)");
+    expect(row.querySelectorAll(".kleio-plate")).toHaveLength(6);
   });
 
   it("draws Settings' gear 44px square and the host's pill 44px tall, for a thumb", () => {
-    const gear = document.querySelector(".home-settings");
-    const pill = document.querySelector(".kleio-status");
+    const gear = document.querySelector(".rf-home-gear");
+    const pill = document.querySelector(".rf-status");
     if (!gear || !pill) throw new Error("no gear or pill");
-    expect(phoneStyle(gear, "width")).toMatchObject({ value: "44px", sheet: "./kleio-phone.css" });
-    expect(phoneStyle(gear, "height")).toMatchObject({ value: "44px", sheet: "./kleio-phone.css" });
-    const tall = phoneStyle(pill, "min-height");
-    expect(tall).toMatchObject({ value: "44px", sheet: "./kleio-phone.css" });
-    // Its own 28px height gives way to the minimum.
-    expect(phoneStyle(pill, "height")?.value).toBe("28px");
+    expect(phoneStyle(gear, "width")?.value).toBe("var(--rf-tap)");
+    expect(phoneStyle(gear, "height")?.value).toBe("var(--rf-tap)");
+    expect(phoneStyle(document.documentElement, "--rf-tap")?.value).toBe("44px");
+    // The phone's own rule for every button says the same.
+    expect(phoneStyle(pill, "min-height")?.value).toMatch(/^(44px|var\(--rf-tap\))$/);
   });
 
   it("leaves a plate its full height: no rule left from the pills squeezes it", () => {

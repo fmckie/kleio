@@ -21,6 +21,7 @@ import { MetalButton } from "./MetalButton";
 import { useWindowFocused } from "./useWindowFocused";
 import { Welcome } from "./kleio/welcome/LazyWelcome";
 import { useWelcome } from "./kleio/welcomeSeen";
+import { sessionNews, useNews } from "./kleio/refined/news";
 import {
   isSessionLost,
   reconnectingWords,
@@ -156,7 +157,12 @@ export function ChatPicker({
 
   // Setup opens a first chat itself, so one chat doesn't mean Chats is known.
   const known = sessions.length > (mode === "chat" ? 1 : 0);
-  const [welcome, closeWelcome] = useWelcome(mode, loading || error || reconnecting ? null : known);
+  const listed = !loading && !error && !reconnecting;
+  const [welcome, closeWelcome] = useWelcome(mode, listed ? known : null);
+  const [news, closeNews] = useNews(
+    mode,
+    listed && !welcome ? (since) => sessionNews(mode, sessions, since, choose) : null,
+  );
 
   function choose(session?: RecentSession, draft?: string): void {
     if (busy || !projectsRoot) return;
@@ -343,11 +349,19 @@ export function ChatPicker({
             closeWelcome();
             choose();
           }}
-          onPick={({ say, fill }) => {
+          onPick={(words) => {
             closeWelcome();
-            choose(undefined, fill ?? say);
+            choose(undefined, words);
           }}
           onClose={closeWelcome}
+        />
+      )}
+      {news && (
+        <Welcome
+          section={mode}
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
         />
       )}
     </div>

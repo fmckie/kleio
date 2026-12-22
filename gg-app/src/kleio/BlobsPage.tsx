@@ -42,6 +42,7 @@ import { ThreadChat } from "./ThreadChat";
 import { useKleioRemote } from "./useKleioRemote";
 import { Welcome } from "./welcome/LazyWelcome";
 import { useWelcome } from "./welcomeSeen";
+import { specialistNews, useNews } from "./refined/news";
 
 const REFRESH_MS = 10_000;
 
@@ -98,6 +99,15 @@ export function BlobsPage({
   const [welcome, closeWelcome] = useWelcome(
     "specialists",
     view.kind === "list" && count !== null ? count > 0 : null,
+  );
+  const [news, closeNews] = useNews(
+    "specialists",
+    view.kind === "list" && blobs && !welcome
+      ? (since) =>
+          specialistNews(blobs, since, (blob) => {
+            setView({ kind: "detail", id: blob.id });
+          })
+      : null,
   );
   useEffect(() => {
     onCountChange?.(count);
@@ -179,11 +189,19 @@ export function BlobsPage({
             closeWelcome();
             setView({ kind: "create" });
           }}
-          onPick={({ say }) => {
+          onPick={(job) => {
             closeWelcome();
-            setView({ kind: "create", job: say });
+            setView({ kind: "create", job });
           }}
           onClose={closeWelcome}
+        />
+      )}
+      {news && (
+        <Welcome
+          section="specialists"
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
         />
       )}
     </>

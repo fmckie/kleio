@@ -1,0 +1,284 @@
+/* ── Home (KleioHome.tsx) ──
+   Her name in the smoke, one line under it, and the plates. Everything else is quiet and in
+   a corner. */
+.home.kleio-home {
+  gap: 0;
+  padding: 24px 16px;
+  background: var(--rf-bg);
+  color: var(--rf-text);
+}
+.rf-smoke {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.rf-home-mid,
+.rf-home-low {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+.kleio-home .kleio-mark {
+  gap: 0;
+}
+.kleio-home .kleio-mark .kleio-mark-img {
+  width: 84px;
+  height: 80px;
+  object-fit: contain;
+}
+.home.kleio-home .kleio-mark .kleio-wordmark {
+  margin-top: 18px;
+  font-size: 44px;
+  line-height: 1;
+}
+/* Words over the smoke keep a soft dark edge, so its brightest curls never swallow them. */
+.rf-home-line,
+.rf-status {
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 0.9),
+    0 0 12px rgb(0 0 0 / 0.8);
+}
+.rf-home-line {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  margin: 18px 0 26px;
+  color: var(--rf-soft);
+  font: 400 16px/24px var(--sans);
+  text-align: center;
+  text-wrap: balance;
+}
+.rf-home-line.is-hint {
+  color: var(--rf-text);
+}
+.rf-home-line p {
+  margin: 0;
+}
+
+/* Three plates to a row at 4/3: every corner lands on a whole art pixel. */
+.kleio-home .home-actions {
+  --plate-scale: calc(4 / 3);
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 8px 12px;
+}
+/* A narrow or short window: 1×, which fits the smallest. */
+@media (max-width: 569px), (max-height: 479px) {
+  .kleio-home .home-actions {
+    --plate-scale: 1;
+  }
+}
+
+/* ── The host, bottom left ── */
+.rf-status-row {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 28px);
+}
+.rf-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--rf-tap);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  text-align: left;
+  cursor: pointer;
+}
+html:not(.platform-ios) .rf-status:hover {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+.rf-status:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rf-done);
+}
+.rf-status:is(.is-down, .is-checking) {
+  color: var(--rf-text);
+}
+.rf-status.is-down .rf-status-dot {
+  background: var(--error);
+}
+.rf-status.is-checking .rf-status-dot {
+  background: var(--rf-warn);
+}
+/* A long reason ends in an ellipsis on a narrow screen: Connection has it whole. */
+.rf-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-home-gear {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+/* ── What needs you, over the plates on the iPhone ── */
+.rf-needs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  font: 500 15px/20px var(--sans);
+  cursor: pointer;
+}
+.rf-needs > svg:last-child {
+  flex: none;
+  color: var(--rf-accent);
+}
+.rf-needs-faces {
+  display: flex;
+}
+.rf-needs-faces > * + * {
+  margin-left: -8px;
+}
+.rf-needs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-needs-list li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-needs-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-needs-list button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.rf-needs-list strong {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-needs-list button > span > span,
+.rf-needs-list button > svg:last-child {
+  color: var(--rf-muted);
+}
+.rf-needs-list button > svg:last-child {
+  flex: none;
+}
+:is(.rf-needs, .rf-needs-list button):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+
+/* A short window gives the sky back to the words. */
+@media (max-height: 700px) {
+  .kleio-home .kleio-mark .kleio-mark-img {
+    width: 63px;
+    height: 60px;
+  }
+  .home.kleio-home .kleio-mark .kleio-wordmark {
+    margin-top: 12px;
+  }
+  .rf-home-line {
+    margin: 12px 0 18px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-home-mid,
+  .rf-home-low {
+    animation: reveal-up 460ms var(--rf-ease) 60ms backwards;
+  }
+  .rf-home-low {
+    animation-delay: 160ms;
+  }
+  .rf-smoke,
+  .rf-status-row,
+  .rf-home-gear {
+    animation: rf-show 600ms ease-out 200ms backwards;
+  }
+}
+@keyframes rf-show {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── The iPhone: who it is, then everything you can press, by the thumb ── */
+html.platform-ios .app > .home.kleio-home {
+  justify-content: space-between;
+  gap: 0;
+  padding: calc(var(--safe-top) + 58px) 16px calc(var(--safe-bottom) + 22px);
+}
+html.platform-ios .rf-home-mid {
+  margin: auto;
+}
+html.platform-ios .rf-home-line {
+  margin: 14px 0 0;
+}
+html.platform-ios .rf-home-low {
+  gap: 14px;
+}
+html.platform-ios .kleio-home .home-actions {
+  --plate-scale: calc(4 / 3);
+  grid-template-columns: repeat(2, auto);
+}
+html.platform-ios .rf-status-row {
+  top: calc(var(--safe-top) + 6px);
+  bottom: auto;
+  left: 10px;
+  max-width: calc(100% - 74px);
+}
+html.platform-ios .rf-status[aria-expanded="true"] .rf-status-text {
+  white-space: normal;
+}
+html.platform-ios .rf-home-gear {
+  top: calc(var(--safe-top) + 6px);
+  right: 10px;
+}
+/* The narrowest iPhones. */
+@media (max-width: 359px) {
+  html.platform-ios .kleio-home .home-actions {
+    --plate-scale: 1.12;
+  }
+}

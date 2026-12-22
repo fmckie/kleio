@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   arrangeAllWindows,
   deleteChat,
@@ -15,6 +15,7 @@ import {
 import { ChatPicker } from "./ChatPicker";
 import { announceSessionRenewed } from "./session-renewal";
 import { WELCOMES_KEY } from "./kleio/welcomeSeen";
+import { VISITS_KEY } from "./kleio/refined/visits";
 import phoneCss from "./kleio/kleio-phone.css?raw";
 import themeCss from "./kleio/kleio-theme.css?raw";
 import chromeCss from "./kleio/kleio-chrome.css?raw";
@@ -586,7 +587,11 @@ describe("ChatPicker's welcome", () => {
     const onChosen = open([session]);
     const example = "Plan a long weekend in Lisbon with two kids";
     fireEvent.click(await screen.findByRole("button", { name: example }));
-    await waitFor(() => expect(onChosen).toHaveBeenCalledWith("/workspaces", example));
+    expect(onChosen).not.toHaveBeenCalled();
+    const mine = "Plan a long weekend in Porto with two kids";
+    fireEvent.change(screen.getByLabelText("Your words"), { target: { value: mine } });
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
+    await waitFor(() => expect(onChosen).toHaveBeenCalledWith("/workspaces", mine));
     expect(selectWorkspaceMock).toHaveBeenCalledWith("chat", "/workspaces", undefined, "general");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -596,8 +601,32 @@ describe("ChatPicker's welcome", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "A launch video for something new" }),
     );
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Your words");
+    expect(field.value).toBe("Make a product launch video for: ");
+    fireEvent.change(field, { target: { value: `${field.value}Aurora` } });
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     await waitFor(() => expect(onChosen).toHaveBeenCalledOnce());
-    expect(onChosen.mock.calls[0]?.[1]).toBe("Make a product launch video for: ");
+    expect(onChosen.mock.calls[0]?.[1]).toBe("Make a product launch video for: Aurora");
+  });
+
+  it("tells someone who was away which chats have answered, and opens the newest", async () => {
+    localStorage.setItem(VISITS_KEY, JSON.stringify({ chat: Date.now() - 3_600_000 }));
+    const fresh = { lastActiveMs: Date.now() - 60_000, lastFrom: "assistant" as const };
+    const onChosen = open([
+      { ...session, ...fresh },
+      { ...session, id: "chat-2", path: "/sessions/chat-2.jsonl", preview: "Two" },
+    ]);
+    const news = await screen.findByRole("dialog", { name: "Chat Your answer is ready" });
+    fireEvent.click(within(news).getByRole("button", { name: "Read it" }));
+    await waitFor(() => expect(onChosen).toHaveBeenCalledWith("/workspaces"));
+    expect(selectWorkspaceMock).toHaveBeenCalledWith(
+      "chat",
+      "/workspaces",
+      session.path,
+      expect.anything(),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    localStorage.removeItem(VISITS_KEY);
   });
 
   it("leaves someone with chats alone, and waits for a list it could read", async () => {
