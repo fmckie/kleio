@@ -162,6 +162,21 @@ function previewOrigin(publicUrl: string | undefined): { port: number; base: str
 
 // ------------------------------------------------------------------ commands
 
+// Let withWriter release its own lock before a graceful shutdown takes effect.
+function deferShutdown() {
+  let interrupted = false;
+  const stop = () => {
+    interrupted = true;
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  return () => {
+    process.off("SIGTERM", stop);
+    process.off("SIGINT", stop);
+    return interrupted;
+  };
+}
+
 async function init(p: HostPaths, lock: SecretLock): Promise<void> {
   const args = process.argv.slice(3);
   if (args.length === 0) preflight(p);
@@ -172,7 +187,9 @@ async function init(p: HostPaths, lock: SecretLock): Promise<void> {
       !(args.length === 2 || (args.length === 4 && args[2] === "--first-key"))
     )
       throw Error("invalid_intent");
+    const interrupted = deferShutdown();
     await provision(p, lock, { operation: args[1], firstKey: args[3] ?? null }, publicBase());
+    if (interrupted()) return;
   }
   log("[init] host authority verified");
 }
@@ -206,7 +223,9 @@ async function sidecar(p: HostPaths, lock: SecretLock): Promise<void> {
 
 async function serve(p: HostPaths, lock: SecretLock): Promise<void> {
   await mustLockSecrets(p, lock);
+  const interrupted = deferShutdown();
   const registry = await openRegistry(p, lock, log);
+  if (interrupted()) return;
   const publicUrl = publicBase();
   const linkKey = await readLinkPublicKey(p.linkKey);
   if (!linkKey.ok) throw new Error(linkKey.error);
@@ -543,10 +562,22 @@ async function main(): Promise<void> {
     case "schema":
       process.stdout.write("authority-v2\n");
       return;
-    case "preflight":
-      preflight(p);
-      process.stdout.write("authority-v2\n");
+    case "preflight": {
+      const authority = preflight(p);
+      const args = process.argv.slice(3);
+      if (args.length === 0) process.stdout.write("authority-v2\n");
+      else {
+        if (
+          args.length !== 3 ||
+          args[0] !== "--setup" ||
+          args[1] !== authority.operation ||
+          args[2] !== authority.firstKey
+        )
+          throw Error("intent_conflict");
+        process.stdout.write("setup-v2\n");
+      }
       return;
+    }
     case "assess":
       process.stdout.write(`${JSON.stringify(assess(p))}\n`);
       return;

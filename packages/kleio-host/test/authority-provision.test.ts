@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { dirname } from "node:path";
 import { it, expect } from "vitest";
 import { fixture, legacy, fakeLock, fingerprint } from "./authority-fixture.js";
 import { authorityPaths } from "../src/paths.js";
@@ -168,6 +169,71 @@ it("limits first setup to its exact operation and key, even after revocation", a
   await reg.revoke(one.value.device.deviceId);
   expect((await reg.mint("Mac", options)).ok).toBe(false);
   expect(reg.list()).toHaveLength(1);
+});
+
+it("validates the exact saved first-setup intent without reacquiring a writer", async () => {
+  const { fixtureCli } = await import("./authority-cli.js");
+  const p = fixture();
+  const firstKey = "a".repeat(64);
+  await provision(p, fakeLock, { ...intent, firstKey });
+  const cli = fixtureCli(p);
+  const before = fingerprint(p.home);
+  const retry = (id: string, key: string) => cli(["preflight", "--setup", id, key]);
+  expect((await retry(intent.operation, firstKey)).stdout.trim()).toBe("setup-v2");
+  await expect(retry(randomUUID(), firstKey)).rejects.toThrow("intent_conflict");
+  await expect(retry(intent.operation, "b".repeat(64))).rejects.toThrow("intent_conflict");
+  expect(fingerprint(p.home)).toBe(before);
+});
+
+it.each(["init", "serve"])("%s drains its own writer on graceful interruption", async (cmd) => {
+  const { fixtureCli } = await import("./authority-cli.js");
+  const p = fixture();
+  const home = dirname(p.home);
+  const cli = fixtureCli(p);
+  const args = ["init", "--provision", intent.operation];
+  if (cmd === "serve") await cli(args);
+  // Signal this isolated child exactly when it owns the writer, before any listen.
+  const interrupt = `
+    import fs from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const mkdir = fs.mkdirSync;
+    fs.mkdirSync = (path, options) => {
+      const result = mkdir(path, options);
+      if (path === process.env.WRITER) {
+        fs.writeSync(1, "acquired");
+        if (process.platform !== "win32") process.kill(process.pid, "SIGTERM");
+        else if (!process.emit("SIGTERM")) process.exit(143);
+      }
+      return result;
+    };
+    syncBuiltinESMExports();
+    process.argv.splice(1, 0, "cli.js");
+    await import("./test-cli/cli.js");
+  `;
+  const child = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", interrupt, ...(cmd === "serve" ? [cmd] : args)],
+    {
+      cwd: home,
+      env: {
+        HOME: home,
+        USERPROFILE: home,
+        SystemRoot: process.env.SystemRoot,
+        KLEIO_HOST_HOME: p.home,
+        KLEIO_LINK_PORT: "0",
+        WRITER: authorityPaths(p).writer,
+      },
+      timeout: 15000,
+      encoding: "utf8",
+    },
+  );
+  expect(child.stdout).toContain("acquired");
+  expect(child.signal).toBeNull();
+  expect(child.status).toBe(0);
+  expect(preflight(p).operation).toBe(intent.operation);
+  const before = fingerprint(p.home);
+  await cli(args);
+  expect(fingerprint(p.home)).toBe(before);
 });
 
 it("leaves a writer lock from a dead process intact, including on preflight", async () => {

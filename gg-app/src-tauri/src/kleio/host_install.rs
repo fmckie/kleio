@@ -18,8 +18,8 @@
 //!   carry a kind (`InstallError`), which the picker picks its buttons from.
 //! - `kleio_host_install_cancel`: Cancel. It ends the installer (which runs
 //!   in its own process group), the health wait, or the pairing.
-//! - `kleio_this_mac_abandon`: backing out. A first install leaves
-//!   `host-code/.first-setup` until this Mac pairs. Never remove a committed host.
+//! - `kleio_this_mac_abandon`: backing out can clear verified setup intent only.
+//!   It never runs the installer or removes host code, state or jobs.
 //! - `kleio_this_mac_pair`: pairs the app with that host, as admin. The app
 //!   keeps its pending device key. A signed setup request makes a code
 //!   only that key may use, with no Allow asked. The app then pairs as
@@ -186,24 +186,6 @@ pub fn install_command(home: &Path, contents: &Path, version: &str) -> InstallCo
     }
 }
 
-/// The same script's `uninstall`, in app mode: it stops and removes the
-/// three jobs and `host-code`, keeps the host's state and logs, and leaves a
-/// host installed the other way alone.
-pub fn uninstall_command(home: &Path, contents: &Path) -> InstallCommand {
-    InstallCommand {
-        program: PathBuf::from("/bin/sh"),
-        args: vec![
-            contents.join("Resources/host/install-mini.sh").into(),
-            "uninstall".into(),
-        ],
-        env: vec![
-            ("HOME", home.into()),
-            ("PATH", INSTALL_PATH.into()),
-            ("KLEIO_HOST_MODE", "app".into()),
-        ],
-    }
-}
-
 /// Each step of the install, as it begins, for the webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -279,7 +261,7 @@ fn cancelled() -> InstallError {
     InstallError::new(ErrorKind::Cancelled, CANCELLED)
 }
 
-/// No run: nothing cancels it (the update after a launch, an uninstall).
+/// No run: nothing cancels it (the update after a launch).
 const NO_RUN: u64 = 0;
 
 /// The run Cancel last asked to stop (`kleio_host_install_cancel`).
@@ -368,7 +350,7 @@ fn each_line(reader: impl Read, mut each: impl FnMut(&str)) {
 /// Runs the installer, appending its output to `log`. Starting begins when
 /// it says where the code is (`code: …`), which it does once the copy is done.
 /// A failure is the installer's own words on stderr. It runs in its own
-/// process group, so `stop` ends it and everything it started.
+/// process group. First setup instead drains at the script's safe boundaries.
 fn run_installer(
     command: &InstallCommand,
     log: &Path,
@@ -388,12 +370,7 @@ fn run_installer(
             let _ = writeln!(file, "{line}");
         }
     };
-    let what = if command.args.iter().any(|arg| arg == "uninstall") {
-        "uninstall"
-    } else {
-        "install"
-    };
-    write(&file, &format!("== {what} {}", super::commands::now_iso()));
+    write(&file, &format!("== install {}", super::commands::now_iso()));
     let mut child = command
         .command()
         .process_group(0)
@@ -424,7 +401,11 @@ fn run_installer(
             });
         })
     });
-    // The child is only signalled before it's reaped here, so its ID is its own.
+    // Killing the group could strand init's writer even after the shell has exited.
+    let cooperative = command
+        .env
+        .iter()
+        .any(|(name, _)| matches!(*name, "KLEIO_PROVISION_ID" | "KLEIO_RESUME_ID"));
     let mut asked: Option<Instant> = None;
     let status = loop {
         match child.try_wait() {
@@ -434,15 +415,22 @@ fn run_installer(
         }
         match asked {
             None if stop.is_set() => {
-                signal_group(group, libc::SIGTERM);
+                if cooperative {
+                    // SAFETY: the unreaped child still owns this PID. Signal only the shell.
+                    unsafe { libc::kill(group, libc::SIGTERM) };
+                } else {
+                    signal_group(group, libc::SIGTERM);
+                }
                 asked = Some(Instant::now());
             }
-            Some(at) if at.elapsed() >= KILL_AFTER => signal_group(group, libc::SIGKILL),
+            Some(at) if !cooperative && at.elapsed() >= KILL_AFTER => {
+                signal_group(group, libc::SIGKILL)
+            }
             _ => {}
         }
         std::thread::sleep(INSTALLER_POLL);
     };
-    if asked.is_some() {
+    if asked.is_some() && !cooperative {
         // Anything it started that outlived it, which would keep the pipes open.
         signal_group(group, libc::SIGKILL);
     }
@@ -738,10 +726,16 @@ fn plan_install(found: &Found) -> InstallPlan {
 fn host_jobs(home: &Path) -> (bool, bool) {
     let inside = format!("<string>{}/", host_code_root(home).display());
     let (mut own, mut other) = (false, false);
-    let Ok(entries) = fs::read_dir(home.join("Library/LaunchAgents")) else {
-        return (own, other);
+    let agents = home.join("Library/LaunchAgents");
+    let entries = match fs::read_dir(&agents) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !agents.is_symlink() => {
+            return (false, false)
+        }
+        Err(_) => return (false, true),
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let Ok(entry) = entry else { return (own, true) };
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if !name.starts_with("com.kleio.host.") || !name.ends_with(".plist") {
@@ -891,11 +885,18 @@ fn preflight(home: &Path, contents: &Path, first: bool) -> Result<bool, InstallE
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(_) => Err(recovery()),
     };
+    let root = host_code_root(home);
+    if kleio_support(home).is_symlink()
+        || (present(&root)? && !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()))
+        || present(&root.join(".current.tmp"))?
+    {
+        return Err(recovery());
+    }
     if !present(&state)? {
         if !first
             || present(&state.with_extension("installation"))?
             || present(&state.with_extension("writer"))?
-            || present(&host_code_root(home).join("current"))?
+            || present(&root.join("current"))?
             || present(&home.join("Library/LaunchAgents/com.atlas.host.plist"))?
         {
             return Err(recovery());
@@ -919,11 +920,27 @@ fn preflight(home: &Path, contents: &Path, first: bool) -> Result<bool, InstallE
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PendingSetup {
     operation: String,
     public: String,
 }
-fn pending_setup(root: &Path, create: bool) -> Result<(PendingSetup, SecretKey), InstallError> {
+
+fn setup_key(operation: &str) -> Option<SecretKey> {
+    let raw = keychain::get(&format!("setup-{operation}"), keychain::Secret::IrohKey).ok()??;
+    super::link::decode_key(&raw)
+}
+
+fn pending_setup(
+    root: &Path,
+    create: bool,
+    load: impl FnOnce(&str) -> Option<SecretKey>,
+) -> Result<(PendingSetup, SecretKey), InstallError> {
+    match fs::symlink_metadata(root) {
+        Ok(meta) if meta.is_dir() => {}
+        Err(e) if create && e.kind() == io::ErrorKind::NotFound => {}
+        _ => return Err(reconcile()),
+    }
     let path = first_setup(root);
     match fs::symlink_metadata(&path) {
         Ok(meta) if meta.is_file() && meta.len() <= 512 => {
@@ -933,13 +950,7 @@ fn pending_setup(root: &Path, create: bool) -> Result<(PendingSetup, SecretKey),
             if uuid::Uuid::parse_str(&pending.operation).is_err() {
                 return Err(reconcile());
             }
-            let key = keychain::get(
-                &format!("setup-{}", pending.operation),
-                keychain::Secret::IrohKey,
-            )
-            .map_err(|_| reconcile())?
-            .and_then(|raw| super::link::decode_key(&raw))
-            .ok_or_else(reconcile)?;
+            let key = load(&pending.operation).ok_or_else(reconcile)?;
             if key.public().to_string() != pending.public {
                 return Err(reconcile());
             }
@@ -985,23 +996,15 @@ pub(super) fn setup_recovery(home: &Path) -> Option<&'static str> {
         return Some("busy");
     }
     let root = host_code_root(home);
-    match first_setup(&root).try_exists() {
-        Ok(false) => None,
+    match fs::symlink_metadata(first_setup(&root)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(_) => Some("unreadable"),
-        Ok(true) if read_current(&root).is_some() => Some("connect"),
-        Ok(true) => Some("install"),
+        Ok(meta) if !meta.is_file() => Some("unreadable"),
+        Ok(_) if read_current(&root).is_some() => Some("connect"),
+        Ok(_) => Some("install"),
     }
 }
 
-fn mark_first_setup(root: &Path) -> io::Result<()> {
-    fs::create_dir_all(root)?;
-    if !first_setup(root).try_exists()? {
-        fs::File::create_new(first_setup(root))?;
-    }
-    Ok(())
-}
-
-/// This Mac paired with its host: backing out no longer removes it.
 fn clear_first_setup(root: &Path) {
     match fs::remove_file(first_setup(root)) {
         Ok(()) => log::info!("kleio-this-mac: this Mac's host is in use from here"),
@@ -1010,15 +1013,13 @@ fn clear_first_setup(root: &Path) {
     }
 }
 
-/// One install as it runs: where the code and its log go, the version, and
-/// the app's installer both ways.
+// The installer is never used to back out of setup.
 #[derive(Debug, Clone)]
 struct Setup {
     root: PathBuf,
     log: PathBuf,
     version: String,
     install: InstallCommand,
-    uninstall: InstallCommand,
 }
 
 impl Setup {
@@ -1028,8 +1029,25 @@ impl Setup {
             log: install_log(home),
             version: version.to_string(),
             install: install_command(home, contents, version),
-            uninstall: uninstall_command(home, contents),
         }
+    }
+
+    fn first_setup_intent(
+        &mut self,
+        fresh: bool,
+        load: impl FnOnce(&str) -> Option<SecretKey>,
+    ) -> Result<(), InstallError> {
+        let (pending, _) = pending_setup(&self.root, fresh, load)?;
+        let id = if fresh {
+            "KLEIO_PROVISION_ID"
+        } else {
+            "KLEIO_RESUME_ID"
+        };
+        self.install.env.push((id, pending.operation.into()));
+        self.install
+            .env
+            .push(("KLEIO_FIRST_KEY", pending.public.into()));
+        Ok(())
     }
 
     fn make_log_folder(&self) -> Result<(), InstallError> {
@@ -1045,52 +1063,49 @@ impl Setup {
     }
 }
 
-/// Removes a host this app installed that nobody paired with: the jobs and
-/// the code go, the state and logs stay. Without the mark of a first setup
-/// it does nothing (false), so a host in use is never removed by backing out.
-fn abandon_with(setup: &Setup) -> Result<bool, InstallError> {
-    let Some(base) = setup.root.parent() else {
-        return Ok(false);
-    };
-    // A cancelled run cannot discard an existing, partially committed or paired host.
-    if !first_setup(&setup.root).is_file()
-        || [
-            setup.root.join("current"),
-            base.join("host"),
-            base.join("host.installation"),
-            base.join("host.writer"),
-        ]
-        .iter()
-        .any(|p| !matches!(fs::symlink_metadata(p),Err(e) if e.kind()==io::ErrorKind::NotFound))
-    {
+fn abandon_with(
+    home: &Path,
+    load: impl FnOnce(&str) -> Option<SecretKey>,
+) -> Result<bool, InstallError> {
+    let root = host_code_root(home);
+    let state = host_state(home);
+    let mark = first_setup(&root);
+    if kleio_support(home).is_symlink() {
         return Ok(false);
     }
-    if let Some((_, home)) = setup.install.env.iter().find(|(k, _)| *k == "HOME") {
-        let home = Path::new(home);
-        let (own, other) = host_jobs(home);
-        if own || other || pending_setup(&setup.root, false).is_err() {
+    let Ok((pending, _)) = pending_setup(&root, false, load) else {
+        return Ok(false);
+    };
+    // A copy, job, reservation or uncertain filesystem result requires reconciliation.
+    for path in [
+        &state,
+        &state.with_extension("installation"),
+        &state.with_extension("writer"),
+    ] {
+        if !matches!(fs::symlink_metadata(path), Err(e) if e.kind() == io::ErrorKind::NotFound) {
             return Ok(false);
         }
     }
-    setup.make_log_folder()?;
-    let step: StepFn = Arc::new(|_| {});
-    run_installer(&setup.uninstall, &setup.log, &step, &Stop::never())?;
-    // The script removes host-code whole, the mark with it.
-    let _ = fs::remove_file(first_setup(&setup.root));
-    log::info!("kleio-this-mac: removed the host nobody had paired with");
+    if kleio_support(home).is_symlink()
+        || !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir())
+        || !fs::read_dir(&root).is_ok_and(|mut entries| {
+            entries.all(|entry| entry.is_ok_and(|e| e.file_name() == FIRST_SETUP))
+        })
+        || host_jobs(home) != (false, false)
+    {
+        return Ok(false);
+    }
+    // Recheck the marker after potentially blocking Keychain access.
+    let expected = serde_json::to_vec(&pending).map_err(|_| reconcile())?;
+    if !fs::symlink_metadata(&mark).is_ok_and(|m| m.is_file() && m.len() <= 512)
+        || !fs::read(&mark).is_ok_and(|bytes| bytes == expected)
+    {
+        return Ok(false);
+    }
+    fs::remove_file(mark).map_err(|_| reconcile())?;
     Ok(true)
 }
 
-async fn abandon(setup: Setup) -> Result<bool, InstallError> {
-    tauri::async_runtime::spawn_blocking(move || abandon_with(&setup))
-        .await
-        .map_err(|e| InstallError::from(format!("Kleio's installer stopped unexpectedly: {e}")))?
-}
-
-/// Installs `setup`'s version, waits for it to answer, then records it as
-/// `current`. A `first` install is marked as one. If the install fails or is
-/// cancelled while that mark is there, what it installed is removed again,
-/// so the next try starts clean.
 async fn set_up<F, W>(
     setup: &Setup,
     first: bool,
@@ -1103,40 +1118,17 @@ where
     F: Future<Output = Result<(), InstallError>>,
 {
     setup.make_log_folder()?;
-    if first {
-        mark_first_setup(&setup.root).map_err(|e| {
-            InstallError::from(format!(
-                "Kleio couldn't make the host's folder ({}): {e}",
-                setup.root.display()
-            ))
-        })?;
-    }
     let version = &setup.version;
     log::info!("kleio-host-install: installing {version} (first: {first})");
-    let installed = async {
-        install_with(setup.install.clone(), setup.log.clone(), step, stop, wait).await?;
-        record_current(&setup.root, version).map_err(|e| {
-            InstallError::from(format!(
-                "Kleio's host is running, but Kleio couldn't record it: {e}"
-            ))
-        })
-    }
-    .await;
-    match &installed {
-        Ok(()) => log::info!("kleio-host-install: {version} answered"),
-        Err(failure) => match abandon(setup.clone()).await {
-            Ok(true) => log::info!(
-                "kleio-host-install: rolled back the first install ({:?})",
-                failure.kind
-            ),
-            Ok(false) => {}
-            Err(e) => log::warn!(
-                "kleio-host-install: couldn't roll back the first install: {}",
-                e.message
-            ),
-        },
-    }
-    installed
+    // Keep the same pending operation for Retry. Only an explicit Back abandons it.
+    install_with(setup.install.clone(), setup.log.clone(), step, stop, wait).await?;
+    record_current(&setup.root, version).map_err(|e| {
+        InstallError::from(format!(
+            "Kleio's host is running, but Kleio couldn't record it: {e}"
+        ))
+    })?;
+    log::info!("kleio-host-install: {version} answered");
+    Ok(())
 }
 
 /// What `kleio_host_install` ends with.
@@ -1211,16 +1203,14 @@ pub async fn kleio_host_install(
         InstallPlan::Install { first } => {
             let fresh = preflight(&home, &contents, first)?;
             let mut setup = Setup::at(&home, &contents, &version);
-            if fresh {
-                let (pending, _) = pending_setup(&setup.root, true)?;
-                setup
-                    .install
-                    .env
-                    .push(("KLEIO_PROVISION_ID", pending.operation.into()));
-                setup
-                    .install
-                    .env
-                    .push(("KLEIO_FIRST_KEY", pending.public.into()));
+            if fresh
+                || (found.current.is_none()
+                    && !matches!(
+                        fs::symlink_metadata(first_setup(&setup.root)),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound
+                    ))
+            {
+                setup.first_setup_intent(fresh, setup_key)?;
             }
             apply_ports(&mut setup.install, ports);
             set_up(&setup, fresh, step, stop, |log, stop| {
@@ -1233,8 +1223,8 @@ pub async fn kleio_host_install(
 }
 
 /// Cancel on the picker's steps: stops run `run` of setup wherever it is.
-/// While copying or starting, the installer and everything it started end;
-/// while checking, the wait ends; while connecting, the wait for a code
+/// First setup finishes its current copy, provisioning or launch batch before
+/// stopping. While checking, the wait ends; while connecting, the wait for a code
 /// ends, and so does the pairing (`PairCancel`, as `kleio_link_pair_cancel`
 /// does). The install or the pairing then ends as `cancelled`.
 #[tauri::command]
@@ -1250,20 +1240,14 @@ fn cancel_run(asked: &watch::Sender<u64>, run: u64) {
     }
 }
 
-/// Backing out of setup (Cancel, or Back from a failure): removes the host
-/// a first install put on this Mac, if this Mac never paired with it, so
-/// nothing is left behind. True when it removed one. A host anyone has
-/// paired with carries no mark of a first setup, and is left as it is.
+// True only when a verified pending marker was cleared, never a host removal.
 #[tauri::command]
-pub async fn kleio_this_mac_abandon(app: AppHandle) -> Result<bool, InstallError> {
+pub async fn kleio_this_mac_abandon() -> Result<bool, InstallError> {
     let _installing = Installing::take()?;
     let home = crate::home_dir();
-    if !first_setup(&host_code_root(&home)).exists() {
-        return Ok(false);
-    }
-    let contents = app_contents(&app)?;
-    let version = bundled_version(&contents)?;
-    abandon(Setup::at(&home, &contents, &version)).await
+    tauri::async_runtime::spawn_blocking(move || abandon_with(&home, setup_key))
+        .await
+        .map_err(|_| reconcile())?
 }
 
 // ── Pairing the app with this Mac's host ────────────────────────────────────
@@ -1505,7 +1489,7 @@ pub async fn kleio_this_mac_pair(
             return Err(reconcile());
         }
     }
-    let (pending, key) = pending_setup(&root, false)?;
+    let (pending, key) = pending_setup(&root, false, setup_key)?;
     let mut command = pair_command(&home, &root.join(&version), &pending.public);
     command.args[1] = "pair-setup".into();
     command.args.insert(2, pending.operation.clone().into());
@@ -2217,28 +2201,30 @@ mod tests {
         );
     }
 
-    /// A setup in `dir` whose installer and uninstaller are these scripts.
-    /// The uninstaller leaves `dir/uninstalled` behind, as proof it ran.
     fn fake_setup(dir: &Path, install: &str) -> Setup {
-        let script = |name: &str, body: &str| {
-            let path = dir.join(name);
-            fs::write(&path, body).unwrap();
-            InstallCommand {
-                program: PathBuf::from("/bin/sh"),
-                args: vec![path.into(), name.trim_end_matches(".sh").into()],
-                env: Vec::new(),
-            }
-        };
+        let path = dir.join("install.sh");
+        fs::write(&path, install).unwrap();
         Setup {
-            root: dir.join("host-code"),
+            root: host_code_root(dir),
             log: dir.join("logs/install.log"),
             version: "2.3.0+a".into(),
-            install: script("install.sh", install),
-            uninstall: script(
-                "uninstall.sh",
-                "echo gone > \"$(dirname \"$0\")/uninstalled\"\n",
-            ),
+            install: InstallCommand {
+                program: PathBuf::from("/bin/sh"),
+                args: vec![path.into()],
+                env: vec![("HOME", dir.into())],
+            },
         }
+    }
+
+    fn fake_pending(root: &Path) -> SecretKey {
+        let key = SecretKey::generate();
+        let pending = PendingSetup {
+            operation: uuid::Uuid::new_v4().to_string(),
+            public: key.public().to_string(),
+        };
+        fs::create_dir_all(root).unwrap();
+        fs::write(first_setup(root), serde_json::to_vec(&pending).unwrap()).unwrap();
+        key
     }
 
     const INSTALLS: &str = "echo 'code: /x'\n";
@@ -2254,33 +2240,11 @@ mod tests {
     }
 
     #[test]
-    fn uninstall_is_the_same_script_in_app_mode_with_only_its_variables() {
-        assert_eq!(
-            uninstall_command(
-                Path::new("/Users/finn"),
-                Path::new("/Applications/Kleio.app/Contents")
-            ),
-            InstallCommand {
-                program: PathBuf::from("/bin/sh"),
-                args: vec![
-                    "/Applications/Kleio.app/Contents/Resources/host/install-mini.sh".into(),
-                    "uninstall".into()
-                ],
-                env: vec![
-                    ("HOME", "/Users/finn".into()),
-                    ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".into()),
-                    ("KLEIO_HOST_MODE", "app".into()),
-                ],
-            }
-        );
-    }
-
-    #[test]
-    fn the_mark_is_written_by_a_first_install_kept_by_a_reinstall_and_removed_by_pairing() {
+    fn interrupted_first_setup_keeps_the_mark_until_pairing() {
         let dir = temp_dir("mark");
         let setup = fake_setup(&dir, INSTALLS);
         let mark = first_setup(&setup.root);
-        assert_eq!(mark, dir.join("host-code/.first-setup"));
+        fake_pending(&setup.root);
 
         assert_eq!(run_set_up(&setup, true, Stop::never(), Ok(())), Ok(()));
         assert!(mark.is_file());
@@ -2301,75 +2265,122 @@ mod tests {
         // A reinstall of a host in use never gets one.
         assert_eq!(run_set_up(&setup, false, Stop::never(), Ok(())), Ok(()));
         assert!(!mark.exists());
-        assert!(!dir.join("uninstalled").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn backing_out_uninstalls_only_a_host_nobody_paired_with() {
-        let dir = temp_dir("abandon");
-        let setup = fake_setup(&dir, INSTALLS);
-        // No mark: a host in use, or nothing installed. Nothing runs.
-        fs::create_dir_all(&setup.root).unwrap();
-        fs::write(setup.root.join("current"), "2.3.0+a\n").unwrap();
-        assert_eq!(abandon_with(&setup), Ok(false));
-        assert!(!dir.join("uninstalled").exists());
-        assert!(!setup.log.exists());
-
-        mark_first_setup(&setup.root).unwrap();
-        assert_eq!(abandon_with(&setup), Ok(false));
-        assert!(!dir.join("uninstalled").exists());
-        fs::remove_file(setup.root.join("current")).unwrap();
-        fs::create_dir(dir.join("host")).unwrap();
-        assert_eq!(abandon_with(&setup), Ok(false));
-        assert!(!dir.join("uninstalled").exists());
-        fs::remove_dir(dir.join("host")).unwrap();
-        assert_eq!(abandon_with(&setup), Ok(true));
-        assert!(dir.join("uninstalled").is_file());
-        assert!(!first_setup(&setup.root).exists());
-        let text = fs::read_to_string(&setup.log).unwrap();
-        assert!(text.starts_with("== uninstall "), "{text}");
-        assert!(!text.contains("== install"), "{text}");
-        // And once more does nothing.
-        fs::remove_file(dir.join("uninstalled")).unwrap();
-        assert_eq!(abandon_with(&setup), Ok(false));
-        assert!(!dir.join("uninstalled").exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn an_uninstall_that_fails_keeps_the_mark_for_the_next_try() {
-        let dir = temp_dir("abandon-fails");
-        let mut setup = fake_setup(&dir, INSTALLS);
-        fs::write(dir.join("uninstall.sh"), "echo 'no' >&2\nexit 1\n").unwrap();
-        setup.uninstall.args.truncate(1);
-        mark_first_setup(&setup.root).unwrap();
+    fn interrupted_first_setup_abandons_only_proven_intent() {
+        let home = temp_dir("abandon");
+        let root = host_code_root(&home);
+        let mark = first_setup(&root);
+        let key = fake_pending(&root);
+        let before = fs::read(&mark).unwrap();
+        let load = |_: &str| Some(key.clone());
+        assert_eq!(abandon_with(&home, |_| None), Ok(false));
         assert_eq!(
-            abandon_with(&setup),
-            Err(InstallError::new(ErrorKind::Failed, "no"))
+            abandon_with(&home, |_| Some(SecretKey::generate())),
+            Ok(false)
         );
-        assert!(first_setup(&setup.root).is_file());
-        fs::remove_dir_all(dir).unwrap();
+        let jobs = home.join("Library/LaunchAgents");
+        fs::create_dir_all(&jobs).unwrap();
+        let state = host_state(&home);
+        for file in [
+            root.join("current"),
+            root.join(".current.tmp"),
+            root.join("other"),
+            jobs.join("com.kleio.host.serve.plist"),
+            state.with_extension("installation"),
+        ] {
+            fs::write(&file, "keep").unwrap();
+            assert_eq!(abandon_with(&home, load), Ok(false));
+            assert_eq!(fs::read_to_string(&file).unwrap(), "keep");
+            fs::remove_file(file).unwrap();
+        }
+        for dir in [state.clone(), state.with_extension("writer")] {
+            fs::create_dir(&dir).unwrap();
+            assert_eq!(abandon_with(&home, load), Ok(false));
+            fs::remove_dir(dir).unwrap();
+        }
+        assert_eq!(fs::read(&mark).unwrap(), before);
+        assert_eq!(
+            abandon_with(&home, |_| {
+                fs::write(&mark, "changed").unwrap();
+                Some(key.clone())
+            }),
+            Ok(false)
+        );
+        assert_eq!(fs::read_to_string(&mark).unwrap(), "changed");
+        fs::write(&mark, before).unwrap();
+        assert_eq!(abandon_with(&home, load), Ok(true));
+        assert!(!mark.exists());
+        assert_eq!(abandon_with(&home, load), Ok(false));
+        assert!(root.is_dir());
+        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
-    fn a_first_install_that_fails_is_rolled_back_and_a_reinstall_isnt() {
+    fn interrupted_first_setup_rejects_a_staged_version_before_install() {
+        let home = temp_dir("staged");
+        let root = host_code_root(&home);
+        fs::create_dir_all(&root).unwrap();
+        let staged = root.join(".current.tmp");
+        fs::write(&staged, "pending").unwrap();
+        assert_eq!(preflight(&home, &home, true), Err(recovery()));
+        assert!(!first_setup(&root).exists());
+        assert_eq!(fs::read_to_string(staged).unwrap(), "pending");
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn interrupted_first_setup_preserves_uncertain_and_linked_markers() {
+        use std::os::unix::fs::symlink;
+        let home = temp_dir("linked");
+        let root = host_code_root(&home);
+        let mark = first_setup(&root);
+        let key = fake_pending(&root);
+        let load = |_: &str| Some(key.clone());
+        let outside = home.join("other");
+        fs::rename(&root, &outside).unwrap();
+        symlink(&outside, &root).unwrap();
+        assert_eq!(abandon_with(&home, load), Ok(false));
+        assert!(pending_setup(&root, false, load).is_err());
+        fs::remove_file(&root).unwrap();
+        fs::create_dir(&root).unwrap();
+        symlink(first_setup(&outside), &mark).unwrap();
+        assert_eq!(abandon_with(&home, load), Ok(false));
+        assert!(mark.is_symlink());
+        assert!(first_setup(&outside).is_file());
+        fs::remove_file(&mark).unwrap();
+        fs::write(&mark, "unknown").unwrap();
+        assert_eq!(abandon_with(&home, load), Ok(false));
+        assert_eq!(fs::read_to_string(mark).unwrap(), "unknown");
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn interrupted_first_setup_keeps_intent_on_failure_or_cancel_and_retries() {
         let no_answer = || health_failure(Health::NoAnswer, &[], "/l/install.log");
 
         // Failing its health wait (Checking).
-        let dir = temp_dir("rollback");
+        let dir = temp_dir("retry");
         let setup = fake_setup(&dir, INSTALLS);
+        let key = fake_pending(&setup.root);
+        let mark = first_setup(&setup.root);
+        let before = fs::read(&mark).unwrap();
         assert_eq!(
             run_set_up(&setup, true, Stop::never(), Err(no_answer())),
             Err(no_answer())
         );
-        assert!(dir.join("uninstalled").is_file());
-        assert!(!first_setup(&setup.root).exists());
+        assert_eq!(fs::read(&mark).unwrap(), before);
         assert_eq!(read_current(&setup.root), None);
+        assert!(pending_setup(&setup.root, false, |_| Some(key)).is_ok());
+        assert_eq!(run_set_up(&setup, true, Stop::never(), Ok(())), Ok(()));
+        assert_eq!(fs::read(mark).unwrap(), before);
         fs::remove_dir_all(dir).unwrap();
 
         // Failing in the installer (Starting).
-        let dir = temp_dir("rollback-start");
+        let dir = temp_dir("failed-start");
+        fake_pending(&host_code_root(&dir));
         let setup = fake_setup(
             &dir,
             "echo 'code: /x'\necho 'failed to start' >&2\nexit 1\n",
@@ -2378,12 +2389,13 @@ mod tests {
             run_set_up(&setup, true, Stop::never(), Ok(())),
             Err(InstallError::new(ErrorKind::Failed, "failed to start"))
         );
-        assert!(dir.join("uninstalled").is_file());
-        assert!(!first_setup(&setup.root).exists());
+        assert!(first_setup(&setup.root).is_file());
+        assert_eq!(read_current(&setup.root), None);
         fs::remove_dir_all(dir).unwrap();
 
         // Cancelled.
-        let dir = temp_dir("rollback-cancel");
+        let dir = temp_dir("cancel");
+        fake_pending(&host_code_root(&dir));
         let setup = fake_setup(&dir, "sleep 30\n");
         let asked = Arc::new(watch::channel(NO_RUN).0);
         cancel_after(&asked, 2, Duration::from_millis(100));
@@ -2391,8 +2403,8 @@ mod tests {
             run_set_up(&setup, true, Stop::on(2, &asked), Ok(())),
             Err(cancelled())
         );
-        assert!(dir.join("uninstalled").is_file());
-        assert!(!first_setup(&setup.root).exists());
+        assert!(first_setup(&setup.root).is_file());
+        assert_eq!(read_current(&setup.root), None);
         fs::remove_dir_all(dir).unwrap();
 
         // A reinstall of a host in use: what was there stays.
@@ -2404,9 +2416,150 @@ mod tests {
             run_set_up(&setup, false, Stop::never(), Err(no_answer())),
             Err(no_answer())
         );
-        assert!(!dir.join("uninstalled").exists());
+        assert!(!first_setup(&setup.root).exists());
         assert_eq!(read_current(&setup.root), Some("2.2.0+old".to_string()));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Real app installer and built CLI; only launchd, the link helper and health are stand-ins.
+    fn isolated_installer(home: &Path) -> (Setup, SecretKey) {
+        let contents = home.join("Fixture.app/Contents");
+        let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/kleio-host");
+        let host = contents.join("Resources/host");
+        let executable = |path: PathBuf, body: &str| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        };
+        let mut setup = Setup::at(home, &contents, "2.4.0+abcd1234");
+        let key = fake_pending(&setup.root);
+        fs::create_dir_all(host.join("dist")).unwrap();
+        for entry in fs::read_dir(package.join("dist")).expect("build @kleio/host first") {
+            let entry = entry.unwrap();
+            if entry.path().extension().is_some_and(|ext| ext == "js") {
+                fs::copy(entry.path(), host.join("dist").join(entry.file_name())).unwrap();
+            }
+        }
+        fs::copy(
+            package.join("scripts/install-mini.sh"),
+            host.join("install-mini.sh"),
+        )
+        .unwrap();
+        fs::write(host.join("VERSION"), &setup.version).unwrap();
+        fs::write(host.join("package.json"), r#"{"type":"module"}"#).unwrap();
+        executable(host.join("bin/kleio-link-host"), "[ \"$1\" = id ]");
+        executable(contents.join("Resources/sidecar/app-sidecar.mjs"), "exit 1");
+        let node = Command::new("node")
+            .args(["-p", "process.execPath"])
+            .output()
+            .unwrap();
+        assert!(node.status.success());
+        let node = String::from_utf8(node.stdout).unwrap();
+        std::os::unix::fs::symlink(node.trim(), home.join("node")).unwrap();
+        executable(
+            contents.join("MacOS/ggnode"),
+            r#"exec "$HOME/node" --require "$HOME/pause.cjs" "$@""#,
+        );
+        fs::write(
+            home.join("pause.cjs"),
+            r#"
+            const fs = require('node:fs'), mkdir = fs.mkdirSync;
+            fs.mkdirSync = (path, options) => {
+              const result = mkdir(path, options);
+              if (path === process.env.KLEIO_HOST_HOME + '.writer') {
+                fs.writeFileSync(process.env.HOME + '/acquired', '');
+                Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);
+              }
+              return result;
+            };
+            require('node:module').syncBuiltinESMExports();
+        "#,
+        )
+        .unwrap();
+        executable(
+            home.join("bin/launchctl"),
+            r#"
+            case "$1" in
+              bootstrap)
+                echo "$3" >> "$HOME/starts"
+                echo "$3" > "$HOME/$(basename "$3" .plist)" ;;
+              print)
+                job=${2##*/}
+                [ -f "$HOME/$job" ] || exit 113
+                program=$KLEIO_NODE_BIN
+                [ "$job" != com.kleio.host.link ] || program=$KLEIO_HOST_CODE/bin/kleio-link-host
+                printf '\tpath = %s\n\tprogram = %s\n' "$(cat "$HOME/$job")" "$program" ;;
+              *) exit 1 ;;
+            esac
+        "#,
+        );
+        let path = setup
+            .install
+            .env
+            .iter_mut()
+            .find(|(k, _)| *k == "PATH")
+            .unwrap();
+        path.1 = format!("{}/bin:{INSTALL_PATH}", home.display()).into();
+        (setup, key)
+    }
+
+    #[test]
+    fn interrupted_first_setup_cancellation_drains_the_real_provisioner() {
+        let home = temp_dir("cancel-writer");
+        let (mut setup, key) = isolated_installer(&home);
+        setup.first_setup_intent(true, |_| Some(key)).unwrap();
+        let asked = Arc::new(watch::channel(NO_RUN).0);
+        let stop = Stop::on(42, &asked);
+        let acquired = home.join("acquired");
+        let cancel = std::thread::spawn(move || {
+            let start = Instant::now();
+            while !acquired.exists() {
+                assert!(start.elapsed() < Duration::from_secs(15));
+                std::thread::sleep(INSTALLER_POLL);
+            }
+            cancel_run(&asked, 42);
+        });
+        let result = run_set_up(&setup, true, stop, Ok(()));
+        cancel.join().unwrap();
+        assert_eq!(result, Err(cancelled()));
+        assert!(!host_state(&home).with_extension("writer").exists());
+        assert!(!home.join("starts").exists());
+        assert_eq!(read_current(&setup.root), None);
+        assert_eq!(
+            preflight(&home, &home.join("Fixture.app/Contents"), false),
+            Ok(false)
+        );
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn interrupted_first_setup_rechecks_health_without_restarting_loaded_jobs() {
+        let home = temp_dir("retry-loaded");
+        let (mut setup, key) = isolated_installer(&home);
+        let pending = fs::read(first_setup(&setup.root)).unwrap();
+        let mut retry = setup.clone();
+        setup
+            .first_setup_intent(true, |_| Some(key.clone()))
+            .unwrap();
+        assert_eq!(
+            run_set_up(&setup, true, Stop::never(), Err(cancelled())),
+            Err(cancelled())
+        );
+        let starts = fs::read_to_string(home.join("starts")).unwrap();
+        assert_eq!(starts.lines().count(), 3);
+        assert_eq!(read_current(&setup.root), None);
+        assert_eq!(host_jobs(&home), (true, false));
+        retry.first_setup_intent(false, |_| Some(key)).unwrap();
+        assert_eq!(
+            run_set_up(&retry, false, Stop::never(), Err(host_busy())),
+            Err(host_busy())
+        );
+        assert_eq!(read_current(&setup.root), None);
+        assert_eq!(run_set_up(&retry, false, Stop::never(), Ok(())), Ok(()));
+        assert_eq!(read_current(&setup.root), Some(setup.version));
+        assert_eq!(fs::read(first_setup(&setup.root)).unwrap(), pending);
+        assert_eq!(fs::read_to_string(home.join("starts")).unwrap(), starts);
+        fs::remove_dir_all(home).unwrap();
     }
 
     /// Whether process `pid` is still there.
@@ -2841,7 +2994,7 @@ mod tests {
         let home = temp_dir("resume-setup");
         let root = host_code_root(&home);
         assert_eq!(setup_recovery(&home), None);
-        mark_first_setup(&root).unwrap();
+        fake_pending(&root);
         assert_eq!(setup_recovery(&home), Some("install"));
         record_current(&root, "2.3.0").unwrap();
         assert_eq!(setup_recovery(&home), Some("connect"));

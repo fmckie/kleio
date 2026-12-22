@@ -42,9 +42,8 @@
 #     under Kleio;
 #   - a host installed the other way (jobs that run from outside host-code)
 #     is left alone: it stops before changing anything;
-#   - uninstall also removes host-code (the state is still kept).
-# The app records which version last answered /kleio/health (host-code/current)
-# and removes older copies; this script doesn't.
+#   - explicit uninstall requires an unrecorded copy and its jobs. State stays.
+# The app records the version that answered /kleio/health in host-code/current.
 set -eu
 
 APP=""
@@ -53,6 +52,15 @@ case "${KLEIO_HOST_MODE:-}" in
   app) APP=1 ;;
   *) echo "KLEIO_HOST_MODE is app or unset, not ${KLEIO_HOST_MODE}" >&2; exit 2 ;;
 esac
+# The app signals only this shell during first setup. Finish the foreground work first.
+cancel_requested=0
+RESUME="${KLEIO_RESUME_ID:-}"
+if [ -n "$APP" ] && [ -n "${KLEIO_PROVISION_ID:-}$RESUME" ]; then
+  trap 'cancel_requested=1' TERM
+fi
+checkpoint() {
+  [ "$cancel_requested" = 0 ] || exit 143
+}
 CODE_ROOT="$HOME/Library/Application Support/Kleio/host-code"
 APP_BUNDLE_ID="com.kleio.app"
 if [ -n "$APP" ]; then
@@ -153,8 +161,8 @@ ASSOCIATED_XML=""
 [ -z "$APP" ] || ASSOCIATED_XML="  <key>AssociatedBundleIdentifiers</key><array><string>$APP_BUNDLE_ID</string></array>
 "
 
-write_plist() { # label, subcommand, extra-env-xml
-  cat > "$AGENTS/$1.plist" <<PL
+render_plist() { # label, subcommand, extra-env-xml
+  cat <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -194,8 +202,8 @@ url_env_xml() {
 
 # kleio-link-host serve, with kleio-host's state folder (the link's key, its
 # secret and the allow-list) and kleio-host's link listener.
-write_link_plist() {
-  cat > "$AGENTS/$LINK_LABEL.plist" <<PL
+render_link_plist() {
+  cat <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -265,6 +273,45 @@ clone() {
   cp -c -pR "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp -pR "$1" "$2"; }
 }
 
+# Retry is not an upgrade. Only observe a complete, matching launch batch.
+resume_first_setup() {
+  mark="$CODE_ROOT/.first-setup"
+  [ ! -e "$CODE_ROOT/current" ] && [ -f "$mark" ] && [ ! -L "$mark" ] &&
+    [ ! -L "$AGENTS" ] && code_complete "$CODE" &&
+    probe=$("$contents/MacOS/ggnode" "$src/dist/cli.js" preflight --setup "$RESUME" "${KLEIO_FIRST_KEY:-}") &&
+    [ "$probe" = setup-v2 ] || { echo 'recovery_required: unconfirmed first setup' >&2; exit 1; }
+  for part in bin dist sidecar VERSION package.json install-mini.sh bin/ggnode bin/kleio-link-host dist/cli.js sidecar/app-sidecar.mjs; do
+    [ ! -L "$CODE/$part" ] || { echo 'recovery_required: linked first setup copy' >&2; exit 1; }
+  done
+  cmp -s "$contents/MacOS/ggnode" "$NODE" && cmp -s "$src/dist/cli.js" "$CODE/dist/cli.js" &&
+    cmp -s "$src/bin/kleio-link-host" "$LINK_BIN" || { echo 'recovery_required: first setup code changed' >&2; exit 1; }
+  loaded=0
+  for job in com.kleio.host.sidecar com.kleio.host.serve "$LINK_LABEL"; do
+    if info=$(launchctl print "gui/$UID_/$job" 2>/dev/null); then
+      plist="$AGENTS/$job.plist"
+      program=$NODE
+      [ "$job" != "$LINK_LABEL" ] || program=$LINK_BIN
+      fields=$(printf '%s\n' "$info" | sed 's/^[[:blank:]]*//')
+      printf '%s\n' "$fields" | grep -Fxq "path = $plist" &&
+        printf '%s\n' "$fields" | grep -Fxq "program = $program" ||
+        { echo 'host_busy: different loaded job' >&2; exit 1; }
+      loaded=$((loaded + 1))
+    elif [ "$?" -ne 113 ]; then
+      echo 'host_busy: service state unknown; no restart' >&2; exit 1
+    fi
+  done
+  [ "$loaded" -gt 0 ] || return 0
+  URL_XML=""
+  APNS_XML=$(apns_env_xml)
+  [ "$loaded" = 3 ] &&
+    render_plist com.kleio.host.sidecar sidecar "" | cmp -s - "$AGENTS/com.kleio.host.sidecar.plist" &&
+    render_plist com.kleio.host.serve serve "$APNS_XML" | cmp -s - "$AGENTS/com.kleio.host.serve.plist" &&
+    render_link_plist | cmp -s - "$AGENTS/$LINK_LABEL.plist" ||
+    { echo 'host_busy: incomplete or changed first setup jobs' >&2; exit 1; }
+  echo "code: $CODE (resumed)"
+  exit 0
+}
+
 copy_app_code() {
   contents="${KLEIO_APP_CONTENTS:-}"
   [ -n "$contents" ] || { echo "KLEIO_APP_CONTENTS must be the Kleio.app/Contents folder to copy from" >&2; exit 1; }
@@ -285,6 +332,10 @@ copy_app_code() {
   for path in "$CODE_ROOT" "$CODE_ROOT/current" "$CODE_ROOT/.current.tmp" "$CODE"; do
     [ ! -L "$path" ] || { echo 'recovery_required: linked host code path' >&2; exit 1; }
   done
+  if [ -e "$CODE_ROOT/.current.tmp" ]; then
+    echo 'recovery_required: interrupted host version update; files preserved' >&2
+    exit 1
+  fi
   [ -f "$src/VERSION" ] && [ "$(cat "$src/VERSION")" = "$name" ] ||
     { echo 'incompatible host version: nothing changed' >&2; exit 1; }
   # Leave fallback versions in place. Never adopt unknown data.
@@ -299,6 +350,7 @@ copy_app_code() {
       exit 1
     fi
   done
+  [ -z "$RESUME" ] || resume_first_setup
   if [ -e "$CODE_ROOT/current" ]; then
     [ -f "$CODE_ROOT/current" ] || { echo 'recovery_required: invalid current version' >&2; exit 1; }
     recorded=$(cat "$CODE_ROOT/current")
@@ -389,12 +441,38 @@ if [ "${1:-}" = "uninstall" ]; then
     echo 'recovery_required: refusing to remove a recorded installation' >&2
     exit 1
   fi
+  # Backing out of first setup proves no ownership of pre-existing code or jobs.
+  if [ -n "$APP" ] && { [ ! -d "$STATE" ] || [ -L "$STATE" ] ||
+      [ -e "$CODE_ROOT/.first-setup" ] || [ -L "$CODE_ROOT/.first-setup" ]; }; then
+    require_unloaded
+    echo 'First setup left host code and jobs untouched.'
+    exit 0
+  fi
+  if [ -n "$APP" ]; then
+    # A state directory alone cannot identify the code or the jobs to remove.
+    installed=""
+    for entry in "$CODE_ROOT"/* "$CODE_ROOT"/.[!.]* "$CODE_ROOT"/..?*; do
+      [ -e "$entry" ] || [ -L "$entry" ] || continue
+      if [ -n "$installed" ] || [ -L "$entry" ] || ! code_complete "$entry"; then
+        echo 'recovery_required: unrecognized host code; files preserved' >&2
+        exit 1
+      fi
+      installed=$entry
+    done
+    for label in com.kleio.host.sidecar com.kleio.host.serve "$LINK_LABEL"; do
+      if [ -z "$installed" ] || ! grep -Fq "<string>$installed/" "$AGENTS/$label.plist"; then
+        echo 'recovery_required: unconfirmed host jobs; files preserved' >&2
+        exit 1
+      fi
+    done
+  fi
   bootout "$LINK_LABEL"
   bootout com.kleio.host.serve
   bootout com.kleio.host.sidecar
   rm -f "$AGENTS/$LINK_LABEL.plist" "$AGENTS/com.kleio.host.serve.plist" "$AGENTS/com.kleio.host.sidecar.plist"
   if [ -n "$APP" ]; then
-    rm -rf "$CODE_ROOT"
+    rm -rf "$installed"
+    rmdir "$CODE_ROOT"
     echo "kleio-host jobs and code removed; state kept under Application Support/Kleio/host"
     exit 0
   fi
@@ -415,7 +493,9 @@ if [ "${1:-}" = "cli" ]; then
   exit 0
 fi
 
+checkpoint
 [ -z "$APP" ] || copy_app_code
+checkpoint
 
 [ -x "$NODE" ] || { echo "node not found at $NODE" >&2; exit 1; }
 
@@ -451,7 +531,9 @@ if [ -n "$PROVISION" ]; then
 else
   set --
 fi
+checkpoint
 KLEIO_HOST_PORT="$PORT" KLEIO_PUBLIC_URL="$PUBLIC_URL" "$NODE" "$CODE/dist/cli.js" init "$@"
+checkpoint
 mkdir -p "$STATE/logs" "$AGENTS"
 # kleio-link-host runs on this Mac and takes the link's key as init left it.
 "$LINK_BIN" id --state-dir "$STATE" >/dev/null ||
@@ -463,13 +545,17 @@ APNS_XML="$(apns_env_xml)" || { echo "fix $STATE/secrets/apns.env and re-run" >&
 [ -n "$APNS_XML" ] && echo "push notifications: on" || echo "push notifications: off (no secrets/apns.env)"
 
 require_unloaded
-write_plist com.kleio.host.sidecar sidecar ""
-write_plist com.kleio.host.serve serve "$APNS_XML"
-write_link_plist
+checkpoint
+render_plist com.kleio.host.sidecar sidecar "" > "$AGENTS/com.kleio.host.sidecar.plist"
+render_plist com.kleio.host.serve serve "$APNS_XML" > "$AGENTS/com.kleio.host.serve.plist"
+render_link_plist > "$AGENTS/$LINK_LABEL.plist"
 
 for label in com.kleio.host.sidecar com.kleio.host.serve "$LINK_LABEL"; do
   start_job "$label"
 done
+checkpoint
+# The app does its own cancellable health wait; don't block cancellation on status.
+if [ -n "$APP" ] && [ -n "${KLEIO_PROVISION_ID:-}$RESUME" ]; then exit 0; fi
 
 # Tailscale Serve, with Tailscale: clear whatever was on each port, then front
 # the host's API and its site-preview origin. Serve only (tailnet), never Funnel.
