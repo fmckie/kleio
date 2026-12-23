@@ -531,10 +531,10 @@ mod tests {
         }
     }
 
-    /// A loopback port nothing listens on.
-    async fn closed_port() -> SocketAddr {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("binds");
-        listener.local_addr().expect("has an address")
+    /// A loopback port nothing listens on. Below those the system hands out: one
+    /// of them, let go, could be another test's a moment later.
+    fn closed_port() -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], 1))
     }
 
     struct Rig {
@@ -683,7 +683,7 @@ mod tests {
     #[tokio::test]
     async fn the_host_has_no_address_lookup() {
         within_30_s(async {
-            let rig = start_host("host-no-lookup", closed_port().await).await;
+            let rig = start_host("host-no-lookup", closed_port()).await;
             for endpoint in [&rig.host, &rig.pairing] {
                 let lookup = endpoint.address_lookup().expect("open");
                 assert!(lookup.is_empty(), "no address lookup");
@@ -795,7 +795,7 @@ mod tests {
     #[tokio::test]
     async fn answers_502_saying_kleio_is_down_when_kleio_host_is() {
         within_30_s(async {
-            let rig = start_host("host-502", closed_port().await).await;
+            let rig = start_host("host-502", closed_port()).await;
             let phone = loopback_endpoint(2, &[]).await;
             rig.pair(&[phone.id()], &[]);
 
