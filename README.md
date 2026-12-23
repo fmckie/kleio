@@ -1,57 +1,212 @@
-<p align="center">
-  <img src="gg-app/src-tauri/icons/kleio/icon.png" alt="Kleio app icon" width="128">
-</p>
-
 <h1 align="center">Kleio</h1>
-
-<p align="center">
-  <img src="docs/screenshots/kleio-home.png" alt="Kleio for Mac's Home screen, with buttons for Chat, Code, Motion, Goals, Specialists and Voice agent">
-</p>
 
 <p align="center">
   <strong>Every AI. One app. You drive.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/fmckie/kleio/releases/latest"><img src="https://img.shields.io/github/v/release/fmckie/kleio?display_name=release&style=for-the-badge&label=Download%20for%20Mac" alt="Download the latest Kleio for Mac"></a>
+  Chat, write code, make videos, hand over big jobs, run a team of specialists<br>
+  and talk it all through out loud. On your Mac, with the AI you choose.
 </p>
 
-Apple silicon Mac (M1 or later)? Open the `.dmg` under **Assets**, drag Kleio to Applications,
-then open it there. [Get to your first chat](#install).
+<p align="center">
+  <a href="https://github.com/fmckie/kleio/releases/latest"><img src="https://img.shields.io/github/v/release/fmckie/kleio?display_name=release&style=for-the-badge&label=Download%20for%20Mac&labelColor=1a0a0d&color=b31d30" alt="Download the latest Kleio for Mac"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Open%20source-MIT-b31d30?style=for-the-badge&labelColor=1a0a0d" alt="Open source under the MIT licence"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/kleio-home.png" alt="Kleio's Home screen: her column K and name over crimson smoke, with buttons for Chat, Code, Motion, Goals, Specialists and Voice agent" width="100%">
+</p>
+
+<p align="center">
+  <a href="#specialists-a-team-that-works-while-you-dont">Specialists</a> ·
+  <a href="#code-hand-over-the-work-watch-every-step">Code</a> ·
+  <a href="#motion-and-goals">Motion and Goals</a> ·
+  <a href="#voice-agent-call-your-work">Voice</a> ·
+  <a href="#chat-an-answer-you-can-use">Chat</a> ·
+  <a href="#your-choice-of-ai">Your choice of AI</a> ·
+  <a href="#install">Install</a>
+</p>
+
+<p align="center">
+  📱 <strong>Kleio for iPhone is releasing soon.</strong> <a href="#kleio-for-iphone-releasing-soon">Take a look</a>
+</p>
 
 Everybody uses AI. If you want to be ahead of everybody, you use Kleio.
 
 I'm a developer and I use AI every day. Kleio is the app I wanted: more out of every token, and
 the job done faster and done right.
 
-## The problem
+## Why Kleio
 
-Use Claude's app and you get Claude. Use Codex and you get OpenAI. Cursor gives you a menu, but on
-Cursor's plan and Cursor's limits.
+Use Claude's app and you get Claude. Use Codex and you get OpenAI. You live inside their design,
+and your usage runs out fast. **Kleio puts you back in the front seat.**
 
-You live inside their design. It's expensive. And your usage runs out fast.
+- **Use the plans you already pay for.** Sign in with Claude, ChatGPT, Grok or Kimi, add an API key,
+  or run a model on your own Mac.
+- **Pick the right AI for each job.** Every chat, coding session and specialist can use a different
+  one. Switch whenever you like.
+- **Get finished work.** Kleio edits the code and runs the tests, renders the video, files the
+  report and tells you what needs you.
+- **Keep it on your Mac.** Your chats and memories are stored there. You choose which AI sees your
+  messages.
+- **Own it.** Kleio is MIT licensed. Read it, change it, make it yours.
 
-**Kleio puts you back in the front seat.**
+## Specialists: a team that works while you don't
 
-- **Your choice of AI.** Sign in with the plans you already pay for, add an API key, or run a model
-  on your own Mac. [See the list](#your-choice-of-ai).
-- **Open source.** MIT licensed. Read it, change it, make it yours.
-- **Always moving.** Kleio is actively developed and new features land constantly.
-  [See what's new](https://github.com/fmckie/kleio/releases).
+<p align="center">
+  <img src="docs/screenshots/kleio-specialists.webp" alt="The Specialists temple: seven little characters on plinths, with Courier working now, Ledger asking for help and Gardener asleep" width="100%">
+</p>
 
-## What Kleio is
+Give each one a name and a job, in plain words: _"Every weekday at 7:30, send me the three most
+important news stories."_ Kleio works out the schedule. You can ask to hear only when it matters.
 
-Kleio is a personal AI app for your Mac. It brings the best ideas from across AI into one place:
-bots like Grok's, a voice agent, animated videos, long-running goals and a coding agent.
+The cheeky part: **each specialist gets its own AI.** Run your researcher on a private model and
+your writer on Claude.
 
-The Mac where Kleio runs is called your **host**. It can be your laptop. If you want work to
-continue with the lid closed, run Kleio on a separate Mac that stays awake instead.
+### Put them in a group chat
 
-## Proof
+<p align="center">
+  <img src="docs/screenshots/kleio-group-chat.webp" alt="A group chat planning a team dinner: Ledger checks the options against the budget, then hands over to Quill, who is writing the invite" width="100%">
+</p>
 
-Kleio's engine is **GG Coder**, the coding agent from Ken Kai's
-[GG Framework](https://github.com/KenKaiii/gg-framework). He raced it against 19 other coding
-agents, all on the same AI model. It finished first and used the least.
+Ask once and they pass the work between them. Here, Scout found the restaurants, Ledger checked them
+against the budget and Quill is writing the invite. Up to eight specialists can share a room.
+
+## Code: hand over the work, watch every step
+
+<p align="center">
+  <img src="docs/screenshots/kleio-code.webp" alt="A coding session: Kleio explains how it fixed a double charge, lists the seven steps it took and shows the changed lines beside the conversation" width="100%">
+</p>
+
+Point Kleio at a project and say what you want. It reads the code, makes the changes and runs the
+checks.
+
+- **See exactly what changed.** Changes, branches, issues and pull requests sit beside the
+  conversation. Commit, push and merge from there. Each asks you once.
+- **Ask without interrupting.** Start a message with `@help` and Helper answers while the build keeps
+  going. It can read your project, but it can't change it.
+- **Get a second pair of eyes.** Turn on Autopilot and Helper reviews each finished run, then sends
+  it back if something needs fixing.
+- **Agree the plan first.** Accept it, give feedback or reject it before any code is written.
+- **Keep your work safe.** Kleio checks for destructive commands, such as a `git reset --hard` that
+  would lose your changes, and refuses them.
+
+Those checks are safeguards, not a sandbox. Kleio runs commands as you, and can use accounts signed in
+on that Mac, including GitHub.
+
+## Motion and Goals
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleio-motion.webp" alt="Motion's welcome, on a theatre stage: Your idea, up on screen">
+      <h3>Motion: your idea, as a video</h3>
+      <p>Describe it and get a finished MP4. Kleio asks a few plain questions, designs every scene and builds the animation.</p>
+      <p>Make a product launch, an app walkthrough from your screenshots, a video of your real website, or a before and after.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleio-goals.webp" alt="Goals' welcome, with a temple at sunrise: Give me something big">
+      <h3>Goals: bigger than one sitting</h3>
+      <p>Say where you want to end up. You agree the plan and press start. Kleio sees it through, and calls in a team of workers when the job splits up.</p>
+      <p>When a stretch of work ends, you see how it ended and what was checked.</p>
+    </td>
+  </tr>
+</table>
+
+## Voice agent: call your work
+
+<p align="center">
+  <img src="docs/screenshots/kleio-voice.webp" alt="A voice call: Kleio's mark inside a laurel wreath as she says what finished, what is still running and what needs you" width="100%">
+</p>
+
+Press ⌘⇧B and talk. Kleio tells you what finished, what failed and what needs you. She can put a
+report on screen while you speak, search the web, or write a prompt, read it back and send it once
+you say yes.
+
+Voice needs your own OpenAI API key.
+
+## Chat: an answer you can use
+
+<p align="center">
+  <img src="docs/screenshots/kleio-chat.webp" alt="A chat comparing three laptop quotes in a table, with a clear recommendation and what Kleio remembers shown at the side" width="100%">
+</p>
+
+Drop in documents or a pile of photos, and ask. Set up Brain and Kleio remembers what matters about
+you. You can see everything it remembers, right beside the chat.
+
+## And the rest
+
+|                            |                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------- |
+| **Connect your apps**      | Gmail, Notion and more, through Composio with your own key                                  |
+| **Add your own tools**     | Plug in MCP servers from **Settings → Tools**                                               |
+| **Dictate anywhere**       | Speak into any chat box. Whisper turns it into text on your own Mac                         |
+| **Open files in Kleio**    | PDFs, Markdown, CSV files and pictures, without leaving the app                             |
+| **Make images**            | Ask for one in a session, once OpenAI is connected                                          |
+| **Look up real code**      | Steroids gives your coding agent a free library of open-source code that works offline      |
+| **Pick up where you were** | Drafts are kept for each chat, and each section tells you what happened while you were away |
+| **Internet radio**         | Because some builds need a soundtrack                                                       |
+
+## Your choice of AI
+
+<p align="center">
+  <img src="docs/screenshots/kleio-providers.webp" alt="AI providers in Settings: private models in their own box, then Anthropic, OpenAI, xAI and Moonshot connected, with more to add" width="100%">
+</p>
+
+Connect as many as you like in **Settings → AI providers**.
+
+| Connect                                                         | How                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------ |
+| Claude (Anthropic)                                              | Sign in. Uses your existing plan                       |
+| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                       |
+| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key |
+| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                         |
+| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                    |
+| Ollama                                                          | Runs on your own Mac. No key                           |
+| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                        |
+| Tinfoil                                                         | Set up by hand on the Mac that runs Kleio              |
+
+### Worried about privacy?
+
+You have two ways to keep your chats away from the big AI companies.
+
+- **Run a model yourself.** Install [Ollama](https://ollama.com) and Kleio finds it. Want a different
+  model? Search Hugging Face inside Kleio and download one. Your chats stay on your machine.
+- **Use Tinfoil.** Your prompts are processed inside sealed hardware that even Tinfoil can't read, and
+  its code is open so you can check. Kleio marks its models **Private**.
+  [More about Tinfoil](https://docs.tinfoil.sh/introduction).
+
+Two honest notes. When you pick a cloud provider, your messages go to that company. And the voice
+agent runs on OpenAI, so what it reads goes to OpenAI.
+
+## Kleio for iPhone: releasing soon
+
+<p align="center">
+  <img src="docs/screenshots/kleio-iphone.webp" alt="Kleio for iPhone, in development: Home, a specialist at work and a group chat" width="100%">
+</p>
+
+**The iPhone app is releasing soon.** It's the same Kleio, in your pocket. Check in, answer questions
+and send new work from wherever you are, while your Mac is awake and connected. It already runs on my
+own phone.
+
+## The engine underneath
+
+Kleio is built on **GG Coder**, the coding agent from Ken Kai's
+[GG Framework](https://github.com/KenKaiii/gg-framework). He raced it against 19 other coding agents,
+all on the same AI model. **It finished first and used the least.**
+
+To be straight about it:
+
+- This is GG Coder's result, not Kleio's. Kleio itself has not been raced.
+- Kleio's engine comes from an earlier GG Coder release, with selected later fixes and my own
+  changes. [UPSTREAM.md](UPSTREAM.md) has the details.
+- Ken Kai has run a newer race since. His
+  [current README](https://github.com/KenKaiii/gg-framework#readme) has it.
+
+<details>
+<summary><strong>See all 20 agents</strong></summary>
 
 | Agent              | Time for the full suite | Usage per suite | GG Coder compared          |
 | ------------------ | ----------------------- | --------------- | -------------------------- |
@@ -80,142 +235,61 @@ agents, all on the same AI model. It finished first and used the least.
 
 The table and the note under it are Ken Kai's, unchanged, from
 [his README](https://github.com/KenKaiii/gg-framework/blob/c1aa287bdeea5243dfc8091dd6efa6d649449146/README.md).
-To be straight about it:
 
-- This is GG Coder's result, not Kleio's. Kleio itself has not been raced.
-- Kleio's engine comes from an earlier GG Coder release, with selected later fixes and my own
-  changes. [UPSTREAM.md](UPSTREAM.md) has the details.
-- Ken Kai has run a newer race since. His
-  [current README](https://github.com/KenKaiii/gg-framework#readme) has it.
-
-## The tour
-
-Home has six buttons. Here is what each one does for you.
-
-### Chat
-
-Talk to the AI you picked, and switch model whenever you like. Set up Brain and Kleio remembers
-what matters about you.
-
-### Code
-
-Point Kleio at a project and hand it the work. It reads, writes and runs commands in your project
-folder on the host. Its command checks are safeguards, not a sandbox. Tools and shell commands run as
-the host user and can use accounts signed in there, including GitHub.
-
-Stuck in the middle of a build? Start a message with `@help`. Helper answers while the build keeps
-going. It can read your project, but it can't change it.
-
-### Motion
-
-Describe a video and Kleio makes it: a product launch, an app walkthrough, a video of your website,
-a before and after. It asks a few plain questions, builds the animation and hands you a finished
-MP4.
-
-### Goals
-
-Give Kleio an objective that is bigger than one sitting. It briefs you, asks for what it needs,
-then runs its own team of workers. When a stretch of work ends, you see how it ended and what was
-checked.
-
-### Specialists
-
-Kleio's answer to Grok's bots. Give each one a name and a job: the morning news at 7:30, a weekly
-meal plan, research when you ask. Write the timing into the job and Kleio sets the schedule. Put
-several in a group chat and they work on it together.
-
-The cheeky part: each specialist gets its own AI. Run your researcher on a private model and your
-writer on Claude.
-
-### Voice agent
-
-Press ⌘⇧B and talk. Kleio tells you what finished, what failed and what needs you. It shows reports
-and documents while you talk. It writes prompts for you, reads them back and sends them only when
-you say yes.
-
-Voice needs your own OpenAI API key.
-
-### Your choice of AI
-
-Connect as many as you like in **Settings → AI Providers**. Then pick a model for each chat, each
-coding session and each specialist.
-
-| Connect                                                         | How                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------ |
-| Claude (Anthropic)                                              | Sign in. Uses your existing plan                       |
-| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                       |
-| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key |
-| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                         |
-| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                    |
-| Ollama                                                          | Runs on your host. No key                              |
-| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                        |
-| Tinfoil                                                         | Set up on your host                                    |
-
-### Kleio for iPhone (coming soon)
-
-While your host is awake and connected, Kleio for iPhone lets you
-check in, answer questions and send new work from wherever you are. It runs on my own phone today.
-A public release is coming soon.
-
-## Worried about privacy?
-
-You have two ways to keep your chats away from the big AI companies.
-
-**Use Tinfoil.** Tinfoil is a private AI cloud. Your prompts are processed inside sealed hardware
-that even Tinfoil can't read, and its code is open so you can check that instead of trusting it.
-Tinfoil is set up on your host, by hand for now, and Kleio marks its models **Private**.
-[More about Tinfoil](https://docs.tinfoil.sh/introduction).
-
-**Or run a model yourself.** Install [Ollama](https://ollama.com) on your host and Kleio finds it.
-Want a different model? Search Hugging Face inside Kleio and download one into Ollama. The model
-runs on your own Mac, so your chats stay on your machine.
-
-Two honest notes. The voice agent runs on OpenAI, so what it reads goes to OpenAI. And when you
-pick a cloud provider, your messages go to that company.
+</details>
 
 ## Install
 
-[Download the Mac app](https://github.com/fmckie/kleio/releases/latest) by choosing the file ending
-in `.dmg` under **Assets**. Open it, drag Kleio to Applications and open Kleio there.
+You need an Apple silicon Mac (M1 or later) with macOS 14 or later. There is no Intel, Windows or
+Linux release.
 
-**Version 2.3.0** opens with **Pair with your host**. It needs an existing host or
-[manual setup](packages/kleio-host/README.md#install-on-the-mini).
-[Pairing instructions](packages/kleio-host/README.md#pair-a-device).
+1. **[Download Kleio](https://github.com/fmckie/kleio/releases/latest).** Choose the file ending in
+   `.dmg` under **Assets**, open it and drag Kleio to Applications.
+2. **Open Kleio and choose Get started on this Mac.** It sets up a background service and reopens. You
+   don't need a second Mac.
+3. **Choose your AI and sign in.** You don't need an API key if you sign in with a supported account,
+   though your provider may require a paid plan.
+4. **Ask for something.** Type a question or edit a suggestion, then send it.
 
-### First chat in Kleio 2.4.0 (release candidate)
+Kleio for Mac updates itself.
 
-For a new installation only. If you already have a host, keep it and its data. Do not reset it
-or remove locks to retry setup. A verified upgrade and recovery path is still required.
+> [!IMPORTANT]
+> Already run a Kleio host? Keep it and its data. Don't reset it or remove its locks to retry setup.
+> If setup asks for recovery, stop there and keep your original Mac and files.
 
-1. On an Apple silicon Mac with macOS 14 or later, connect to the internet and choose
-   **Get started on this Mac**. Kleio sets up a background service and reopens. No second Mac needed.
-2. Choose your AI and sign in with a supported account. No separate API key needed. Your provider
-   may require a paid plan and receives the messages you send it.
-3. Type a question or edit a suggestion, then send it.
+<details>
+<summary><strong>Keep work going when your laptop is closed</strong></summary>
 
-**Want work to continue when you close your laptop?** On a Mac you can leave awake, follow the
-same setup. Update the host first; changing just the client cannot restrict an older host.
-Pair only your own devices. Standard access on a 2.4 host allows status and disconnect only.
-For chat and remote coding, in **Settings → Devices → Pair a device**, select **Grant admin
-access to my own device for chat and remote coding**, then **Show pairing code** and
-**Copy pairing text**. Keep it private. On the new laptop, choose **Connect to another Mac**, paste the
-text and confirm the host. Approve the laptop on the other Mac only if the device codes match.
-Admin devices share chats and files, can manage devices and can publish using the host's
-GitHub account. Review paired devices and revoke any you no longer control. Standard devices
-are never promoted automatically. The first Mac runs Kleio and stores the conversations. If it sleeps or disconnects, wake it and
-restore its connection. Let the laptop reconnect before trying to pair again.
+The Mac where Kleio runs is called your **host**. It can be your laptop. If you want work to continue
+with the lid closed, run Kleio on another Mac that stays awake, then connect your laptop to it.
 
-Kleio for Mac updates itself. There is no Intel, Windows or Linux release.
+1. On the Mac that stays awake, install Kleio with the steps above. If it already runs a host, update
+   that first: updating only the laptop can't restrict an older host.
+2. There, open **Settings → Devices → Pair a device**. For chat and remote coding, select **Grant
+   admin access to my own device for chat and remote coding**.
+3. Choose **Show pairing code**, then **Copy pairing text**. Keep it private.
+4. On your laptop, choose **Connect to another Mac**, paste the text and confirm the host.
+5. Approve the laptop on the other Mac, only if the device codes match.
+
+**Pair only your own devices.** Admin devices share chats and files, can manage devices and can
+publish using the host's GitHub account. Standard devices can only see the connection status and
+disconnect, and are never promoted automatically. Review your paired devices and revoke any you no
+longer control.
+
+The host runs Kleio and stores the conversations. If it sleeps or disconnects, wake it and restore its
+connection. Let the laptop reconnect before trying to pair again.
+
+[Host setup and pairing guide](packages/kleio-host/README.md)
+
+</details>
 
 ## Links
 
-- [Download Kleio for Mac](https://github.com/fmckie/kleio/releases/latest)
 - [What's new](https://github.com/fmckie/kleio/releases)
+- [Report a bug](https://github.com/fmckie/kleio/issues)
 - [Host setup and pairing guide](packages/kleio-host/README.md)
 - [Kleio Coder, the same engine in your terminal](packages/ggcoder/README.md)
 - [How Kleio for Mac is signed and released](gg-app/DISTRIBUTION.md)
-- [Report a bug](https://github.com/fmckie/kleio/issues)
 
 <details>
 <summary>Build from source</summary>
@@ -258,3 +332,5 @@ Where Kleio came from, what it took and where the line sits are in [UPSTREAM.md]
 
 Kleio is MIT licensed. [LICENSE](LICENSE) keeps Ken Kai's original copyright notice alongside
 Kleio's.
+
+<sub>Screenshots show Kleio 2.4.0's interface with made-up projects, people and conversations.</sub>
