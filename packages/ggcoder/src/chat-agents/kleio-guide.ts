@@ -61,7 +61,7 @@ export const KLEIO_FEATURES: readonly KleioFeature[] = [
   {
     id: "brain",
     line: "Brain: what Kleio remembers about them and how they like it to work, on every device.",
-    more: "Settings → Kleio opens Brain to review, add, edit or forget memories and instructions, and to forget which features they use. Chats, specialists and voice see all of it. Code, Motion and Goals see only a short version: who they are, projects and preferences, never health or relationships.",
+    more: "Settings → Kleio opens Brain to review, add, edit or forget memories and instructions, and to forget which features they use. Chats, specialists and voice see all of it. Code, Motion and Goals see only a short version: who they are, projects and preferences. Memories filed under health or relationships are left out, but one filed wrongly could be sent.",
     covers: ["brain"],
   },
   {
