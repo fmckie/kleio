@@ -2,7 +2,7 @@
 "@kleio/coder": patch
 ---
 
-Goals, imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Goals, imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - Goals: a long-running objective bigger than one session. Each goal is a folder under the agent directory's `goals/` holding `goal.json` (name, goal, attached folders and files, standing instructions). Its window talks to a coordinator agent with the goal brief in its system prompt and the attached folders as workspace roots.
   - The coordinator replies first, briefs and asks, and starts work only after the user picks "Start the goal now", in the card or typed in the chat.

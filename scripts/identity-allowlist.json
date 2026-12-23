@@ -270,7 +270,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1151,
+        "tracked": 1148,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -299,26 +299,6 @@
       "removeWhen": "Remove a token after its compatibility and provenance contracts no longer exist."
     },
     {
-      "id": "upstream-provenance-document",
-      "path": "UPSTREAM.md",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "kenkaiiii|gg-boss|gg-coder|gg coder|ggboss|ggcoder",
-        "flags": "giu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1,
-        "packed": 0
-      },
-      "bucket": "provenance",
-      "owner": "Kleio release engineering",
-      "reason": "The upstream package map and repository link are immutable fork lineage.",
-      "removeWhen": "Never while this repository derives from the recorded upstream baseline."
-    },
-    {
       "id": "historical-changelogs",
       "path": "packages/*/CHANGELOG.md",
       "scope": "content",
@@ -342,25 +322,6 @@
     {
       "id": "project-operator-boundary",
       "path": "AGENTS.md",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "^\\s*(?:from the root\\. Never use production Kleio or GG Coder as a dev target\\.)\\s*$",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio release engineering",
-      "reason": "The development safety instruction names the separate production application that must not be touched.",
-      "removeWhen": "Retire the exact line when its process boundary or source layout changes."
-    },
-    {
-      "id": "developer-operator-boundary",
-      "path": "CLAUDE.md",
       "scope": "content",
       "targets": [
         "tracked"
@@ -1184,6 +1145,45 @@
       "removeWhen": "The README no longer cites the upstream benchmark."
     },
     {
+      "id": "translated-readme-upstream-names",
+      "path": "README.*.md",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "regex": "GG Coder|packages/ggcoder|→ ggcoder\\)",
+        "flags": "gu"
+      },
+      "expectedOccurrences": {
+        "tracked": 49,
+        "packed": 0
+      },
+      "bucket": "provenance",
+      "owner": "Framework documentation owner",
+      "reason": "The translated READMEs carry the English README's credit to Ken Kai's coding agent, his benchmark table and the retained Coder directory.",
+      "removeWhen": "The English README no longer names them."
+    },
+    {
+      "id": "contributing-guide-repository-path",
+      "path": "CONTRIBUTING.md",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "packages/ggcoder"
+      },
+      "expectedOccurrences": {
+        "tracked": 1,
+        "packed": 0
+      },
+      "bucket": "compatibility",
+      "owner": "Framework documentation owner",
+      "reason": "The contributing guide names the retained Coder repository directory.",
+      "removeWhen": "A coordinated repository path migration updates the guide."
+    },
+    {
       "id": "context-glossary-repository-paths",
       "path": "CONTEXT.md",
       "scope": "content",
@@ -1205,7 +1205,7 @@
     },
     {
       "id": "operator-guide-repository-paths",
-      "path": "CLAUDE.md",
+      "path": "docs/architecture.md",
       "scope": "content",
       "targets": [
         "tracked"
@@ -1225,7 +1225,7 @@
     },
     {
       "id": "operator-guide-coder-tree-path",
-      "path": "CLAUDE.md",
+      "path": "docs/architecture.md",
       "scope": "content",
       "targets": [
         "tracked"
@@ -1244,7 +1244,7 @@
     },
     {
       "id": "operator-guide-upstream-package-coordinates",
-      "path": "CLAUDE.md",
+      "path": "docs/architecture.md",
       "scope": "content",
       "targets": [
         "tracked"
@@ -1283,7 +1283,7 @@
     },
     {
       "id": "operator-guide-legacy-command-aliases",
-      "path": "CLAUDE.md",
+      "path": "docs/architecture.md",
       "scope": "content",
       "targets": [
         "tracked"

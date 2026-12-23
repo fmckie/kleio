@@ -213,7 +213,7 @@ Your rules. Your conventions. The agent follows them.
 
 - [Source](https://github.com/fmckie/kleio/tree/main/packages/ggcoder)
 - [Issues](https://github.com/fmckie/kleio/issues)
-- [Fork lineage and upstream policy](../../UPSTREAM.md)
+- [Where Kleio Coder comes from](../../README.md#credit)
 
 ---
 

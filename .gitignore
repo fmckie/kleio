@@ -11,13 +11,10 @@ coverage/
 .env.*
 ~/.gg/
 .gg/
-!/.gg/
-/.gg/*
-!/.gg/commands/
-/.gg/commands/*
-!/.gg/commands/release.md
 # The agent's per-machine record of the checks it ran: local state, like .gg/.
 /.gg-checklist.json
+# The compliance check's own notes.
+/COMPLIANCE.md
 
 # After Effects source projects never belong in the repo.
 *.[aA][eE][pP]

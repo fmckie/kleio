@@ -2,7 +2,7 @@
 "@kleio/agent": patch
 ---
 
-Fixes imported selectively from upstream engine releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Fixes imported selectively from upstream engine releases after 5.66.2. The engine base stays 5.66.2.
 
 - A steering message sent while tools run interrupts them at once. Interruptible tools are aborted and get an "Interrupted" result, and the message reaches the model on its next call. File mutators (`edit`, `write`, `multi_edit`, `apply_patch`, `notebook_edit`) always finish, and any tool can set `interruptible`. New `AgentOptions.onSteeringAvailable` subscribes the loop to new steering messages.
 - New `AgentOptions.transformToolResult` post-processes a successful tool result after redaction, before the `tool_call_end` event and the provider context. If it throws, the original result is kept.

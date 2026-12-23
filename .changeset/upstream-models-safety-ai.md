@@ -2,7 +2,7 @@
 "@kleio/ai": patch
 ---
 
-Model, provider and error changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Model, provider and error changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - New models: Claude Opus 5.5 fast and Codex GPT-6 fast, and MiniMax M3.1 Flash. M3.1 Flash is the only text model MiniMax's plan keys cover, so it becomes MiniMax's default. MiniMax M3 stays.
 - MiniMax thinking uses adaptive thinking with effort levels, because MiniMax rejects disabled thinking. Ultra maps to max.

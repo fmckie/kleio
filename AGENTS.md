@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read `CLAUDE.md` first — it is the authoritative project context (package
+Read `docs/architecture.md` first — it is the authoritative project context (package
 boundaries, app architecture, workflows, gotchas).
 
 ## Kleio terminal workflow
@@ -35,6 +35,6 @@ on manual runs, so it **must pass locally on a Mac (`pnpm test`) before a PR
 merges**. This is because of the macOS runner shortage that began on 30
 November 2026; revisit it when capacity returns. The Windows leg is a blocking
 gate; never make it pass with `continue-on-error` or skipped tests. Kleio releases are published from a Mac with `publish:update`; see
-`.gg/commands/release.md`.
+`docs/releasing.md`.
 
 Never commit with `--no-verify`.

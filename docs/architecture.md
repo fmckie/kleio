@@ -1,25 +1,11 @@
-# Kleio Framework
+# How Kleio's code is organised
 
 A modular TypeScript framework for building LLM-powered apps—from raw streaming to a full coding agent.
-
-## Kleio terminal workflow
-
-- Check `kleio status` first. Default to `kleio dev` on a trusted Mac and reuse the running
-  session. Never start a second host. Without a link use `node gg-app/scripts/kleio/cli.mjs dev`
-  from the root. Never use production Kleio or GG Coder as a dev target.
-- For Rust checks reuse `node gg-app/scripts/kleio/verify.mjs app` (or `link`). Do not create
-  independent checkouts or targets just to verify a change. Retain one slot per crate; report its
-  location on handoff. After 14 days its verified compiler files qualify for review, not automatic
-  removal. Heed the 40 GB warning and build reserves.
-- Use `kleio clean` for requested maintenance; start with `kleio clean --dry-run`. Never discard
-  files, run setup, apply cleanup, promote via `kleio install` or roll back without explicit
-  approval for that action. `kleio install --check` does not install. See
-  [development and recovery](docs/kleio-development.md).
 
 ## Current downstream integration
 
 Kleio is a detached fork maintained independently at `fmckie/kleio` on `main`.
-See `UPSTREAM.md` for the original fork point and the licence boundary.
+It takes no more code from upstream, whose licence is no longer MIT.
 
 The four packages in the fixed release group are `@kleio/ai`, `@kleio/agent`,
 `@kleio/core` and `@kleio/coder`. Their manifests all specify `5.66.2-kleio.1`.
@@ -152,16 +138,6 @@ pnpm --filter @kleio/agent build
 pnpm --filter @kleio/coder build
 ```
 
-## CI
-
-`.github/workflows/ci.yml` must stay green. Every pull request runs the test
-and verify jobs on Linux and Windows, and the app job on Linux, macOS and
-Windows. The full test suite on macOS runs only after merge (push to `main`),
-daily and on manual runs, so it must pass locally on a Mac (`pnpm test`)
-before a PR merges. This is because of the macOS runner shortage that began on
-30 November 2026; revisit it when capacity returns. The Windows leg is a
-blocking gate: no `continue-on-error`, no skipped tests.
-
 ## Publishing to npm (Changesets)
 
 Versioning + publishing is managed by [Changesets](https://github.com/changesets/changesets).
@@ -233,14 +209,13 @@ Fix errors from checks you do run before continuing. Quick fixes:
 
 - `pnpm lint:fix` — auto-fix ESLint issues
 - `pnpm format` — auto-fix Prettier formatting
-- Use `/fix` to run all checks and spawn parallel agents to fix issues
 
 ## Key Patterns
 
 - **StreamResult/AgentStream**: dual-nature objects — async iterable (`for await`) + thenable (`await`)
 - **EventStream**: push-based async iterable in `@kleio/ai/utils/event-stream.ts`
 - **agentLoop**: pure async generator — call LLM, yield deltas, execute tools, loop on tool_use
-- **OAuth-only auth**: no API keys, PKCE OAuth flows, tokens in `~/.gg/auth.json`
+- **Auth**: PKCE OAuth sign-in or a provider API key, both kept in `~/.gg/auth.json`
 - **Zod schemas**: tool parameters defined with Zod, converted to JSON Schema at provider boundary
 - **Debug logging**: `~/.gg/debug.log` — timestamped log of startup, auth, tool calls, turn completions, errors. Truncated on each CLI restart. Singleton logger in `src/core/logger.ts`
 

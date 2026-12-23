@@ -2,7 +2,7 @@
 "@kleio/coder": patch
 ---
 
-Model, provider, safety and skills changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Model, provider, safety and skills changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - gg-safe security layer:
   - A package install stops on a version with a HIGH or CRITICAL OSV advisory, and points to the newest fixed release in the same major version.

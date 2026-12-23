@@ -2,7 +2,7 @@
 "@kleio/coder": patch
 ---
 
-Fixes imported selectively from upstream engine releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Fixes imported selectively from upstream engine releases after 5.66.2. The engine base stays 5.66.2.
 
 - Verified work no longer goes back to Unverified when, after a passing check, the model runs one Kleio can't resolve: an unrecognized read-only check, or any check in the persistent shell.
 - `bash` and `task_send` refuse git commands that would permanently lose work: `reset --hard`, `checkout --`/`restore`, `clean -f`, `stash drop`/`clear`, `branch -D` and a plain force push. Each one checks the real repo first and names what would be lost. The same command still runs on a clean tree, and the check fails open outside a repo.
