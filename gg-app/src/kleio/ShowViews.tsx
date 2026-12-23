@@ -503,6 +503,7 @@ export const SHOW_KIT = {
   pageInView,
   ShowBody,
   showHeadline,
+  Trouble,
   troubleOf,
   Waiting,
 } as const;

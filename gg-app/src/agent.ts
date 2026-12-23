@@ -1060,6 +1060,18 @@ export async function historyImages(refs: readonly string[]): Promise<Record<str
   return res.images ?? {};
 }
 
+/** One of this chat's tool images as opened full size: a data URL. An older
+ *  host sends its preview. */
+export async function fullHistoryImage(ref: string): Promise<string> {
+  const res = await invoke<{ images?: Record<string, string> }>("agent_history_images", {
+    refs: [ref],
+    full: true,
+  });
+  const src = res.images?.[ref];
+  if (!src) throw new Error("That image is no longer in this chat.");
+  return src;
+}
+
 // ── Transcript export ──────────────────────────────────────
 
 /** Suggested filename for this session's Markdown export, e.g.

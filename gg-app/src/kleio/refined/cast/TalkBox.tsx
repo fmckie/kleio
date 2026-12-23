@@ -1,7 +1,6 @@
 // The message box of a specialist's chat: attach, write or dictate, then Send or Stop.
 
 import { ArrowUpIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
-import { openProjectPath } from "../../../agent";
 import { AttachmentBar } from "../../../AttachmentBar";
 import { DictateButton, DictationStatus } from "../../../DictateButton";
 import { isPhone, supportsDictation } from "../../../platform";
@@ -49,11 +48,7 @@ export function TalkBox({
     >
       {attachments.length > 0 && (
         <div className="rf-talk-files">
-          <AttachmentBar
-            attachments={attachments}
-            onRemove={removeAttachment}
-            onOpenImage={(url) => void openProjectPath(url)}
-          />
+          <AttachmentBar attachments={attachments} onRemove={removeAttachment} />
         </div>
       )}
       <textarea

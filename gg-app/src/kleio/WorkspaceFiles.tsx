@@ -18,7 +18,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useMemo } from 
 import { LinkHandlerProvider } from "../Markdown";
 import { toast } from "../toast";
 import { isOutputPath, isSitePath, isViewablePath, workspaceFilePath } from "./filePaths";
-import { useOpenFile } from "./viewerContext";
+import { useOpenFile, useViewerActions, type ChatPicture } from "./viewerContext";
 import type { FileOwner } from "./kleioFiles";
 
 type WorkspaceOwner = Extract<FileOwner, { kind: "workspace" }>;
@@ -99,21 +99,25 @@ export function WorkspaceFileCards({ text }: { text: string }): React.ReactEleme
  * the picture opens from there, in the file viewer (or, for a kind it doesn't
  * draw, in its app through the session folder's file route), and is never
  * looked for on this device, where it isn't (the iPhone, or a Mac paired to
- * the mini). Returns false when not connected, so the caller opens it on this
- * device as before.
+ * the mini). A picture the host doesn't serve (in /tmp, say) opens as the
+ * chat's own copy, `picture`. Returns false when not connected, so the caller
+ * opens it on this device as before.
  */
-export function useOpenFromHost(): (path: string) => boolean {
+export function useOpenFromHost(): (path: string, picture?: ChatPicture) => boolean {
   const owner = useContext(WorkspaceFilesContext);
   const open = useOpenFile();
+  const viewer = useViewerActions();
   return useCallback(
-    (path: string): boolean => {
+    (path: string, picture?: ChatPicture): boolean => {
       if (!owner) return false;
       const inFolder = workspaceFilePath(path, owner.cwd);
       if (inFolder) void openOutput(open, owner, inFolder);
+      else if (viewer && (picture?.src || picture?.ref))
+        viewer.view({ kind: "picture", name: path.split("/").pop() || path, picture });
       else toast(unservedText(path, owner.cwd), "error");
       return true;
     },
-    [owner, open],
+    [owner, open, viewer],
   );
 }
 

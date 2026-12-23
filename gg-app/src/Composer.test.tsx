@@ -2,8 +2,10 @@
 import { createRef, type ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cancelKen, type FileHit, type SlashCommand } from "./agent";
+import { cancelKen, openImageDataUrl, type FileHit, type SlashCommand } from "./agent";
+import { AttachmentBar } from "./AttachmentBar";
 import { Composer } from "./Composer";
+import { FileViewerProvider } from "./kleio/FileViewerProvider";
 
 vi.mock("./agent", () => ({
   cancelKen: vi.fn(),
@@ -363,4 +365,23 @@ it("keeps the phone's bar to four things, with the rest in Tools", () => {
   expect(button(/^Model and settings/).textContent).toBe("Sonnet 5, Low");
   fireEvent.click(button("Tools"));
   expect(screen.getByRole("dialog", { name: "Tools" })).toBeDefined();
+});
+
+// Regression: a specialist's message box handed the picture's data to the
+// project opener, which takes a path, and on an iPhone a chat's did nothing.
+it("opens a picture waiting to be sent in the viewer, under its own name", async () => {
+  phone(true);
+  const previewUrl = "data:image/png;base64,d2FpdGluZw==";
+  const waiting = [{ id: 1, name: "holiday.png", kind: "image", previewUrl }] as never;
+  render(
+    <FileViewerProvider>
+      <AttachmentBar attachments={waiting} onRemove={vi.fn()} />
+    </FileViewerProvider>,
+  );
+  fireEvent.click(button("Open holiday.png"));
+  const viewer = await screen.findByRole("dialog", { name: "holiday.png" });
+  expect(within(viewer).getByRole("img", { name: "holiday.png" }).getAttribute("src")).toBe(
+    previewUrl,
+  );
+  expect(openImageDataUrl).not.toHaveBeenCalled();
 });

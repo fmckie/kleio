@@ -22,6 +22,7 @@ import {
   VIDEO_MEDIA_TYPES,
   compressVideoToFit,
   downscaleForPreview,
+  historyImageRef,
   shrinkToFit,
 } from "../utils/image.js";
 
@@ -165,13 +166,14 @@ export function createReadTool(
           // separate from the full-res copy the model sees. Cosmetic — a
           // preview failure must never break the read.
           const previewBuffer = await downscaleForPreview(buffer);
+          const data = buffer.toString("base64");
           return {
             content: [
               {
                 type: "text",
                 text: `Read image file ${resolved} [${finalMediaType}]${resizedNote}`,
               },
-              { type: "image", mediaType: finalMediaType, data: buffer.toString("base64") },
+              { type: "image", mediaType: finalMediaType, data },
             ],
             details: {
               imagePreviews: [
@@ -179,6 +181,7 @@ export function createReadTool(
                   base64: previewBuffer.toString("base64"),
                   mediaType: finalMediaType,
                   path: resolved,
+                  ref: historyImageRef(data),
                 },
               ],
             },

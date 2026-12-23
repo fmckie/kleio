@@ -654,6 +654,14 @@ export async function screenPreview(buffer: Buffer): Promise<Buffer | null> {
   }
 }
 
+/** A stored image as the app opens it full size: a data URL, at most screen-sized. */
+export async function appScreenImage(block: { data: string; mediaType: string }): Promise<string> {
+  const webp = await screenPreview(Buffer.from(block.data, "base64"));
+  return webp
+    ? `data:image/webp;base64,${webp.toString("base64")}`
+    : `data:${block.mediaType};base64,${block.data}`;
+}
+
 /** A stored image's id in a chat's history: the SHA-256 of its base64 data. */
 export function historyImageRef(data: string): string {
   return createHash("sha256").update(data).digest("hex");

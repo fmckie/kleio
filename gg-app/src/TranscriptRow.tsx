@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, type ComponentType } from "react";
 import { theme } from "./theme";
-import { openImageDataUrl, openProjectPath } from "./agent";
+import { openProjectPath } from "./agent";
 import { HOOK_PRESENTATION } from "./useAgentEvents";
 import { useLiveText } from "./live-text";
 import { StreamingMarkdown } from "./StreamingMarkdown";
@@ -9,6 +9,7 @@ import { CompactionNotice } from "./CompactionNotice";
 import { ShimmerText } from "./ShimmerText";
 import { PlanModeLogo } from "./PlanModeLogo";
 import { AskBand } from "./AskBand";
+import { useOpenPicture } from "./kleio/useOpenPicture";
 import { useOpenFromHost, WorkspaceFileCards } from "./kleio/WorkspaceFiles";
 import { HistoryImage } from "./historyImages";
 import { Markdown } from "./Markdown";
@@ -247,6 +248,7 @@ function TranscriptRowBody({
   onAskType?: (itemId: number, promptId: string, questionId: string, seed?: string) => void;
 }): React.ReactElement | null {
   const openFromHost = useOpenFromHost();
+  const openPicture = useOpenPicture();
   switch (item.kind) {
     case "user":
       if (item.kenSent) {
@@ -298,7 +300,7 @@ function TranscriptRowBody({
                   className="user-img-open"
                   aria-label="Open attached image"
                   title="Open in image viewer"
-                  onClick={() => void openImageDataUrl(src)}
+                  onClick={() => openPicture(src, "Attached image")}
                 >
                   <img className="user-img" src={src} alt="" onLoad={onContentGrow} />
                 </button>
@@ -405,7 +407,7 @@ function TranscriptRowBody({
           {item.images.map((img, i) => {
             // Connected to a host, the path is on the host: open it from there.
             const openImage = (): void => {
-              if (!img.path || openFromHost(img.path)) return;
+              if (!img.path || openFromHost(img.path, img)) return;
               void openProjectPath(img.path);
             };
             return (

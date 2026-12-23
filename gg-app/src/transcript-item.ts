@@ -114,7 +114,7 @@ export interface TranscriptImage {
   /** data: URL (base64) ready to drop into <img src>. Absent for a resumed
    *  chat's image listed by `ref`, which loads as it's scrolled to. */
   src?: string;
-  /** The image's ref, to load its preview by (historyImages.tsx). */
+  /** The image's ref, to load its preview by (historyImages.tsx), or to open it full size. */
   ref?: string;
   /** Its preview's size, so its box holds its place until it loads. */
   width?: number;

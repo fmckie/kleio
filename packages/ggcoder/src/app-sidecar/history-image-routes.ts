@@ -1,5 +1,5 @@
 import type { AgentSession } from "../core/agent-session.js";
-import { historyImageRef, appToolImages } from "../utils/image.js";
+import { historyImageRef, appScreenImage, appToolImages } from "../utils/image.js";
 import { json } from "./http.js";
 import type { SessionRouteContext } from "./route-context.js";
 import type http from "node:http";
@@ -36,11 +36,11 @@ export function handleHistoryImageRoutes(
 ): boolean {
   // Some of this chat's tool images, as an app scrolls to them: the previews
   // of up to HISTORY_IMAGES_MAX refs from `GET /history?images=refs`. A ref
-  // not in this chat is left out.
+  // not in this chat is left out. `size=screen`: as opened full size instead.
   if (method === "GET" && url.startsWith("/history-images?")) {
-    const refs = (
-      new URLSearchParams(url.slice("/history-images?".length)).get("refs") ?? ""
-    ).split(",");
+    const query = new URLSearchParams(url.slice("/history-images?".length));
+    const refs = (query.get("refs") ?? "").split(",");
+    const full = query.get("size") === "screen";
     if (refs.length > HISTORY_IMAGES_MAX || !refs.every((ref) => HISTORY_IMAGE_REF.test(ref))) {
       json(res, 400, { error: `refs: 1 to ${HISTORY_IMAGES_MAX} image refs` });
       return true;
@@ -52,8 +52,11 @@ export function handleHistoryImageRoutes(
       const images: Record<string, string> = {};
       for (const ref of refs) {
         const block = ctx.historyImages.get(ref);
-        const [image] = block ? await appToolImages([block], undefined) : [];
-        if (image) images[ref] = image.src;
+        if (!block) continue;
+        const src = full
+          ? await appScreenImage(block)
+          : (await appToolImages([block], undefined))[0]?.src;
+        if (src) images[ref] = src;
       }
       json(res, 200, { images });
     })().catch((error: unknown) => {

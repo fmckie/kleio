@@ -29,6 +29,10 @@ describe("what Kleio knows about itself", () => {
     expect(kleioCapabilities(none, true).length).toBeLessThan(kleioCapabilities(none).length);
   });
 
+  it("offers one specialist per button, as the form it opens makes only one", () => {
+    expect(KLEIO_GUIDE).toContain("A specialists button makes one specialist");
+  });
+
   it("names every place a button can lead, and keeps the details for the tool", async () => {
     for (const place of KLEIO_PLACES) {
       expect(KLEIO_FEATURES.some(({ id }) => id === place)).toBe(true);

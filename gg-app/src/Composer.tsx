@@ -7,7 +7,6 @@ import {
   type QueuedMessage,
   type WorkspaceMode,
   type PromptSegment,
-  openImageDataUrl,
 } from "./agent";
 import { focusesComposerOnOpen } from "./composer-refocus";
 import { returnSends } from "./phone-viewport";
@@ -369,11 +368,7 @@ export function Composer({
             onHover={setFileIndex}
           />
         )}
-        <AttachmentBar
-          attachments={attachments}
-          onRemove={removeAttachment}
-          onOpenImage={(src) => void openImageDataUrl(src)}
-        />
+        <AttachmentBar attachments={attachments} onRemove={removeAttachment} />
         <ReferencedFiles paths={mentionedPaths} onRemove={removeMentionChip} />
         <QueuedBar messages={visibleQueuedMessages} onCancel={handleCancelQueued} />
         <input
