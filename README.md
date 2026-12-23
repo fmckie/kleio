@@ -28,6 +28,10 @@
   <a href="#install">Install</a>
 </p>
 
+<p align="center">
+  📱 <strong>Kleio for iPhone is releasing soon.</strong> <a href="#kleio-for-iphone-releasing-soon">Take a look</a>
+</p>
+
 Everybody uses AI. If you want to be ahead of everybody, you use Kleio.
 
 I'm a developer and I use AI every day. Kleio is the app I wanted: more out of every token, and
@@ -177,15 +181,15 @@ You have two ways to keep your chats away from the big AI companies.
 Two honest notes. When you pick a cloud provider, your messages go to that company. And the voice
 agent runs on OpenAI, so what it reads goes to OpenAI.
 
-## Kleio for iPhone (coming soon)
+## Kleio for iPhone: releasing soon
 
 <p align="center">
   <img src="docs/screenshots/kleio-iphone.webp" alt="Kleio for iPhone, in development: Home, a specialist at work and a group chat" width="100%">
 </p>
 
-The same Kleio, in your pocket. Check in, answer questions and send new work from wherever you are,
-while your Mac is awake and connected. It runs on my own phone today. A public release is coming
-soon.
+**The iPhone app is releasing soon.** It's the same Kleio, in your pocket. Check in, answer questions
+and send new work from wherever you are, while your Mac is awake and connected. It already runs on my
+own phone.
 
 ## The engine underneath
 
