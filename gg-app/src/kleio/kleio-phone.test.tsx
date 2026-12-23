@@ -252,12 +252,12 @@ describe("on the iPhone, message text is selectable and chrome is not", () => {
     await screen.findByText("Chef finished the dinner plan.");
     // The corner's buttons: "What Kleio Voice can do" (the first) and Close.
     expectSelects(
-      [".voice-line"],
+      [".rf-call-line"],
       [
-        ".voice-status",
-        ".voice-button",
-        ".voice-corner button",
-        ".voice-corner [aria-label=Close]",
+        ".rf-call-now",
+        ".rf-call-button",
+        ".rf-call-corner button",
+        ".rf-call-corner [aria-label=Close]",
       ],
     );
   });

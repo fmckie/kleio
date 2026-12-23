@@ -1,0 +1,322 @@
+/* ── A call (VoiceMode.tsx): the wreath, one line saying what is happening, the words, and
+   the round buttons. ── */
+.rf-call {
+  --rf-call-type: 26px;
+  --rf-call-line: 36px;
+  --rf-call-lines: 3;
+  --rf-call-disc: 56px;
+  --rf-call-gap: 20px;
+  /* What the wreath leaves for the words, the buttons and the gaps between. */
+  --rf-call-rest: calc(
+    30px + var(--rf-call-lines) * var(--rf-call-line) + var(--rf-call-disc) + 26px + 2 *
+      var(--rf-call-gap)
+  );
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  /* The wreath is a share of this room. Container units hold at any page zoom; vh doesn't. */
+  container-type: size;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--rf-call-gap);
+  box-sizing: border-box;
+  padding: 40px 24px 36px;
+  overflow: hidden;
+  outline: none;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 114%, var(--rf-ember), transparent), var(--rf-bg);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  animation: rf-call-in 320ms var(--rf-ease) both;
+}
+.rf-call-stage,
+.rf-call-words,
+.rf-call-acts {
+  position: relative;
+}
+/* Drag the window by the top, like the rest of Kleio. */
+.rf-call-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+}
+.rf-call-corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+
+.rf-call-stage {
+  align-self: center;
+  width: clamp(64px, calc(100cqh - var(--rf-call-rest)), min(460px, 100cqw));
+  aspect-ratio: 1;
+}
+.rf-call-orb,
+.rf-call-still {
+  width: 100%;
+  height: 100%;
+}
+/* The picture is still loading, or can't be drawn here: a quiet ring keeps its place. */
+.rf-call-still {
+  box-sizing: border-box;
+  border: 1px solid var(--rf-edge);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--rf-ember), transparent 68%);
+  scale: 0.56;
+}
+
+/* Room for every line from the start, so nothing jumps as the words come. */
+.rf-call-words {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 12px;
+  width: min(620px, 100%);
+  min-height: calc(30px + var(--rf-call-lines) * var(--rf-call-line));
+  text-align: center;
+}
+.rf-call-now {
+  margin: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  transition: color 400ms;
+}
+.rf-call[data-mood="speaking"] .rf-call-now {
+  color: var(--rf-accent);
+}
+/* Held to the newest line: a long reply rolls up, its top line fading once it's full. */
+.rf-call-roll {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  max-height: calc(var(--rf-call-lines) * var(--rf-call-line));
+  overflow: hidden;
+}
+.rf-call-roll[data-rolling="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--rf-call-line));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--rf-call-line));
+}
+/* Not balanced: the words come one by one, and each would break the lines anew. */
+.rf-call-line {
+  position: relative;
+  flex: none;
+  margin: 0;
+  font: 400 var(--rf-call-type) / var(--rf-call-line) var(--rf-didot);
+  overflow-wrap: anywhere;
+}
+.rf-call-line.is-you {
+  color: var(--rf-soft);
+  font-style: italic;
+}
+.rf-call-word {
+  display: inline-block;
+  max-width: 100%;
+  animation: rf-call-said 520ms var(--rf-ease) both;
+}
+.rf-call-error {
+  max-width: 46ch;
+  margin: 0;
+  font: var(--rf-body);
+  text-wrap: balance;
+}
+
+.rf-call-acts {
+  display: flex;
+  gap: 36px;
+}
+.rf-call-button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  cursor: pointer;
+  transition: color 200ms;
+}
+.rf-call-disc {
+  display: grid;
+  place-items: center;
+  width: var(--rf-call-disc);
+  height: var(--rf-call-disc);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--rf-edge);
+  color: var(--rf-text);
+  transition:
+    background-color 240ms,
+    color 240ms,
+    scale 240ms var(--rf-ease);
+}
+.rf-call-button:active .rf-call-disc {
+  scale: 0.94;
+}
+.rf-call-button:focus-visible {
+  outline: none;
+}
+.rf-call-button:focus-visible .rf-call-disc {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 3px;
+}
+/* Muted is light, so it never reads as the red button beside it. */
+.rf-call-button[aria-pressed="true"] .rf-call-disc {
+  background: var(--rf-bone);
+  box-shadow: none;
+  color: #1b1214;
+}
+.rf-call-button.is-main .rf-call-disc {
+  background: var(--rf-crimson);
+  box-shadow: inset 0 1px 0 var(--rf-sheen);
+  color: var(--rf-bone);
+}
+html:not(.platform-ios) .rf-call-button:hover {
+  color: var(--rf-text);
+}
+html:not(.platform-ios) .rf-call-button:not(.is-main, [aria-pressed="true"]):hover .rf-call-disc {
+  background: var(--rf-wash-on);
+}
+html:not(.platform-ios) .rf-call-button.is-main:hover .rf-call-disc {
+  background: var(--rf-crimson-hi);
+}
+
+/* What she's showing (ShowPanel.tsx) sits beside the wreath, clear of the corner's buttons.
+   VoiceMode.tsx glides everything between the two layouts. */
+.rf-call[data-panel="open"] {
+  --rf-call-type: 21px;
+  --rf-call-line: 30px;
+  grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
+  column-gap: clamp(18px, 2.4vw, 32px);
+  padding-top: 60px;
+}
+.rf-call[data-panel="open"] > :is(.rf-call-stage, .rf-call-words, .rf-call-acts) {
+  grid-column: 1;
+}
+.rf-call[data-panel="open"] > .rf-call-stage {
+  grid-row: 1;
+  width: clamp(64px, calc(100cqh - var(--rf-call-rest)), 280px);
+}
+.rf-call[data-panel="open"] > .rf-call-words {
+  grid-row: 2;
+}
+.rf-call[data-panel="open"] > .rf-call-acts {
+  grid-row: 3;
+}
+
+/* The iPhone: clear of the notch and the home indicator, the buttons where a thumb rests. */
+html.platform-ios .rf-call {
+  --rf-call-type: 23px;
+  --rf-call-line: 32px;
+  --rf-call-lines: 4;
+  --rf-call-disc: 68px;
+  padding: calc(var(--safe-top) + 60px) calc(var(--safe-right) + 20px)
+    calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 20px);
+}
+html.platform-ios .rf-call-acts {
+  gap: 64px;
+}
+html.platform-ios .rf-call-corner {
+  top: calc(var(--safe-top) + 10px);
+  right: calc(var(--safe-right) + 14px);
+}
+/* The words once more, whole, for VoiceOver: never part of what's copied. */
+.rf-call-line > .sr-only,
+html.platform-ios .rf-call-line > .sr-only {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A phone or a narrow window: the wreath goes to the top, the panel fills the middle. */
+@media (max-width: 759px) and (min-height: 461px) {
+  .rf-call[data-panel="open"],
+  html.platform-ios .rf-call[data-panel="open"] {
+    --rf-call-type: 19px;
+    --rf-call-line: 26px;
+    --rf-call-lines: 2;
+    --rf-call-disc: 56px;
+    --rf-call-gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  html.platform-ios .rf-call[data-panel="open"] {
+    padding-top: calc(var(--safe-top) + 12px);
+    padding-bottom: calc(var(--safe-bottom) + 16px);
+  }
+  .rf-call[data-panel="open"] > .rf-call-stage {
+    width: clamp(64px, 16cqh, 120px);
+  }
+  .rf-call[data-panel="open"] > .voice-show:not([data-leaving]) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .rf-call[data-panel="open"] > .rf-call-acts {
+    grid-row: 4;
+  }
+}
+
+/* A short window, or the iPhone on its side: the wreath beside the words, not over them. */
+@media (max-height: 460px) {
+  .rf-call,
+  html.platform-ios .rf-call {
+    --rf-call-type: 20px;
+    --rf-call-line: 28px;
+    --rf-call-lines: 3;
+    --rf-call-disc: 48px;
+    --rf-call-gap: 12px;
+    padding-top: calc(var(--safe-top, 0px) + 20px);
+    padding-bottom: calc(var(--safe-bottom, 0px) + 16px);
+  }
+  .rf-call[data-panel="closed"] {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    column-gap: 28px;
+  }
+  .rf-call[data-panel="closed"] > .rf-call-stage {
+    grid-row: 1 / -1;
+    width: min(100cqh, 42cqw);
+  }
+  .rf-call[data-panel="closed"] > .rf-call-words {
+    grid-column: 2;
+    align-self: end;
+  }
+  .rf-call[data-panel="closed"] > .rf-call-acts {
+    grid-column: 2;
+  }
+  .rf-call[data-panel="open"],
+  html.platform-ios .rf-call[data-panel="open"] {
+    --rf-call-type: 17px;
+    --rf-call-line: 24px;
+    --rf-call-lines: 2;
+    padding-top: calc(var(--safe-top, 0px) + 60px);
+  }
+}
+
+@keyframes rf-call-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rf-call-said {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-call,
+  .rf-call-word {
+    animation: none;
+  }
+  .rf-call-now,
+  .rf-call-button,
+  .rf-call-disc {
+    transition: none;
+  }
+}

@@ -465,339 +465,9 @@ html:root {
   color: var(--error);
 }
 
-/* ── "Talk to Kleio" (VoiceMode.tsx): the voice screen, inside the window ──
-   Kleio's own room: the home screen's crimson wash on near-black, the living
-   orb in the middle, who's talking and live subtitles under her, and two big
-   round buttons at the bottom. Nothing else: the full conversation lands in
-   the main chat afterwards. */
-.voice-mode {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: grid;
-  /* The orb takes what's left, so a small window shrinks it, never the words. */
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  justify-items: center;
-  align-items: end;
-  gap: clamp(10px, 2.6vh, 18px);
-  padding: clamp(36px, 7vh, 48px) 28px clamp(18px, 5vh, 36px);
-  box-sizing: border-box;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
-  outline: none;
-  animation: voice-in 0.32s var(--ease-out) both;
-  /* The subtitles' type size and how many of their lines show at once. */
-  --voice-type: 19px;
-  --voice-lines: 4;
-}
-/* The home screen's dithered waves, moving behind her (HomeDither.tsx). They
-   paint the near-black themselves, so the crimson wash sits over them, as on
-   the home screen. Everything else in the room sits above both. */
-.voice-dither {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-.voice-mode::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      52% 46% at 50% 40%,
-      color-mix(in srgb, var(--kleio-red) 46%, transparent),
-      transparent 76%
-    ),
-    radial-gradient(
-      40% 40% at 100% 100%,
-      color-mix(in srgb, var(--kleio-red) 22%, transparent),
-      transparent 80%
-    );
-}
-/* The orb, the words and the buttons sit above the waves and the wash. */
-.voice-stage,
-.voice-words,
-.voice-controls {
-  position: relative;
-  z-index: 1;
-}
-/* Drag the window by the top, like the rest of Kleio (the close button sits on top). */
-.voice-drag {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 40px;
-}
-/* "What Kleio Voice can do" and close, top right. */
-.voice-corner {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 1;
-  display: flex;
-  gap: 8px;
-}
-/* A share of the window at any zoom: vh and vw scale with the app's CSS zoom,
-   so they are divided back out (ZoomController.tsx), else zooming in grew the
-   orb past its row. */
-.voice-stage {
-  align-self: center;
-  width: min(calc(46vh / var(--zoom, 1)), calc(72vw / var(--zoom, 1)), 380px);
-  max-height: 100%;
-  aspect-ratio: 1;
-}
-.voice-orb,
-.voice-orb-fallback {
-  width: 100%;
-  height: 100%;
-  transition: opacity 0.4s var(--ease-out);
-}
-/* A hairline of shadow at her edge, then the glow: she sits in front of the
-   crimson room instead of melting into it. */
-.voice-orb {
-  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.65))
-    drop-shadow(0 0 36px color-mix(in srgb, var(--kleio-crimson) 32%, transparent));
-}
-/* Muted: the orb drains to grey, and so does its glow. */
-.voice-mode[data-mood="muted"] .voice-orb {
-  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.65)) drop-shadow(0 0 32px rgb(150 150 160 / 0.22));
-}
-/* No WebGL, or still loading: a quiet crimson disc holds the orb's place. */
-.voice-orb-fallback {
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 42% 38%,
-    var(--kleio-crimson-hi),
-    var(--kleio-red) 58%,
-    #2a070c
-  );
-  opacity: 0.6;
-}
-/* Not on the line yet, or the call is over: the orb dims. */
-.voice-mode[data-mood="connecting"] .voice-orb,
-.voice-mode[data-mood="ended"] .voice-orb {
-  opacity: 0.45;
-}
-
-/* Who's talking, then what's said on a dark glass panel: the waves and the
-   crimson glow move behind the words, never through them. */
-.voice-words {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: min(600px, 100%);
-  /* Room for the status and a full panel, so the screen never jumps as she talks. */
-  min-height: calc(15px + 10px + 24px + var(--voice-lines) * 1.45 * var(--voice-type));
-}
-.voice-status {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.25;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.voice-mode[data-mood="speaking"] .voice-status {
-  color: color-mix(in srgb, var(--kleio-crimson-hi) 55%, var(--text));
-}
-/* The panel: near-black glass, as over a chat window (.kleio-overlay), with a
-   hairline edge that turns crimson when the words are hers. */
-.voice-transcript {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 12px 20px;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--bg) 74%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  backdrop-filter: blur(18px) saturate(130%);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.1),
-    0 12px 32px rgb(0 0 0 / 0.4);
-  animation: voice-words-in 0.24s var(--ease-out);
-}
-.voice-transcript.is-kleio {
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--kleio-crimson-hi) 34%, transparent),
-    0 12px 32px rgb(0 0 0 / 0.4);
-}
-/* Live subtitles, a few lines at most: anchored to the newest line, so a long
-   reply rolls upward; the top line fades only once it overflows. */
-.voice-captions {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  width: 100%;
-  max-height: calc(var(--voice-lines) * 1.45 * var(--voice-type));
-  overflow: hidden;
-}
-.voice-captions[data-rolling="true"] {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 calc(1.45 * var(--voice-type))
-  );
-  mask-image: linear-gradient(to bottom, transparent 0, #000 calc(1.45 * var(--voice-type)));
-}
-/* Plain wrapping: her words arrive one by one, and balanced lines would
-   re-break the whole caption with each. */
-.voice-line {
-  flex: none;
-  margin: 0;
-  color: var(--text);
-  font-size: var(--voice-type);
-  font-weight: 500;
-  line-height: 1.45;
-  text-align: center;
-}
-/* A soft dark halo keeps the words on the room readable over bright
-   stretches of waves, as the home screen's text has. */
-.voice-status,
-.voice-error,
-.voice-button-label {
-  text-shadow:
-    0 1px 2px rgb(0 0 0 / 0.9),
-    0 0 12px rgb(0 0 0 / 0.8);
-}
-/* Your words, quoted while she thinks: a step quieter than hers. */
-.voice-line.is-you {
-  color: var(--text-secondary);
-}
-.voice-error {
-  margin: 0;
-  max-width: 44ch;
-  color: #ffb8b2;
-  font-size: 16px;
-  line-height: 1.45;
-  text-align: center;
-  text-wrap: balance;
-}
-
-/* Mute and hang up: big, round, labelled, like a phone call. */
-.voice-controls {
-  display: flex;
-  gap: 36px;
-}
-.voice-button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.voice-button-icon {
-  display: grid;
-  place-items: center;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.1);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
-  color: var(--text);
-  transition: background var(--t-fast);
-}
-.voice-button:hover .voice-button-icon {
-  background: rgb(255 255 255 / 0.16);
-}
-.voice-button:focus-visible {
-  outline: none;
-}
-.voice-button:focus-visible .voice-button-icon {
-  outline: 2px solid var(--kleio-crimson-hi);
-  outline-offset: 3px;
-}
-/* Muted: light, so it never reads as the red hang-up beside it. */
-.voice-button[aria-pressed="true"] .voice-button-icon {
-  background: #f4ecec;
-  color: #1b1214;
-}
-.voice-button.is-hangup .voice-button-icon,
-.voice-button.is-again .voice-button-icon {
-  background: var(--kleio-crimson);
-  box-shadow: none;
-  color: #fff;
-}
-.voice-button.is-hangup:hover .voice-button-icon,
-.voice-button.is-again:hover .voice-button-icon {
-  background: var(--kleio-crimson-hi);
-}
-@keyframes voice-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes voice-words-in {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .voice-mode,
-  .voice-transcript {
-    animation: none;
-  }
-  .voice-orb,
-  .voice-button-icon {
-    transition: none;
-  }
-}
-/* A short window: two lines of words, smaller buttons. */
-@media (max-height: 460px) {
-  .voice-mode {
-    --voice-type: 17px;
-    --voice-lines: 2;
-  }
-  .voice-words {
-    min-height: calc(15px + 8px + 20px + var(--voice-lines) * 1.45 * var(--voice-type));
-    gap: 8px;
-  }
-  .voice-transcript {
-    padding: 10px 16px;
-  }
-  .voice-button-icon {
-    width: 48px;
-    height: 48px;
-  }
-  .voice-controls {
-    gap: 28px;
-  }
-}
-
-/* What she's showing (ShowPanel.tsx), beside her. The room becomes two
-   columns: her orb (smaller), words and buttons on the left, the panel on the
-   right, clear of the corner's buttons. VoiceMode.tsx glides them between the
-   layouts. Sizes stay a share of the window at any zoom, as above. */
-.voice-mode[data-panel="open"] {
-  grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
-  column-gap: clamp(18px, 2.4vw, 32px);
-  padding-top: 60px;
-}
-.voice-mode[data-panel="open"] > :is(.voice-stage, .voice-words, .voice-controls) {
-  grid-column: 1;
-}
-.voice-mode[data-panel="open"] > .voice-stage {
-  grid-row: 1;
-  width: min(calc(34vh / var(--zoom, 1)), 100%, 260px);
-}
-.voice-mode[data-panel="open"] > .voice-words {
-  grid-row: 2;
-}
-.voice-mode[data-panel="open"] > .voice-controls {
-  grid-row: 3;
-}
-/* A glass card the height of the room, scrolling inside. */
+/* ── What she shows on a call (ShowPanel.tsx) ──
+   The call screen itself, and where the panel sits in it, are in refined/call.css. */
+/* A page the height of the room, scrolling inside. */
 .voice-show {
   position: relative;
   z-index: 1;
@@ -810,13 +480,9 @@ html:root {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(130%);
-  backdrop-filter: blur(20px) saturate(130%);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.1),
-    0 18px 48px rgb(0 0 0 / 0.45);
+  border-radius: var(--rf-r-big);
+  background: var(--rf-deck);
+  box-shadow: inset 0 0 0 1px var(--rf-hair);
   animation: voice-show-in 0.32s cubic-bezier(0.2, 0, 0, 1) both;
 }
 /* Closed: it keeps its place, out of the layout, while it slides away
@@ -830,9 +496,11 @@ html:root {
 .voice-show-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 10px 10px 18px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  gap: 4px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px 14px 10px 22px;
+  border-bottom: 1px solid var(--rf-hair);
 }
 .voice-show-titles {
   flex: 1;
@@ -846,37 +514,33 @@ html:root {
   text-overflow: ellipsis;
 }
 .voice-show-title {
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.3;
+  color: var(--rf-text);
+  font: 400 20px/26px var(--rf-didot);
 }
 .voice-show-whose {
-  margin-top: 2px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.3;
+  color: var(--rf-muted);
+  font: var(--rf-small);
 }
 .voice-show-at {
   flex: none;
-  color: var(--text-secondary);
-  font-size: 12px;
+  padding: 0 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .voice-show-open {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
 }
-/* Full size's arrows (ShowPanel.tsx), as heavy as the bold icons beside them. */
+.voice-show-state .voice-show-open {
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+}
+/* Full size's arrows (ShowPanel.tsx), as heavy as the icons beside them. */
 .voice-show-full {
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.2;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -892,7 +556,7 @@ html:root {
   outline: none;
 }
 .voice-show-body:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--kleio-crimson-hi);
+  box-shadow: inset 0 0 0 2px var(--rf-edge);
 }
 /* A document: Markdown, or plain text as it is. */
 .voice-show-doc {
@@ -900,6 +564,15 @@ html:root {
   font-size: 14px;
   line-height: 1.6;
   overflow-wrap: break-word;
+}
+.voice-show-doc .markdown :is(h1, h2) {
+  color: var(--rf-text);
+  font: 400 24px/32px var(--rf-didot);
+  letter-spacing: 0;
+}
+.voice-show-doc .markdown h2 {
+  font-size: 20px;
+  line-height: 28px;
 }
 .voice-show-pre {
   margin: 0;
@@ -967,7 +640,7 @@ html:root {
   height: auto;
 }
 .voice-show-shot:focus-visible {
-  outline: 2px solid var(--kleio-crimson-hi);
+  outline: 2px solid var(--rf-text);
   outline-offset: -2px;
 }
 /* On a call, a picture, a PDF's sheet or a page's picture opens full size
@@ -980,9 +653,9 @@ img[data-enlarge],
 .voice-show-note {
   margin: 12px;
   padding: 10px 14px;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.06);
-  color: var(--text-secondary);
+  border-radius: var(--rf-r-soft);
+  background: var(--rf-wash);
+  color: var(--rf-soft);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -1044,29 +717,9 @@ img[data-enlarge],
     opacity: 0;
   }
 }
-/* A phone or a narrow window: her orb rises to the top with two lines of
-   words under it, the panel fills the middle and rises from below, and the
-   buttons stay at the bottom. "Open in browser" keeps only its icon. */
+/* A phone or a narrow window: the panel rises from below, and "Open in
+   browser" keeps only its icon. */
 @media (max-width: 759px) {
-  .voice-mode[data-panel="open"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    --voice-lines: 2;
-  }
-  .voice-mode[data-panel="open"] > .voice-stage {
-    grid-row: 1;
-    width: min(calc(14vh / var(--zoom, 1)), 112px);
-  }
-  .voice-mode[data-panel="open"] > .voice-words {
-    grid-row: 2;
-  }
-  .voice-mode[data-panel="open"] > .voice-show {
-    grid-column: 1;
-    grid-row: 3;
-  }
-  .voice-mode[data-panel="open"] > .voice-controls {
-    grid-row: 4;
-  }
   .voice-show {
     animation-name: voice-show-rise;
   }
@@ -1091,7 +744,7 @@ img[data-enlarge],
 }
 
 /* The file viewer (FileViewer.tsx): a file at full size over everything, the
-   voice screen included, on the show panel's glass with its header and its
+   voice screen included, on the show panel's page with its header and its
    views. A centred panel up to 1,100 px wide that fills the window less
    32 px: the backdrop is the window itself, so it fits at any zoom. */
 .file-viewer-backdrop {
@@ -1103,8 +756,12 @@ img[data-enlarge],
   justify-content: center;
   box-sizing: border-box;
   padding: 32px;
-  background: rgb(0 0 0 / 0.55);
+  background: var(--rf-scrim);
   animation: fade-in var(--dur-enter) linear backwards;
+}
+/* Clear of the window's own buttons. */
+html.platform-macos .file-viewer-backdrop {
+  padding-top: 56px;
 }
 .file-viewer {
   display: flex;
@@ -1114,13 +771,11 @@ img[data-enlarge],
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(130%);
-  backdrop-filter: blur(20px) saturate(130%);
+  border-radius: var(--rf-r-big);
+  background: var(--rf-deck);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.1),
-    0 18px 48px rgb(0 0 0 / 0.45);
+    inset 0 0 0 1px var(--rf-hair),
+    0 18px 48px var(--rf-shade);
   animation: surface-in var(--dur-enter) var(--ease-out) backwards;
   /* Closing glides out like a modal's (App.css, Exits). */
   view-transition-name: kleio-file-viewer;
@@ -1131,22 +786,17 @@ img[data-enlarge],
 }
 .file-viewer-action {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
 }
 /* How Open in app or Save a copy went; takes no room until it says something. */
 .file-viewer-note {
   margin: 0;
-  padding: 0 18px;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  line-height: 1.4;
+  padding: 0 22px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
 }
 .file-viewer-note:not(:empty) {
   padding-block: 8px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  border-bottom: 1px solid var(--rf-hair);
 }
 /* Text at a reading measure; a PDF's sheets at most 900 px wide (the host
    draws them 1,600 px wide). Pictures are never enlarged past their size. */
@@ -1170,11 +820,11 @@ img[data-enlarge],
 /* A small CSV as a table (CsvTable.tsx), scrolling sideways when it's wide. */
 .file-viewer-table {
   overflow-x: auto;
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  border-radius: var(--rf-r-soft);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
 }
 .file-viewer-table:focus-visible {
-  outline: 2px solid var(--kleio-crimson-hi);
+  outline: 2px solid var(--rf-text);
   outline-offset: 2px;
 }
 .file-viewer-table table {
@@ -1194,7 +844,7 @@ img[data-enlarge],
 }
 .file-viewer-table :is(th, td) {
   padding: 7px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+  border-bottom: 1px solid var(--rf-hair);
   text-align: start;
   vertical-align: top;
   white-space: pre-wrap;
@@ -1202,12 +852,9 @@ img[data-enlarge],
   overflow-wrap: break-word;
 }
 .file-viewer-table th {
-  background: rgb(255 255 255 / 0.05);
-  color: var(--text);
-  font-weight: 650;
-}
-.file-viewer-table tbody tr:nth-child(even) {
-  background: rgb(255 255 255 / 0.025);
+  background: var(--rf-wash);
+  color: var(--rf-text);
+  font-weight: 600;
 }
 .file-viewer-table tbody tr:last-child :is(th, td) {
   border-bottom: 0;

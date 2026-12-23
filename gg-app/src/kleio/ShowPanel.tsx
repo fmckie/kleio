@@ -99,12 +99,12 @@ export function ShowPanel({
         )}
         <button
           type="button"
-          className="icon-circle voice-show-close"
+          className="rf-icon-btn voice-show-close"
           aria-label={`Close ${title}`}
           title="Close (Esc)"
           onClick={onClose}
         >
-          <XIcon size={16} weight="bold" aria-hidden="true" />
+          <XIcon size={18} aria-hidden="true" />
         </button>
       </header>
       <div

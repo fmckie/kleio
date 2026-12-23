@@ -55,9 +55,6 @@ class BackdropBoundary extends Component<{ children: React.ReactNode }, { failed
  *   last frame stays), so neither costs GPU time.
  * - Reduced motion draws one still frame, with no pointer response.
  * - No WebGL: nothing renders, and the plain background shows.
- *
- * Kleio's voice screen uses it too (`className="voice-dither"`), so the room
- * behind her orb moves like the home screen.
  */
 export function HomeDither({
   waveColor = WAVE_COLOR,

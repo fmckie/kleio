@@ -167,24 +167,24 @@ function FileActions({
     <>
       <button
         type="button"
-        className="btn btn-ghost btn-sm file-viewer-action"
+        className="rf-text file-viewer-action"
         disabled={busy !== null}
         onClick={() => void act("open")}
         title="Open in app"
       >
-        <ArrowSquareOutIcon size={16} weight="bold" aria-hidden="true" />
+        <ArrowSquareOutIcon size={17} aria-hidden="true" />
         <span className="file-viewer-action-label">
           {busy === "open" ? "Opening…" : "Open in app"}
         </span>
       </button>
       <button
         type="button"
-        className="btn btn-ghost btn-sm file-viewer-action"
+        className="rf-text file-viewer-action"
         disabled={busy !== null}
         onClick={() => void act("save")}
         title="Save a copy"
       >
-        <DownloadSimpleIcon size={16} weight="bold" aria-hidden="true" />
+        <DownloadSimpleIcon size={17} aria-hidden="true" />
         <span className="file-viewer-action-label">
           {busy === "save" ? "Saving…" : "Save a copy"}
         </span>
@@ -277,12 +277,12 @@ export function FileViewer({
           )}
           <button
             type="button"
-            className="icon-circle voice-show-close"
+            className="rf-icon-btn voice-show-close"
             aria-label={`Close ${title}`}
             title="Close (Esc)"
             onClick={dismiss}
           >
-            <XIcon size={16} weight="bold" aria-hidden="true" />
+            <XIcon size={18} aria-hidden="true" />
           </button>
         </header>
         <p className="file-viewer-note" role="status">

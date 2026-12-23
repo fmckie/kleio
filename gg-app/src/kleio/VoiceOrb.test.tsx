@@ -1,261 +1,159 @@
 // @vitest-environment jsdom
-import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { RESTORE_MS } from "./hairline/engine";
-import {
-  fakeFrames,
-  fakeGl,
-  fakeLevels,
-  stubCanvas,
-  type FakeGl,
-  type Frames,
-} from "./hairline/testGl";
-import type { OrbLevels, OrbMood, VoiceOrbProps } from "./VoiceOrb";
+import { act, cleanup, render } from "@testing-library/react";
+import { VoiceOrb, type OrbLevels, type OrbMood } from "./VoiceOrb";
+import { RESTORE_MS } from "./wreath/engine";
 
-const { VoiceOrb } = await import("./VoiceOrb");
+const levels = vi.fn((): OrbLevels => ({ out: 0.5, in: 0.5 }));
 
-const MOODS: OrbMood[] = [
-  "idle",
-  "connecting",
-  "listening",
-  "thinking",
-  "speaking",
-  "muted",
-  "ended",
-];
-const levels = (): OrbLevels => ({ out: null, in: null });
-
-let glx: FakeGl;
-let frames: Frames;
-let warn: ReturnType<typeof vi.spyOn>;
-
-interface Shown {
-  readonly container: HTMLElement;
-  rerender(props: Partial<VoiceOrbProps>): void;
-  unmount(): void;
-}
-
-function show(props: Partial<VoiceOrbProps> = {}): Shown {
-  const orb = (more: Partial<VoiceOrbProps>): React.ReactElement => (
-    <Suspense fallback={<div data-testid="loading" />}>
-      <VoiceOrb className="voice-orb" mood="listening" levels={levels} {...props} {...more} />
-    </Suspense>
+/** A GPU that says yes to everything, and counts what is made, freed and drawn. */
+function fakeGl(): { gl: object; count: Record<"made" | "freed" | "drawn" | "gone", number> } {
+  const count = { made: 0, freed: 0, drawn: 0, gone: 0 };
+  const gl = new Proxy(
+    {},
+    {
+      get: (_, name: string) => {
+        if (/^[A-Z]/.test(name)) return 1;
+        if (name === "getExtension") return () => ({ loseContext: () => count.gone++ });
+        return () => {
+          if (name.startsWith("create")) count.made++;
+          if (name.startsWith("delete")) count.freed++;
+          if (name.startsWith("draw")) count.drawn++;
+          return name.startsWith("get") ? 1 : {};
+        };
+      },
+    },
   );
-  const view = render(orb({}));
-  return {
-    container: view.container,
-    rerender: (more) => view.rerender(orb(more)),
-    unmount: view.unmount,
-  };
+  return { gl, count };
 }
 
-const layer = (name: string): Element | null => document.querySelector(`[data-layer="${name}"]`);
-const flat = (): Element | null => document.querySelector("svg.hairline-flat");
+let webgl: ReturnType<typeof fakeGl> | null;
+let queue: Map<number, FrameRequestCallback>;
+let now: number;
+
+function frames(many: number): void {
+  for (let i = 0; i < many; i++) {
+    const due = [...queue.values()];
+    queue.clear();
+    now += 1000 / 60;
+    for (const run of due) run(now);
+  }
+}
+const orb = (mood: OrbMood, reducedMotion = false): React.ReactElement => (
+  <VoiceOrb className="its-box" mood={mood} levels={levels} reducedMotion={reducedMotion} />
+);
+const canvas = (): HTMLCanvasElement | null => document.querySelector("canvas");
+const plain = (): SVGElement | null => document.querySelector("svg.rf-wreath-plain");
 
 beforeEach(() => {
-  glx = fakeGl();
-  frames = fakeFrames();
-  stubCanvas(glx);
-  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  webgl = fakeGl();
+  queue = new Map();
+  now = 0;
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+    queue.set(++id, run);
+    return id;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (which: number) => queue.delete(which));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(381);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) =>
+    kind === "webgl2"
+      ? (webgl?.gl ?? null)
+      : {
+          drawImage: () => {},
+          getImageData: (_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+        }) as unknown as HTMLCanvasElement["getContext"]);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
   cleanup();
-  document.documentElement.classList.remove("platform-ios");
+  levels.mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("VoiceOrb", () => {
-  it("draws the Hairline instrument on a canvas in the orb's box", () => {
-    const { container } = show();
-    const box = container.querySelector(".voice-orb");
-    expect(box?.getAttribute("aria-hidden")).toBe("true");
-    expect(box?.querySelectorAll("canvas")).toHaveLength(1);
-    expect(flat()).toBeNull();
-    expect(warn).not.toHaveBeenCalled();
-    frames.run(0.1);
-    expect(glx.drawn.length).toBeGreaterThan(0);
+  it("draws the wreath in its box, hidden from screen readers, and hears the voices", () => {
+    const { container } = render(orb("listening"));
+    expect(container.querySelector(".its-box")?.getAttribute("aria-hidden")).toBe("true");
+    frames(10);
+    expect(canvas()).not.toBeNull();
+    expect(plain()).toBeNull();
+    expect(webgl?.count.drawn).toBeGreaterThan(0);
+    expect(levels).toHaveBeenCalledTimes(10);
   });
 
-  it("hands the mood and the reduced-motion preference to the instrument", () => {
-    const { rerender } = show({ mood: "listening" });
-    frames.run(1);
-    expect(glx.uniforms.get("uLive")).toBeCloseTo(0.92, 5);
-    rerender({ mood: "muted", reducedMotion: true });
-    frames.run(1 / 60);
-    expect(glx.uniforms.get("uMuted")).toBe(1);
-    expect(frames.pending()).toBe(0);
+  it("draws one still picture a mood when motion is turned off", () => {
+    const { rerender } = render(orb("listening", true));
+    frames(3);
+    expect(queue.size).toBe(0);
+    const drawn = webgl?.count.drawn ?? 0;
+    expect(drawn).toBeGreaterThan(0);
+    rerender(orb("speaking", true));
+    frames(3);
+    expect(webgl?.count.drawn).toBe(drawn * 2);
+    expect(queue.size).toBe(0);
+    expect(levels).not.toHaveBeenCalled();
   });
 
-  it("shows the levels it is given, and the latest ones when they change", () => {
-    const first = fakeLevels(1, 1);
-    const { rerender } = show({ mood: "listening", levels: first.read });
-    frames.run(1);
-    expect(first.reads()).toBe(60);
-    expect(glx.uniforms.get("uInAmp")).toBe(0.009);
-    rerender({ mood: "speaking", levels: first.read });
-    frames.run(1);
-    expect(glx.uniforms.get("uAmp")).toBe(0.024);
-    expect(glx.uniforms.get("uEchoAmp")).toBe(0.018);
-    expect(glx.uniforms.get("uInAmp")).toBe(0);
-    const reads = first.reads();
-    const second = fakeLevels(0.5, 0);
-    rerender({ mood: "speaking", levels: second.read });
-    frames.run(1);
-    expect(first.reads()).toBe(reads);
-    expect(second.reads()).toBe(60);
-    expect(glx.uniforms.get("uAmp")).toBeCloseTo(0.012, 10);
-    expect(document.querySelectorAll(".voice-orb canvas")).toHaveLength(1);
+  it("stops while the page is hidden and goes on when it is back", () => {
+    render(orb("listening"));
+    frames(2);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    frames(2);
+    expect(queue.size).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(queue.size).toBe(1);
   });
 
-  it("with no levels at all, plays her fixed phrase and keeps your track quiet", () => {
-    const { rerender } = show({ mood: "listening", levels: undefined });
-    frames.run(7);
-    expect(Math.max(...glx.drawn.map((frame) => frame.uInAmp ?? Number.NaN))).toBe(0);
-    rerender({ mood: "speaking", levels: undefined });
-    frames.run(2.55);
-    expect(glx.uniforms.get("uAmp")).toBeGreaterThan(0.015);
-  });
-
-  it("reads no levels under reduced motion", () => {
-    const heard = fakeLevels(1, 1);
-    show({ mood: "speaking", levels: heard.read, reducedMotion: true });
-    frames.run(1);
-    expect(heard.reads()).toBe(0);
-    expect(glx.uniforms.get("uAmp")).toBeCloseTo(0.024 * 0.55, 10);
-  });
-
-  it("removes its canvas when the screen closes", () => {
-    const { container, unmount } = show();
-    const box = container.querySelector(".voice-orb");
+  it("frees everything it made on leaving", () => {
+    const { unmount } = render(orb("speaking"));
+    frames(5);
     unmount();
-    expect(box?.querySelector("canvas")).toBeNull();
-    expect(frames.pending()).toBe(0);
-  });
-});
-
-describe("VoiceOrb without WebGL2", () => {
-  beforeEach(() => stubCanvas(null));
-
-  it.each(MOODS)("draws %s flat, in the same box, and says nothing to the person", (mood) => {
-    const { container } = show({ mood });
-    const box = container.querySelector(".voice-orb");
-    expect(box?.getAttribute("aria-hidden")).toBe("true");
-    expect(box?.querySelector("canvas")).toBeNull();
-    expect(flat()?.getAttribute("data-mood")).toBe(mood);
-    expect(flat()?.getAttribute("viewBox")).toBe("-190 -190 380 380");
-    for (const name of ["plate", "core", "bezel", "arcs", "dots", "ring", "indices"])
-      expect(layer(name)).not.toBeNull();
-    expect(container.textContent).toBe("");
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(frames.pending()).toBe(0);
+    expect(webgl?.count.made).toBeGreaterThan(0);
+    expect(webgl?.count.freed).toBe(webgl?.count.made);
+    expect(webgl?.count.gone).toBe(1);
+    expect(queue.size).toBe(0);
+    expect(canvas()).toBeNull();
   });
 
-  it("never reads the levels", () => {
-    const heard = fakeLevels(1, 1);
-    const { rerender } = show({ mood: "speaking", levels: heard.read });
-    rerender({ mood: "listening", levels: heard.read });
-    frames.run(2);
-    expect(flat()).not.toBeNull();
-    expect(heard.reads()).toBe(0);
+  it("draws the plain wreath, in every mood, where WebGL isn't there", () => {
+    webgl = null;
+    const { rerender } = render(orb("listening"));
+    for (const mood of ["listening", "thinking", "speaking", "muted", "ended"] as const) {
+      rerender(orb(mood));
+      expect(plain()?.getAttribute("data-mood")).toBe(mood);
+    }
+    expect(plain()?.querySelectorAll("path")).toHaveLength(96);
+    expect(canvas()).toBeNull();
+    expect(document.querySelector("img.rf-wreath-mark")).not.toBeNull();
+    expect(queue.size).toBe(0);
   });
 
-  it("keeps each mood's own look", () => {
-    const { rerender } = show({ mood: "listening" });
-    // A plain ring until she speaks.
-    expect(layer("ring")?.lastElementChild?.tagName).toBe("circle");
-    expect(flat()?.getAttribute("stroke")).toBe("#F7F0E8");
-    expect(layer("bezel")?.parentElement?.getAttribute("opacity")).toBe("0.92");
-    expect(layer("cursor")).toBeNull();
-    expect(layer("echo")).toBeNull();
-    expect(layer("arcs")?.getAttribute("transform")).toBe("rotate(0)");
-
-    rerender({ mood: "connecting" });
-    expect(layer("bezel")?.parentElement?.getAttribute("opacity")).toBe("0.62");
-    expect(layer("cursor")?.getAttribute("transform")).toBe("rotate(0)");
-
-    // The rings at their first detent, counterclockwise; the cursor at 45°.
-    rerender({ mood: "thinking" });
-    expect(layer("arcs")?.getAttribute("transform")).toBe("rotate(-24.06)");
-    expect(layer("dots")?.getAttribute("transform")).toBe("rotate(-12.03)");
-    expect(layer("bezel")?.getAttribute("transform")).toBe("rotate(-17.76)");
-    expect(layer("cursor")?.getAttribute("transform")).toBe("rotate(45)");
-
-    rerender({ mood: "speaking" });
-    expect(layer("bezel")?.parentElement?.getAttribute("opacity")).toBe("1");
-    expect(layer("ring")?.lastElementChild?.tagName).toBe("path");
-    expect(layer("echo")).not.toBeNull();
-    expect(layer("cursor")).toBeNull();
-
-    // Grey and dim, in place.
-    rerender({ mood: "muted" });
-    expect(flat()?.getAttribute("stroke")).toBe("#B3B5BD");
-    expect(layer("ring")?.firstElementChild?.getAttribute("stroke")).toBe("#9EA1AB");
-    expect(layer("bezel")?.parentElement?.getAttribute("opacity")).toBe("0.34");
-    expect(layer("ring")?.lastElementChild?.tagName).toBe("circle");
-
-    // The outer structure retracts to a ghost; the core stays.
-    rerender({ mood: "ended" });
-    expect(flat()?.getAttribute("stroke")).toBe("#F7F0E8");
-    expect(layer("bezel")?.parentElement?.getAttribute("opacity")).toBe("0.48");
-    expect(layer("bezel")?.getAttribute("opacity")).toBe("0.18");
-    expect(layer("arcs")?.getAttribute("opacity")).toBe("0.1");
-    expect(layer("dots")?.getAttribute("opacity")).toBe("0.1");
-    expect(layer("ring")?.getAttribute("opacity")).toBe("0.55");
-    expect(layer("indices")?.getAttribute("opacity")).toBe("0.3");
-    expect(layer("core")?.getAttribute("fill-opacity")).toBe("0.9");
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("VoiceOrb when WebGL2 breaks", () => {
-  it("draws the flat instrument when the shader doesn't compile", () => {
-    glx.compiles = false;
-    const { container } = show({ mood: "thinking" });
-    expect(flat()?.getAttribute("data-mood")).toBe("thinking");
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it("draws the flat instrument when a lost context stays lost, and doesn't try WebGL again", () => {
+  it("turns plain when a lost GPU stays lost, and not before", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { container, rerender } = show({ mood: "speaking" });
-    frames.run(0.2);
-    const lost = new Event("webglcontextlost", { cancelable: true });
-    container.querySelector("canvas")?.dispatchEvent(lost);
-    expect(flat()).toBeNull();
-    act(() => void vi.advanceTimersByTime(RESTORE_MS));
-    expect(flat()?.getAttribute("data-mood")).toBe("speaking");
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    rerender({ mood: "muted" });
-    expect(flat()?.getAttribute("data-mood")).toBe("muted");
-    expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(1);
-  });
-});
-
-// One orb for both: the phone's sphere went with its three.js chunk.
-describe("VoiceOrb on the iPhone", () => {
-  beforeEach(() => document.documentElement.classList.add("platform-ios"));
-
-  it("draws the Hairline instrument, with the mood it was given", () => {
-    const { container } = show({ mood: "speaking" });
-    const box = container.querySelector(".voice-orb");
-    expect(box?.querySelectorAll("canvas")).toHaveLength(1);
-    expect(flat()).toBeNull();
-    expect(screen.queryByTestId("loading")).toBeNull();
-    frames.run(0.1);
-    expect(glx.drawn.length).toBeGreaterThan(0);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the still orb without WebGL2, as the desktop does", () => {
-    stubCanvas(null);
-    const { container } = show({ mood: "listening" });
-    expect(flat()?.getAttribute("data-mood")).toBe("listening");
-    expect(container.querySelector("canvas")).toBeNull();
+    render(orb("listening"));
+    frames(2);
+    act(() => void canvas()?.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    act(() => void vi.advanceTimersByTime(RESTORE_MS - 1));
+    expect(plain()).toBeNull();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(plain()).not.toBeNull();
+    expect(canvas()).toBeNull();
   });
 });

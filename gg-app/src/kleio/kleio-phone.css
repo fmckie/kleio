@@ -49,7 +49,7 @@ html.platform-ios body {
 
 /* Reading and writing stay selectable: messages, code, and every input. A
    specialist's chat (.kleio-transcript), a group's room (.cast-thread) and
-   the voice captions sit outside the code session's .transcript, so only
+   the words on a call sit outside the code session's .transcript, so only
    their message text is listed: your messages, the replies' Markdown (code
    blocks too) and the captions, not the avatars, names, dots and file cards
    around them. So is a document she shows on a call (.voice-show-doc), not
@@ -59,7 +59,7 @@ html.platform-ios .transcript *,
 html.platform-ios .kleio-transcript .user-msg,
 html.platform-ios .kleio-transcript .markdown,
 html.platform-ios .cast-thread .cast-bub,
-html.platform-ios .voice-line,
+html.platform-ios .rf-call-line,
 html.platform-ios .voice-show-doc,
 html.platform-ios input,
 html.platform-ios textarea,
@@ -1065,35 +1065,13 @@ html.platform-ios .modal.host-folders-modal > .host-folders-body {
   max-height: none;
 }
 
-/* "Talk to Kleio" on the iPhone: the whole screen, clear of the notch and the
-   home indicator, with the buttons where a thumb rests. */
-html.platform-ios .voice-mode {
-  padding: calc(var(--safe-top) + 56px) calc(var(--safe-right) + 20px)
-    calc(var(--safe-bottom) + 28px) calc(var(--safe-left) + 20px);
-  --voice-type: 18px;
-}
-html.platform-ios .voice-corner {
-  top: calc(var(--safe-top) + 10px);
-  right: calc(var(--safe-right) + 14px);
-}
-html.platform-ios .voice-stage {
-  width: min(calc(42vh / var(--zoom, 1)), calc(78vw / var(--zoom, 1)));
-}
-/* What she's showing: her orb sits at the top centre, beside the corner's
-   buttons rather than under them, so the panel gets the room; everything in
-   its header is a 44 pt target. */
-html.platform-ios .voice-mode[data-panel="open"] {
-  padding-top: calc(var(--safe-top) + 12px);
-  padding-bottom: calc(var(--safe-bottom) + 16px);
-}
-html.platform-ios .voice-show-head .icon-circle,
+/* What she's showing on a call: everything in its header is a 44 pt target. */
 html.platform-ios .voice-show-open {
+  justify-content: center;
   min-width: 44px;
-  min-height: 44px;
 }
-html.platform-ios .voice-show-head .icon-circle {
-  width: 44px;
-  height: 44px;
+html.platform-ios .voice-show-head {
+  padding-right: 10px;
 }
 
 /* The file viewer (FileViewer.tsx): the whole screen, clear of the notch and
@@ -1117,7 +1095,6 @@ html.platform-ios .file-viewer .voice-show-body {
 html.platform-ios .file-viewer-action {
   justify-content: center;
   min-width: 44px;
-  min-height: 44px;
   padding: 0;
 }
 html.platform-ios .file-viewer-action-label {

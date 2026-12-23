@@ -144,6 +144,8 @@ interface Live {
 }
 
 let live: Live | null = null;
+/** The microphone of the current start or call: mute reaches it before the call is live. */
+let openMic: MediaStream | null = null;
 /** Bumped per call: a slow start must not revive a call already ended. */
 let callSeq = 0;
 
@@ -362,6 +364,11 @@ export async function startCall(): Promise<void> {
     mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    // Closed while the microphone was being asked for: let it go now.
+    if (mine !== callSeq) throw new Error("ended");
+    openMic = mic;
+    // Muted already, while connecting.
+    for (const track of mic.getAudioTracks()) track.enabled = !state.muted;
     pc = new RTCPeerConnection();
     // Volume meters feed the desktop's floating orb; the iPhone has none, and
     // its call audio is left exactly as it was.
@@ -465,6 +472,7 @@ export async function startCall(): Promise<void> {
     set({ phase: "listening" });
   } catch (e) {
     for (const t of mic?.getTracks() ?? []) t.stop();
+    if (openMic === mic) openMic = null;
     pc?.close();
     if (mine !== callSeq) return;
     console.warn("[voice] couldn't start:", e);
@@ -480,6 +488,7 @@ export function endCall(reason?: string): void {
   callSeq++;
   const L = live;
   live = null;
+  openMic = null;
   if (L) {
     L.awake?.release();
     L.unhook();
@@ -513,6 +522,6 @@ export function closeShown(): void {
 }
 
 export function setMuted(muted: boolean): void {
-  for (const t of live?.mic.getAudioTracks() ?? []) t.enabled = !muted;
+  for (const t of openMic?.getAudioTracks() ?? []) t.enabled = !muted;
   set({ muted });
 }

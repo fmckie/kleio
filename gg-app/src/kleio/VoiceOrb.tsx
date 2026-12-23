@@ -1,7 +1,7 @@
-// Kleio's voice orb: the Hairline instrument (hairline/), on the desktop and
-// the iPhone alike.
+// What Kleio's voice looks like on a call: the laurel wreath (wreath/), on the desktop and the
+// iPhone alike.
 
-import { HairlineOrb } from "./hairline/HairlineOrb";
+import { WreathOrb } from "./wreath/WreathOrb";
 
 /** What she's doing: shapes the orb's motion. */
 export type OrbMood =
@@ -28,7 +28,7 @@ export type Palette = readonly [string, string, string, string];
 
 export function VoiceOrb(props: VoiceOrbProps): React.ReactElement {
   return (
-    <HairlineOrb
+    <WreathOrb
       mood={props.mood}
       levels={props.levels}
       reducedMotion={props.reducedMotion}
