@@ -89,7 +89,9 @@ const lives: {
   priority: number;
 }[] = [];
 
-let turnTimeoutMs = 2_000;
+/** Far longer than any turn here takes: a slow runner can stop for seconds at a time. */
+const LONG_TURN_MS = 60_000;
+let turnTimeoutMs = LONG_TURN_MS;
 /** The groups' router; by default it never answers (as without a Jev key). */
 let routeWith: GroupRouter = async () => null;
 /** The host's log lines. */
@@ -129,7 +131,7 @@ beforeEach(async () => {
   nudges.length = 0;
   lives.length = 0;
   logs.length = 0;
-  turnTimeoutMs = 2_000;
+  turnTimeoutMs = LONG_TURN_MS;
   routeWith = async () => null;
   clock = Date.parse("2026-10-24T07:00:00Z");
   home = mkdtempSync(join(tmpdir(), "kleio-groups-"));
@@ -247,7 +249,8 @@ const groupSessions = (): string[] =>
 async function until(check: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
   const t = Date.now();
   while (!(await check())) {
-    if (Date.now() - t > ms) throw new Error("timed out waiting");
+    if (Date.now() - t > ms)
+      throw new Error(`timed out waiting; the host said:\n${logs.slice(-15).join("\n")}`);
     await settle(20);
   }
 }
@@ -509,7 +512,7 @@ describe("groups: the conductor", () => {
     };
 
     await call("POST", `/kleio/groups/${g.id}/messages`, { text: "@Chef go" });
-    await until(async () => (await allMessages(g.id)).length === 41, 10_000);
+    await until(async () => (await allMessages(g.id)).length === 41, 30_000);
     await quiet(g.id);
     expect(await allMessages(g.id)).toHaveLength(41); // you + 40 replies
     expect((await page(g.id)).outcomes).toEqual({
@@ -617,6 +620,9 @@ describe("groups: the conductor", () => {
   it("a turn that never ends times out and the queue moves on", async () => {
     // The limit (2 s here) is every member's: Coach's reply must fit in it too,
     // so it can't be cut to a few hundred ms without racing a slow runner.
+    turnTimeoutMs = 2_000;
+    await host.stop();
+    host = await startHost();
     const a = await newBlob("Chef");
     const b = await newBlob("Coach");
     const g = await newGroup([a.id, b.id]);
