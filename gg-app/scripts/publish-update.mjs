@@ -123,7 +123,7 @@ const tag = `kleio-v${version}`;
 // Every version field must agree, or the Mac and the iPhone drift apart again.
 run("pnpm", ["exec", "vitest", "run", "scripts/version-alignment.test.mjs"], { cwd: appRoot });
 
-// Git doesn't carry these, so a fresh clone or worktree has none of them.
+// Without all of these the app would ship plain grey figures.
 const noArt = missingArt(appRoot);
 if (noArt.length > 0)
   fail(`${noArt.length} of the gods' pictures aren't in this checkout (first: ${noArt[0]})`);
