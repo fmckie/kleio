@@ -41,6 +41,22 @@ html.platform-macos .rf-work :is(.rf-top, .rf-side-head) {
 html.platform-macos .rf-work .rf-top {
   margin-bottom: 4px;
 }
+.rf-start-trouble {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 72px 20px 40px;
+  color: var(--rf-soft);
+  text-align: center;
+}
+.rf-start-trouble p {
+  max-width: 44ch;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
 /* What opens over the whole window, outside the page so the sides are under it too. */
 .rf-over.app.app-session {
   display: contents;

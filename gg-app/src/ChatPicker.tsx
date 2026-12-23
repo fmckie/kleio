@@ -12,6 +12,7 @@ import {
 } from "./agent";
 import { resolveMotionWorkspace } from "./motion-workspace";
 import { readableSessionTitle } from "./session-title";
+import { hostWasSilent } from "./transcript-status";
 import { Welcome } from "./kleio/welcome/LazyWelcome";
 import { useWelcome } from "./kleio/welcomeSeen";
 import { sessionNews, useNews } from "./kleio/refined/news";
@@ -137,7 +138,8 @@ export function ChatPicker({
           setProjectsRoot("");
           setReconnecting(true);
         } else {
-          setError(reason instanceof Error ? reason.message : copy.loadError);
+          const said = reason instanceof Error ? reason.message : "";
+          setError(said && !hostWasSilent(said) ? said : copy.loadError);
         }
       })
       .finally(() => {

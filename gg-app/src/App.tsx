@@ -165,7 +165,12 @@ import { countPlanSteps, planTitle } from "./plan-steps";
 import type { UseDictation } from "./useDictation";
 import { toast } from "./toast";
 import { hasChatModel } from "./kleio/privateModels";
-import { isSessionLost, onSessionRenewed, whenSessionRenewed } from "./session-renewal";
+import {
+  announceSessionRenewed,
+  isSessionLost,
+  onSessionRenewed,
+  whenSessionRenewed,
+} from "./session-renewal";
 import { shortHost } from "./kleio/host-name";
 import { toWire, oversizedAttachmentsMessage } from "./attachments";
 import "./App.css";
@@ -182,6 +187,7 @@ import { keptDraft, useKeptDraft } from "./kleio/draft";
 import { useThinkingLevel } from "./kleio/refined/work/thinking";
 import { HelperWorking, HowItGotThere, Working } from "./kleio/refined/work/Working";
 import type { ComposerTools } from "./kleio/refined/work/Tools";
+import { StartTrouble } from "./kleio/refined/work/StartTrouble";
 import { WorkPage, type WorkPageProps } from "./kleio/refined/work/WorkPage";
 import { canHostHere } from "./kleio/thisMac";
 import { providerLabel } from "./provider-labels";
@@ -197,7 +203,7 @@ import { useTranscriptScroll } from "./useTranscriptScroll";
 import { useTrayIntents } from "./useTrayIntents";
 import { useWindowOrder } from "./useWindowOrder";
 import { dropHiddenFocus } from "./hidden-focus";
-import { emptyTranscriptStatus } from "./transcript-status";
+import { hostWasSilent, startTroubleOf } from "./transcript-status";
 
 export type { Item, TranscriptImage } from "./transcript-item";
 // The session screen's guide, behind the header's Help button.
@@ -554,6 +560,8 @@ function App(): React.ReactElement {
   // reveal fully-formed in one pass instead of popping in piecemeal (cwd, git,
   // thinking, model each arriving separately would reflow the bar mid-load).
   const [hydrated, setHydrated] = useState(false);
+  /** Starts that failed in a row. */
+  const [startFails, setStartFails] = useState(0);
   // First transcript id that should animate in. Everything restored by a
   // hydrate gets a lower id, so reopening a session (or switching projects)
   // lands instantly and only rows that arrive live afterwards rise into place.
@@ -1226,6 +1234,7 @@ function App(): React.ReactElement {
     try {
       await waitForReady();
       readyRef.current = true;
+      setStartFails(0);
       const st = await getState().catch(() => null);
       if (st) {
         setState(st);
@@ -1428,6 +1437,7 @@ function App(): React.ReactElement {
       }
     } catch (err) {
       setStatus(`agent failed to start: ${err instanceof Error ? err.message : String(err)}`);
+      setStartFails((n) => n + 1);
     } finally {
       // Reveal the footer + chrome now that everything we know about the
       // session is in hand — one fade-in, no staggered reflow.
@@ -2474,6 +2484,18 @@ function App(): React.ReactElement {
     }
   }
 
+  // Restarts the failed start first, so hydrating waits on a fresh try and not the recorded failure.
+  const startAgain = useCallback((): void => {
+    setHydrated(false);
+    void retryWindowSession()
+      .catch((e: unknown) =>
+        toast(`Couldn't restart the agent: ${e instanceof Error ? e.message : String(e)}`, "error"),
+      )
+      .then(waitForReady)
+      // The lists beside it read again too, not only this page.
+      .then(announceSessionRenewed, () => setHydrateNonce((n) => n + 1));
+  }, []);
+
   // Re-point this window at a freshly chosen project: clear the old transcript
   // and force a re-hydrate against the new sidecar. Bumping the nonce re-runs
   // the hydrate effect even when needsProject is already false (switching
@@ -2958,6 +2980,7 @@ function App(): React.ReactElement {
     );
   }
 
+  const startTrouble = startTroubleOf(status);
   // A chat is titled by the first message typed into it. One sent as a chip
   // ("Introduce yourself") is passed over: its prompt is never shown.
   const firstUserItem = items.find(
@@ -3076,6 +3099,13 @@ function App(): React.ReactElement {
         onGoalName={(name) => setState((s) => (s?.goal ? { ...s, goal: { ...s.goal, name } } : s))}
         cwd={state?.cwd ?? null}
         first={firstUserItem?.text}
+        unread={
+          items.length > 0
+            ? null
+            : !hydrated || (startTrouble && hostWasSilent(startTrouble))
+              ? "Opening…"
+              : startTrouble && "Didn't open"
+        }
         stamp={hydrateNonce + runsEnded}
         live={askingYou ? "you" : working ? "working" : null}
         back={{
@@ -3202,33 +3232,8 @@ function App(): React.ReactElement {
                         motion={workspaceMode === "motion"}
                         onPick={fillComposer}
                       />
-                    ) : emptyTranscriptStatus(status) ? (
-                      <div className="line transcript-reveal" style={{ color: theme.textDim }}>
-                        {`\u273b ${emptyTranscriptStatus(status)}`}
-                        {status.startsWith("agent failed") && (
-                          <>
-                            {" "}
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-ghost"
-                              onClick={() => {
-                                // Restart the failed start first so the re-hydrate
-                                // waits on a fresh attempt, not the recorded failure.
-                                void retryWindowSession()
-                                  .catch((e: unknown) =>
-                                    toast(
-                                      `Couldn't restart the agent: ${e instanceof Error ? e.message : String(e)}`,
-                                      "error",
-                                    ),
-                                  )
-                                  .finally(() => setHydrateNonce((n) => n + 1));
-                              }}
-                            >
-                              Try again
-                            </button>
-                          </>
-                        )}
-                      </div>
+                    ) : startTrouble ? (
+                      <StartTrouble reason={startTrouble} fails={startFails} onRetry={startAgain} />
                     ) : null)}
                   <PromptSendProvider value={sendKenRecommendedPrompt}>
                     <HistoryImagesProvider>

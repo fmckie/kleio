@@ -21,6 +21,7 @@ export function useWorkTitle({
   cwd,
   goal,
   first,
+  unread,
   stamp,
   renewals,
   onGoalName,
@@ -30,6 +31,8 @@ export function useWorkTitle({
   goal: { readonly id: string; readonly name: string } | null;
   /** The first thing asked in it. */
   first: string | undefined;
+  /** What to call it while it can't be read, so nobody knows yet if it is a new one. */
+  unread: string | null;
   stamp: number;
   renewals: number;
   onGoalName: (name: string) => void;
@@ -96,7 +99,7 @@ export function useWorkTitle({
       renamed,
       ...(canRename ? { rename: { value: goal.name, max: GOAL_NAME_MAX, save } } : {}),
     };
-  const fresh = { code: "New session", chat: "New chat", motion: "New video" }[mode];
+  const fresh = unread ?? { code: "New session", chat: "New chat", motion: "New video" }[mode];
   const title = mine?.title || (first ? chatTitle(first) : fresh);
   return {
     title,

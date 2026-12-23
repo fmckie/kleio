@@ -26,6 +26,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearMocks();
+  // What the closed app still asks for is never answered.
+  mockWindows("main");
+  mockIPC(() => new Promise(() => {}));
   vi.restoreAllMocks();
   localStorage.clear();
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
@@ -112,6 +115,17 @@ describe("the session's title", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to chats" }));
     await waitFor(() => expect(container.querySelector(".rf-room")).toBeTruthy());
     expect(container.querySelector(".rf-top")).toBeNull();
+  });
+
+  it("doesn't call a chat new while its messages are still on their way", async () => {
+    let arrive = (_: unknown): void => {};
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [], undefined, {
+      agent_history: () => new Promise((r) => (arrive = r)),
+    });
+    expect(await screen.findByRole("heading", { name: "Opening…" })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "New chat" })).toBeNull();
+    arrive({ history: [{ role: "user", text: "Plan my week" }] });
+    expect(await screen.findByRole("heading", { name: "Plan my week" })).toBeDefined();
   });
 
   it.each(["chat", "code"] as const)("is the first message of a %s session", async (mode) => {
@@ -276,4 +290,50 @@ it.each([true, false])("updates TLDR only if saved (initial %s)", async (tldr) =
   fireEvent.click(button);
   if (tldr) await screen.findByText(/Couldn't save TLDR/, { selector: ".toast-msg" });
   await waitFor(() => expect(button.getAttribute("aria-checked")).toBe("true"));
+});
+
+describe("a session that didn't open", () => {
+  const start = (reason: string, sidecar: () => string): { retried: () => number } => {
+    let failing = true;
+    let retried = 0;
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [], undefined, {
+      sidecar_port: () => {
+        if (failing) throw new Error(reason);
+        return 12345;
+      },
+      kleio_api: () => ({ status: 200, body: { sidecar: sidecar(), devices: 1 } }),
+      retry_window_session: () => {
+        retried += 1;
+        failing = false;
+      },
+    });
+    return { retried: () => retried };
+  };
+
+  it("opens by itself once the host answers, and not before", async () => {
+    let up = "down";
+    const { retried } = start(
+      "error sending request for url (http://127.0.0.1:1/session)",
+      () => up,
+    );
+    expect(await screen.findByText(/^Your host isn't answering/)).toBeDefined();
+    expect(screen.queryByText(/127\.0\.0\.1/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Opening…" })).toBeDefined();
+    await new Promise((r) => setTimeout(r, 2_300));
+    expect(retried()).toBe(0);
+    up = "up";
+    await waitFor(() => expect(retried()).toBe(1), { timeout: 6_000 });
+    await waitFor(() => expect(screen.queryByText(/^Your host isn't answering/)).toBeNull());
+    expect(await screen.findByRole("heading", { name: "New chat" })).toBeDefined();
+  }, 12_000);
+
+  it("says what else went wrong, and leaves trying again to you", async () => {
+    const { retried } = start("the folder is gone", () => "up");
+    expect(await screen.findByText("This didn't open: the folder is gone")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Didn't open" })).toBeDefined();
+    await new Promise((r) => setTimeout(r, 2_300));
+    expect(retried()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(retried()).toBe(1));
+  });
 });

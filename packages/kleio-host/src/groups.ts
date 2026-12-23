@@ -510,6 +510,8 @@ export function createGroups(options: GroupsOptions): Groups {
   /** What else groups.json holds, kept as it is. */
   let extra: Record<string, unknown> = {};
   let writes: Promise<void> = Promise.resolve();
+  /** The groups.json save that has not started yet. */
+  let waitingSave: Promise<void> | null = null;
   const logs = new Map<string, GroupMessage[]>();
   const threads = new Map<string, PinnedThread>();
   const conductors = new Map<string, Conductor>();
@@ -552,15 +554,16 @@ export function createGroups(options: GroupsOptions): Groups {
 
   function save(): Promise<void> {
     if (unreadable) return Promise.resolve();
-    return queueWrite(
-      () =>
-        atomicWrite(
-          options.statePath,
-          JSON.stringify({ version: 1, ...extra, groups }, null, 2),
-          0o600,
-        ),
-      "groups.json",
-    );
+    // It writes what is true when its turn comes, so one waiting save is enough.
+    waitingSave ??= queueWrite(() => {
+      waitingSave = null;
+      return atomicWrite(
+        options.statePath,
+        JSON.stringify({ version: 1, ...extra, groups }, null, 2),
+        0o600,
+      );
+    }, "groups.json");
+    return waitingSave;
   }
 
   const find = (gid: string): Group | undefined => groups.find((g) => g.id === gid);

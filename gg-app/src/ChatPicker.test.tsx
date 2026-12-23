@@ -70,6 +70,24 @@ afterEach(() => {
 });
 
 describe("ChatPicker", () => {
+  it("says a silent host in plain words, and reads again once the session is back", async () => {
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    waitForReadyMock.mockRejectedValueOnce(
+      new Error("error sending request for url (http://127.0.0.1:1/session)"),
+    );
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockResolvedValue([session]);
+    render(<ChatPicker nav={nav} onChosen={vi.fn()} />);
+    expect(await screen.findByText("Chats could not be loaded.")).toBeDefined();
+    expect(screen.queryByText(/error sending request/)).toBeNull();
+
+    act(() => announceSessionRenewed());
+    expect(await screen.findByText("Plan my week")).toBeDefined();
+  });
+
   it("loads sessions from projectsRoot and resumes them in chat mode", async () => {
     readSettingsMock.mockResolvedValue({
       ok: true,

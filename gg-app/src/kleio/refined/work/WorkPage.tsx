@@ -44,6 +44,8 @@ export interface WorkPageProps extends Omit<React.HTMLAttributes<HTMLDivElement>
   cwd: string | null;
   /** The first thing asked here: what it is called until it has a name. */
   first: string | undefined;
+  /** What to call it while its messages aren't here: opening, or it didn't. */
+  unread: string | null;
   /** Goes up when another session opens and when a run ends. */
   stamp: number;
   live: Aside["live"];
@@ -69,6 +71,7 @@ export function WorkPage({
   onGoalName,
   cwd,
   first,
+  unread,
   stamp,
   live,
   back,
@@ -107,6 +110,7 @@ export function WorkPage({
     cwd,
     goal,
     first,
+    unread,
     stamp,
     renewals,
     onGoalName,

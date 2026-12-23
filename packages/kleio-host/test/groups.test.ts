@@ -10,8 +10,9 @@ import {
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApnsPusher } from "../src/apns.js";
+import type * as DeviceRegistryModule from "../src/device-registry.js";
 import { createDeviceRegistry, type DeviceRegistry } from "../src/device-registry.js";
 import { createFileKeychain, generateMasterKey } from "../src/file-keychain.js";
 import {
@@ -28,6 +29,22 @@ import { createPairOfferStore } from "../src/pair-offer.js";
 import { createRingStore } from "../src/sse-ring.js";
 import { toolSummary } from "../src/tool-activity.js";
 import { fakeSidecar, type FakeSidecar } from "./fake-sidecar.js";
+
+/** Counts the saves of groups.json, and can hold them back. */
+const saves = vi.hoisted(() => ({ count: 0, held: null as Promise<void> | null }));
+vi.mock("../src/device-registry.js", async (importOriginal) => {
+  const real = await importOriginal<typeof DeviceRegistryModule>();
+  return {
+    ...real,
+    atomicWrite: async (...args: Parameters<typeof real.atomicWrite>) => {
+      if (args[0].endsWith("groups.json")) {
+        saves.count += 1;
+        await saves.held;
+      }
+      return real.atomicWrite(...args);
+    },
+  };
+});
 
 // ---------------------------------------------------------------- host fixture
 
@@ -500,6 +517,40 @@ describe("groups: the conductor", () => {
       [b.id]: { kind: "replied", reason: "" },
     });
     expect(logs.filter((l) => l.includes("paused"))).toEqual([]);
+  });
+
+  it("saves a busy group once when the disk falls behind, with everything in it", async () => {
+    // Every turn queued its own save, so stop() could return with some still landing.
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const g = await newGroup([a.id, b.id]);
+    let replies = 0;
+    sidecar.autoReply = (sid) => {
+      replies += 1;
+      const last = replies === 2 || replies === 14;
+      const text = last ? "Done." : nameOf(sid) === "Chef" ? "@Coach go on" : "@Chef go on";
+      return { text, tools: replies % 5 === 0 ? ["bash"] : [] };
+    };
+    await call("POST", `/kleio/groups/${g.id}/messages`, { text: "@Chef go" });
+    await until(async () => (await allMessages(g.id)).length === 3);
+    await quiet(g.id);
+
+    let release = (): void => {};
+    saves.held = new Promise((r) => (release = r));
+    saves.count = 0;
+    await call("POST", `/kleio/groups/${g.id}/messages`, { text: "@Chef again" });
+    await until(async () => (await allMessages(g.id)).length === 16);
+    await quiet(g.id);
+    saves.held = null;
+    release();
+    await host.stop();
+
+    expect(saves.count).toBeLessThanOrEqual(2);
+    const saved = JSON.parse(readFileSync(join(home, "groups.json"), "utf8")).groups[0];
+    // Chef wrote message 15 and Coach the last one, 16.
+    expect(saved.sessions[b.id].seenSeq).toBe(16);
+    expect(saved.sessions[a.id].seenSeq).toBe(15);
+    host = await startHost();
   });
 
   it("stops at the 200-turn ceiling, even when every turn uses a tool", async () => {
