@@ -61,19 +61,30 @@ const vendorBinaries = new Map([
   ],
 ]);
 
-export function checkBuildPaths(root, env = process.env) {
+// Returns the upstream binaries it let through. Signing changes their bytes, so the check on
+// the signed app takes that list from the check made just before signing.
+export function checkBuildPaths(
+  root,
+  env = process.env,
+  { modules = "node_modules", signed } = {},
+) {
   const prefixes = buildRoots(env).map((path) => Buffer.from(path + sep));
+  const upstream = [];
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
     const bytes = readFileSync(path);
     if (prefixes.some((prefix) => bytes.includes(prefix))) {
-      const packagePath = relative(join(root, "node_modules"), path).split(sep).join("/");
+      const packagePath = relative(join(root, modules), path).split(sep).join("/");
       const expected = vendorBinaries.get(packagePath);
-      if (expected && createHash("sha256").update(bytes).digest("hex") === expected) continue;
-      throw new Error(`Local build path in ${relative(root, path)}`);
+      const known = signed
+        ? signed.includes(packagePath)
+        : expected && createHash("sha256").update(bytes).digest("hex") === expected;
+      if (!known) throw new Error(`Local build path in ${relative(root, path)}`);
+      upstream.push(packagePath);
     }
   }
+  return upstream;
 }
 
 export function checkMacResources({ host, sidecar, runtime, version, installer }) {

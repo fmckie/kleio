@@ -30,6 +30,11 @@
 // The iPhone can't update itself like this (an iOS app only updates through the
 // App Store or TestFlight); it is installed from Xcode as before.
 //
+// --draft: everything a release does, but stop once the four files are on a draft
+// release nobody else can see, and write their SHA-256 to bundle/draft.json.
+// mac-release.mjs publishes that draft without rebuilding it. The GitHub workflow
+// (.github/workflows/mac-release.yml) releases this way; there the notary
+// credentials come from $KLEIO_NOTARY_APPLE_ID, _PASSWORD and _TEAM_ID.
 // --dry-run: build, notarize, verify and write latest.json, but publish nothing.
 // --dry-run --skip-notarize: build and sign without the notary credentials. It
 // skips notarization and the Gatekeeper checks, and the build can't be published.
@@ -37,20 +42,25 @@ import { execFileSync } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkBuildPaths, portableRustEnv } from "./macos-portability.mjs";
 import { parseSpctl, tool, verifyNested } from "./macos-release-checks.mjs";
+import { sha256, updaterRepo } from "./mac-release.mjs";
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = join(appRoot, "..");
-const dryRun = process.argv.includes("--dry-run");
-const skipNotarize = process.argv.includes("--skip-notarize");
+const args = process.argv.slice(2).filter((arg) => arg !== "--");
+const dryRun = args.includes("--dry-run");
+const draftOnly = args.includes("--draft");
+const skipNotarize = args.includes("--skip-notarize");
 
-// The app-specific password: kept out of everything this script prints.
-let notaryPassword = "";
-const redact = (text) => (notaryPassword ? String(text).split(notaryPassword).join("****") : text);
+// Kept out of everything this script prints: the app-specific password and, on
+// GitHub, where the log is public, the Apple ID.
+const hidden = [];
+const redact = (text) =>
+  hidden.reduce((shown, secret) => shown.split(secret).join("****"), String(text));
 function fail(message) {
   console.error(`publish-update: ${redact(message)}`);
   process.exit(1);
@@ -70,18 +80,30 @@ function withCleanup(cleanup, body) {
     cleanup();
   }
 }
+// A mistyped --draft would otherwise publish.
+const unknown = args.filter((arg) => !["--dry-run", "--draft", "--skip-notarize"].includes(arg));
+if (unknown.length) fail(`unknown option ${unknown.join(" ")}`);
+if (draftOnly && dryRun) fail("--draft uploads a draft and --dry-run uploads nothing: pick one");
 if (skipNotarize && !dryRun)
   fail("--skip-notarize is only for --dry-run: a published build must be notarized");
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", ...opts });
 const output = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts }).trim();
-const succeeds = (cmd, args) => {
-  try {
-    execFileSync(cmd, args, { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
+
+// Secrets that arrive as environment variables come out of it at once, so the
+// builds below, and every package script they run, never see them.
+const takeEnv = (name) => {
+  const value = process.env[name];
+  delete process.env[name];
+  return value;
+};
+const githubToken = takeEnv("GH_TOKEN");
+const ghEnv = () => ({ ...process.env, ...(githubToken && { GH_TOKEN: githubToken }) });
+const updaterPassword = takeEnv("KLEIO_UPDATER_KEY_PASSWORD");
+const givenNotary = {
+  KLEIO_NOTARY_APPLE_ID: takeEnv("KLEIO_NOTARY_APPLE_ID"),
+  KLEIO_NOTARY_PASSWORD: takeEnv("KLEIO_NOTARY_PASSWORD"),
+  KLEIO_NOTARY_TEAM_ID: takeEnv("KLEIO_NOTARY_TEAM_ID"),
 };
 
 if (process.platform !== "darwin") fail("run this on the Mac");
@@ -90,11 +112,12 @@ if (!platformKey) fail(`no updater platform for this Mac's ${process.arch} proce
 
 const version = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8")).version;
 const conf = JSON.parse(readFileSync(join(appRoot, "src-tauri", "tauri.conf.json"), "utf8"));
-const endpoint = conf.plugins?.updater?.endpoints?.[0] ?? "";
-const slug = endpoint.match(
-  /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/latest\/download\/latest\.json$/,
-)?.[1];
-if (!slug) fail(`the updater endpoint is not a GitHub latest-release URL: ${endpoint}`);
+let slug;
+try {
+  slug = updaterRepo(conf);
+} catch (error) {
+  fail(error.message);
+}
 const tag = `kleio-v${version}`;
 
 // Every version field must agree, or the Mac and the iPhone drift apart again.
@@ -107,13 +130,33 @@ if (!dryRun) {
   run("git", ["fetch", "--quiet", "origin"], { cwd: repoRoot });
   if (!output("git", ["branch", "-r", "--contains", head], { cwd: repoRoot }))
     fail("push this commit first: the release's tag points at it");
-  if (succeeds("gh", ["release", "view", tag, "-R", slug]))
+  if (draftOnly) {
+    // mac-release.mjs only publishes a commit that is on main.
+    const merged = tool("git", [
+      "-C",
+      repoRoot,
+      "merge-base",
+      "--is-ancestor",
+      head,
+      "origin/main",
+    ]);
+    if (merged.status !== 0) fail("--draft releases main: merge this commit first");
+  }
+  const existing = tool("gh", ["release", "view", tag, "-R", slug, "--json", "isDraft"], ghEnv());
+  if (existing.status === 0 && JSON.parse(existing.stdout).isDraft)
+    fail(
+      `a draft of ${tag} already exists: publish it, or delete it and start again ` +
+        `(gh release delete ${tag} -R ${slug})`,
+    );
+  if (existing.status === 0)
     fail(`${tag} is already published; bump the version first (pnpm --filter gg-app bump patch)`);
+  if (!/release not found/i.test(existing.text))
+    fail(`GitHub didn't say whether ${tag} exists:\n${existing.text}`);
 }
 
 const keyPath = process.env.KLEIO_UPDATER_KEY ?? join(homedir(), ".tauri", "kleio-updater.key");
 if (!existsSync(keyPath)) fail(`no updater key at ${keyPath}`);
-let password = process.env.KLEIO_UPDATER_KEY_PASSWORD;
+let password = updaterPassword;
 if (password === undefined) {
   try {
     password = output("security", ["find-generic-password", "-s", "kleio-updater", "-w"]);
@@ -138,17 +181,25 @@ if (!skipNotarize) {
   const missing =
     'no notarization credentials: store them with security add-generic-password -s kleio-notary -a "<Apple ID>" -w ' +
     "and security add-generic-password -s kleio-notary-team -a team -w <team ID> (see DISTRIBUTION.md)";
-  let appleId;
-  let notaryTeam;
-  try {
-    const item = output("security", ["find-generic-password", "-s", "kleio-notary"]);
-    appleId = item.match(/"acct"<blob>="([^"]+)"/)?.[1];
-    notaryPassword = output("security", ["find-generic-password", "-s", "kleio-notary", "-w"]);
-    notaryTeam = output("security", ["find-generic-password", "-s", "kleio-notary-team", "-w"]);
-  } catch {
-    fail(missing);
+  let appleId = givenNotary.KLEIO_NOTARY_APPLE_ID;
+  let notaryPassword = givenNotary.KLEIO_NOTARY_PASSWORD;
+  let notaryTeam = givenNotary.KLEIO_NOTARY_TEAM_ID;
+  if (Object.values(givenNotary).some((value) => value !== undefined)) {
+    const empty = Object.keys(givenNotary).filter((name) => !givenNotary[name]);
+    if (empty.length) fail(`no notarization credentials: ${empty.join(", ")} not set`);
+    hidden.push(appleId);
+  } else {
+    try {
+      const item = output("security", ["find-generic-password", "-s", "kleio-notary"]);
+      appleId = item.match(/"acct"<blob>="([^"]+)"/)?.[1];
+      notaryPassword = output("security", ["find-generic-password", "-s", "kleio-notary", "-w"]);
+      notaryTeam = output("security", ["find-generic-password", "-s", "kleio-notary-team", "-w"]);
+    } catch {
+      fail(missing);
+    }
   }
   if (!appleId || !notaryPassword || !notaryTeam) fail(missing);
+  hidden.push(notaryPassword);
   if (notaryTeam !== teamId)
     fail(`the notarization team ${notaryTeam} is not the signing identity's team ${teamId}`);
   notaryArgs = ["--apple-id", appleId, "--password", notaryPassword, "--team-id", notaryTeam];
@@ -162,7 +213,7 @@ if (!skipNotarize) {
   ]);
   if (history.status !== 0)
     fail(`Apple refused the notarization credentials for ${appleId}:\n${history.text}`);
-  console.error(`publish-update: notarizing as ${appleId} (team ${notaryTeam})`);
+  console.error(redact(`publish-update: notarizing as ${appleId} (team ${notaryTeam})`));
 }
 
 // The sidecar the app ships: @kleio/coder and what it builds on, bundled with the
@@ -175,6 +226,7 @@ run("pnpm", ["bundle:sidecar"], { cwd: appRoot });
 run("node", [join(appRoot, "scripts", "smoke-sidecar.mjs")]);
 run("pnpm", ["stage:host"], { cwd: appRoot });
 checkBuildPaths(join(appRoot, "src-tauri", "host"));
+const upstreamBinaries = checkBuildPaths(join(appRoot, "src-tauri", "sidecar"));
 run("bash", [
   join(appRoot, "scripts", "sign-nested-macos.sh"),
   identity,
@@ -191,6 +243,9 @@ const buildEnv = portableRustEnv();
 for (const name of Object.keys(buildEnv))
   if (/^APPLE_(ID|PASSWORD|TEAM_ID|CERTIFICATE.*|API_.*)$/.test(name)) delete buildEnv[name];
 const buildStart = Date.now();
+const bundleRoot = join(appRoot, "src-tauri", "target", "release", "bundle");
+const draftPath = join(bundleRoot, "draft.json");
+rmSync(draftPath, { force: true });
 try {
   const config = JSON.stringify({ bundle: { macOS: { minimumSystemVersion: "14.0" } } });
   run("pnpm", ["exec", "tauri", "build", "--bundles", "app,dmg", "--config", config], {
@@ -198,6 +253,8 @@ try {
     env: {
       ...buildEnv,
       ...notaryEnv,
+      // With CI set, Tauri leaves out the DMG's background and icon layout.
+      TAURI_BUNDLER_DMG_IGNORE_CI: "true",
       APPLE_SIGNING_IDENTITY: identity,
       TAURI_SIGNING_PRIVATE_KEY: readFileSync(keyPath, "utf8"),
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password,
@@ -207,7 +264,6 @@ try {
   fail("tauri build failed (its output is above)");
 }
 
-const bundleRoot = join(appRoot, "src-tauri", "target", "release", "bundle");
 const bundleDir = join(bundleRoot, "macos");
 const appPath = join(bundleDir, `${conf.productName}.app`);
 const tarPath = `${appPath}.tar.gz`;
@@ -277,7 +333,10 @@ function checkStapledApp(where, path) {
 const plist = join(appPath, "Contents", "Info.plist");
 if (output("plutil", ["-extract", "LSMinimumSystemVersion", "raw", plist]) !== "14.0")
   fail("Kleio requires macOS 14 or later");
-checkBuildPaths(appPath);
+checkBuildPaths(appPath, process.env, {
+  modules: "Contents/Resources/sidecar/node_modules",
+  signed: upstreamBinaries,
+});
 check("codesign --verify Kleio.app", "codesign", [
   "--verify",
   "--deep",
@@ -379,6 +438,8 @@ withCleanup(unmount, () => {
     dmgPath,
   ]);
   mounted = true;
+  if (!existsSync(join(mountPoint, ".DS_Store")))
+    fail("the DMG has no window layout: its background and icon positions are missing");
   const dmgApp = join(mountPoint, `${conf.productName}.app`);
   check("codesign --verify the DMG's Kleio.app", "codesign", [
     "--verify",
@@ -415,32 +476,68 @@ if (dryRun) {
 }
 
 // A draft first, so the release is only visible once all four files are up.
-run("gh", [
-  "release",
-  "create",
-  tag,
-  "-R",
-  slug,
-  "--draft",
-  "--target",
-  head,
-  "--title",
-  `Kleio ${version}`,
-  "--notes",
-  `Kleio ${version} for Apple silicon Macs running macOS 14 or later. ` +
-    "Download the .dmg, open it and drag Kleio to Applications. Open it there while online. " +
-    "Choose Get started on this Mac. After Kleio reopens, sign in with a supported AI account. " +
-    "Optional: to work from a different Mac, leave the first Mac awake and connected, " +
-    "then choose Connect to another Mac on the second one. " +
-    "Update the host before pairing. Standard devices can only check status and disconnect. " +
-    "For chat and Code, grant admin only to your own devices. They can run shell commands " +
-    "and publish with the host’s GitHub account. Never reset an existing host to retry setup.",
-  tarPath,
-  sigPath,
-  latestPath,
-  dmgPath,
-]);
-run("gh", ["release", "edit", tag, "-R", slug, "--draft=false", "--latest"]);
+const files = [tarPath, sigPath, latestPath, dmgPath];
+const created = tool(
+  "gh",
+  [
+    "release",
+    "create",
+    tag,
+    "-R",
+    slug,
+    "--draft",
+    "--target",
+    head,
+    "--title",
+    `Kleio ${version}`,
+    "--notes",
+    `Kleio ${version} for Apple silicon Macs running macOS 14 or later. ` +
+      "Download the .dmg, open it and drag Kleio to Applications. Open it there while online. " +
+      "Choose Get started on this Mac. After Kleio reopens, sign in with a supported AI account. " +
+      "Optional: to work from a different Mac, leave the first Mac awake and connected, " +
+      "then choose Connect to another Mac on the second one. " +
+      "Update the host before pairing. Standard devices can only check status and disconnect. " +
+      "For chat and Code, grant admin only to your own devices. They can run shell commands " +
+      "and publish with the host’s GitHub account. Never reset an existing host to retry setup.",
+    ...files,
+  ],
+  ghEnv(),
+);
+if (created.status !== 0) fail(`GitHub did not take the draft of ${tag}:\n${created.text}`);
+
+if (draftOnly) {
+  const view = tool(
+    "gh",
+    ["release", "view", tag, "-R", slug, "--json", "databaseId,isDraft,assets"],
+    ghEnv(),
+  );
+  if (view.status !== 0) fail(`GitHub did not show the draft of ${tag}:\n${view.text}`);
+  const draft = JSON.parse(view.stdout);
+  const record = {
+    tag,
+    commit: head,
+    release: draft.databaseId,
+    files: Object.fromEntries(files.map((path) => [basename(path), sha256(readFileSync(path))])),
+  };
+  for (const [name, digest] of Object.entries(record.files)) {
+    const uploaded = draft.assets.find((asset) => asset.name === name);
+    // GitHub may still be working out the digest; publishing hashes the file itself.
+    if (!uploaded || (uploaded.digest && uploaded.digest !== `sha256:${digest}`))
+      fail(`${name} did not reach the draft intact`);
+  }
+  if (!draft.isDraft) fail(`${tag} is not a draft`);
+  writeFileSync(draftPath, `${JSON.stringify(record)}\n`);
+  console.error(
+    `publish-update: draft of ${tag} ready; nothing is published. Publish these exact files with\n` +
+      `  node gg-app/scripts/mac-release.mjs publish ${relative(repoRoot, draftPath)}\n` +
+      Object.entries(record.files)
+        .map(([name, digest]) => `  ${digest}  ${name}`)
+        .join("\n"),
+  );
+  process.exit(0);
+}
+
+run("gh", ["release", "edit", tag, "-R", slug, "--draft=false", "--latest"], { env: ghEnv() });
 console.error(
   `publish-update: published ${tag}. Installed copies of Kleio show the update banner ` +
     "at their next launch, or within the hour.",

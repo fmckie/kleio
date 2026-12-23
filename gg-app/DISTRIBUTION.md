@@ -64,7 +64,7 @@ to make that work, and the Mac app carries a third:
    `ggnode` and `sidecar/`, into `~/Library/Application Support/Kleio/host-code/<VERSION>/`
    and starts it there. `publish-update.mjs` stages and signs it; a macOS
    `cargo build` or `tauri dev` needs it staged first (`pnpm --filter gg-app
-   stage:host`).
+stage:host`).
 
 At runtime the Rust shell resolves the first two from the bundle in production and falls
 back to the workspace in dev (`src-tauri/src/lib.rs`, `resolve_node` /
@@ -150,11 +150,63 @@ runtime in Rust (`window_chrome()` / `apply_mac_overlay`), not in the shared
 traffic-light insets in `App.css` only apply on macOS — no dead left gutter or
 top offset on Windows/Linux.
 
+## Kleio releases on GitHub (`mac-release.yml`)
+
+`.github/workflows/mac-release.yml` runs `publish:update -- --draft` on a GitHub-hosted
+Mac, then publishes that draft after approval
+([docs/releasing.md](../docs/releasing.md) has the whole procedure). It starts by hand
+only, on `main` only. Releasing from this Mac, in the next section, is the backup.
+
+### One-time setup
+
+On the Mac that already releases Kleio, with `gh` signed in as the repository's owner:
+
+```bash
+node gg-app/scripts/setup-mac-release.mjs
+```
+
+It says what it will do and asks first. It creates two environments, each limited to
+`main` and needing the owner's approval, and sends seven secrets to the first. They go
+from the keychain to `gh secret set` on stdin: never printed, never an argument, never in
+a file. macOS asks for the Mac password to export the Developer ID key; it takes that one
+certificate and leaves the others alone. Run it again to replace the secrets, for example
+after renewing the certificate or changing the app-specific password.
+
+| Environment           | Holds                                                                                                                                                                                          | Used by                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `mac-release`         | `KLEIO_MAC_CERTIFICATE`, `KLEIO_MAC_CERTIFICATE_PASSWORD`, `KLEIO_UPDATER_PRIVATE_KEY`, `KLEIO_UPDATER_KEY_PASSWORD`, `KLEIO_NOTARY_APPLE_ID`, `KLEIO_NOTARY_PASSWORD`, `KLEIO_NOTARY_TEAM_ID` | the build job          |
+| `mac-release-publish` | nothing: it only asks for approval                                                                                                                                                             | the job that publishes |
+
+To take the secrets back, delete the `mac-release` environment in the repository's
+settings. If one may have leaked, also revoke it: the app-specific password at
+account.apple.com, the certificate in the Apple Developer portal. A leaked updater key is
+worse: whoever has it can sign an update, and changing it means every installed copy
+has to be reinstalled by hand.
+
+### What keeps it safe
+
+- Pull requests can't start the workflow, and GitHub refuses both environments to any
+  branch but `main`. Anyone who can push to `main` can change the workflow, so read what
+  is on `main` before approving.
+- Each job gets only the token rights it needs, and no token is left on disk. A dry run's
+  build gets none. Actions are pinned to exact commits; Dependabot proposes updates.
+- The certificate lives in a temporary keychain that is deleted at the end of the build,
+  even when it fails or is cancelled. `mac-release.mjs` refuses to touch a keychain
+  anywhere but on GitHub's own Macs.
+- `publish-update.mjs` takes the secrets out of its environment before it builds, so
+  package scripts never see them. Only Tauri gets the ones it signs and notarizes with.
+- The Actions log is public. The Apple ID and every secret are kept out of it.
+
+### The Mac it runs on
+
+`runs-on: xcode-27` with Xcode 27.2, the same Xcode as this Mac, because the SDK changes
+how macOS draws the app. When Xcode changes here, change `DEVELOPER_DIR` there. The job
+stops at once if the image no longer has that version.
+
 ## Kleio releases from this Mac (`publish:update`)
 
 `pnpm --filter gg-app run publish:update` builds, signs, notarizes and publishes
-a Kleio release from this Mac as the GitHub release `kleio-v<version>`
-([docs/releasing.md](../docs/releasing.md) has the whole procedure). Nothing runs in CI.
+a Kleio release from this Mac as the GitHub release `kleio-v<version>`.
 
 ### One-time setup: notarization credentials
 
@@ -195,8 +247,8 @@ the signing identity's.
    `35MTH2SNXQ`, and `ggnode` and `gg-app` carry the Node entitlements;
    `stapler validate` and `spctl` (`source=Notarized Developer ID`) on the app,
    on the app unpacked from `Kleio.app.tar.gz`, on the DMG and on the app inside
-   the mounted DMG; and the update's minisign signature against
-   `plugins.updater.pubkey`.
+   the mounted DMG; that the DMG kept its window layout; and the update's minisign
+   signature against `plugins.updater.pubkey`.
 5. Uploads `Kleio_<version>_aarch64.dmg`, `Kleio.app.tar.gz`, its `.sig` and
    `latest.json`.
 
@@ -210,6 +262,12 @@ without the credentials, skips notarization and the Gatekeeper checks, and ends
 "NOT notarized: this build cannot be published". A real publish refuses
 `--skip-notarize`.
 
+`--draft` does all of it but the publishing: the four files wait on a draft release, and
+`bundle/draft.json` records their SHA-256. `node gg-app/scripts/mac-release.mjs publish
+<draft.json>` publishes that draft if main's CI passed on its commit and nothing on it
+changed. GitHub releases this way. An option it doesn't know stops the script, so a
+mistyped `--draft` can't publish.
+
 Releases are Apple Silicon only: `ggnode`, the Rust app, the sidecar's native
 modules and `kleio-link-host` are arm64 builds, and `latest.json` lists only
 `darwin-aarch64`.
@@ -217,7 +275,7 @@ modules and `kleio-link-host` are arm64 builds, and `latest.json` lists only
 ## Release pipeline (upstream)
 
 Upstream's `release.yml` workflow was deleted when Kleio stopped taking upstream
-code. Kleio releases only through `publish:update` above. The two sections below
+code. Kleio releases only through the two sections above. The two below
 describe that deleted workflow's secrets and signing setup and are kept only as
 reference for a future Windows release workflow.
 
@@ -244,15 +302,16 @@ If the updater key is lost, rotate both the key and the `pubkey` in
 
 macOS code signing + notarization (required on the macOS matrix leg; an absent
 value fails preflight rather than publishing an unsigned build):
-| Secret | Purpose |
-|---|---|
-| `APPLE_CERTIFICATE` | base64 of the exported **Developer ID Application** `.p12`. |
-| `APPLE_CERTIFICATE_PASSWORD` | the password chosen when exporting that `.p12`. |
-| `APPLE_SIGNING_IDENTITY` | full identity name, e.g. `Developer ID Application: NAME (396M7LY29W)`. |
-| `KEYCHAIN_PASSWORD` | any throwaway password for the ephemeral CI keychain. |
-| `APPLE_ID` | Apple ID email used for notarization. |
-| `APPLE_PASSWORD` | an **app-specific** password for that Apple ID (not the account password). |
-| `APPLE_TEAM_ID` | Apple Team ID — `396M7LY29W`. |
+
+| Secret                       | Purpose                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | base64 of the exported **Developer ID Application** `.p12`.                |
+| `APPLE_CERTIFICATE_PASSWORD` | the password chosen when exporting that `.p12`.                            |
+| `APPLE_SIGNING_IDENTITY`     | full identity name, e.g. `Developer ID Application: NAME (396M7LY29W)`.    |
+| `KEYCHAIN_PASSWORD`          | any throwaway password for the ephemeral CI keychain.                      |
+| `APPLE_ID`                   | Apple ID email used for notarization.                                      |
+| `APPLE_PASSWORD`             | an **app-specific** password for that Apple ID (not the account password). |
+| `APPLE_TEAM_ID`              | Apple Team ID — `396M7LY29W`.                                              |
 
 ## macOS signing setup for upstream's CI (one-time)
 

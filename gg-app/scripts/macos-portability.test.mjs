@@ -29,6 +29,12 @@ function fixture() {
   return { root, sidecar, shim };
 }
 
+function upstreamBinary(name) {
+  return readFileSync(
+    new URL(`../../packages/ggcoder/node_modules/opensrc/bin/${name}`, import.meta.url),
+  );
+}
+
 it("rejects local build paths in binary resources without echoing their contents", () => {
   const { sidecar, shim, root } = fixture();
   const env = { CARGO_HOME: join(root, "private") };
@@ -40,9 +46,7 @@ it("distinguishes upstream runner paths from modified or misplaced binaries", ()
   const { root, sidecar, shim } = fixture();
   const name = "opensrc-darwin-arm64";
   const path = join(sidecar, "node_modules", "opensrc", "bin", name);
-  const bytes = readFileSync(
-    new URL(`../../packages/ggcoder/node_modules/opensrc/bin/${name}`, import.meta.url),
-  );
+  const bytes = upstreamBinary(name);
   const env = { CARGO_HOME: "/Users/runner/.cargo", CARGO_TARGET_DIR: root };
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, bytes);
@@ -54,6 +58,30 @@ it("distinguishes upstream runner paths from modified or misplaced binaries", ()
   writeFileSync(path, bytes);
   writeFileSync(join(sidecar, shim), process.platform === "win32" ? changed : bytes);
   expect(() => checkBuildPaths(sidecar, env)).toThrow(`Local build path in ${shim}`);
+});
+
+it("still knows an upstream binary once signing has changed its bytes", () => {
+  const { root, sidecar } = fixture();
+  const bytes = upstreamBinary("opensrc-darwin-arm64");
+  const name = "opensrc/bin/opensrc-darwin-arm64";
+  const env = { CARGO_HOME: "/Users/runner/.cargo", CARGO_TARGET_DIR: root };
+  const staged = join(sidecar, "node_modules", name);
+  mkdirSync(dirname(staged), { recursive: true });
+  writeFileSync(staged, bytes);
+  const upstream = checkBuildPaths(sidecar, env);
+  expect(upstream).toEqual([name]);
+
+  const app = join(root, "Kleio.app");
+  const modules = "Contents/Resources/sidecar/node_modules";
+  const shipped = join(app, modules, name);
+  mkdirSync(dirname(shipped), { recursive: true });
+  writeFileSync(shipped, Buffer.concat([bytes, Buffer.from("signature")]));
+  expect(() => checkBuildPaths(app, env, { modules, signed: upstream })).not.toThrow();
+  expect(() => checkBuildPaths(app, env, { modules, signed: [] })).toThrow("Local build path");
+  writeFileSync(join(app, modules, "other"), bytes);
+  expect(() => checkBuildPaths(app, env, { modules, signed: upstream })).toThrow(
+    "Local build path",
+  );
 });
 
 it("detects the login home even with a disposable HOME", () => {
