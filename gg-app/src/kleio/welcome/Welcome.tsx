@@ -4,60 +4,15 @@
 // opens for editing here, then fills the composer or form it leads to, unsent.
 // The same window comes back with news (refined/news.ts) when there is some.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRightIcon } from "@phosphor-icons/react";
-import { useDialogFocus } from "../../dialog-focus";
 import { isPhone } from "../../platform";
 import { withViewTransition } from "../../view-transition";
-import { paintPlate, plateSpring, PLATE_H, PLATE_W } from "../KleioPlate";
 import type { SectionNews } from "../refined/news";
-import { prefersStill } from "../refined/rise";
 import type { WelcomeSection } from "../welcomeSeen";
+import { Card } from "./Card";
 import { WELCOMES, type WelcomeExample } from "./content";
 import { drawIcon, ICON_SIZE } from "./icons";
-import { Scene } from "./Scene";
-import "../refined/refined.css";
-import "./welcome.css";
-
-/** The time a plate takes to travel here from the page before (welcome.css). */
-const FLIGHT_MS = 420;
-
-/** Home's plate (KleioPlate.tsx) as a sign. It arrives from Home, or falls into its socket. */
-function Nameplate({ id, label }: { id: string; label: string }): React.ReactElement {
-  const back = useRef<HTMLCanvasElement>(null);
-  const plate = useRef<HTMLCanvasElement>(null);
-  const front = useRef<HTMLCanvasElement>(null);
-  const face = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    paintPlate(back.current, plate.current, front.current, label.length);
-    if (!face.current) return;
-    const spring = plateSpring(face.current, -PLATE_H);
-    // Only where pages travel does the plate come from somewhere.
-    const flown = typeof document.startViewTransition === "function" && !prefersStill();
-    if (!flown) spring.jump(-PLATE_H);
-    const land = window.setTimeout(() => spring.move(0, flown ? 90 : 120), flown ? FLIGHT_MS : 0);
-    return () => {
-      window.clearTimeout(land);
-      spring.stop();
-    };
-  }, [label]);
-
-  const layer = { className: "kleio-plate-layer", width: PLATE_W, height: PLATE_H };
-  return (
-    <div className="kleio-plate welcome-name">
-      <canvas ref={back} {...layer} aria-hidden="true" />
-      <span ref={face} className="kleio-plate-face">
-        <canvas ref={plate} {...layer} aria-hidden="true" />
-        <span id={id} className="kleio-plate-word">
-          {label}
-        </span>
-      </span>
-      <canvas ref={front} {...layer} aria-hidden="true" />
-    </div>
-  );
-}
 
 function ExampleIcon({ section, index }: { section: WelcomeSection; index: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -74,17 +29,6 @@ function ExampleIcon({ section, index }: { section: WelcomeSection; index: numbe
     />
   );
 }
-
-// A 7x7 pixel cross on an ink edge, so it reads over any scene.
-const CROSS = Array.from({ length: 7 }, (_, i) => [
-  [i + 1, i + 1],
-  [7 - i, i + 1],
-]).flat();
-const cells = (grow: number): string =>
-  CROSS.map(([x = 0, y = 0]) => {
-    const side = 1 + grow * 2;
-    return `M${x - grow} ${y - grow}h${side}v${side}h${-side}z`;
-  }).join("");
 
 /** The person's own words, begun from an example. Grows with them. */
 function Words({
@@ -152,14 +96,11 @@ export function Welcome({
   onClose,
 }: WelcomeProps): React.ReactElement {
   const copy = WELCOMES[section];
-  const id = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [edits, setEdits] = useState<Readonly<Record<number, string>>>({});
   const example = picked === null ? undefined : copy.examples[picked];
   const words = picked === null || !example ? "" : (edits[picked] ?? example.fill ?? example.say);
-  // As Modal.tsx: leaving animates out, while starting something is instant.
   const dismiss = (): void => withViewTransition(onClose);
   const putBack = (): void => {
     const row = list.current?.children[picked ?? 0]?.querySelector("button");
@@ -170,130 +111,89 @@ export function Welcome({
     if (!example) return onStart();
     if (words.trim()) onPick?.(words.trim(), example);
   };
-  useDialogFocus(dialogRef, example ? putBack : dismiss);
 
-  return createPortal(
-    <div
-      className="modal-backdrop welcome-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) dismiss();
-      }}
+  return (
+    <Card
+      scene={section}
+      settled={Boolean(news)}
+      plate={copy.plate}
+      title={news?.title ?? copy.title}
+      body={news?.body ?? copy.body}
+      onClose={onClose}
+      onEscape={example ? putBack : undefined}
     >
-      <div className="welcome-lift">
-        <div
-          ref={dialogRef}
-          className="welcome"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={`${id}-name ${id}-title`}
-          aria-describedby={`${id}-body`}
-          tabIndex={-1}
-        >
-          <Scene section={section} settled={Boolean(news)} />
-          <button
-            type="button"
-            className="welcome-close"
-            aria-label="Close"
-            title="Close"
-            onClick={dismiss}
-          >
-            <svg
-              width="22"
-              height="22"
-              viewBox="-1 -1 11 11"
-              shapeRendering="crispEdges"
-              aria-hidden="true"
-            >
-              <path className="welcome-close-edge" d={cells(1)} />
-              <path fill="currentColor" d={cells(0)} />
-            </svg>
-          </button>
-          <Nameplate id={`${id}-name`} label={copy.plate} />
-          <div className="welcome-body">
-            <h2 id={`${id}-title`}>{news?.title ?? copy.title}</h2>
-            <p id={`${id}-body`} className="welcome-say">
-              {news?.body ?? copy.body}
-            </p>
-            <h3 className="welcome-try">
-              {news
-                ? "Since you were last here"
-                : example
-                  ? "Change the words if you like"
-                  : copy.spoken
-                    ? "Things to say"
-                    : "Start with one of these"}
-            </h3>
-            <ul ref={list} className={`welcome-list${example ? " has-pick" : ""}`}>
-              {news
-                ? news.items.map((item) => (
-                    <li key={item.key} className="welcome-idea">
-                      <button type="button" className="welcome-row" onClick={item.open}>
-                        <span className="welcome-news">
-                          <strong>{item.title}</strong>
-                          <span>{item.detail}</span>
-                        </span>
-                        <span className="welcome-act">{item.act}</span>
-                      </button>
-                    </li>
-                  ))
-                : copy.examples.map((one, index) => (
-                    <li
-                      key={one.say}
-                      className={`welcome-idea${picked === index ? " is-picked" : ""}`}
-                      inert={example !== undefined && picked !== index}
-                    >
-                      <div className="welcome-idea-in">
-                        {copy.spoken ? (
-                          <div className="welcome-row">
-                            <ExampleIcon section={section} index={index} />
-                            <q>{one.say}</q>
-                          </div>
-                        ) : picked === index ? (
-                          <div className="welcome-edit">
-                            <ExampleIcon section={section} index={index} />
-                            <Words
-                              value={words}
-                              onChange={(value) => setEdits((was) => ({ ...was, [index]: value }))}
-                              onStart={begin}
-                            />
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="welcome-row"
-                            onClick={() => setPicked(index)}
-                          >
-                            <ExampleIcon section={section} index={index} />
-                            <span>{one.say}</span>
-                            <ArrowRightIcon size={16} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-            </ul>
-            {news && news.more > 0 && (
-              <p className="welcome-note">{`And ${news.more} more, in the list behind this.`}</p>
-            )}
-            {!news && copy.note && <p className="welcome-note">{copy.note}</p>}
-            <div className="welcome-foot">
-              <button
-                type="button"
-                className="welcome-start"
-                data-modal-initial-focus
-                disabled={example !== undefined && !words.trim()}
-                onClick={begin}
+      <h3 className="welcome-try">
+        {news
+          ? "Since you were last here"
+          : example
+            ? "Change the words if you like"
+            : copy.spoken
+              ? "Things to say"
+              : "Start with one of these"}
+      </h3>
+      <ul ref={list} className={`welcome-list${example ? " has-pick" : ""}`}>
+        {news
+          ? news.items.map((item) => (
+              <li key={item.key} className="welcome-idea">
+                <button type="button" className="welcome-row" onClick={item.open}>
+                  <span className="welcome-news">
+                    <strong>{item.title}</strong>
+                    <span>{item.detail}</span>
+                  </span>
+                  <span className="welcome-act">{item.act}</span>
+                </button>
+              </li>
+            ))
+          : copy.examples.map((one, index) => (
+              <li
+                key={one.say}
+                className={`welcome-idea${picked === index ? " is-picked" : ""}`}
+                inert={example !== undefined && picked !== index}
               >
-                {news?.go ?? (example ? "Start with this" : (startLabel ?? copy.start))}
-              </button>
-              <button type="button" className="welcome-later" onClick={example ? putBack : dismiss}>
-                {example ? "Other ideas" : news || copy.spoken ? "Not now" : "Look around first"}
-              </button>
-            </div>
-          </div>
-        </div>
+                <div className="welcome-idea-in">
+                  {copy.spoken ? (
+                    <div className="welcome-row">
+                      <ExampleIcon section={section} index={index} />
+                      <q>{one.say}</q>
+                    </div>
+                  ) : picked === index ? (
+                    <div className="welcome-edit">
+                      <ExampleIcon section={section} index={index} />
+                      <Words
+                        value={words}
+                        onChange={(value) => setEdits((was) => ({ ...was, [index]: value }))}
+                        onStart={begin}
+                      />
+                    </div>
+                  ) : (
+                    <button type="button" className="welcome-row" onClick={() => setPicked(index)}>
+                      <ExampleIcon section={section} index={index} />
+                      <span>{one.say}</span>
+                      <ArrowRightIcon size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+      </ul>
+      {news && news.more > 0 && (
+        <p className="welcome-note">{`And ${news.more} more, in the list behind this.`}</p>
+      )}
+      {!news && copy.note && <p className="welcome-note">{copy.note}</p>}
+      <div className="welcome-foot">
+        <button
+          type="button"
+          className="welcome-start"
+          data-modal-initial-focus
+          disabled={example !== undefined && !words.trim()}
+          onClick={begin}
+        >
+          {news?.go ?? (example ? "Start with this" : (startLabel ?? copy.start))}
+        </button>
+        <button type="button" className="welcome-later" onClick={example ? putBack : dismiss}>
+          {example ? "Other ideas" : news || copy.spoken ? "Not now" : "Look around first"}
+        </button>
       </div>
-    </div>,
-    document.body,
+    </Card>
   );
 }

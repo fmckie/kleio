@@ -1,4 +1,4 @@
-/* ── A section's welcome (Welcome.tsx) ──
+/* ── A section's welcome (Welcome.tsx) and an update's notes (WhatsNew.tsx) ──
    The scene is art pixels at 2x, the nameplate is Home's plate, and the card's corners are cut
    in steps as the plates' are. It loads with the first welcome, after every other sheet. */
 .welcome-backdrop {
@@ -313,6 +313,35 @@ html:not(.platform-ios) .welcome .welcome-start:hover:not(:disabled) {
 html:not(.platform-ios) .welcome .welcome-later:hover {
   background: var(--kleio-raised);
   color: var(--kleio-ink);
+}
+
+/* An update's window (WhatsNew.tsx) has more to read: its scene and its rows are lower. */
+@media (min-width: 481px) and (min-height: 661px) {
+  .welcome:has(.welcome-changes) .welcome-scene {
+    height: 142px;
+  }
+}
+@media (min-width: 481px) and (min-height: 760px) {
+  .welcome:has(.welcome-changes) .welcome-scene {
+    height: 176px;
+  }
+}
+.welcome-changes .welcome-row {
+  min-height: 0;
+  padding-block: 6px;
+}
+.welcome-behind {
+  color: var(--text-secondary);
+}
+.welcome-skipped > span {
+  flex: 1;
+}
+.welcome .welcome-skipped > svg {
+  flex: none;
+}
+.welcome .welcome-skipped {
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 /* An example picked in Code waits here for its project (ProjectPicker.tsx). */

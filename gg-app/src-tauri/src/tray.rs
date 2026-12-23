@@ -56,9 +56,7 @@ pub(crate) struct TrayState(pub(crate) Mutex<TrayStatus>);
 #[derive(Default)]
 pub(crate) struct TrayIntents(pub(crate) Mutex<HashMap<String, String>>);
 
-/// True for the real app windows (`main`, `project-N`) — excludes transient
-/// chrome like the borderless `whatsnew` dialog, which must never be treated as
-/// a place to route a tray action.
+/// True for the real app windows (`main`, `project-N`), the only places to route a tray action.
 #[cfg(desktop)]
 pub(crate) fn is_app_window(label: &str) -> bool {
     label == "main" || label.starts_with("project-")

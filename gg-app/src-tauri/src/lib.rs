@@ -376,7 +376,6 @@ pub fn run() {
             commands::agent::agent_commands,
             windows::setup_windows,
             windows::new_window,
-            windows::open_whatsnew_window,
             windows::select_project,
             commands::agent_admin::agent_projects,
             commands::agent_admin::agent_project_folders,

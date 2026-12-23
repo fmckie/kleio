@@ -7,8 +7,7 @@ import { resolveColor, theme } from "./theme";
  * Drop it inside a `position: relative` container; it fills that container with
  * a non-interactive overlay, plays a single ~1.6s burst, then renders nothing.
  *
- * Respects `prefers-reduced-motion` (renders nothing). Used by the What's-new
- * window to celebrate a fresh update — see `WhatsNewWindow.tsx`.
+ * Respects `prefers-reduced-motion` (renders nothing). Plays when a rank is reached (App.tsx).
  */
 interface Particle {
   x: number;

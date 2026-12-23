@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { error as logError, attachConsole } from "@tauri-apps/plugin-log";
@@ -29,10 +29,6 @@ import { WhatsNewModal } from "./WhatsNewModal";
 import { isPhone, tagPlatform } from "./platform";
 import { trackVisualViewport } from "./phone-viewport";
 
-// Release history belongs to the notes window, not every workspace's startup.
-const WhatsNewWindow = lazy(() =>
-  import("./WhatsNewWindow").then((module) => ({ default: module.WhatsNewWindow })),
-);
 // Mirror Rust-side logs into the devtools console, and forward uncaught
 // webview errors into the shared log file so failures aren't invisible.
 void attachConsole();
@@ -70,42 +66,28 @@ const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement,
     captureReactError("react.recoverable", error, info.componentStack),
 });
 
-// The dedicated, screen-centered "What's new" window reuses this same entry with
-// a `?whatsnew=1` flag (see Rust `open_whatsnew_window`). Render ONLY the notes
-// for that window — no agent, no sidecar, no app shell.
-if (new URLSearchParams(window.location.search).get("whatsnew") === "1") {
-  // Mark the root so the stylesheet can make html/body transparent — the native
-  // window is transparent (see Rust `open_whatsnew_window`) so the rounded card's
-  // corners show through instead of sitting on a hard rectangular window edge.
-  document.documentElement.classList.add("whatsnew-root");
-  root.render(
-    <Suspense fallback={null}>
-      <WhatsNewWindow />
-    </Suspense>,
-  );
-} else {
-  // No StrictMode: its intentional double-invocation of effects and state
-  // updaters double-registers the single Tauri `agent-event` listener and was
-  // amplifying state-updater impurity. A desktop webview gains nothing from it.
-  root.render(
-    <>
-      <KleioGate
-        ready={(import.meta.env.KLEIO_ISOLATED || import.meta.env.KLEIO_LOCAL) && <LocalReady />}
-      >
-        {/* Keeps checking the Mac mini after the gate's launch check, so the
+// No StrictMode: its intentional double-invocation of effects and state
+// updaters double-registers the single Tauri `agent-event` listener and was
+// amplifying state-updater impurity. A desktop webview gains nothing from it.
+root.render(
+  <>
+    <KleioGate
+      ready={(import.meta.env.KLEIO_ISOLATED || import.meta.env.KLEIO_LOCAL) && <LocalReady />}
+    >
+      {/* Keeps checking the Mac mini after the gate's launch check, so the
             home screen says Disconnected when Tailscale drops. */}
-        <HostReachProvider>
-          {/* Opens a file at full size over any of them (FileViewer.tsx). */}
-          <FileViewerProvider>
-            <App />
-            <VoiceMode />
-          </FileViewerProvider>
-        </HostReachProvider>
-      </KleioGate>
-      <ZoomController />
-      <TooltipLayer />
-      <WhatsNewModal />
-      {/* <GazeController /> */}
-    </>,
-  );
-}
+      <HostReachProvider>
+        {/* Opens a file at full size over any of them (FileViewer.tsx). */}
+        <FileViewerProvider>
+          <App />
+          <VoiceMode />
+          {/* Behind the gate, so an update is announced once Kleio is up. */}
+          <WhatsNewModal />
+        </FileViewerProvider>
+      </HostReachProvider>
+    </KleioGate>
+    <ZoomController />
+    <TooltipLayer />
+    {/* <GazeController /> */}
+  </>,
+);

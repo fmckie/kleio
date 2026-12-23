@@ -520,6 +520,8 @@ export interface HostInfo {
   kind: HostKind;
   /** Changes with every run, so it's never kept. A host from before it is "unavailable". */
   keepAwake: KeepAwakeState;
+  /** The Kleio the host runs, where it says. */
+  version?: string;
 }
 
 /** GET /kleio/host: which OS the host runs, whether it stays on, and whether it's kept awake. */
@@ -533,6 +535,7 @@ export const getHostInfo = async (): Promise<HostInfo> => {
       ...(alwaysOn ? { alwaysOn } : {}),
     },
     keepAwake: KEEP_AWAKE_STATES.find((s) => s === body.keepAwake) ?? "unavailable",
+    ...(typeof body.version === "string" ? { version: body.version } : {}),
   };
 };
 

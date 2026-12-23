@@ -150,7 +150,7 @@ describe("Welcome", () => {
 describe("the scenes", () => {
   // The iPhone's width and the Mac's, in art pixels.
   it.each([184, 260])("paint every moment of each story, %i wide", (width) => {
-    for (const section of WELCOME_SECTIONS) {
+    for (const section of [...WELCOME_SECTIONS, "update"] as const) {
       const { ctx, painted } = paper();
       vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as never);
       const stage = Stage.on(document.createElement("canvas"), width, SCENE_H);

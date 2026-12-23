@@ -33,11 +33,13 @@ higher than those of the last release (`kleio-v<version>`, step 0). Skip the bum
 only if main already holds a version that has never been published.
 
 ## 3. Notes in gg-app/src/kleio-changelog.ts
-Add an entry, newest first, whose `version` is exactly the bumped version. The
-What's new window opens after an update only when an entry has the app's version.
-Write one bullet per change users will notice, in plain words, with backticks
-around names, controls, models and numbers. Leave `changelog.ts` alone: it is
-upstream's and the upstream sync rewrites it.
+Add a release, newest first, whose `version` is exactly the bumped version. The
+What's new window opens after an update only when a release has the app's version.
+Give it a short title, one sentence, and at most five changes people will notice,
+each a name and one line of at most 48 characters. No setup rules, warnings or
+internal fixes: those belong where they apply. `kleio-changelog.test.ts` checks
+the limits. Leave `changelog.ts` alone: it is upstream's and the upstream sync
+rewrites it.
 
 ## 4. Release PR
 Make a branch `release/kleio-<version>` with the bump and the notes. Run each
