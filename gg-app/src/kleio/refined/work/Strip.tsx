@@ -87,9 +87,17 @@ export function SessionStrip({
           label="In the background"
           size="roomy"
           trigger={(props) => (
-            <button type="button" className="rf-strip-btn" {...props}>
+            <button
+              type="button"
+              className="rf-strip-btn"
+              aria-label={`${running} in the background`}
+              {...props}
+            >
               <Ring size={14} />
-              {running} in the background
+              <span>
+                {running}
+                <span className="rf-strip-more"> in the background</span>
+              </span>
             </button>
           )}
         >

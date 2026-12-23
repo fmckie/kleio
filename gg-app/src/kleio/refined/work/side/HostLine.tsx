@@ -1,6 +1,5 @@
-import { hostAway } from "../../../connectionDiagnosis";
 import { atStart, shortHost, THIS_MAC, YOUR_HOST } from "../../../host-name";
-import { useHostReachWords } from "../../../hostReach";
+import { useHostAway } from "../useHostAway";
 import type { ActiveRemote } from "../../../useKleioRemote";
 import "./host-line.css";
 
@@ -12,7 +11,7 @@ export function HostLine({
   remote: ActiveRemote | null;
   onHost: () => void;
 }): React.ReactElement {
-  const away = hostAway(useHostReachWords());
+  const away = useHostAway();
   if (!remote)
     return (
       <span className="rf-side-host" title="Kleio runs on this Mac">

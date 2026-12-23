@@ -13,12 +13,16 @@ const SLOP = 9;
 
 /** A drag ends with a click the browser adds: this takes that one, and never a later one. */
 export function swallowClick(): void {
+  const done = (): void => window.removeEventListener("click", eat, { capture: true });
   const eat = (event: MouseEvent): void => {
+    // No pointer made this one: a page left by swiping presses its own Back.
+    if (!event.isTrusted) return;
     event.stopPropagation();
     event.preventDefault();
+    done();
   };
-  window.addEventListener("click", eat, { capture: true, once: true });
-  window.setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 60);
+  window.addEventListener("click", eat, { capture: true });
+  window.setTimeout(done, 60);
 }
 
 export function followDrag(el: HTMLElement, { along, from, move, drop }: Drag): () => void {

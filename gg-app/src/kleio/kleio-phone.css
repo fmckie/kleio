@@ -322,6 +322,15 @@ html.platform-ios .mcp-name {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+/* Under the page's head: at the bottom it lay over the places, Home's plates and Send. */
+html.platform-ios .toaster {
+  --toast-from: -16px;
+  top: calc(var(--safe-top) + 56px);
+  right: 12px;
+  bottom: auto;
+  left: 12px;
+  align-items: center;
+}
 /* Dismiss fills the toast's end, so the toast is as tall as its message. */
 html.platform-ios .toast-close {
   margin: -11px -12px -11px 0;

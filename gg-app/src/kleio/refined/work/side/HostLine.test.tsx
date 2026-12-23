@@ -3,12 +3,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { diagnoseLink, type Diagnosis } from "../../../connectionDiagnosis";
 import { rememberThisMacHost } from "../../../host-name";
-import { useHostReachWords } from "../../../hostReach";
+import { useHostReach, useHostReachWords } from "../../../hostReach";
 import type { LinkStatus } from "../../../kleioLink";
 import { HostLine } from "./HostLine";
 
 // What the link check says: nothing unless a test says so.
-vi.mock("../../../hostReach", () => ({ useHostReachWords: vi.fn(() => null) }));
+vi.mock("../../../hostReach", () => ({
+  useHostReach: vi.fn(() => "connected"),
+  useHostReachWords: vi.fn(() => null),
+}));
 
 const ACTIVE = {
   base: "https://mac-mini-1.example.ts.net:8443",
@@ -96,6 +99,16 @@ describe("HostLine", () => {
     const b = screen.getByRole("button", { name: /connected to kleio host/i });
     expect(b.className).not.toContain("is-away");
     vi.mocked(useHostReachWords).mockReturnValue(null);
+  });
+
+  it("says a host paired by address stopped answering, where nothing says why", () => {
+    vi.mocked(useHostReach).mockReturnValue("disconnected");
+    render(<HostLine remote={ACTIVE} onHost={() => {}} />);
+    const b = screen.getByRole("button", {
+      name: "Kleio host mac-mini-1: Your host isn't answering",
+    });
+    expect(b.className).toContain("is-away");
+    vi.mocked(useHostReach).mockReturnValue("connected");
   });
 
   it("never shows a host's key name: this Mac on the host's own Mac, your host elsewhere", () => {

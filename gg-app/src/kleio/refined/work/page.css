@@ -6,7 +6,8 @@
   display: flex;
   height: 100%;
   padding: 8px;
-  overflow: hidden;
+  /* Not hidden: that can still be scrolled, and its glow reaches past every edge. */
+  overflow: clip;
   background: var(--rf-bg);
   color: var(--rf-text);
 }
@@ -24,7 +25,7 @@ html:root .rf-work > :is(.app.app-session, .rf-crew) {
   flex: 1;
   min-width: 0;
   height: auto;
-  overflow: hidden;
+  overflow: clip;
   border-radius: var(--rf-r-big);
   background: radial-gradient(ellipse 90% 46% at 50% 0%, var(--rf-ember-low), transparent)
     var(--rf-deck);

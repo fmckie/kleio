@@ -660,6 +660,22 @@ html.platform-ios .rf-band-end {
 }
 
 /* ── Pages travel sideways on the iPhone (view-transition.ts) ── */
+/* From the left edge a page follows the finger (useEdgeBack.ts): sideways is ours there. What
+   scrolls sideways itself, such as a code block, still does. */
+html.platform-ios
+  :is(
+    .rf-work,
+    .rf-set,
+    .kleio-screen,
+    .transcript,
+    .kleio-transcript,
+    .rf-team,
+    .rf-set-places,
+    .settings-scroll,
+    .rf-workers-scroll
+  ) {
+  touch-action: pan-y;
+}
 @media (prefers-reduced-motion: no-preference) {
   html[data-way]::view-transition-old(root),
   html[data-way]::view-transition-new(root) {

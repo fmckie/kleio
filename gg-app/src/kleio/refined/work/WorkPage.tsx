@@ -7,12 +7,12 @@ import { GitDiffIcon, InfoIcon } from "@phosphor-icons/react";
 import type { WorkspaceMode } from "../../../agent";
 import { isPhone } from "../../../platform";
 import { useSessionRenewals } from "../../../session-renewal";
-import { hostAway } from "../../connectionDiagnosis";
-import { useHostReachWords } from "../../hostReach";
+import { useHostAway } from "./useHostAway";
 import type { ActiveRemote } from "../../useKleioRemote";
 import type { WelcomeSection } from "../../welcomeSeen";
 import type { RoomNav } from "../Places";
 import { useSideDock, useWide } from "../SideDock";
+import { useEdgeBack } from "../useEdgeBack";
 import { WorkHeader, type TitleMenu } from "./Header";
 import type { ProjectProps, ProjectView } from "./project/ProjectSide";
 import type { Aside } from "./side/aside";
@@ -88,6 +88,7 @@ export function WorkPage({
 }: WorkPageProps): React.ReactElement {
   const phone = isPhone();
   const page = useRef<HTMLDivElement>(null);
+  useEdgeBack(page, back.run);
   const fitsLeft = useWide(page, LEFT_FITS);
   const fitsRight = useWide(page, RIGHT_FITS);
   const left = useSideDock({ side: "left", label: "Sessions", fits: fitsLeft, busy: writing });
@@ -119,7 +120,7 @@ export function WorkPage({
     }),
     [menu, onHost, phone, remote, rename],
   );
-  const away = hostAway(useHostReachWords());
+  const away = useHostAway();
   const lost = away && remote && (phone || left.state === "shut") && (
     <HostLine remote={remote} onHost={onHost} />
   );

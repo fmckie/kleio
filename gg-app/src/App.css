@@ -421,14 +421,14 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(var(--toast-from, 16px));
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
-/* Exit: slide straight down and fade out. Duration must match EXIT_MS. */
+/* Exit: back the way it came, fading out. Duration must match EXIT_MS. */
 .toast.leaving {
   animation: toast-out 0.26s var(--ease-expo) forwards;
   pointer-events: none;
@@ -440,7 +440,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(var(--toast-from, 20px));
   }
 }
 /* Reduced motion keeps the fade (so arrival and dismissal still read) but
@@ -733,6 +733,11 @@ select {
 .app > * {
   position: relative;
   z-index: 1;
+}
+/* Over the page, not in it: as one more row it pushed everything up. */
+.app > .toaster {
+  position: fixed;
+  z-index: var(--z-toast);
 }
 /* An in-webview menu (the Windows/Linux window-layout fallback) is trapped in
    its section's stacking context, so the transcript and footer painted over it
@@ -1273,6 +1278,7 @@ select {
    yaatuber's floating tab capsule over the bottom. The page reserves the
    capsule's height as bottom padding so its last row scrolls clear of it. */
 .settings-scroll {
+  position: relative; /* holds its words for screen readers inside it */
   flex: 1 1 auto;
   overflow-y: auto;
 }
@@ -5109,6 +5115,15 @@ select {
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 6px;
+}
+/* Only something to press: the picture is all there is to see. */
+.user-img-open {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  cursor: pointer;
 }
 .user-img {
   max-width: 180px;

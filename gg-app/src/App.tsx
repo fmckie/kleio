@@ -2791,15 +2791,19 @@ function App(): React.ReactElement {
   });
 
   // To one of Home's places, from Home or from another of them.
-  const goTo = (place: Place, way?: "in"): void =>
-    withViewTransition(() => {
+  const goTo = (place: Place, way?: "in"): void => {
+    const show = (): void => {
       const mode = PLACE_MODES[place];
       if (mode) setWorkspaceMode(mode);
       setShowPicker(false);
       setShowKleioOverlay(false);
       setNeedsProject(true);
       setEntryView(PLACE_VIEWS[place]);
-    }, way);
+    };
+    // The iPhone's tabs change at once: WebKit drops a tap on the next while the last still fades.
+    if (!way && isPhone()) show();
+    else withViewTransition(show, way);
+  };
   const openKleioSettings = (tab?: SettingsTabId): void =>
     withViewTransition(() => {
       setShowPicker(false);
@@ -2863,7 +2867,7 @@ function App(): React.ReactElement {
           />
         ) : entryView === "kleio" ? (
           <KleioScreen
-            {...kleioScreenProps(() => withViewTransition(() => setEntryView("home")))}
+            {...kleioScreenProps(() => withViewTransition(() => setEntryView("home"), "out"))}
           />
         ) : entryView === "settings" ? (
           <SettingsScreen
@@ -2876,7 +2880,7 @@ function App(): React.ReactElement {
                 setEntryView("home");
                 // Settings may have changed the folder or providers.
                 setHomeRefreshSignal((n) => n + 1);
-              })
+              }, "out")
             }
           />
         ) : entryView === "goals" ? (

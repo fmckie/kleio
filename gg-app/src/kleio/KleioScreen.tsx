@@ -16,6 +16,7 @@ import { GroupsPage } from "./GroupsPage";
 import { KleioHead } from "./KleioChrome";
 import { AppsPage } from "./LazyAppsPage";
 import { CrewContext, type CrewWorld } from "./refined/cast/crew";
+import { useEdgeBack } from "./refined/useEdgeBack";
 
 export type KleioScreenTab = "blobs" | "groups";
 
@@ -71,6 +72,13 @@ export function KleioScreen({
   }
   const page = useRef<HTMLDivElement>(null);
   const switched = useRef(false);
+  const screen = useRef<HTMLDivElement>(null);
+  // Each of its pages has its own Back: the swipe is that button.
+  useEdgeBack(screen, () =>
+    screen.current
+      ?.querySelector<HTMLElement>(".rf-top-back, .rf-back, .kleio-head > button")
+      ?.click(),
+  );
   const switchTab = (next: KleioScreenTab): void => {
     switched.current = true;
     setOpening(undefined);
@@ -89,7 +97,7 @@ export function KleioScreen({
 
   return (
     <CrewContext value={world ?? null}>
-      <div className="picker kleio-screen">
+      <div className="picker kleio-screen" ref={screen}>
         <div
           ref={page}
           className="kleio-page"

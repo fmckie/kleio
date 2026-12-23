@@ -24,6 +24,7 @@ import { waitForReady, getSteroidsStatus, onSteroidsChange, type SteroidsStatus 
 import { isSessionLost, onSessionRenewed } from "./session-renewal";
 import { isPhone } from "./platform";
 import { withViewTransition } from "./view-transition";
+import { useEdgeBack } from "./kleio/refined/useEdgeBack";
 import "./kleio/refined/refined.css";
 import "./kleio/refined/settings.css";
 
@@ -286,6 +287,7 @@ export function SettingsScreen({
     else open();
   }
   const toList = phone && tab !== null;
+  const page = useRef<HTMLDivElement>(null);
   function goBack(): void {
     cancelStart();
     if (!toList) return onClose();
@@ -294,6 +296,8 @@ export function SettingsScreen({
       setTab(null);
     }, "out");
   }
+
+  useEdgeBack(page, goBack, !firstChat);
 
   if (firstChat)
     return (
@@ -327,7 +331,7 @@ export function SettingsScreen({
     );
 
   return (
-    <div className="picker settings-screen rf-set">
+    <div className="picker settings-screen rf-set" ref={page}>
       <div className="picker-head rf-set-bar" data-tauri-drag-region>
         <div className="rf-set-way" data-tauri-drag-region>
           <button

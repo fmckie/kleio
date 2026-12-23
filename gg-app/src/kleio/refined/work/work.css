@@ -270,6 +270,7 @@ html:not(.platform-ios) .rf-brain:hover:not(:disabled),
 /* ── The strip ── */
 .rf-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 40px;
@@ -316,6 +317,12 @@ html:not(.platform-ios) .rf-strip-btn:hover:not(:disabled),
 .rf-strip-say.is-plan {
   flex: none;
   color: var(--rf-accent);
+}
+/* The smallest window: the ring and the number still say it. */
+@media (max-width: 560px) {
+  .rf-strip-more {
+    display: none;
+  }
 }
 .rf-mini {
   position: relative;

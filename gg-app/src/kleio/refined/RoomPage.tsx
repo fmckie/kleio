@@ -3,7 +3,7 @@
 // thumb. The sections bring their own rows, words and data (ChatPicker, ProjectPicker,
 // GoalList).
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import {
   ArrowLeftIcon,
   GearSixIcon,
@@ -17,12 +17,12 @@ import { ListSkeleton } from "../../Skeleton";
 import { WindowLayoutButton } from "../../WindowLayoutButton";
 import type { WelcomeSection } from "../welcomeSeen";
 import { DeskRows } from "./DeskRows";
-import { followDrag } from "./drag";
 import { Places, type RoomNav } from "./Places";
 import { PocketList, PocketRows } from "./PocketRows";
-import { prefersStill } from "./rise";
 import { RoomHeader } from "./RoomHeader";
 import type { PinRoom, RoomRow } from "./rows";
+import { prefersStill } from "./rise";
+import { useEdgeBack } from "./useEdgeBack";
 import { useAside } from "./work/side/aside";
 import { SideRoom } from "./work/side/SideRoom";
 import "./refined.css";
@@ -249,35 +249,6 @@ function DeskRoom({
       </div>
     </section>
   );
-}
-
-/** How far a page is pulled from the screen's edge before it goes. */
-const LEAVE_PX = 110;
-const EDGE_PX = 28;
-
-/** From the left edge, the page follows a finger home. */
-function useEdgeBack(ref: React.RefObject<HTMLElement | null>, onBack: () => void): void {
-  const latest = useRef(onBack);
-  useEffect(() => {
-    latest.current = onBack;
-  }, [onBack]);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const place = (x: number, soft: boolean): void => {
-      el.style.transition = soft && !prefersStill() ? "translate 260ms var(--rf-ease)" : "none";
-      el.style.translate = x ? `${x}px 0` : "";
-    };
-    return followDrag(el, {
-      along: "x",
-      from: (event) => event.clientX < EDGE_PX,
-      move: (x) => place(Math.max(0, x), false),
-      drop: (x, speed) => {
-        if (x > LEAVE_PX || speed > 0.6) latest.current();
-        else place(0, true);
-      },
-    });
-  }, [ref]);
 }
 
 function PocketRoom({

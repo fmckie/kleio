@@ -11,8 +11,7 @@ import {
 import type { LiveToolEntry } from "../../../live-tools";
 import { withHostAway, type TaskActivity } from "../../../task-activity";
 import { buildToolLineParts, type ToolLinePart } from "../../../tool-format";
-import { hostAway } from "../../connectionDiagnosis";
-import { useHostReachWords } from "../../hostReach";
+import { useHostAway } from "./useHostAway";
 import { Fold } from "../Fold";
 import { ByLine } from "./ByLine";
 import type { Speaker } from "./turns";
@@ -154,7 +153,7 @@ export function Working({
   onGrow,
   onStop,
 }: WorkingProps): React.ReactElement {
-  const away = hostAway(useHostReachWords());
+  const away = useHostAway();
   const activity = withHostAway(told, away);
   const known = activity.phase !== "idle";
   // A new run has begun, and its first event hasn't replaced the last one's result.

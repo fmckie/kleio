@@ -5,8 +5,7 @@
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { InfoIcon } from "@phosphor-icons/react";
 import { isPhone } from "../../../platform";
-import { hostAway } from "../../connectionDiagnosis";
-import { useHostReachWords } from "../../hostReach";
+import { useHostAway } from "../work/useHostAway";
 import { Segmented, type Segment } from "../Segmented";
 import { Sheet } from "../Sheet";
 import { SideDock, SideKeepButton, useSideDock, useWide } from "../SideDock";
@@ -87,7 +86,7 @@ export function CrewPage({
   });
   const [sheet, setSheet] = useState(false);
   const closeSheet = useCallback(() => setSheet(false), []);
-  const away = hostAway(useHostReachWords());
+  const away = useHostAway();
   const reveal = (tab: string): void => {
     onTab(tab);
     if (phone) setSheet(true);
