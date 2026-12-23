@@ -45,6 +45,7 @@ describe("Home's smoke on the page", () => {
   });
   afterEach(() => {
     cleanup();
+    document.documentElement.className = "";
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -56,6 +57,13 @@ describe("Home's smoke on the page", () => {
     expect(drawn.length).toBeGreaterThan(18);
     const steps = drawn.slice(1).map((t, i) => t - (drawn[i] ?? 0));
     expect(Math.max(...steps)).toBeLessThan(0.06);
+  });
+
+  it("moves in smaller steps still on the iPhone, without waiting for focus", () => {
+    document.documentElement.className = "platform-ios";
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    render(<Home />);
+    expect(inASecond().length).toBeGreaterThan(50);
   });
 
   it("keeps every art pixel the same size, whatever the window's", () => {

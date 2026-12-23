@@ -3,6 +3,7 @@
 // people who ask for less motion.
 
 import { useEffect, useRef, type RefObject } from "react";
+import { isPhone } from "../../platform";
 import { useWindowFocused } from "../../useWindowFocused";
 import { pageZoom } from "../flip";
 import { Stage } from "../welcome/art";
@@ -14,6 +15,8 @@ import { createSmokeGl, type Smoke } from "./smokeGl";
 const SCALE = 3;
 /** About 30 pictures a second. Fewer, and every step is a jump the eye catches. */
 const FRAME_MS = 31;
+/** The iPhone is held close, and its picture is small: it draws every one it can show. */
+const PHONE_FRAME_MS = 15;
 /** Without a GPU each picture costs the app itself, so there are fewer. */
 const FLAT_FRAME_MS = 64;
 /** Lost this often, the GPU is not asked again. */
@@ -98,7 +101,7 @@ function light(
     try {
       if (tries++ >= GPU_TRIES) throw new Error("the GPU keeps going away");
       smoke = createSmokeGl(canvas);
-      gap = FRAME_MS;
+      gap = isPhone() ? PHONE_FRAME_MS : FRAME_MS;
       canvas.addEventListener("webglcontextlost", begin);
     } catch {
       canvas = document.createElement("canvas");
