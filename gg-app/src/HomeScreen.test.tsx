@@ -16,7 +16,6 @@ vi.mock("./agent", () => ({
   waitForReady: vi.fn(async () => undefined),
   getSettings: vi.fn(),
   hasModelSource: vi.fn(),
-  openWhatsNewWindow: vi.fn(),
   getProgress: vi.fn(async () => null),
   setRemoteActive: vi.fn(),
   getServeStatus: vi.fn(async () => ({ running: false })),

@@ -181,7 +181,7 @@
         "gg-app/src/useTrayIntents.ts",
         "gg-app/src/update.ts",
         "gg-app/src/UpdateBanner.tsx",
-        "gg-app/src/WhatsNewWindow.tsx",
+        "gg-app/src/kleio/welcome/WhatsNew.tsx",
         "gg-app/src/WhatsNewModal.tsx",
         "gg-app/src/kleio-changelog.ts",
         "gg-app/src-tauri/src/settings.rs",

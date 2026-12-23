@@ -1,17 +1,16 @@
-// A section's pixel scene. In its welcome it plays from the start; at the head of the
+// A section's pixel scene, or the update's. In its window it plays from the start; at the head of the
 // section's page it is already settled, and goes still after a moment.
 
 import { useEffect, useRef } from "react";
 import { windowInUse } from "../../useWindowFocused";
-import type { WelcomeSection } from "../welcomeSeen";
 import { SCENE_H, Stage } from "./art";
-import { SCENES, SETTLED } from "./scenes";
+import { SCENES, SETTLED, type SceneName } from "./scenes";
 
 /** The scenes are drawn about 30 times a second: they are pixel art, not film. */
 const FRAME_MS = 31;
 
 export interface SceneProps {
-  section: WelcomeSection;
+  section: SceneName;
   className?: string;
   /** CSS pixels to one art pixel. */
   scale?: number;

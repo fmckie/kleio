@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {} from "vitest/jsdom";
 import { getVersion } from "@tauri-apps/api/app";
-import { openWhatsNewWindow } from "./agent";
 import { WhatsNewModal } from "./WhatsNewModal";
-import { KLEIO_CHANGELOG } from "./kleio-changelog";
+import { KLEIO_RELEASES } from "./kleio-changelog";
 
 const windowState = vi.hoisted(() => ({ label: "main" }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn() }));
@@ -14,7 +13,9 @@ vi.mock("./agent", () => ({
   get windowLabel() {
     return windowState.label;
   },
-  openWhatsNewWindow: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("./kleio/kleioApi", () => ({
+  getHostInfo: vi.fn().mockRejectedValue(new Error("no host")),
 }));
 
 const key = "gg-app:whatsNewVersion";
@@ -24,6 +25,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", jsdom.window.localStorage);
   localStorage.clear();
   vi.clearAllMocks();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   windowState.label = "main";
   vi.mocked(getVersion).mockResolvedValue("0.62.0");
 });
@@ -36,7 +38,7 @@ describe("release-notes trigger", () => {
   it("remembers a fresh install without opening notes", async () => {
     render(<WhatsNewModal />);
     await waitFor(() => expect(localStorage.getItem(key)).toBe("0.62.0"));
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("does nothing for an unchanged version", async () => {
@@ -44,20 +46,23 @@ describe("release-notes trigger", () => {
     await act(async () => {
       render(<WhatsNewModal />);
     });
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("loads Kleio's notes and opens them once after an upgrade to their version", async () => {
+  it("opens Kleio's notes in the app once after an upgrade to their version", async () => {
     localStorage.setItem(key, "2.1.3");
-    vi.mocked(getVersion).mockResolvedValue(KLEIO_CHANGELOG[0]!.version);
+    const latest = KLEIO_RELEASES[0]!;
+    vi.mocked(getVersion).mockResolvedValue(latest.version);
     const view = render(<WhatsNewModal />);
-    await waitFor(() => expect(openWhatsNewWindow).toHaveBeenCalledTimes(1));
-    expect(localStorage.getItem(key)).toBe(KLEIO_CHANGELOG[0]!.version);
+    expect(await screen.findByRole("dialog", { name: `What's new ${latest.title}` })).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe(latest.version);
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     view.unmount();
     await act(async () => {
       render(<WhatsNewModal />);
     });
-    expect(openWhatsNewWindow).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens no notes for a version Kleio wrote none for", async () => {
@@ -65,7 +70,7 @@ describe("release-notes trigger", () => {
     vi.mocked(getVersion).mockResolvedValue("2.1.0");
     render(<WhatsNewModal />);
     await waitFor(() => expect(localStorage.getItem(key)).toBe("2.1.0"));
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens no notes for a version only upstream's changelog has", async () => {
@@ -73,7 +78,7 @@ describe("release-notes trigger", () => {
     vi.mocked(getVersion).mockResolvedValue("0.73.2");
     render(<WhatsNewModal />);
     await waitFor(() => expect(localStorage.getItem(key)).toBe("0.73.2"));
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("ignores a late version result after unmount", async () => {
@@ -88,13 +93,13 @@ describe("release-notes trigger", () => {
     view.unmount();
     await act(async () => resolveVersion("0.62.0"));
     expect(localStorage.getItem(key)).toBe("0.61.0");
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("does not run the version check in secondary windows", () => {
     windowState.label = "project-2";
     render(<WhatsNewModal />);
     expect(getVersion).not.toHaveBeenCalled();
-    expect(openWhatsNewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -324,6 +324,7 @@ describe("host info", () => {
     expect(await api.getHostInfo()).toEqual({
       kind: { os: "darwin", laptop: true, alwaysOn: { state: "laptop", reasons: [] } },
       keepAwake: "holding",
+      version: "2.2.0",
     });
     expect(calls[0]).toMatchObject({ method: "GET", path: "/kleio/host" });
     reply({
@@ -343,6 +344,7 @@ describe("host info", () => {
     expect(await api.getHostInfo()).toEqual({
       kind: { os: "linux", laptop: false },
       keepAwake: "unavailable",
+      version: "2.0.0",
     });
     reply({ os: "linux", alwaysOn: { state: "sleepy" }, keepAwake: "maybe" });
     expect(await api.getHostInfo()).toEqual({

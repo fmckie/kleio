@@ -270,7 +270,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1153,
+        "tracked": 1151,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -2892,25 +2892,6 @@
       ],
       "match": {
         "regex": "(?:\\* Telegram bot setup — mirrors `ggcoder telegram`\\. Collects a BotFather token)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-aba7856b7cae",
-      "path": "gg-app/src/WhatsNewWindow.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\"Send to GG Coder\",|What&apos;s new with GG Coder)",
         "flags": "gu"
       },
       "expectedOccurrences": {

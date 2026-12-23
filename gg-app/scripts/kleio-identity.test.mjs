@@ -53,7 +53,7 @@ describe("Kleio Desktop identity", () => {
   });
 });
 
-it("isolates the debug context, both desktop windows and staged resources", () => {
+it("isolates the debug context, every desktop window and staged resources", () => {
   const native = join(root, "src-tauri");
   const dev = JSON.parse(readFileSync(join(native, "tauri.dev.conf.json"), "utf8"));
   expect(dev.identifier).toBe("com.kleio.app.dev");
@@ -62,17 +62,12 @@ it("isolates the debug context, both desktop windows and staged resources", () =
   expect(readFileSync(join(native, "dev-context/Info.plist"), "utf8")).toContain(dev.identifier);
   const windows = readFileSync(join(native, "src/windows.rs"), "utf8");
   const stores = [...windows.matchAll(/\.data_store_identifier\(\*b"([^"]+)"\)/g)];
-  expect(windows.match(/\.data_store_identifier\(/g)).toHaveLength(3);
-  expect(stores.map((match) => match[1])).toEqual([
-    "KleioDevSetup001",
-    "KleioDevStore001",
-    "KleioDevStore001",
-  ]);
+  // The iPhone's one, and the desktop's: another would open on the real app's data.
+  expect(windows.match(/WebviewWindowBuilder::new\(/g)).toHaveLength(2);
+  expect(windows.match(/\.data_store_identifier\(/g)).toHaveLength(2);
+  expect(stores.map((match) => match[1])).toEqual(["KleioDevSetup001", "KleioDevStore001"]);
   expect(windows).toMatch(
     /#\[cfg\(kleio_dev\)\]\s*let builder = if dev_session::onboarding\(\) \{\s*builder\s*\.data_store_identifier\(\*b"KleioDevSetup001"\)/,
   );
   expect(windows).toMatch(/else \{\s*builder\.data_store_identifier\(\*b"KleioDevStore001"\)/);
-  expect(windows).toMatch(
-    /#\[cfg\(kleio_dev\)\]\s*let win = win\s*\.data_store_identifier\(\*b"KleioDevStore001"\)/,
-  );
 });

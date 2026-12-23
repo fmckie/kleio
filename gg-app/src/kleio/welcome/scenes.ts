@@ -1,4 +1,4 @@
-// Six rooms of Kleio's temple, one per section. Each scene is a pure function of time in
+// Six rooms of Kleio's temple, one per section, and the unveiling an update gets. Each scene is a pure function of time in
 // seconds: it acts out once what the section does, then idles. Under reduced motion only the
 // moment in SETTLED is drawn.
 
@@ -30,14 +30,17 @@ import {
   type Stage,
 } from "./art";
 
+export type SceneName = WelcomeSection | "update";
+
 /** When a scene has told its story, in seconds. */
-export const SETTLED: Record<WelcomeSection, number> = {
+export const SETTLED: Record<SceneName, number> = {
   chat: 5.2,
   code: 4.6,
   motion: 2.7,
   goals: 6,
   specialists: 3.05,
   voice: 3.3,
+  update: 3.2,
 };
 
 const pillars = (st: Stage): void => {
@@ -730,11 +733,98 @@ function sceneVoice(st: Stage, t: number): void {
     }
 }
 
-export const SCENES: Record<WelcomeSection, (st: Stage, t: number) => void> = {
+// ── What's new: two helpers pull the cloth away, and the column stands there lit ──
+function sceneUpdate(st: Stage, t: number): void {
+  const cx = st.cx,
+    off = smooth(prog(t, 1.1, 1.9)),
+    lit = smooth(prog(t, 1.45, 2.2)),
+    breath = 0.03 * Math.sin(t * 1.7);
+  st.dither(0, 0, st.w, 84, WINE, (x, y) => {
+    const d = Math.hypot(x - cx, (y - 54) * 1.1),
+      ray = Math.sin(Math.atan2(y - 54, x - cx) * 12 + t * 0.3) > 0.25 ? 0.15 : 0;
+    return (
+      0.05 +
+      0.2 * wave(x, y, t) +
+      0.06 * (y / 84) +
+      0.12 * Math.max(0, 1 - d / 80) +
+      lit * ((0.5 + breath) * Math.max(0, 1 - d / 100) ** 2 + ray * Math.max(0, 1 - d / 125))
+    );
+  });
+  pillars(st);
+  ledge(st);
+  st.box(cx - 31, 76, 62, 9, C.stone, C.ink);
+  st.px(cx - 29, 77, 58, 1, C.stoneHi);
+  mark(st, cx - 21, 36, 0.1 + 0.9 * lit);
+  const burst = prog(t, 1.75, 2.5);
+  if (burst > 0 && burst < 1)
+    for (let k = 0; k < 18; k++) {
+      const r = 24 + outCubic(burst) * (22 + hash(k) * 22);
+      st.px(
+        cx + Math.cos(k * 0.349) * r,
+        54 + Math.sin(k * 0.349) * r * 0.8,
+        burst < 0.6 ? 2 : 1,
+        burst < 0.6 ? 2 : 1,
+        k % 3 ? C.goldHi : C.bright,
+      );
+    }
+  if (lit === 1)
+    GLINTS.forEach(([dx, y], k) => {
+      const p = (t * 0.45 + k * 0.37) % 1,
+        r = p < 0.2 ? Math.round(Math.sin((p / 0.2) * Math.PI) * 3) : 0;
+      if (r > 0) {
+        st.px(cx + dx - r, y, r * 2 + 1, 1, C.goldHi);
+        st.px(cx + dx, y - r, 1, r * 2 + 1, C.goldHi);
+      }
+    });
+  // The cloth hangs over all of it, then slides off into a heap.
+  const left = cx - 33 + off * 66,
+    right = cx + 33 + off * 30,
+    top = 32 + off * 41,
+    half = (right - left) / 2,
+    mid = left + half,
+    x0 = Math.round(left),
+    y0 = Math.floor(top);
+  st.dither(x0, y0, Math.round(half * 2), 86 - y0, VELVET, (x, y) => {
+    const u = Math.abs((x + 0.5 - mid) / half);
+    if (y < top + 13 * u ** (4 - off * 2)) return null;
+    return (
+      0.44 +
+      0.36 * Math.sin((x - left) * 0.5 + Math.sin(y * 0.09 + t * (off < 1 ? 2.2 : 0)) * 0.8) +
+      0.16 * (1 - (y - top) / (86 - top)) -
+      0.14 * u
+    );
+  });
+  st.px(x0, 84, Math.round(half * 2), 1, C.gold);
+  st.px(x0, 85, Math.round(half * 2), 1, C.side);
+  const cheer = t > 1.9 && t < 3.1,
+    tug = t > 0.7 && off < 1 ? Math.floor(t * 9) % 2 : 0;
+  UNVEILERS.forEach(([shape, tone, side], k) => {
+    const x = side > 0 ? Math.min(right + 15, st.w - 17) + tug : cx - 62,
+      hop = cheer ? Math.round(Math.abs(Math.sin((t - 1.9) * 5.2 + k)) * 6) : 0;
+    actor(st, { shape, tone, size: 26 }, x, 86 - hop, {
+      face: t > 1.8 ? "happy" : "calm",
+      blink: (t * 0.7 + k * 0.43) % 1.9 < 0.07,
+      squash: tug,
+    });
+  });
+}
+const GLINTS: readonly (readonly [dx: number, y: number])[] = [
+  [-17, 39],
+  [19, 41],
+  [-7, 62],
+  [15, 72],
+];
+const UNVEILERS: readonly (readonly [shape: ActorShape, tone: ActorTone, side: -1 | 1])[] = [
+  ["mochi", "mint", -1],
+  ["orb", "sky", 1],
+];
+
+export const SCENES: Record<SceneName, (st: Stage, t: number) => void> = {
   chat: sceneChat,
   code: sceneCode,
   motion: sceneMotion,
   goals: sceneGoals,
   specialists: sceneTeam,
   voice: sceneVoice,
+  update: sceneUpdate,
 };

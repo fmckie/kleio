@@ -16,7 +16,6 @@ import {
   waitForReady,
   getSettings,
   hasModelSource,
-  openWhatsNewWindow,
   getProgress,
   setRemoteActive,
   getServeStatus,
@@ -133,14 +132,6 @@ export function HomeScreen({
           onClick={() => setShowScorecard(true)}
           className="home-rank-badge"
         />
-        <button
-          className="home-whatsnew"
-          type="button"
-          title="See the latest updates"
-          onClick={() => void openWhatsNewWindow().catch(() => {})}
-        >
-          What&apos;s new
-        </button>
       </div>
       <AsciiLogo />
       <div className="home-tagline">Cause the other coding agents piss me off</div>
