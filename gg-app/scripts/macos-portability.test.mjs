@@ -68,20 +68,19 @@ it("still knows an upstream binary once signing has changed its bytes", () => {
   const staged = join(sidecar, "node_modules", name);
   mkdirSync(dirname(staged), { recursive: true });
   writeFileSync(staged, bytes);
-  const upstream = checkBuildPaths(sidecar, env);
-  expect(upstream).toEqual([name]);
+  // Windows gives /Users/runner a drive letter, so there the binary has no local path to excuse.
+  expect(checkBuildPaths(sidecar, env)).toEqual(process.platform === "win32" ? [] : [name]);
 
   const app = join(root, "Kleio.app");
   const modules = "Contents/Resources/sidecar/node_modules";
   const shipped = join(app, modules, name);
+  const signed = Buffer.concat([bytes, Buffer.from(join(root, "signature"))]);
   mkdirSync(dirname(shipped), { recursive: true });
-  writeFileSync(shipped, Buffer.concat([bytes, Buffer.from("signature")]));
-  expect(() => checkBuildPaths(app, env, { modules, signed: upstream })).not.toThrow();
+  writeFileSync(shipped, signed);
+  expect(checkBuildPaths(app, env, { modules, signed: [name] })).toEqual([name]);
   expect(() => checkBuildPaths(app, env, { modules, signed: [] })).toThrow("Local build path");
-  writeFileSync(join(app, modules, "other"), bytes);
-  expect(() => checkBuildPaths(app, env, { modules, signed: upstream })).toThrow(
-    "Local build path",
-  );
+  writeFileSync(join(app, modules, "other"), signed);
+  expect(() => checkBuildPaths(app, env, { modules, signed: [name] })).toThrow("Local build path");
 });
 
 it("detects the login home even with a disposable HOME", () => {
