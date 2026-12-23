@@ -63,7 +63,10 @@ export function GoalList({
   onChosen,
   nav,
   current,
+  asked,
 }: {
+  /** A request to start a new goal's form with. */
+  asked?: string | undefined;
   /** The goal being worked on beside the list. */
   current?: string;
   /** Called after this window has been pointed at the goal's coordinator. */
@@ -81,15 +84,17 @@ export function GoalList({
   const hostLabel = useHostLabel();
   const [busy, setBusy] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
-  const [showNew, setShowNew] = useState(false);
-  const [start, setStart] = useState<{ name: string; goal: string }>();
+  const [showNew, setShowNew] = useState(Boolean(asked));
+  const [start, setStart] = useState<{ name: string; goal: string } | undefined>(
+    asked ? { name: "", goal: asked } : undefined,
+  );
   const [welcome, closeWelcome, showWelcome] = useWelcome(
     "goals",
-    loading || loadError || reconnecting || aside ? null : goals.length > 0,
+    loading || loadError || reconnecting || aside || asked ? null : goals.length > 0,
   );
   const [news, closeNews] = useNews(
     "goals",
-    loading || loadError || reconnecting || welcome || aside
+    loading || loadError || reconnecting || welcome || aside || asked
       ? null
       : (since) =>
           goalNews(goals, since, (goal) => {

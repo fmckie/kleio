@@ -28,6 +28,7 @@ import {
   type MemorySnapshot,
 } from "./agent";
 import { Badge } from "./Badge";
+import { PLACE_NAMES, type LinkPlace } from "./kleio/placeLinks";
 import { Modal } from "./Modal";
 
 interface Props {
@@ -281,19 +282,22 @@ export function BrainPanel({
     target?.focus();
   }, [focusRequest]);
 
-  const remove = useCallback(async (tab: BrainTab, entry: BrainEntry): Promise<void> => {
-    const key = `${tab}:${entry.id}`;
-    setDeletingKey(key);
-    try {
-      if (tab === "memories") setMemories(await deleteMemory(entry.id));
-      else setJiwa(await deleteJiwa(entry.id));
-      setErrors((current) => ({ ...current, [tab]: null }));
-    } catch (cause) {
-      setErrors((current) => ({ ...current, [tab]: errorText(cause) }));
-    } finally {
-      setDeletingKey((current) => (current === key ? null : current));
-    }
-  }, []);
+  const remove = useCallback(
+    async (tab: BrainTab, entry: Pick<BrainEntry, "id">): Promise<void> => {
+      const key = `${tab}:${entry.id}`;
+      setDeletingKey(key);
+      try {
+        if (tab === "memories") setMemories(await deleteMemory(entry.id));
+        else setJiwa(await deleteJiwa(entry.id));
+        setErrors((current) => ({ ...current, [tab]: null }));
+      } catch (cause) {
+        setErrors((current) => ({ ...current, [tab]: errorText(cause) }));
+      } finally {
+        setDeletingKey((current) => (current === key ? null : current));
+      }
+    },
+    [],
+  );
 
   const patchDraft = (
     tab: BrainTab,
@@ -325,7 +329,7 @@ export function BrainPanel({
       let savedId: string;
       if (request.tab === "memories") {
         const { memory, ...snapshot } = await saveMemory(request.id, request.input);
-        setMemories(snapshot);
+        setMemories(({ habits }) => ({ ...(habits ? { habits } : {}), ...snapshot }));
         savedId = memory.id;
       } else {
         const { entry, ...snapshot } = await saveJiwa(request.id, request.input);
@@ -415,6 +419,25 @@ export function BrainPanel({
     );
   };
 
+  const habits = activeTab === "memories" ? memories.habits : undefined;
+  const named = (places: readonly LinkPlace[]): string =>
+    places.map((place) => PLACE_NAMES[place]).join(", ");
+  const habitsNote = habits && habits.uses.length + habits.passed.length > 0 && (
+    <p className={side ? "rf-view-note" : "modal-hint"}>
+      {habits.uses.length > 0 && `You use ${named(habits.uses)}. `}
+      {habits.passed.length > 0 && `Kleio has stopped suggesting ${named(habits.passed)}. `}
+      <button
+        type="button"
+        className={side ? "rf-text" : "btn btn-sm btn-ghost"}
+        aria-label="Forget which features I use"
+        disabled={deletingKey === "memories:habits"}
+        onClick={() => void remove("memories", { id: "habits" })}
+      >
+        Forget this
+      </button>
+    </p>
+  );
+
   const sideList = isLoading ? (
     <p className="rf-none">Loading…</p>
   ) : error ? (
@@ -462,6 +485,7 @@ export function BrainPanel({
         <PlusIcon size={14} aria-hidden="true" />
         {activeTab === "memories" ? "Remember something" : "Add an instruction"}
       </button>
+      {habitsNote}
     </>
   );
 
@@ -608,6 +632,7 @@ export function BrainPanel({
                   </table>
                 )}
               </div>
+              {!isLoading && !error && habitsNote}
             </>
           )}
         </div>

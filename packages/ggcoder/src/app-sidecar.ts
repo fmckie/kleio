@@ -46,6 +46,9 @@ import {
 import { createMotionAgentSession } from "./motion-agent/motion-agent.js";
 import { buildJiwaTools, JiwaStore } from "./chat-agents/jiwa.js";
 import { buildMemoryTools, MemoryStore } from "./chat-agents/memory.js";
+import { habitsIn, HabitStore } from "./chat-agents/habits.js";
+import { kleioGuideTool, type KleioPlace } from "./chat-agents/kleio-guide.js";
+import { createProfile } from "./chat-agents/profile.js";
 import { buildKenSystemPrompt, buildKenAutopilotSystemPrompt } from "./core/ken-prompt.js";
 import { countAssistantMessages, type WorkflowCommandSpec } from "./core/autopilot-gate.js";
 import { describeRunVerification, describeTurnVerification } from "./core/run-status.js";
@@ -374,6 +377,7 @@ async function main(): Promise<void> {
           progress,
           memoryStore,
           jiwaStore,
+          habits,
           broadcastAll,
           signIns,
           dictation,
@@ -438,6 +442,7 @@ async function main(): Promise<void> {
       }
     },
   });
+  const habits = new HabitStore(path.join(paths.agentDir, "kleio-habits.json"));
   // The Brain tools as voice Kleio gets them (GET /brain, POST /brain/tool):
   // the very tools text chat runs, so both share one memory and one Jiwa.
   const brainTools = [...buildMemoryTools(memoryStore), ...buildJiwaTools(jiwaStore)];
@@ -471,6 +476,7 @@ async function main(): Promise<void> {
     host,
     memoryStore,
     jiwaStore,
+    habits,
     brainTools,
     dictation,
     routinesPayload,
@@ -573,6 +579,7 @@ async function main(): Promise<void> {
               progress,
               memoryStore,
               jiwaStore,
+              habits,
               broadcastAll,
               tldr,
               signIns,
@@ -773,6 +780,7 @@ async function createSession(
     progress: ProgressManager;
     memoryStore: MemoryStore;
     jiwaStore: JiwaStore;
+    habits: HabitStore;
     tldr?: SessionRouteContext["tldr"];
     /** Fan one frame out to EVERY window, not just this session's. */
     broadcastAll: (type: string, data: unknown) => void;
@@ -809,6 +817,7 @@ async function createSession(
     progress,
     memoryStore,
     jiwaStore,
+    habits,
     broadcastAll,
     signIns,
     dictation,
@@ -1136,6 +1145,7 @@ async function createSession(
   }
 
   let abort = new AbortController();
+  const profile = createProfile(() => memoryStore.current());
   const baseSessionOptions = {
     provider,
     model,
@@ -1144,10 +1154,13 @@ async function createSession(
     // Image previews go to the app as WebP, which reach the phone a tenth the size.
     toolDetails: withAppImagePreviews,
     getSystemPromptTail: (tools: SessionToolInventory) => {
-      const context = [kleioCapabilities(tools)];
+      const general = mode === "chat" && !opts.persona && chatAgent === "general";
+      const context = [kleioCapabilities(tools, general)];
+      if (general) context.push(habits.renderForPrompt());
       if (mode === "chat") context.push(memoryStore.renderForPrompt(), jiwaStore.renderForPrompt());
+      else context.push(profile());
       if (mode === "code" && !goal && deps.tldr?.enabled) context.push(tldrInstructions);
-      return context.join("\n\n");
+      return context.filter(Boolean).join("\n\n");
     },
     sessionId: resumeSessionPath,
     signal: abort.signal,
@@ -1176,6 +1189,7 @@ async function createSession(
         askUserTool,
         ...buildMemoryTools(memoryStore),
         ...buildJiwaTools(jiwaStore),
+        ...(opts.persona ? [] : [kleioGuideTool]),
       ],
     };
     // A persona runs on General's transcript namespace with no handoff tool.
@@ -2168,6 +2182,18 @@ async function createSession(
       ) {
         // Fire-and-forget — XP must never delay or break run teardown.
         void progress.awardRun(cwd, runStartedAt, opts.id);
+        const replies = session.getMessages().filter((m) => m.role === "assistant");
+        const { used, offered } = habitsIn(replies.slice(assistantsBeforeRun));
+        const here: KleioPlace | null = opts.persona
+          ? "specialists"
+          : goal
+            ? "goals"
+            : mode === "chat"
+              ? null
+              : mode;
+        void habits.note(here ? [...used, here] : used, offered).catch((error: unknown) => {
+          log("WARN", "app-sidecar", "couldn't note what was used", { error: String(error) });
+        });
       }
       // A run may have switched branches, changed files, or spawned/finished
       // background tasks. Refresh the workspace extras once it settles.
@@ -2717,6 +2743,7 @@ async function createSession(
     progress,
     memoryStore,
     jiwaStore,
+    habits,
     get clientSeq() {
       return clientSeq;
     },

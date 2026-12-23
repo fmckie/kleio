@@ -243,6 +243,18 @@ describe("the Brain", () => {
     expect(without).toMatch(/memory isn't available/);
     expect(without).not.toMatch(/save it with remember/);
   });
+
+  it("answers what Kleio can do from the sidecar's list, and does without on an older one", () => {
+    const now = new Date("2026-10-07T09:30:00Z");
+    const guide = "- Motion: makes videos.";
+    expect(parseBrain({ prompt: "x", guide, tools: [] })?.guide).toBe(guide);
+    expect(parseBrain({ prompt: "x", guide: "y".repeat(4001), tools: [] })).toEqual({
+      prompt: "x",
+      tools: [],
+    });
+    expect(voiceInstructions({ now, guide })).toContain(guide);
+    expect(voiceInstructions({ now })).not.toContain("What Kleio can do across the app");
+  });
 });
 
 describe("the session", () => {

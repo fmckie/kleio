@@ -1,4 +1,5 @@
 import type { AgentSession } from "../core/agent-session.js";
+import { KLEIO_GUIDE } from "./kleio-guide.js";
 import { createChatAgentSession, type ChatAgentOptions } from "./shared.js";
 
 export const GENERAL_CHAT_AGENT_ID = "general" as const;
@@ -12,7 +13,9 @@ You may use the available tools when they materially improve the answer. The con
 
 This is a conversational agent, not a software-coding workflow. Stay focused on the user's conversation and request. Do not claim persistent memory unless the provided context actually contains it.
 
-Keep answers clear and useful. Lead with the answer, then add only the detail that helps.`;
+Keep answers clear and useful. Lead with the answer, then add only the detail that helps.
+
+${KLEIO_GUIDE}`;
 
 export function createGeneralChatAgent(options: ChatAgentOptions): AgentSession {
   return createChatAgentSession(GENERAL_CHAT_AGENT_ID, GENERAL_CHAT_SYSTEM_PROMPT, options);

@@ -5,6 +5,7 @@
 //   - listen("agent-event")  ← forwarded SSE frames
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatErrorData } from "./chat-error";
+import type { LinkPlace } from "./kleio/placeLinks";
 import { isSessionLost } from "./session-renewal";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
@@ -117,8 +118,16 @@ export interface Memory {
   updatedAt: string;
 }
 
+/** The parts of Kleio they use, and those it has stopped suggesting. */
+export interface HabitSummary {
+  uses: LinkPlace[];
+  passed: LinkPlace[];
+}
+
 export interface MemorySnapshot {
   memories: Memory[];
+  /** With the list and a delete only; an older host never sends it. */
+  habits?: HabitSummary;
   softLimit: number;
   hardLimit: number;
 }
@@ -403,6 +412,7 @@ export async function listMemories(): Promise<MemorySnapshot> {
   return invoke<MemorySnapshot>("agent_memories");
 }
 
+/** `id` "habits" forgets which parts of Kleio they use instead. */
 export async function deleteMemory(id: string): Promise<MemorySnapshot> {
   await waitForReady();
   return invoke<MemorySnapshot>("agent_delete_memory", { id });

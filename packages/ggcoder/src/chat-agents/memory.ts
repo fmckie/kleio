@@ -160,6 +160,11 @@ export class MemoryStore {
     return sortForDisplay((await this.readFile()).memories);
   }
 
+  /** The list as prompt assembly needs it: now, without waiting. */
+  current(): Memory[] {
+    return sortForDisplay(this.readFileSync().memories);
+  }
+
   async snapshot(): Promise<MemorySnapshot> {
     return this.toSnapshot(await this.list());
   }
@@ -237,8 +242,7 @@ export class MemoryStore {
   }
 
   renderForPrompt(): string {
-    const data = this.readFileSync();
-    const memories = sortForDisplay(data.memories);
+    const memories = this.current();
     if (memories.length === 0) {
       return "# Durable memory\nNo durable memories are stored yet. Use remember proactively for significant future-useful facts as they come up.";
     }

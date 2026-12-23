@@ -39,6 +39,13 @@ describe("Kleio capabilities", () => {
     expect(prompt()).toContain("Settings → Tools");
   });
 
+  it("leaves the feature list out where the prompt already has the guide", () => {
+    const none = { active: ["read"], deferred: [], mcp: [] };
+    expect(kleioCapabilities(none)).toContain("Motion (videos)");
+    expect(kleioCapabilities(none, true)).not.toContain("Motion (videos)");
+    expect(kleioCapabilities(none, true)).toContain("Get approval before sending");
+  });
+
   it("doesn't advertise discovery when restricted to eager tools", () => {
     const prompt = kleioCapabilities({ active: ["read"], deferred: [], mcp: [] });
     expect(prompt).toContain("Tools in this session: read.");

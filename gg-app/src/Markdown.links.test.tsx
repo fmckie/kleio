@@ -8,7 +8,7 @@ const { openUrl, openProjectPath } = vi.hoisted(() => ({
 }));
 vi.mock("./agent", () => ({ openProjectPath, openUrl, sendPrompt: vi.fn() }));
 
-import { Markdown } from "./Markdown";
+import { Markdown, PlaceLinkProvider } from "./Markdown";
 import { displayStreamingMarkdown } from "./streaming-markdown";
 
 afterEach(() => {
@@ -17,6 +17,20 @@ afterEach(() => {
 });
 
 describe("markdown links", () => {
+  it("offers a part of Kleio as a button that carries the request", () => {
+    const open = vi.fn();
+    render(
+      <PlaceLinkProvider value={open}>
+        <Markdown>
+          {'[Make the video](#kleio-motion "A 20-second launch") [Elsewhere](#kleio-settings)'}
+        </Markdown>
+      </PlaceLinkProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Make the video" }));
+    expect(open).toHaveBeenCalledExactlyOnceWith("motion", "A 20-second launch");
+    expect(screen.getByText("Elsewhere").closest("a")).not.toBeNull();
+  });
+
   it("renders a half-streamed link as a link that goes nowhere when clicked", () => {
     render(<Markdown>{displayStreamingMarkdown("see [the loader do")}</Markdown>);
     const link = screen.getByText("the loader do").closest("a");

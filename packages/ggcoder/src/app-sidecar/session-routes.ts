@@ -94,9 +94,13 @@ export function handleSessionRoutes(
     return true;
   }
 
+  const memories = async (): Promise<unknown> => ({
+    ...(await ctx.memoryStore.snapshot()),
+    habits: ctx.habits.summary(),
+  });
+
   if (method === "GET" && url === "/memories") {
-    void ctx.memoryStore
-      .snapshot()
+    void memories()
       .then((snapshot) => json(res, 200, snapshot))
       .catch((error) => {
         json(res, 500, { error: error instanceof Error ? error.message : String(error) });
@@ -110,9 +114,9 @@ export function handleSessionRoutes(
       json(res, 400, { error: "memory id is required" });
       return true;
     }
-    void ctx.memoryStore
-      .forget(id)
-      .then(() => ctx.memoryStore.snapshot())
+    // Memory ids are UUIDs, so "habits" can only mean the features they use.
+    void (id === "habits" ? ctx.habits.clear() : ctx.memoryStore.forget(id))
+      .then(memories)
       .then((snapshot) => json(res, 200, snapshot))
       .catch((error) => {
         json(res, 500, { error: error instanceof Error ? error.message : String(error) });

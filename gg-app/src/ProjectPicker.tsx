@@ -92,6 +92,8 @@ interface Props {
   initialProjectPath?: string | null;
   /** A session is open behind the list: its row says so. */
   markCurrent?: boolean;
+  /** A request to wait for the project it will run in. */
+  asked?: string | undefined;
 }
 
 /**
@@ -105,6 +107,7 @@ export function ProjectPicker({
   nav,
   initialProjectPath,
   markCurrent = false,
+  asked,
 }: Props): React.ReactElement {
   // Beside the work, sessions unfold under their project as they do on the iPhone.
   const aside = useAside();
@@ -142,7 +145,7 @@ export function ProjectPicker({
   const listed = !loading && !loadError && !reconnecting;
   const [welcome, closeWelcome, showWelcome] = useWelcome(
     "code",
-    listed && !selected && !beside ? known : null,
+    listed && !selected && !beside && !asked ? known : null,
   );
   // What Kleio has been doing in its projects, asked only after some time away.
   const [working, setWorking] = useState<readonly ProjectSummary[] | null>(null);
@@ -161,12 +164,12 @@ export function ProjectPicker({
   }, [beside]);
   const [news, closeNews] = useNews(
     "code",
-    !listed || selected || welcome || beside || !working
+    !listed || selected || welcome || beside || asked || !working
       ? null
       : (since) => codeNews(projects, working, since, (project) => openProject(project)),
   );
-  // An example picked in the welcome, waiting for the project it will run in.
-  const [waiting, setWaiting] = useState<string | null>(null);
+  // A request or a welcome's example, waiting for the project it will run in.
+  const [waiting, setWaiting] = useState<string | null>(asked ?? null);
   const chosen = (cwd: string): void => {
     if (waiting) onChosen(cwd, waiting);
     else onChosen(cwd);

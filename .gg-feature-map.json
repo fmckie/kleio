@@ -222,6 +222,8 @@
         "packages/ggcoder/src/core/session-preview.ts",
         "packages/ggcoder/src/chat-agents/index.ts",
         "packages/ggcoder/src/chat-agents/general.ts",
+        "packages/ggcoder/src/chat-agents/kleio-guide.ts",
+        "gg-app/src/kleio/placeLinks.ts",
         "packages/ggcoder/src/chat-agents/therapist.ts",
         "packages/ggcoder/src/chat-agents/research.ts",
         "packages/ggcoder/src/chat-agents/shared.ts",
@@ -312,6 +314,8 @@
         "packages/ggcoder/src/app-sidecar/brain-routes.ts",
         "packages/ggcoder/src/app-sidecar/brain-edit-routes.ts",
         "packages/ggcoder/src/chat-agents/memory.ts",
+        "packages/ggcoder/src/chat-agents/profile.ts",
+        "packages/ggcoder/src/chat-agents/habits.ts",
         "packages/ggcoder/src/chat-agents/jiwa.ts",
         "packages/ggcoder/src/chat-agents/brain-edit.ts"
       ],
