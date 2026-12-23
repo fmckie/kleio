@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
-import { theme } from "./theme";
 import type { QueuedMessage } from "./agent";
+import "./kleio/refined/work/popups.css";
 
 /**
  * Strip above the composer showing user messages waiting to be injected into the
@@ -20,7 +20,7 @@ import type { QueuedMessage } from "./agent";
  * wrong and makes users cancel and re-send needlessly.
  */
 
-/** Exit-transition duration. Must match `.queued-bar.leaving` in App.css. */
+/** Exit-transition duration. Must match `.rf-queued.is-leaving` in popups.css. */
 const EXIT_MS = 220;
 
 interface Props {
@@ -71,21 +71,16 @@ export function QueuedBar({ messages, onCancel }: Props): React.ReactElement | n
   const single = visible.length === 1 ? visible[0]! : null;
 
   return (
-    <div
-      className={`queued-bar${leaving ? " leaving" : ""}`}
-      style={{ borderColor: theme.border, color: theme.textMuted }}
-    >
-      <div className="queued-bar-row">
-        <span className="queued-dot" style={{ background: theme.secondary }} />
+    <div className={`rf-queued${leaving ? " is-leaving" : ""}`}>
+      <div className="rf-queued-row">
         {single ? (
           <>
-            <span className="queued-bar-text" title={single.text}>
+            <span className="rf-queued-words" title={single.text}>
               {preview(single.text)}
             </span>
-            <span className="queued-bar-when">queued for the next turn</span>
+            <span className="rf-queued-when">queued for the next turn</span>
             <button
-              className="queued-cancel"
-              style={{ color: theme.textDim }}
+              className="rf-drop"
               title="Cancel this queued message"
               aria-label="Cancel queued message"
               onClick={() => onCancel(single.id)}
@@ -95,12 +90,11 @@ export function QueuedBar({ messages, onCancel }: Props): React.ReactElement | n
           </>
         ) : (
           <>
-            <span className="queued-bar-text">
+            <span className="rf-queued-words">
               {visible.length} messages queued for the next turn
             </span>
             <button
-              className="queued-toggle"
-              style={{ color: theme.textDim }}
+              className="rf-queued-toggle"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >
@@ -111,18 +105,15 @@ export function QueuedBar({ messages, onCancel }: Props): React.ReactElement | n
       </div>
 
       {open && visible.length > 1 && (
-        <div className="queued-list">
+        <div className="rf-queued-list">
           {visible.map((m, i) => (
-            <div key={m.id} className="queued-list-item">
-              <span className="queued-index" style={{ color: theme.textDim }}>
-                {i + 1}
-              </span>
-              <span className="queued-list-text" title={m.text}>
+            <div key={m.id} className="rf-queued-row">
+              <span className="rf-queued-index">{i + 1}</span>
+              <span className="rf-queued-words" title={m.text}>
                 {preview(m.text)}
               </span>
               <button
-                className="queued-cancel"
-                style={{ color: theme.textDim }}
+                className="rf-drop"
                 title="Cancel this queued message"
                 aria-label={`Cancel queued message ${i + 1}`}
                 onClick={() => onCancel(m.id)}

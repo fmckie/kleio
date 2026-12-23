@@ -1,6 +1,7 @@
-import { FileTextIcon, FilmStripIcon, XIcon } from "@phosphor-icons/react";
-import { theme } from "./theme";
+import { useState } from "react";
+import { FileTextIcon, FilmStripIcon, ImageBrokenIcon, XIcon } from "@phosphor-icons/react";
 import type { PendingAttachment } from "./attachments";
+import "./kleio/refined/work/popups.css";
 
 /**
  * Staged attachment chips shown above the chat input. Images show a thumbnail;
@@ -18,26 +19,26 @@ export function AttachmentBar({
 }): React.ReactElement | null {
   if (attachments.length === 0) return null;
   return (
-    <div className="attach-bar">
+    <div className="rf-attachments">
       {attachments.map((a) => (
-        <div key={a.id} className="attach-chip" title={a.name}>
+        <div key={a.id} className="rf-attach" title={a.name}>
           {a.previewUrl ? (
             <button
               type="button"
-              className="attach-thumb-open"
+              className="rf-attach-open"
               aria-label={`Open ${a.name}`}
               onClick={() => a.previewUrl && onOpenImage(a.previewUrl)}
             >
-              <img className="attach-thumb" src={a.previewUrl} alt="" />
+              <Preview src={a.previewUrl} />
             </button>
           ) : (
-            <span className="attach-icon" style={{ color: theme.textMuted }}>
+            <span className="rf-attach-icon">
               {a.kind === "video" ? <FilmStripIcon size={16} /> : <FileTextIcon size={16} />}
             </span>
           )}
-          <span className="attach-name">{a.name}</span>
+          <span>{a.name}</span>
           <button
-            className="attach-remove"
+            className="rf-drop"
             aria-label={`Remove ${a.name}`}
             onClick={() => onRemove(a.id)}
           >
@@ -46,5 +47,17 @@ export function AttachmentBar({
         </div>
       ))}
     </div>
+  );
+}
+
+/** The picture, or a plain mark for one this webview can't draw. */
+function Preview({ src }: { src: string }): React.ReactElement {
+  const [broken, setBroken] = useState(false);
+  return broken ? (
+    <span className="rf-attach-icon">
+      <ImageBrokenIcon size={16} aria-hidden="true" />
+    </span>
+  ) : (
+    <img src={src} alt="" onError={() => setBroken(true)} />
   );
 }

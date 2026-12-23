@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "./Badge";
+import { isPhone } from "./platform";
 import { theme } from "./theme";
 import { allowsText, type AskOption, type AskQuestion, type AskUserPrompt } from "./ask-user";
 
@@ -69,6 +70,14 @@ function AnsweredLine({ text, live }: { text: string; live: boolean }): React.Re
  */
 function keyHint(question: AskQuestion | undefined): string | null {
   if (!question || question.kind === "text") return null;
+  const free = allowsText(question);
+  // No number keys on a phone, and tapping an answer needs no telling.
+  if (isPhone())
+    return question.kind === "multi"
+      ? `Pick any that apply, then confirm${free ? ", or type your own answer" : ""}.`
+      : free
+        ? "Or type your own answer below."
+        : null;
   const count = Math.min(question.options?.length ?? 0, 9);
   const pick =
     question.kind === "multi"
@@ -78,7 +87,7 @@ function keyHint(question: AskQuestion | undefined): string | null {
         : count === 1
           ? "Press 1 to choose"
           : null;
-  const type = allowsText(question) ? "start typing to answer in your own words" : null;
+  const type = free ? "start typing to answer in your own words" : null;
   if (pick && type) return `${pick}, or ${type}.`;
   if (pick) return `${pick}.`;
   return type ? `${type.charAt(0).toUpperCase()}${type.slice(1)}.` : null;

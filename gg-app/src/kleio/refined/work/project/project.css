@@ -1,0 +1,442 @@
+/* ── The project's side: one view at a time ──
+   ui-design: keep hover-lift: the small moves were asked for as motion. */
+.rf-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 4px 24px;
+  overflow: hidden auto;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  scrollbar-width: none;
+}
+.rf-view:focus {
+  outline: none;
+}
+.rf-view ul,
+.rf-view ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-view :is(h3, h4, p) {
+  margin: 0;
+}
+.rf-view-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 18px 10px 12px;
+}
+.rf-view-title > div {
+  flex: 1;
+  min-width: 0;
+}
+:is(.rf-view-title, .rf-calm) h3 {
+  color: var(--rf-text);
+  font: 400 24px/34px var(--rf-didot);
+}
+.rf-view-title p {
+  margin-top: 2px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-view-title .rf-text {
+  margin-right: -8px;
+}
+.rf-view-sub {
+  padding: 20px 10px 6px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-view-say,
+.rf-view-note {
+  padding: 0 10px;
+  color: var(--rf-soft);
+  text-wrap: pretty;
+}
+.rf-view-note {
+  padding-block: 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-view > .rf-acts {
+  padding: 16px 10px 8px;
+}
+.rf-view :is(.rf-plus, .rf-minus) {
+  color: var(--rf-done);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rf-view .rf-minus {
+  color: var(--rf-accent);
+}
+.rf-view .rf-tag {
+  overflow: hidden;
+  max-width: 11ch;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-view .rf-tag.is-you {
+  color: var(--rf-accent);
+}
+.rf-view .rf-tag.is-warn {
+  color: var(--rf-warn);
+}
+.rf-view .rf-when {
+  flex: none;
+}
+
+/* ── Rows ── */
+.rf-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-text);
+  font: inherit;
+  text-align: left;
+  transition: background-color 180ms;
+}
+html:not(.platform-ios) .rf-item:hover {
+  background: var(--rf-wash);
+}
+.rf-item > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-item[aria-current="true"] > svg {
+  color: var(--rf-accent);
+}
+.rf-item-two {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.rf-item-two > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-item-name {
+  flex: 1;
+  min-width: 0;
+}
+.rf-item-under {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+/* The arrow makes room for itself only when the row is looked at. */
+.rf-item > .rf-fold-arrow {
+  width: 14px;
+  margin-left: 0;
+  transition:
+    width 260ms var(--rf-glide),
+    margin 260ms var(--rf-glide),
+    opacity 180ms,
+    rotate 420ms var(--rf-glide);
+}
+html:not(.platform-ios)
+  .rf-item:not(:hover, :focus-visible, [aria-expanded="true"])
+  > .rf-fold-arrow {
+  width: 0;
+  margin-left: -10px;
+  opacity: 0;
+}
+.rf-item-body {
+  padding: 0 10px 14px;
+  color: var(--rf-soft);
+  overflow-wrap: anywhere;
+}
+.rf-item-body .rf-acts {
+  margin-top: 10px;
+}
+.rf-item-body .rf-text:first-child {
+  margin-left: -8px;
+}
+.rf-view .rf-add {
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ── Looking ── */
+.rf-view-find {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 10px 0 11px;
+  color: var(--rf-muted);
+}
+.rf-view-find:focus-within {
+  color: var(--rf-text);
+}
+.rf-view-find input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-view-find input::placeholder {
+  color: var(--rf-muted);
+  opacity: 1;
+}
+.rf-view-find:focus-within input {
+  box-shadow: inset 0 -1px 0 var(--rf-edge);
+}
+html.platform-ios .rf-view-find input {
+  font-size: 16px;
+}
+.rf-view .rf-none {
+  padding: 12px 10px;
+}
+
+/* ── Said, asked, gone wrong ── */
+.rf-calm {
+  display: grid;
+  justify-items: center;
+  padding: 48px 20px 8px;
+  text-align: center;
+}
+.rf-calm-art {
+  margin-bottom: 14px;
+  color: var(--rf-accent);
+}
+.rf-calm p {
+  max-width: 30ch;
+  margin: 4px 0 12px;
+  color: var(--rf-muted);
+  text-wrap: pretty;
+}
+.rf-trouble {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  color: var(--rf-warn);
+}
+.rf-trouble p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-ask {
+  display: grid;
+  gap: 10px;
+  margin: 10px;
+  padding: 14px;
+  border-radius: var(--rf-r-soft);
+  background: var(--rf-wash);
+}
+.rf-ask p {
+  color: var(--rf-text);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.rf-ask .rf-ask-no {
+  color: var(--rf-warn);
+}
+.rf-item-body > .rf-ask {
+  margin-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-item > .rf-fold-arrow {
+    transition: none;
+  }
+}
+
+/* ── What was committed ── */
+.rf-rail > li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px 6px 28px;
+  color: var(--rf-soft);
+  overflow-wrap: anywhere;
+}
+.rf-rail > li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 13px;
+  width: 1px;
+  background: var(--rf-edge);
+}
+.rf-rail > li:first-child::before {
+  top: 16px;
+}
+.rf-rail > li:last-child::before {
+  bottom: calc(100% - 16px);
+}
+.rf-rail > li::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rf-edge);
+}
+.rf-rail > li:first-child::after {
+  background: var(--rf-accent);
+}
+
+/* ── The side itself: its head, and the two rows of views ── */
+.rf-side-head.is-project {
+  gap: 4px;
+}
+.rf-side-head.is-project > .rf-emblem {
+  flex: none;
+  margin-left: 10px;
+  color: var(--rf-accent);
+}
+.rf-side-head h2 {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 4px;
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+.rf-project-name {
+  overflow: hidden;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:not(.platform-ios) .rf-project-name:hover {
+  background: var(--rf-wash);
+}
+.rf-project-on {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 40px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-project-on > svg {
+  flex: none;
+}
+.rf-project-on > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:not(.platform-ios) .rf-project-on:hover:not(:disabled) {
+  color: var(--rf-text);
+}
+.rf-seg.is-line:is(.rf-project-tabs, .rf-project-feet) {
+  flex: none;
+  justify-content: space-between;
+  margin: 0 4px;
+}
+.rf-seg.is-line.rf-project-tabs {
+  border-bottom: 1px solid var(--rf-hair);
+}
+.rf-seg.is-line:is(.rf-project-tabs, .rf-project-feet) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 7px;
+  font: var(--rf-small);
+  white-space: nowrap;
+}
+.rf-seg.is-line.rf-project-feet {
+  border-bottom: 0;
+}
+.rf-seg.is-line.rf-project-feet button {
+  min-height: 48px;
+  padding: 0 10px;
+}
+.rf-count {
+  color: var(--rf-muted);
+  font-variant-numeric: tabular-nums;
+}
+[aria-pressed="true"] > .rf-count {
+  color: var(--rf-accent);
+}
+/* GitHub's own checks, while they run and when one fails. */
+.rf-ci:empty {
+  display: none;
+}
+.rf-ci {
+  padding: 12px 10px 0;
+}
+.rf-ci .chat-head-sep {
+  display: none;
+}
+.rf-ci .chat-head-ci {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rf-ci button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+}
+.rf-ci [data-status="failed"] button {
+  color: var(--rf-accent);
+}
+
+/* ── The iPhone's sheet ── */
+.rf-project-sheet {
+  display: flex;
+  flex-direction: column;
+  height: min(74vh, 720px);
+  margin: 0 -8px;
+}
+.rf-panel.is-sheet .rf-project-sheet h2 {
+  margin: 0;
+  font: 600 17px/22px var(--sans);
+}
+.rf-project-sheet .rf-side-head {
+  height: 44px;
+}
+.rf-project-sheet .rf-side-head .rf-icon-btn {
+  width: 44px;
+  height: 44px;
+}
+html.platform-ios .rf-seg.is-line.rf-project-tabs {
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+html.platform-ios .rf-seg.is-line:is(.rf-project-tabs, .rf-project-feet) button {
+  min-height: 44px;
+  font-size: 15px;
+}

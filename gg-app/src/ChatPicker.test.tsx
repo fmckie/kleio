@@ -8,7 +8,7 @@ import {
   focusWindowByOffset,
   readSessions,
   readSettings,
-  restoreTarget,
+  openSessionPath,
   selectWorkspace,
   waitForReady,
   type RecentSession,
@@ -24,7 +24,7 @@ vi.mock("./agent", () => ({
   focusWindowByOffset: vi.fn(),
   readSessions: vi.fn(),
   readSettings: vi.fn(),
-  restoreTarget: vi.fn(),
+  openSessionPath: vi.fn(),
   selectWorkspace: vi.fn(),
   waitForReady: vi.fn(),
 }));
@@ -37,7 +37,7 @@ vi.mock("./WindowLayoutButton", () => ({
 const deleteChatMock = vi.mocked(deleteChat);
 const readSettingsMock = vi.mocked(readSettings);
 const readSessionsMock = vi.mocked(readSessions);
-const restoreTargetMock = vi.mocked(restoreTarget);
+const openSessionPathMock = vi.mocked(openSessionPath);
 const selectWorkspaceMock = vi.mocked(selectWorkspace);
 const waitForReadyMock = vi.mocked(waitForReady);
 
@@ -539,11 +539,7 @@ describe("the Chats browser", () => {
 
   it("marks the open session Current session and no other, and never Draft", async () => {
     ready([session, other]);
-    restoreTargetMock.mockResolvedValue({
-      mode: "chat",
-      cwd: "/workspaces",
-      sessionPath: "/sessions/chat-2.jsonl",
-    });
+    openSessionPathMock.mockResolvedValue("/sessions/chat-2.jsonl");
     render(<ChatPicker nav={nav} onChosen={vi.fn()} markCurrent />);
 
     const flag = await screen.findByText("Current session");
@@ -562,7 +558,7 @@ describe("the Chats browser", () => {
     ready([session]);
     render(<ChatPicker nav={nav} onChosen={vi.fn()} />);
     await screen.findByText("Plan my week");
-    expect(restoreTargetMock).not.toHaveBeenCalled();
+    expect(openSessionPathMock).not.toHaveBeenCalled();
     expect(screen.queryByText("Current session")).toBeNull();
   });
 
@@ -574,11 +570,7 @@ describe("the Chats browser", () => {
         { ...session, lastActiveMs: Date.now() },
         { ...other, lastActiveMs: 1 },
       ]);
-      restoreTargetMock.mockResolvedValue({
-        mode: "chat",
-        cwd: "/workspaces",
-        sessionPath: "/sessions/chat-2.jsonl",
-      });
+      openSessionPathMock.mockResolvedValue("/sessions/chat-2.jsonl");
       render(<ChatPicker nav={nav} onChosen={vi.fn()} markCurrent />);
       await screen.findByText("Plan my week");
       const today = screen.getByRole("region", { name: "Today" });

@@ -92,11 +92,8 @@ async function setup(running = false): Promise<{
   });
   render(<App />);
   const input = await screen.findByRole<HTMLTextAreaElement>("textbox");
-  // Hydrated once the footer replaces its loading skeleton.
-  await waitFor(() => {
-    expect(document.querySelector(".footer")).not.toBeNull();
-    expect(document.querySelector(".footer .skeleton")).toBeNull();
-  });
+  // Hydrated once the strip under the box has the session's switches to show.
+  await screen.findByRole("group", { name: "Session" });
   return {
     input,
     sends,

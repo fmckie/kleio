@@ -29,10 +29,6 @@ export interface KenMentor {
   kenRunStartTs: number | null;
   /** True while Ken is actively emitting reasoning/thinking. */
   kenIsThinking: boolean;
-  /** Timestamp (ms) Ken's current thinking span began, or null. */
-  kenThinkingStartTs: number | null;
-  /** Completed thinking time (ms) from earlier spans in this run. */
-  kenThinkingAccumMs: number;
   /**
    * Handle one `ken_*` SSE event. Returns true when the event belonged to Ken
    * and was consumed, so the caller can early-return; false for anything else.
@@ -54,11 +50,7 @@ export function useKenMentor(opts: {
   const [kenTokens, setKenTokens] = useState(0);
   const [kenRunStartTs, setKenRunStartTs] = useState<number | null>(null);
   const [kenIsThinking, setKenIsThinking] = useState(false);
-  const [kenThinkingStartTs, setKenThinkingStartTs] = useState<number | null>(null);
-  const [kenThinkingAccumMs, setKenThinkingAccumMs] = useState(0);
   const kenTokensRef = useRef(0);
-  const kenThinkingStartRef = useRef<number | null>(null);
-  const kenThinkingAccumRef = useRef(0);
   // Id of the active Ken streaming bubble (null when Ken isn't streaming).
   const kenStreamingIdRef = useRef<number | null>(null);
 
@@ -96,19 +88,6 @@ export function useKenMentor(opts: {
     liveText.release(current);
   }, [liveText, setItems]);
 
-  // Close Ken's open thinking span (if any), folding its duration into the
-  // accumulator. Mirrors the build's finalizeThinking. Called when text or a
-  // tool begins, or the run ends, so the thinking timer doesn't over-count.
-  const finalizeKenThinking = useCallback(() => {
-    if (kenThinkingStartRef.current !== null) {
-      kenThinkingAccumRef.current += Date.now() - kenThinkingStartRef.current;
-      kenThinkingStartRef.current = null;
-      setKenThinkingAccumMs(kenThinkingAccumRef.current);
-      setKenThinkingStartTs(null);
-    }
-    setKenIsThinking(false);
-  }, []);
-
   const handleKenEvent = useCallback(
     (e: SidecarEvent): boolean => {
       const d = e.data as Record<string, unknown>;
@@ -121,26 +100,17 @@ export function useKenMentor(opts: {
           endKenStreaming();
           // Reset Ken's activity metrics for this run (mirrors the build run_start).
           kenTokensRef.current = 0;
-          kenThinkingStartRef.current = null;
-          kenThinkingAccumRef.current = 0;
           setKenTokens(0);
           setKenRunStartTs(Date.now());
           setKenIsThinking(false);
-          setKenThinkingStartTs(null);
-          setKenThinkingAccumMs(0);
           return true;
         case "ken_text_delta":
           // First visible output ends any thinking span (mirrors finalizeThinking).
-          finalizeKenThinking();
+          setKenIsThinking(false);
           appendKen(String(d.text ?? ""));
           return true;
         case "ken_thinking_delta":
-          if (kenThinkingStartRef.current === null) {
-            const now = Date.now();
-            kenThinkingStartRef.current = now;
-            setKenThinkingStartTs(now);
-            setKenIsThinking(true);
-          }
+          setKenIsThinking(true);
           return true;
         // A tool runs mid-turn: end Ken's current bubble so text streamed AFTER
         // the tool starts a fresh paragraph instead of gluing onto the pre-tool
@@ -151,7 +121,7 @@ export function useKenMentor(opts: {
         case "ken_server_tool_call":
           // Close any open thinking span (mirrors the build's finalizeThinking on
           // tool_call_start) so the timer doesn't keep counting while a tool runs.
-          finalizeKenThinking();
+          setKenIsThinking(false);
           endKenStreaming();
           return true;
         case "ken_turn_end": {
@@ -166,7 +136,7 @@ export function useKenMentor(opts: {
           setKenRunning(false);
           endKenStreaming();
           // Close any open thinking span so the final readout is accurate.
-          finalizeKenThinking();
+          setKenIsThinking(false);
           setKenRunStartTs(null);
           return true;
         case "ken_error": {
@@ -192,7 +162,7 @@ export function useKenMentor(opts: {
           return false;
       }
     },
-    [appendKen, endKenStreaming, finalizeKenThinking, setItems, nextId],
+    [appendKen, endKenStreaming, setItems, nextId],
   );
 
   return {
@@ -200,8 +170,6 @@ export function useKenMentor(opts: {
     kenTokens,
     kenRunStartTs,
     kenIsThinking,
-    kenThinkingStartTs,
-    kenThinkingAccumMs,
     handleKenEvent,
   };
 }

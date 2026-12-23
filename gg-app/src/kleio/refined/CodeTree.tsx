@@ -29,23 +29,31 @@ export interface TreeProject {
 export const pinKey = (path: string, id: string): string => `${path}#${id}`;
 const projectOf = (key: string): string => key.slice(0, key.lastIndexOf("#"));
 
-export function CodeTree({
-  projects,
-  query,
-  here,
-  want,
-  busy,
-  onAdd,
-}: {
+export interface TreeProps {
   projects: readonly TreeProject[];
   query: string;
   /** The project to open and bring into view; a new `at` does it again. */
   here: { path: string; at: number } | null;
   want: (paths: readonly string[]) => void;
-  /** Opens a folder that isn't listed. */
   busy: boolean;
+  /** Opens a folder that isn't listed. */
   onAdd: () => void;
-}): React.ReactElement {
+}
+
+/** What is pinned, and every project with the sessions that match. Both drawings use it. */
+export function useCodeTree({
+  projects,
+  query,
+  here,
+  want,
+}: Pick<TreeProps, "projects" | "query" | "here" | "want">): {
+  pins: ReturnType<typeof usePins>;
+  pinned: readonly RoomRow[];
+  /** `holdsOpen`: the open session is one of its own, shown here or pinned. */
+  listed: readonly (TreeProject & { open: boolean; holdsOpen: boolean })[];
+  seeking: boolean;
+  fold: (path: string, open: boolean) => void;
+} {
   const pins = usePins("code");
   const [folds, setFolds] = useState(() => readKept(FOLDS_KEY));
   const seeking = query.trim() !== "";
@@ -73,6 +81,7 @@ export function CodeTree({
   const found = projects.map((one, index) => ({
     ...one,
     open: isOpen(one.project.path, index),
+    holdsOpen: one.rows.some((row) => row.current),
     // A project that matches by its own name shows everything in it.
     rows: findRows([one.row], query).length > 0 ? one.rows : findRows(one.rows, query),
   }));
@@ -84,6 +93,27 @@ export function CodeTree({
   const listed = found
     .map((one) => ({ ...one, rows: one.rows.filter((row) => !pins[0].has(row.key)) }))
     .filter((one) => !seeking || one.rows.length > 0 || findRows([one.row], query).length > 0);
+  return {
+    pins,
+    pinned,
+    listed,
+    seeking,
+    fold: (path, open) => {
+      setFolds((was) => ({ ...was, [path]: open }));
+      keep(FOLDS_KEY, { [path]: open });
+    },
+  };
+}
+
+export function CodeTree({
+  projects,
+  query,
+  here,
+  want,
+  busy,
+  onAdd,
+}: TreeProps): React.ReactElement {
+  const { pins, pinned, listed, seeking, fold } = useCodeTree({ projects, query, here, want });
   const looking = seeking && projects.some(({ sessions }) => sessions?.state !== "read");
   return (
     <>
@@ -95,10 +125,7 @@ export function CodeTree({
           seeking={seeking}
           pins={pins}
           here={here?.path === one.project.path ? here.at : null}
-          onFold={(open) => {
-            setFolds((was) => ({ ...was, [one.project.path]: open }));
-            keep(FOLDS_KEY, { [one.project.path]: open });
-          }}
+          onFold={(open) => fold(one.project.path, open)}
         />
       ))}
       {seeking && pinned.length + listed.length === 0 && (

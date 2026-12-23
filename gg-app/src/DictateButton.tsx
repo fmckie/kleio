@@ -19,10 +19,12 @@ export function appendDictation(draft: string, text: string, max?: number): stri
 export function DictateButton({
   dictation,
   disabled = false,
+  className = "icon-circle",
 }: {
   dictation: UseDictation;
   /** The chat box can't take text right now (e.g. its draft is locked). */
   disabled?: boolean;
+  className?: string;
 }): React.ReactElement {
   const recording = dictation.phase === "recording";
   const [ask, setAsk] = useState(false);
@@ -31,7 +33,7 @@ export function DictateButton({
     <>
       <button
         type="button"
-        className={`icon-circle dictate-btn${recording ? " is-recording" : ""}`}
+        className={`${className} dictate-btn${recording ? " is-recording" : ""}`}
         aria-label={recording ? "Stop dictating" : "Dictate"}
         aria-pressed={recording}
         // Mid-start and mid-transcribe a tap does nothing; `disabled` would dim

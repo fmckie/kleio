@@ -95,8 +95,11 @@ html:not(.platform-ios) .rf-go:hover:not(:disabled) {
   min-height: 44px;
   padding: 0 24px;
 }
+.rf-text:disabled {
+  color: var(--rf-muted);
+  cursor: default;
+}
 .rf-go:disabled,
-.rf-text:disabled,
 .rf-quiet:disabled {
   background: var(--rf-raised);
   color: var(--rf-muted);
@@ -691,4 +694,25 @@ html.platform-ios .rf-band-end {
   to {
     transform: translateX(100%);
   }
+}
+
+/* ── Small words every screen shares ── */
+.rf-gap {
+  flex: 1;
+}
+.rf-when {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+}
+.rf-none {
+  margin: 0;
+  color: var(--rf-muted);
+  list-style: none;
+}
+.rf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }

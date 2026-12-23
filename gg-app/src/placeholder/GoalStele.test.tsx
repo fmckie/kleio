@@ -55,10 +55,10 @@ describe("GoalStele", () => {
   it("carries the outcome on its cap and a line for each worker", () => {
     render(<GoalStele stele={STELE} />);
     const stele = screen.getByRole("region", { name: "Job done: each worker's account" });
-    expect(stele.className).toBe("goal-stele");
+    expect(stele.className).toBe("rf-stele");
     expect(stele.getAttribute("data-outcome")).toBe("done");
     expect(within(stele).getByRole("heading", { name: "Job done" }).parentElement?.className).toBe(
-      "goal-stele-cap",
+      "rf-stele-cap",
     );
     expect(
       within(stele)
@@ -74,9 +74,9 @@ describe("GoalStele", () => {
     // Its row's status, which the rows' own rule dims a stopped worker's cameo by.
     expect(rows.map((row) => row.getAttribute("data-status"))).toEqual(["done", "error"]);
     // Each line opens with its god's cameo, as its row does: decoration.
-    expect(
-      rows.map((row) => row.querySelector("img.goal-worker-cameo")?.getAttribute("src")),
-    ).toEqual([GODS.athena.cameo, GODS.hermes.cameo]);
+    expect(rows.map((row) => row.querySelector("img.rf-worker-head")?.getAttribute("src"))).toEqual(
+      [GODS.athena.cameo, GODS.hermes.cameo],
+    );
     expect(rows[0]!.querySelector("img")?.getAttribute("alt")).toBe("");
   });
 
@@ -84,26 +84,26 @@ describe("GoalStele", () => {
     render(<GoalStele stele={STELE} />);
     const [crowned, other] = screen.getAllByRole("row").slice(1);
     expect(crowned!.classList.contains("is-laurel")).toBe(true);
-    const mark = crowned!.querySelector("svg.goal-stele-mark");
+    const mark = crowned!.querySelector("svg.rf-stele-mark");
     expect(mark?.getAttribute("aria-hidden")).toBe("true");
     expect(mark?.querySelectorAll("ellipse")).toHaveLength(LAUREL_LEAVES.length);
     expect(within(crowned!).getByText("Laurels: most tools used").className).toBe(
-      "goal-stele-laurel",
+      "rf-stele-laurel",
     );
     expect(other!.classList.contains("is-laurel")).toBe(false);
-    expect(other!.querySelector(".goal-stele-mark, .goal-stele-laurel")).toBeNull();
+    expect(other!.querySelector(".rf-stele-mark, .rf-stele-laurel")).toBeNull();
   });
 
   it("repeats the finish card's totals in a last line", () => {
     render(<GoalStele stele={STELE} />);
-    const totals = document.querySelector("dl.goal-stele-totals")!;
+    const totals = document.querySelector("dl.rf-stele-totals")!;
     expect([...totals.children].map((el) => el.textContent)).toEqual([
       "Time7s",
       "Workers2 (1 failed)",
       "Turns5",
       "Tokens written1.5k",
     ]);
-    expect(totals.parentElement?.className).toBe("goal-stele-foot");
+    expect(totals.parentElement?.className).toBe("rf-stele-foot");
     expect(totals.parentElement?.previousElementSibling?.tagName).toBe("TABLE");
   });
 
@@ -118,7 +118,7 @@ describe("GoalStele", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("No workers were brought in.")).toBeTruthy();
-    expect(document.querySelector(".goal-stele-mark")).toBeNull();
+    expect(document.querySelector(".rf-stele-mark")).toBeNull();
     expect(screen.getByText("Tokens written")).toBeTruthy();
   });
 
@@ -128,7 +128,7 @@ describe("GoalStele", () => {
     render(<GoalStele stele={STELE} />);
     const button = screen.getByRole("button", { name: "Copy as image" });
     // Beside the totals, not on the marble.
-    expect(button.parentElement?.className).toBe("goal-stele-foot");
+    expect(button.parentElement?.className).toBe("rf-stele-foot");
     await act(async () => {
       fireEvent.click(button);
     });

@@ -1,0 +1,206 @@
+/* ── The working page's head ── */
+.rf-top {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  flex: none;
+  /* The title is in the middle of the page, and gives way before the buttons do. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 8px;
+}
+.rf-top-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rf-top-side.is-end {
+  justify-content: flex-end;
+}
+/* With the left side away, the window's own buttons sit in this corner. */
+html.platform-macos .rf-top.is-corner {
+  padding-left: 74px;
+}
+.rf-top .rf-icon-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) .rf-top .rf-icon-btn:hover {
+  color: var(--rf-text);
+}
+/* Docked, its button is not there and takes no room. */
+.rf-top .rf-side-open.is-away {
+  width: 0;
+  overflow: hidden;
+}
+.rf-top-back {
+  gap: 8px;
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+.rf-top-back > svg {
+  color: var(--rf-accent);
+}
+.rf-top-title {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  max-width: 420px;
+  margin: 0;
+}
+.rf-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-text);
+  font: 600 13px/20px var(--sans);
+  transition: background-color 180ms;
+}
+.rf-title > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-title[aria-expanded="true"] {
+  background: var(--rf-wash-on);
+}
+html:not(.platform-ios) .rf-title:hover {
+  background: var(--rf-wash-on);
+}
+.rf-title-words {
+  display: grid;
+  min-width: 0;
+}
+.rf-title-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-title-words > small {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-window-no {
+  padding: 0 6px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rf-window-no.is-other {
+  opacity: 0.6;
+}
+
+/* ── What can be done with it ── */
+.rf-menu {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.rf-menu-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+  text-align: left;
+}
+html:not(.platform-ios) .rf-menu-row:hover:not(:disabled) {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+.rf-menu-row:disabled {
+  opacity: 0.55;
+}
+.rf-menu-row small {
+  display: block;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-menu-also {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-menu-also h3 {
+  margin: 0 0 4px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-menu-also ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-menu-also li {
+  overflow: hidden;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  /* The end of a path says which folder it is. */
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── The iPhone ── */
+html.platform-ios .rf-top {
+  height: auto;
+  min-height: 52px;
+  padding: 2px 8px 6px;
+}
+html.platform-ios .rf-title {
+  align-items: start;
+  min-height: 44px;
+  font: 600 17px/22px var(--sans);
+}
+html.platform-ios .rf-title > svg {
+  margin-top: 5px;
+}
+html.platform-ios .rf-title:not(:has(small)) {
+  align-items: center;
+}
+html.platform-ios .rf-title:not(:has(small)) > svg {
+  margin-top: 0;
+}
+html.platform-ios .rf-top-back {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+html.platform-ios .rf-menu-row {
+  min-height: 48px;
+  font-size: 16px;
+}
+.rf-top-project {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-text);
+  font: 600 15px/20px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.rf-top-project > span {
+  color: var(--rf-accent);
+}

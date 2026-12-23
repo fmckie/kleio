@@ -6,10 +6,10 @@
 // phone's width, touch and keyboard force is kleio-phone.css, which has to win
 // the cascade against the rules it fits: these work that out from the real
 // stylesheets (weight, order, !important) on the real session's markup.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentState } from "../agent";
+import type { AgentState, ProgressSnapshot } from "../agent";
 import { SETUP_SEEN_KEY } from "../app-entry-view";
 
 mockWindows("main");
@@ -420,66 +420,104 @@ const STATE: AgentState = {
   thinkingLevel: "medium",
   supportedThinkingLevels: ["low", "medium", "high"],
 };
+const PROGRESS: ProgressSnapshot = {
+  level: 3,
+  rankName: "Apprentice",
+  tier: 1,
+  tierName: "Bronze",
+  tierGlyph: "I",
+  effectId: "none",
+  xp: 120,
+  xpIntoLevel: 20,
+  xpForLevel: 100,
+  percent: 20,
+  streak: { current: 1, best: 1 },
+  totals: { prompts: 1, commits: 0, linesShipped: 0, projects: 1 },
+  xpBySource: { prompts: 120, commits: 0, streakBonus: 0 },
+  memberSince: "2026-01-01",
+  ladder: [],
+  levelUp: null,
+  eventNonce: null,
+};
 const scrollToDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+
+/** 44px, or the phone's --rf-tap, which is 44px (refined.css). */
+const TAP = /^(44px|var\(--rf-tap\))$/;
+
+/** The real session on an iPhone, once it has answered. */
+async function openSession(state: AgentState): Promise<HTMLElement> {
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  localStorage.setItem(SETUP_SEEN_KEY, "1");
+  document.documentElement.classList.add("platform-ios");
+  mockWindows("main");
+  mockIPC((command) => {
+    switch (command) {
+      case "window_restore_target":
+        return { mode: "code", cwd: state.cwd, sessionPath: null };
+      case "sidecar_port":
+        return 12345;
+      case "agent_state":
+        return state;
+      case "agent_models":
+        return { models: [{ id: state.model, provider: state.provider }] };
+      case "agent_commands":
+        return { commands: [] };
+      case "agent_tasks":
+        return { tasks: [] };
+      case "agent_progress":
+        return PROGRESS;
+      case "agent_history":
+        return { history: [] };
+      case "plugin:log|log":
+        return null;
+      default:
+        return new Promise(() => {});
+    }
+  });
+  const { container } = render(<App />);
+  await screen.findByRole("button", { name: "Back to this project's sessions" });
+  await screen.findByRole("button", { name: /^Model and settings: ./ });
+  const root = container.querySelector<HTMLElement>(".app.app-session");
+  if (!root) throw new Error("no session root");
+  return root;
+}
+
+function closeSession(): void {
+  cleanup();
+  clearMocks();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  document.documentElement.classList.remove("platform-ios");
+  if (scrollToDescriptor)
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+}
 
 describe("on the iPhone, a Code session", () => {
   let app: HTMLElement;
 
   beforeEach(async () => {
-    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
-      configurable: true,
-      value: vi.fn(),
-    });
-    localStorage.setItem(SETUP_SEEN_KEY, "1");
-    document.documentElement.classList.add("platform-ios");
-    mockWindows("main");
-    mockIPC((command) => {
-      switch (command) {
-        case "window_restore_target":
-          return { mode: "code", cwd: STATE.cwd, sessionPath: null };
-        case "sidecar_port":
-          return 12345;
-        case "agent_state":
-          return STATE;
-        case "agent_models":
-          return { models: [{ id: STATE.model, provider: STATE.provider }] };
-        case "agent_commands":
-          return { commands: [] };
-        case "agent_tasks":
-          return { tasks: [] };
-        case "agent_history":
-          return { history: [] };
-        case "plugin:log|log":
-          return null;
-        default:
-          return new Promise(() => {});
-      }
-    });
-    const { container } = render(<App />);
-    await screen.findByRole("button", { name: "Back to this project's sessions" });
-    await screen.findByText("chrome");
-    const root = container.querySelector<HTMLElement>(".app.app-session");
-    if (!root) throw new Error("no session root");
-    app = root;
+    app = await openSession(STATE);
   });
-  afterEach(() => {
-    cleanup();
-    clearMocks();
-    vi.restoreAllMocks();
-    localStorage.clear();
-    document.documentElement.classList.remove("platform-ios");
-    if (scrollToDescriptor)
-      Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
-    else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
-  });
+  afterEach(closeSession);
+
+  const all = (selector: string): Element[] => [...app.querySelectorAll(selector)];
+  const one = (selector: string): Element => {
+    const el = app.querySelector(selector);
+    if (!el) throw new Error(`no ${selector}`);
+    return el;
+  };
 
   it("matches a :has() rule, so no rule is skipped unseen", () => {
-    expect(app.matches(".app:has(> .chat-head)")).toBe(true);
+    expect(app.matches(".app:has(> .rf-top)")).toBe(true);
   });
 
   it("sets every field at 16px or more, so iOS never zooms the page", () => {
-    const fields = [...app.querySelectorAll("input, textarea, select")];
-    expect(fields.some((field) => field.matches("textarea.input"))).toBe(true);
+    const fields = all("input, textarea, select");
+    expect(fields.some((field) => field.matches("textarea.rf-input"))).toBe(true);
     for (const field of fields) {
       expect(phoneStyle(field, "font-size", "font")).toMatchObject({
         property: "font-size",
@@ -490,123 +528,127 @@ describe("on the iPhone, a Code session", () => {
     }
   });
 
-  it("makes each control in the header 36px tall, for a thumb", () => {
-    const controls = [...app.querySelectorAll(".chat-head :is(.btn, .nav-toggle, .kleio-badge)")];
-    expect(controls.length).toBeGreaterThan(2);
-    for (const control of controls) {
-      expect(phoneStyle(control, "min-height")).toMatchObject({
-        value: "36px",
-        sheet: "./kleio-phone.css",
-      });
-    }
+  it("draws each control in the header, and in the message bar, 44px for a thumb", () => {
+    expect(all(".rf-top button")).toHaveLength(3);
+    for (const control of all(".rf-top button"))
+      expect(phoneStyle(control, "min-height")?.value, control.className).toMatch(TAP);
+    expect(phoneStyle(one(".rf-top-back"), "width")?.value).toBe("44px");
+    expect(phoneStyle(one(".rf-top-project"), "min-width")?.value).toBe("44px");
+    const bar = all(".rf-bar-row > button");
+    expect(bar.map((control) => control.getAttribute("aria-label"))).toEqual([
+      "Tools",
+      "Dictate",
+      "Send",
+    ]);
+    for (const control of bar)
+      for (const side of ["width", "height"])
+        expect(phoneStyle(control, side)?.value, control.className).toBe("44px");
+    expect(phoneStyle(one(".rf-session-line"), "min-height")?.value).toMatch(TAP);
+    expect(phoneStyle(document.documentElement, "--rf-tap")?.value).toBe("44px");
   });
 
-  it("drops the title line of counts, which the Branch panel holds, and keeps a Chat's", () => {
-    const title = app.querySelector(".chat-head-title");
-    if (!title) throw new Error("no title line");
-    expect(phoneStyle(title, "display")).toMatchObject({
-      value: "none",
-      sheet: "./kleio-phone.css",
-    });
-    const ci = document.createElement("span");
-    ci.className = "chat-head-ci";
-    title.append(ci);
-    expect(phoneStyle(title, "display")?.value).not.toBe("none");
-    title.classList.add("chat-head-identity");
-    ci.remove();
-    expect(phoneStyle(title, "display")?.value).not.toBe("none");
-  });
-
-  it("keeps Back, Autopilot and New in the tools row, and the rest in More", async () => {
-    const nav = app.querySelector(".chat-head-nav");
-    if (!nav) throw new Error("no tools row");
-    const names = [...nav.querySelectorAll("button, label")].map(
-      (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
-    );
-    expect(names).toEqual(expect.arrayContaining(["Back to this project's sessions", "New"]));
-    const tldr = screen.getByRole("button", { name: "TLDR" });
-    expect(phoneStyle(tldr, "height")?.value).toBe("44px");
-    const mark = tldr.querySelector("svg");
-    if (!mark) throw new Error("no TLDR mark");
-    expect(phoneStyle(mark, "width")?.value).toBe("16px");
-    expect(phoneStyle(mark, "height")?.value).toBe("16px");
-    expect(nav.querySelector(".autopilot-toggle")).not.toBeNull();
-    for (const gone of ["Notes", "Tasks", "Checklist", "Help"])
-      expect(
-        names.some((name) => name?.startsWith(gone)),
-        gone,
-      ).toBe(false);
-    screen.getByRole("button", { name: /^More/ }).click();
-    const more = await screen.findByRole("region", { name: "More" });
+  it("keeps Back, the title and Project in the header, New session and the rank in the title's menu", async () => {
     expect(
-      [...more.querySelectorAll(".priority-action")].map((action) => action.textContent),
-    ).toEqual(["Notes", "Tasks", "Checklist", "Help"]);
-  });
-
-  it("presses each header control on 44px: 36 drawn and 4 more each way", () => {
-    const tap = RULES.find(
-      (rule) =>
-        rule.sheet === "./kleio-phone.css" &&
-        rule.selector ===
-          'html.platform-ios .app.app-session .chat-head :is(button, [role="button"])::after',
-    );
-    expect(tap?.declarations.get("inset")?.value).toBe("-5px");
-    expect(app.querySelector(".chat-head .nav-toggle")?.matches(".chat-head button")).toBe(true);
-  });
-
-  it("hides the idle line only for its quip, and joins the composer box back up", () => {
-    const line = app.querySelector(".task-activity");
-    if (!line) throw new Error("no activity line");
-    expect(line.getAttribute("data-phase")).toBe("idle");
-    expect(line.hasAttribute("data-quip")).toBe(true);
-    expect(phoneStyle(line, "display")).toMatchObject({ value: "none" });
-    const composer = app.querySelector(":scope > .inputwrap");
-    if (!composer) throw new Error("no composer");
-    expect(phoneStyle(composer, "border-radius")).toMatchObject({ value: "12px" });
-    line.removeAttribute("data-quip");
-    expect(phoneStyle(line, "display")?.value).not.toBe("none");
-    expect(phoneStyle(composer, "border-radius")?.value).not.toBe("12px");
-  });
-
-  it("puts the status row on one line: no words, no Helper, the model cut short", () => {
-    const right = app.querySelector(".footer > .footer-right");
-    if (!right) throw new Error("no status row");
-    expect(phoneStyle(right, "flex-wrap")).toMatchObject({
-      value: "nowrap",
-      sheet: "./kleio-phone.css",
-    });
-    for (const word of app.querySelectorAll(".footer :is(.ctx-word, .thinking-word)"))
-      expect(phoneStyle(word, "position")).toMatchObject({ value: "absolute" });
-    expect(app.querySelectorAll(".footer .model-anchor")).toHaveLength(1);
-    const model = app.querySelector(".footer .model-trigger");
-    if (model) expect(phoneStyle(model, "text-overflow")).toMatchObject({ value: "ellipsis" });
-  });
-
-  it("hides the activity line's Stop only while the composer's red Stop shows", () => {
-    const right = app.querySelector(".task-activity .statusrow-right");
-    const send = app.querySelector(".inputwrap .icon-circle-primary");
-    if (!right || !send) throw new Error("no activity row or send button");
-    const stop = document.createElement("button");
-    stop.className = "cancel";
-    right.append(stop);
-    expect(send.getAttribute("data-action")).toBe("send");
-    expect(phoneStyle(stop, "display")?.value).not.toBe("none");
-    send.setAttribute("data-action", "stop");
-    expect(phoneStyle(stop, "display")).toMatchObject({ value: "none" });
-  });
-
-  it("shows the rank in the tools row, which the phone used to hide", () => {
-    const rank = app.querySelector(".chat-head-nav .rank-badge-wrap");
-    if (!rank) throw new Error("no rank in the tools row");
+      all(".rf-top button").map((el) => el.getAttribute("aria-label") ?? el.className),
+    ).toEqual(["Back to this project's sessions", "rf-title", "Project"]);
+    fireEvent.click(one(".rf-title"));
+    // Named after the session, which has no title of its own yet.
+    const menu = within(await screen.findByRole("dialog", { name: "New session" }));
+    const fresh = menu.getByRole("button", { name: /^New session/ });
+    expect(phoneStyle(fresh, "min-height")?.value).toBe("48px");
+    const rank = menu.getByRole("button", { name: /^Apprentice/ });
     expect(phoneStyle(rank, "display")?.value).not.toBe("none");
   });
 
-  it("has the session's bloom, scaled to the screen", () => {
-    const bloom = phoneStyle(app, "background-image", "background");
-    expect(bloom).toMatchObject({ important: true, sheet: "./kleio-phone.css" });
-    expect(bloom?.value).toContain("80vw 64vw at 0 0,");
-    expect(bloom?.value).not.toContain("620px");
-    expect(phoneStyle(app, "background-color")?.value).toBe("#161213");
+  it("holds the switches and the guide in Tools, each row 44px or more", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    const tools = await screen.findByRole("dialog", { name: "Tools" });
+    for (const name of [
+      "Attach",
+      "Mention",
+      "Make it clearer",
+      /^Autopilot/,
+      /^TLDR/,
+      /^Show me/,
+    ]) {
+      const control = [...tools.querySelectorAll("button")].find((el) => {
+        const said = el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
+        return typeof name === "string" ? said === name : name.test(said);
+      });
+      if (!control) throw new Error(`no ${name} in Tools`);
+      expect(phoneStyle(control, "min-height")?.value, String(name)).toMatch(
+        /^(4[4-9]px|[5-9]\dpx|var\(--rf-tap\))$/,
+      );
+    }
+  });
+
+  it("holds Notes, Tasks and the Checklist in Project", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Project" }));
+    const sheet = await screen.findByRole("dialog");
+    await waitFor(() => {
+      for (const name of ["Notes", "Tasks", "Checklist"]) expect(sheet.textContent).toContain(name);
+    });
+  });
+
+  it("shows no idle line, and the message box whole", () => {
+    expect(all("[data-phase]")).toEqual([]);
+    expect(phoneStyle(one(".rf-box"), "border-radius")).toMatchObject({ value: "26px" });
+  });
+
+  it("says the model and settings on one line under the box, cut short, with no Helper", () => {
+    const line = one(".rf-session-line");
+    expect(all(".rf-session-line")).toHaveLength(1);
+    expect(line.textContent).toContain("Medium");
+    expect(line.textContent).not.toMatch(/Helper|Memory|Context|Thinking/);
+    expect(phoneStyle(line, "white-space")).toMatchObject({ value: "nowrap" });
+    expect(phoneStyle(line, "overflow")).toMatchObject({ value: "hidden" });
+    expect(phoneStyle(line, "text-overflow")).toMatchObject({ value: "ellipsis" });
+  });
+
+  it("puts the message box last, so it sits on the home indicator, whose gap the page alone keeps", () => {
+    const composer = one(":scope > .rf-composer");
+    const after = [...app.children].slice([...app.children].indexOf(composer) + 1);
+    expect(after.filter((el) => !el.matches(".sr-only, .rf-sr"))).toEqual([]);
+    expect(composer.lastElementChild?.className).toBe("rf-session-line");
+    expect(phoneStyle(app, "padding-bottom", "padding")).toMatchObject({
+      value: "var(--safe-bottom)",
+    });
+    expect(phoneStyle(composer, "padding", "padding-bottom")).toMatchObject({ value: "0 12px" });
+    document.documentElement.classList.add("bottom-covered");
+    try {
+      expect(phoneStyle(app, "padding-bottom")).toMatchObject({ value: "6px" });
+    } finally {
+      document.documentElement.classList.remove("bottom-covered");
+    }
+  });
+
+  it("has the page's own light, scaled to the screen", () => {
+    const light = phoneStyle(app, "background-image", "background");
+    expect(light).toMatchObject({ sheet: "./refined/work/page.css" });
+    expect(light?.value).toContain("ellipse 90% 46% at 50% 0%");
+    expect(light?.value).toContain("var(--rf-deck)");
+    expect(light?.value).not.toMatch(/\dpx/);
+    // Nothing set inline would beat it.
+    expect(app.style.background).toBe("");
+  });
+});
+
+describe("on the iPhone, a Code session at work", () => {
+  beforeEach(() => openSession({ ...STATE, running: true, runState: "running" }));
+  afterEach(closeSession);
+
+  it("shows one Stop: the box's red one, or the working line's while a draft waits", async () => {
+    const box = await screen.findByTitle("Stop the run");
+    expect(box.getAttribute("data-action")).toBe("stop");
+    expect(screen.getAllByRole("button", { name: /^Stop/ })).toEqual([box]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Kleio" }), {
+      target: { value: "And the tests" },
+    });
+    expect(box.getAttribute("data-action")).toBe("send");
+    const stops = screen.getAllByRole("button", { name: /^Stop/ });
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.matches(".rf-line-stop")).toBe(true);
+    expect(phoneStyle(stops[0]!, "display")?.value).not.toBe("none");
   });
 });
 
@@ -688,22 +730,18 @@ describe("on the iPhone, a goal's bar", () => {
       value: "minmax(0, 1fr) auto auto",
     });
     expect(phoneStyle(bar, "padding")).toMatchObject({ value: "6px 12px 6px 16px" });
-    const name = bar.querySelector(".goal-bar-name");
+    const name = bar.querySelector(".rf-goal-name");
     expect(name && phoneStyle(name, "white-space")).toMatchObject({ value: "nowrap" });
     const more = screen.getByRole("button", { name: "Goal actions" });
-    for (const control of [...bar.querySelectorAll(".goal-bar-views > button"), more])
+    for (const control of [...bar.querySelectorAll(".rf-goal-views button"), more])
       expect(phoneStyle(control, "height"), control.textContent ?? "").toMatchObject({
         value: "36px",
-        sheet: "./kleio-phone.css",
+        sheet: "./refined/work/goal.css",
       });
     const reach = (selector: string): string | undefined =>
       RULES.find((rule) => rule.selector === selector)?.declarations.get("inset")?.value;
-    expect(
-      reach("html.platform-ios .app.app-session > .goal-panel .goal-bar-views > button::after"),
-    ).toBe("-4px 0");
-    expect(
-      reach("html.platform-ios .app.app-session > .goal-panel .goal-bar .kleio-menu-btn::after"),
-    ).toBe("-5px");
+    expect(reach("html.platform-ios .rf-goal .rf-goal-views button::after")).toBe("-4px 0");
+    expect(reach("html.platform-ios .rf-goal .rf-goal-bar .kleio-menu-btn::after")).toBe("-5px");
     // Its menu opens over the courtyard after it.
     const panel = bar.parentElement!;
     expect(phoneStyle(panel, "z-index")).toMatchObject({ value: "5" });
@@ -714,7 +752,7 @@ describe("on the iPhone, a goal's bar", () => {
         value: "44px",
       });
     const model = screen.getByRole("combobox");
-    expect(model.closest(".kleio-menu .goal-menu-model")).not.toBeNull();
+    expect(model.closest(".kleio-menu .rf-goal-model")).not.toBeNull();
     expect(phoneStyle(model, "height")).toMatchObject({ value: "44px" });
     expect(phoneStyle(model, "width")).toMatchObject({ value: "100%" });
     expect(phoneStyle(model, "font-size")).toMatchObject({ value: "max(16px, 1em)" });
@@ -726,37 +764,34 @@ describe("on the iPhone, a goal's bar", () => {
     expect(phoneStyle(close, "width")).toMatchObject({ value: "44px" });
   });
 
-  it("drops the Workers' status row, and the gods' lane from the goal's Chat only", () => {
+  it("drops the Workers' status row, and draws the gods' lane smaller, in the conversation", () => {
     document.body.innerHTML = `
       <div class="app app-session">
-        <div class="goal-panel"><div class="placeholder-bar goal-status"></div></div>
-        <div class="liveregion"><div class="oly-lane"></div></div>
-      </div>
-      <div class="app app-session">
-        <div class="liveregion"><div class="oly-lane"></div></div>
+        <div class="goal-panel rf-goal"><div class="rf-goal-status"></div></div>
+        <div class="transcript-frame"><div class="transcript"><div class="oly-lane"></div></div></div>
       </div>`;
-    const status = document.querySelector(".goal-status");
-    const [goalLane, lane] = document.querySelectorAll(".oly-lane");
-    if (!status || !goalLane || !lane) throw new Error("no goal markup");
+    const status = document.querySelector(".rf-goal-status");
+    const lane = document.querySelector(".oly-lane");
+    if (!status || !lane) throw new Error("no goal markup");
     expect(phoneStyle(status, "display")).toMatchObject({ value: "none" });
-    expect(phoneStyle(goalLane, "display")).toMatchObject({ value: "none" });
     expect(phoneStyle(lane, "display")).toBeNull();
     expect(phoneStyle(lane, "zoom")).toMatchObject({ value: "0.72" });
   });
 
   it("scrolls the finish card with the Workers, at a thumb's 44px", () => {
     document.body.innerHTML = `
-      <div class="app app-session"><section class="goal-workers"><div class="placeholder-scroll">
-        <section class="goal-finish" data-outcome="done"><div>
-          <span class="goal-finish-actions"><button>Close</button></span>
+      <div class="app app-session"><section class="goal-workers rf-workers"><div class="rf-workers-scroll">
+        <section class="rf-goal-finish" data-outcome="done"><div>
+          <span class="rf-goal-finish-acts"><button class="rf-text">Close</button></span>
         </div></section>
       </div></section></div>`;
-    const card = document.querySelector(".goal-finish");
-    const close = document.querySelector(".goal-finish-actions > button");
+    const card = document.querySelector(".rf-goal-finish");
+    const close = document.querySelector(".rf-goal-finish-acts > button");
     if (!card || !close) throw new Error("no finish card");
-    expect(phoneStyle(card, "display")).toMatchObject({ value: "block" });
-    expect(phoneStyle(card, "box-shadow")?.value).toContain("var(--kleio-done)");
-    expect(phoneStyle(close, "height")).toMatchObject({ value: "44px" });
+    expect(phoneStyle(card, "margin-bottom")).toMatchObject({ value: "16px" });
+    // The phone's --rf-tap is 44px (refined.css), its own rule for every button 44px too.
+    expect(phoneStyle(close, "min-height")?.value).toMatch(/^(44px|var\(--rf-tap\))$/);
+    expect(phoneStyle(document.documentElement, "--rf-tap")?.value).toBe("44px");
   });
 });
 
@@ -823,10 +858,10 @@ describe("on the iPhone, a dialog", () => {
     document.documentElement.classList.remove("platform-ios");
   });
 
-  const style = (selector: string, property: string): Winner | null => {
+  const style = (selector: string, ...properties: string[]): Winner | null => {
     const el = document.querySelector(selector);
     if (!el) throw new Error(`no ${selector}`);
-    return phoneStyle(el, property);
+    return phoneStyle(el, ...properties);
   };
   const dialog = (className: string, body: string): void => {
     document.body.innerHTML = `
@@ -865,163 +900,31 @@ describe("on the iPhone, a dialog", () => {
     expect(style(".modal-actions", "display")?.value).not.toBe("none");
   });
 
-  it("opens Notes as a sheet the screen's height, its page filling it", () => {
-    dialog("notes-modal", '<textarea class="notes-input"></textarea>');
-    expect(style(".modal", "height")?.value).toMatch(/^calc\(100dvh /);
-    expect(style(".modal", "flex-direction")).toMatchObject({ value: "column" });
-    expect(style(".notes-input", "flex")).toMatchObject({ value: "1 1 auto" });
-    expect(style(".notes-input", "height")).toMatchObject({ value: "auto" });
-  });
-
-  it("makes plan review's title a 44px row, and the panels' extras go", () => {
+  it("makes plan review's title a 44px row", () => {
     document.body.innerHTML = `
       <div class="app app-session">
         <div class="plan-review"><div class="plan-review-banner"><div class="plan-logo"></div></div></div>
-        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div>
-          <span class="model-panel-meta"></span></header><div class="model-summary"></div></section>
-        <section class="composer-panel more-panel"><header class="panel-header">
-          <span class="panel-esc">esc</span><button class="panel-close"></button></header></section>
       </div>`;
     expect(style(".plan-review-banner", "padding")).toMatchObject({
       value: "var(--safe-top) 16px 0",
     });
     expect(style(".plan-logo", "padding")).toMatchObject({ value: "12px 0" });
-    expect(style(".model-summary", "display")).toMatchObject({ value: "none" });
-    expect(style(".model-tabs button", "min-height")).toMatchObject({ value: "44px" });
-    expect(style(".model-panel-meta", "display")).toMatchObject({ value: "none" });
-    expect(style(".panel-esc", "display")).toMatchObject({ value: "none" });
-    expect(style(".panel-close", "margin-left")).toMatchObject({ value: "auto" });
   });
 
-  it("gives the Model panel's list the room the keyboard leaves, and only then", () => {
+  it("gives the Model sheet's list the room the keyboard leaves, scrolling as one page", () => {
     document.body.innerHTML = `
-      <div class="app app-session">
-        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div></header>
-          <div class="model-choices"><label class="model-search"><input /></label><div class="model-list"></div>
-          <div class="model-thinking"></div><div class="model-review">
-            <div class="model-review-copy"><strong><span>Candidate</span>GPT</strong></div>
-          </div></div></section>
-        <div class="footer"></div>
-      </div>`;
-    expect(style(".model-thinking", "display")?.value).not.toBe("none");
-    expect(style(".footer", "display")?.value).not.toBe("none");
-    expect(style(".model-list", "flex")).toMatchObject({ value: "0 1 calc(3 * 44px + 2 * 36px)" });
-    document.documentElement.classList.add("keyboard-open");
-    try {
-      expect(style(".model-tabs", "display")?.value).not.toBe("none");
-      expect(style(".model-choices", "flex")).toMatchObject({ value: "1 1 auto" });
-      expect(style(".model-thinking", "display")).toMatchObject({ value: "none" });
-      expect(style(".footer", "display")).toMatchObject({ value: "none" });
-      expect(style(".model-review", "display")?.value).not.toBe("none");
-      expect(style(".model-review-copy strong span", "display")).toMatchObject({ value: "none" });
-      expect(style(".model-list", "flex")).toMatchObject({ value: "1 1 auto" });
-      expect(style(".model-panel", "flex")).toMatchObject({ value: "1 1 auto" });
-    } finally {
-      document.documentElement.classList.remove("keyboard-open");
-    }
-  });
-});
-
-/** A length the phone's sheet writes: px, or a calc() of px sums and products. */
-function px(value: string): number {
-  const sum = value.replace(/^calc\((.*)\)$/, "$1").replace(/px/g, "");
-  if (!/^[\d\s.+*-]+$/.test(sum)) throw new Error(`not a length: ${value}`);
-  return sum
-    .split("+")
-    .map((term) => term.split("*").reduce((product, n) => product * Number(n), 1))
-    .reduce((total, n) => total + n, 0);
-}
-
-/** `flex`'s grow, shrink and basis (null: auto, the content's height). */
-function flexOf(el: Element): { grow: number; shrink: number; basis: number | null } {
-  const won = phoneStyle(el, "flex");
-  const value = won?.value ?? "0 1 auto";
-  if (value === "none") return { grow: 0, shrink: 0, basis: null };
-  if (value === "auto") return { grow: 1, shrink: 1, basis: null };
-  const [grow = "0", shrink = "1", ...basis] = value.split(/\s+(?![^(]*\))/);
-  const b = basis.join(" ") || "0";
-  return { grow: Number(grow), shrink: Number(shrink), basis: b === "auto" ? null : px(b) };
-}
-
-/** Heights a flex column of `room` gives its items, by the CSS algorithm:
- *  overflow is taken in proportion to shrink × basis, never below an item's
- *  minimum; room left over goes by grow. */
-function column(room: number, items: { el: Element; content: number }[]): number[] {
-  const sized = items.map(({ el, content }) => {
-    const { grow, shrink, basis } = flexOf(el);
-    const min = phoneStyle(el, "min-height")?.value;
-    return {
-      grow,
-      shrink,
-      size: basis ?? content,
-      min: min === undefined || min === "auto" ? content : px(min === "0" ? "0px" : min),
-      frozen: false,
-    };
-  });
-  let free = room - sized.reduce((total, item) => total + item.size, 0);
-  if (free > 0) {
-    const grows = sized.reduce((total, item) => total + item.grow, 0);
-    if (grows > 0) for (const item of sized) item.size += (free * item.grow) / grows;
-    return sized.map((item) => item.size);
-  }
-  while (free < -0.5) {
-    const open = sized.filter((item) => !item.frozen && item.shrink > 0);
-    const scaled = open.reduce((total, item) => total + item.shrink * item.size, 0);
-    if (scaled === 0) break;
-    let clamped = false;
-    const share = free;
-    for (const item of open) {
-      const next = item.size + (share * item.shrink * item.size) / scaled;
-      if (next < item.min) {
-        free += item.size - item.min;
-        item.size = item.min;
-        item.frozen = clamped = true;
-      }
-    }
-    if (clamped) continue;
-    for (const item of open) item.size += (share * item.shrink * item.size) / scaled;
-    free = 0;
-  }
-  return sized.map((item) => item.size);
-}
-
-describe("on the iPhone, the Model panel in a session", () => {
-  beforeEach(() => document.documentElement.classList.add("platform-ios"));
-  afterEach(() => {
-    document.body.innerHTML = "";
-    document.documentElement.classList.remove("platform-ios");
-  });
-
-  it("opens at its own height over a long transcript, its list three rows", () => {
-    document.body.innerHTML = `
-      <div class="app app-session">
-        <div class="chat-head"></div>
-        <div class="transcript-frame"><div class="transcript"></div></div>
-        <div class="liveregion"></div>
-        <section class="model-panel"><header><div class="model-tabs"><button>Helper</button></div></header>
-          <div class="model-choices"><label class="model-search"><input /></label><div class="model-list"></div>
-          <div class="model-thinking"></div><div class="model-review"></div></div></section>
-        <div class="footer"></div>
-      </div>`;
-    const $ = (selector: string): Element => document.querySelector(selector)!;
-    // Measured in WebKit at 393x852: the panel's parts, header to Use model.
-    const HEAD = 65;
-    const ROW = 44;
-    const list = flexOf($(".model-list")).basis!;
-    const panel = HEAD + 64 + list + 106 + 82;
-    // 852 less the iPhone 16's safe areas; a full transcript, 4000px of it.
-    const [, transcript, , opened] = column(852 - 59 - 34, [
-      { el: $(".chat-head"), content: 90 },
-      { el: $(".transcript-frame"), content: 4000 },
-      { el: $(".liveregion"), content: 49 },
-      { el: $(".model-panel"), content: panel },
-      { el: $(".footer"), content: 44 },
-    ]);
-    expect(opened).toBeGreaterThan(HEAD + 3 * ROW);
-    expect(opened).toBe(panel);
-    expect(transcript).toBeLessThan(4000);
-    // When the room runs out the list scrolls, but keeps three rows and a heading.
-    expect(px(phoneStyle($(".model-list"), "min-height")!.value)).toBe(3 * ROW + 36);
+      <div class="rf-sheet-room"><button class="rf-veil"></button>
+        <div class="rf-panel is-sheet is-tall"><div class="rf-panel-in">
+          <input /><div class="rf-models"><button class="rf-panel-row">GPT</button></div>
+        </div></div></div>`;
+    // The room ends above the keyboard (--app-height), and the sheet is a share of it.
+    expect(style(".rf-sheet-room", "height")).toMatchObject({ value: "var(--app-height, 100%)" });
+    expect(style(".is-sheet", "height")).toMatchObject({ value: "86%" });
+    expect(style(".is-sheet", "max-height")).toMatchObject({ value: "86%" });
+    expect(style(".is-sheet", "overflow", "overflow-y")?.value).toMatch(/auto$/);
+    expect(style(".rf-models", "height")).toMatchObject({ value: "auto" });
+    expect(style(".rf-models", "max-height")).toMatchObject({ value: "none" });
+    expect(style(".rf-panel-row", "min-height")?.value).toBe("48px");
   });
 });
 
@@ -1066,11 +969,11 @@ describe("on the iPhone, a description", () => {
   });
 });
 
-describe("on the iPhone, a session's foot", () => {
+describe("on the iPhone, a new chat", () => {
   beforeEach(() => document.documentElement.classList.add("platform-ios"));
   afterEach(() => {
     document.body.innerHTML = "";
-    document.documentElement.classList.remove("platform-ios", "bottom-covered");
+    document.documentElement.classList.remove("platform-ios");
   });
   const style = (selector: string, property: string): Winner | null => {
     const el = document.querySelector(selector);
@@ -1078,27 +981,7 @@ describe("on the iPhone, a session's foot", () => {
     return phoneStyle(el, property);
   };
 
-  it("puts the status row above the activity line, so the composer sits on the home indicator", () => {
-    document.body.innerHTML = `
-      <div class="app app-session">
-        <div class="transcript-frame"></div>
-        <div class="liveregion"><div class="task-activity"></div></div>
-        <div class="inputwrap"></div>
-        <div class="footer"><div class="footer-right"></div></div>
-        <div class="sr-only"></div>
-      </div>`;
-    expect(style(".transcript-frame", "order")).toBeNull();
-    expect(style(".footer", "order")).toMatchObject({ value: "0" });
-    for (const selector of [".liveregion", ".inputwrap", ".sr-only"])
-      expect(style(selector, "order"), selector).toMatchObject({ value: "1" });
-    // The page's own padding is the home indicator's gap, and nothing under it.
-    expect(style(".app", "padding-bottom")).toMatchObject({ value: "var(--safe-bottom)" });
-    expect(style(".inputwrap", "margin-bottom")).toBeNull();
-    document.documentElement.classList.add("bottom-covered");
-    expect(style(".app", "padding-bottom")).toMatchObject({ value: "6px" });
-  });
-
-  it("fades a new chat's rain into the session's colour, and sets the words on a halo", () => {
+  it("fades its rain into the session's colour, faint, and clear behind the words", () => {
     document.body.innerHTML = `
       <div class="app app-session"><div class="wake-screen">
         <canvas class="wake-rain"></canvas>
@@ -1110,9 +993,10 @@ describe("on the iPhone, a session's foot", () => {
       value: "rgb(22 18 19 / 0.18)",
       sheet: "./kleio-phone.css",
     });
-    expect(style(".wake-rain", "opacity")).toMatchObject({ value: "0.6" });
-    expect(style(".wake-text", "color")).toMatchObject({ value: "#fff" });
-    expect(style(".wake-text", "text-shadow")?.value).toContain("rgb(0 0 0)");
-    expect(style(".wake-sub", "color")).toMatchObject({ value: "var(--text)" });
+    expect(style(".wake-rain", "opacity")).toMatchObject({ value: "0.28" });
+    expect(style(".wake-rain", "mask-image")).toMatchObject({ value: "var(--wake-edges)" });
+    expect(style(".wake-rain", "--wake-edges")?.value).toMatch(/at 50% 50%, transparent 40%/);
+    expect(style(".wake-text", "color")).toMatchObject({ value: "var(--kleio-ink)" });
+    expect(style(".wake-sub", "color")).toMatchObject({ value: "var(--kleio-muted)" });
   });
 });

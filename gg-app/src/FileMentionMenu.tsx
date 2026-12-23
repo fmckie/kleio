@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { FileTextIcon } from "@phosphor-icons/react";
-import { theme } from "./theme";
 import type { FileHit } from "./agent";
+import "./kleio/refined/work/popups.css";
 
 interface Props {
   files: readonly FileHit[];
@@ -15,7 +15,7 @@ interface Props {
 
 /**
  * Upward file picker anchored to the chat input, opened by typing `@`. Mirrors
- * SlashMenu: bright basename + dimmed directory path, file icon. Keyboard nav
+ * SlashMenu: bright basename + quiet directory path, file icon. Keyboard nav
  * (↑/↓/Tab/Enter/Esc) lives in the input's onKeyDown; this is presentational.
  */
 export function FileMentionMenu({
@@ -34,15 +34,13 @@ export function FileMentionMenu({
       return;
     }
     document
-      .querySelector(`.mention-item[data-idx="${activeIndex}"]`)
+      .querySelector(`.rf-typed.is-files > [data-idx="${activeIndex}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
   return (
-    <div className="slash-menu" style={{ background: theme.surface2, borderColor: theme.border }}>
-      <div className="slash-menu-title" style={{ color: theme.textMuted }}>
-        {isRecent ? "recent files" : "files"}
-      </div>
+    <div className="rf-typed is-files">
+      <div className="rf-typed-title">{isRecent ? "recent files" : "files"}</div>
       {files.map((file, i) => {
         const active = i === activeIndex;
         const dir = file.path.slice(0, file.path.length - file.name.length);
@@ -50,21 +48,13 @@ export function FileMentionMenu({
           <button
             key={file.path}
             data-idx={i}
-            className={`slash-item mention-item${active ? " active" : ""}`}
+            className={`rf-panel-row${active ? " is-on" : ""}`}
             onMouseEnter={() => onHover(i)}
             onClick={() => onSelect(file)}
           >
-            <span className="mention-icon" style={{ color: theme.textMuted }}>
-              <FileTextIcon size={14} />
-            </span>
-            <span className="mention-name" style={{ color: theme.text }}>
-              {file.name}
-            </span>
-            {dir && (
-              <span className="mention-dir" style={{ color: theme.textMuted }}>
-                {dir}
-              </span>
-            )}
+            <FileTextIcon size={16} />
+            <span className="rf-row-name">{file.name}</span>
+            {dir && <span className="rf-when">{dir}</span>}
           </button>
         );
       })}

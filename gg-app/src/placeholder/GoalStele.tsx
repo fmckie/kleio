@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { LAUREL_LEAF, LAUREL_LEAVES, LAUREL_WORDS, type Stele } from "./goal-stele";
 import { copyStele, type SteleCopy } from "./stele-image";
-import "./placeholder.css";
+import "../kleio/refined/refined.css";
+import "../kleio/refined/work/goal.css";
 
 type Said = "idle" | "busy" | SteleCopy;
 
@@ -16,7 +17,7 @@ const SAID: Readonly<Record<Said, string>> = {
 
 function LaurelMark(): React.ReactElement {
   return (
-    <svg className="goal-stele-mark" viewBox="0 0 16 16" width={16} height={16} aria-hidden="true">
+    <svg className="rf-stele-mark" viewBox="0 0 16 16" width={16} height={16} aria-hidden="true">
       {LAUREL_LEAVES.map((leaf) => (
         <ellipse
           key={`${leaf.x} ${leaf.y}`}
@@ -46,15 +47,15 @@ export function GoalStele({ stele }: { stele: Stele }): React.ReactElement {
   }, [said]);
   return (
     <section
-      className="goal-stele"
+      className="rf-stele"
       aria-label={`${stele.title}: each worker's account`}
       data-outcome={stele.outcome}
     >
-      <header className="goal-stele-cap">
-        <h3 className="goal-stele-title">{stele.title}</h3>
+      <header className="rf-stele-cap">
+        <h3 className="rf-stele-title">{stele.title}</h3>
       </header>
       {stele.lines.length > 0 ? (
-        <table className="goal-stele-table">
+        <table className="rf-stele-table">
           <thead>
             <tr>
               <th scope="col">Worker</th>
@@ -73,21 +74,21 @@ export function GoalStele({ stele }: { stele: Stele }): React.ReactElement {
                 data-status={line.status}
               >
                 <th scope="row">
-                  <span className="goal-stele-worker">
+                  <span className="rf-stele-worker">
                     <img
-                      className="goal-worker-cameo"
+                      className="rf-worker-head"
                       src={line.god.cameo}
                       alt=""
                       width={24}
                       height={32}
                       draggable={false}
                     />
-                    <span className="goal-stele-who">
-                      <span className="goal-stele-name">
+                    <span className="rf-stele-who">
+                      <span className="rf-stele-name">
                         {line.name}
                         {line.laurel && <LaurelMark />}
                       </span>
-                      {line.laurel && <span className="goal-stele-laurel">{LAUREL_WORDS}</span>}
+                      {line.laurel && <span className="rf-stele-laurel">{LAUREL_WORDS}</span>}
                     </span>
                   </span>
                 </th>
@@ -100,20 +101,20 @@ export function GoalStele({ stele }: { stele: Stele }): React.ReactElement {
           </tbody>
         </table>
       ) : (
-        <p className="goal-stele-none placeholder-muted">No workers were brought in.</p>
+        <p className="rf-stele-none">No workers were brought in.</p>
       )}
-      <footer className="goal-stele-foot">
-        <dl className="goal-stele-totals">
+      <footer className="rf-stele-foot">
+        <dl className="rf-stele-totals rf-goal-facts">
           {stele.totals.map((total) => (
             <div key={total.label}>
-              <dt className="placeholder-muted">{total.label}</dt>
+              <dt>{total.label}</dt>
               <dd>{total.value}</dd>
             </div>
           ))}
         </dl>
         <button
           type="button"
-          className="goal-stele-copy"
+          className="rf-stele-copy rf-quiet"
           aria-busy={said === "busy"}
           onClick={() => {
             if (said === "busy") return;

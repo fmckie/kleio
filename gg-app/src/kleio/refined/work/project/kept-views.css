@@ -1,0 +1,287 @@
+/* ── What the project keeps: notes, tasks, checks and memories ── */
+
+/* ── A row with something to press at its end ── */
+.rf-kept-row {
+  display: flex;
+  align-items: center;
+}
+.rf-kept-row > .rf-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.rf-kept-row > :is(.rf-text, .rf-icon-btn) {
+  flex: none;
+}
+/* Titles and reasons are read in full here: 340px would cut most of them. */
+.rf-kept-row :is(.rf-item-name, .rf-item-under) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rf-kept-row > .rf-kept-hover {
+  transition: opacity 180ms;
+}
+html:not(.platform-ios) .rf-kept-row:not(:hover, :focus-within) > .rf-kept-hover {
+  opacity: 0;
+}
+.rf-kept-row > .rf-text[aria-disabled="true"] {
+  color: var(--rf-muted);
+  cursor: default;
+}
+html:not(.platform-ios) .rf-kept-row > .rf-text[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--rf-muted);
+}
+.rf-kept-row > .rf-text:disabled {
+  background: transparent;
+}
+.rf-kept-words {
+  white-space: pre-wrap;
+}
+.rf-hollow {
+  box-sizing: border-box;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--rf-muted);
+  border-radius: 50%;
+}
+.rf-hollow.is-due {
+  border-color: var(--rf-accent);
+}
+.rf-item > .rf-kept-good {
+  color: var(--rf-done);
+}
+.rf-strike {
+  text-decoration: line-through transparent;
+  transition:
+    color 240ms,
+    text-decoration-color 240ms;
+}
+.rf-strike.is-done {
+  color: var(--rf-muted);
+  text-decoration-color: currentcolor;
+}
+
+/* ── Notes ── */
+.rf-notes {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.rf-notes-pad {
+  box-sizing: border-box;
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 200px;
+  padding: 0 10px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: 400 15px/26px var(--sans);
+  caret-color: var(--rf-accent);
+  resize: none;
+}
+
+/* ── Checklist ── */
+.rf-check-views {
+  margin: 0 10px 4px;
+}
+.rf-check-warn {
+  color: var(--rf-warn);
+}
+.rf-check-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-right: 10px;
+}
+.rf-check-more {
+  display: grid;
+  gap: 8px;
+}
+.rf-check-more h5 {
+  margin: 4px 0 -4px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-check-more li + li {
+  margin-top: 4px;
+}
+.rf-check-when {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+
+/* ── Memory ── */
+.rf-recall-tabs {
+  display: flex;
+  margin: 0 10px 8px;
+  border-bottom: 1px solid var(--rf-hair);
+}
+.rf-recall-tabs button {
+  flex: 1;
+  min-height: 40px;
+  margin: 0 0 -1px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+  cursor: pointer;
+  transition:
+    color 180ms,
+    border-color 180ms;
+}
+.rf-recall-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--rf-accent);
+  color: var(--rf-text);
+}
+html:not(.platform-ios) .rf-recall-tabs button:hover {
+  color: var(--rf-text);
+}
+.rf-recall-tabs button:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+.rf-keepsake {
+  min-height: 46px;
+  padding: 4px 0 4px 10px;
+}
+.rf-keepsake > p {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  color: var(--rf-soft);
+  overflow-wrap: anywhere;
+}
+.rf-keepsake > .rf-icon-btn:disabled {
+  color: var(--rf-muted);
+  cursor: default;
+}
+.rf-recall-form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.rf-recall-name {
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+.rf-recall-label {
+  padding: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-recall-text {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r-soft);
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  resize: vertical;
+}
+.rf-recall-text:focus {
+  border-color: var(--rf-accent);
+}
+.rf-recall-text::placeholder {
+  color: var(--rf-muted);
+  opacity: 1;
+}
+.rf-recall-count {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rf-recall-field {
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.rf-recall-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.rf-recall-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--rf-r);
+  color: var(--rf-soft);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+  cursor: pointer;
+}
+.rf-recall-choice > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.rf-recall-choice:has(input:checked) {
+  background: var(--rf-edge);
+  color: var(--rf-text);
+}
+.rf-recall-choice:has(input:focus-visible) {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-recall-field:disabled .rf-recall-choice {
+  color: var(--rf-muted);
+  cursor: default;
+}
+.rf-recall-field .rf-recall-hint {
+  margin-top: 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-wrap: pretty;
+}
+.rf-recall-form > .rf-acts {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.rf-recall-error {
+  color: var(--rf-warn);
+  overflow-wrap: anywhere;
+}
+
+/* ── The iPhone: 44px to touch, 16px to type in ── */
+html.platform-ios .rf-recall-tabs button,
+html.platform-ios .rf-recall-choice {
+  min-width: 44px;
+  min-height: 44px;
+}
+html.platform-ios .rf-kept-row > .rf-text,
+html.platform-ios .rf-check-views button {
+  min-width: 44px;
+}
+html.platform-ios :is(.rf-notes-pad, .rf-recall-text) {
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-strike,
+  .rf-recall-tabs button,
+  .rf-kept-row > .rf-kept-hover {
+    transition: none;
+  }
+}

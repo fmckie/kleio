@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { CaretDownIcon, PauseIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { updateGoal, type GoalContextItem, type GoalStateInfo, type ModelOption } from "../agent";
-import type { LiveToolEntry } from "../LiveToolPanel";
+import type { LiveToolEntry } from "../live-tools";
 import type { Item } from "../transcript-item";
 import { Modal } from "../Modal";
 import { KleioMenu } from "../kleio/KleioChrome";
+import { Segmented } from "../kleio/refined/Segmented";
 import { isPhone } from "../platform";
 import { GoalContextField, GoalInstructionsField, type ContextPick } from "./GoalForm";
 import { GoalFinish } from "./GoalFinish";
-import { StatusPill } from "./StatusPill";
+import { GoalMark, MARK_OF, StatusPill } from "./StatusPill";
 import { goalStatusOf, lastRunOf } from "./goal-status";
 import {
   FINISH_SETTLE_MS,
@@ -27,7 +29,8 @@ import {
   type GoalTally,
 } from "./goal-progress";
 import { COORDINATOR_KEY, collectWorkers, type WorkerGroup } from "./worker-status";
-import "./placeholder.css";
+import "../kleio/refined/refined.css";
+import "../kleio/refined/work/goal.css";
 
 export type GoalView = "chat" | "workers";
 
@@ -40,11 +43,18 @@ const PAUSE_LABEL: Readonly<Record<GoalRunState, string>> = {
   stopped: "Not running. Carry the goal on",
 };
 
+/** The words on the control itself; a running goal's is only its mark. */
+const PAUSE_SHOWN: Readonly<Record<GoalRunState, string | null>> = {
+  running: null,
+  paused: "Resume the goal",
+  stopped: "Carry the goal on",
+};
+
 /**
  * The goal's settings: standing instructions and attached folders and files.
  * The coordinator picks the change up on its next step. The fork's take on
- * upstream's GoalSettingsModal, opened as New goal's dialog (`.goal-form`,
- * kleio-theme.css).
+ * upstream's GoalSettingsModal, opened as New goal's dialog in the
+ * refined look (goal.css).
  */
 function GoalSettings({
   context: initialContext,
@@ -89,7 +99,7 @@ function GoalSettings({
 
   return (
     <form
-      className="goal-form"
+      className="goal-form rf-goal-form"
       aria-label="Goal settings"
       onSubmit={(event) => {
         event.preventDefault();
@@ -108,21 +118,21 @@ function GoalSettings({
         disabled={saving || busy}
         onError={setError}
       />
-      <span className="placeholder-muted">
+      <span className="rf-goal-form-note">
         {busy
           ? "The goal is working. Pause it to change its settings."
           : "The coordinator picks up the change on its next step."}
       </span>
       {error && (
-        <p role="alert" className="placeholder-attention goal-form-error">
+        <p role="alert" className="goal-form-error">
           {error}
         </p>
       )}
       <span className="goal-form-actions">
-        <button type="button" onClick={onClose}>
+        <button type="button" className="rf-text" onClick={onClose}>
           Cancel
         </button>{" "}
-        <button type="submit" disabled={!changed || saving || busy}>
+        <button type="submit" className="rf-go" disabled={!changed || saving || busy}>
           {saving ? "Saving…" : "Save"}
         </button>
       </span>
@@ -134,9 +144,8 @@ function GoalSettings({
  * The fork's take on upstream's goal chrome: the goal's name and phase, the
  * Chat | Workers switch and the workers' tally once it has started, pause and
  * resume, the question it's blocked on, the goal's settings, and the model its
- * workers run on (upstream's footer picker). The desktop groups them into two
- * lines in the session's column ("A goal's session", kleio-theme.css), on the
- * desktop and the iPhone alike.
+ * workers run on (upstream's footer picker). One quiet line under the page's
+ * head (goal.css); a narrow window starts its controls on a second.
  */
 export function GoalPanel({
   goal,
@@ -297,55 +306,75 @@ export function GoalPanel({
     return () => onFinish(null);
   }, [onFinish, shownFinish]);
 
+  const phone = isPhone();
+  // Over the workers the live line (on the phone, the coordinator's row) says how
+  // the goal stands; over the chat the bar says it when it isn't simply at work.
+  const stands = status && view === "chat" && status.tone !== "work" ? status : null;
   const title = (
     <>
-      <strong className="goal-bar-name">{goal.name}</strong>
-      <span className="placeholder-muted goal-bar-phase">{active ? "Underway" : "Briefing"}</span>
+      <strong className="rf-goal-name">{goal.name}</strong>
+      <span className="rf-goal-how">
+        {(phone || view !== "workers") && (
+          <GoalMark tone={status ? MARK_OF[status.tone] : running ? "active" : "neutral"} />
+        )}
+        {stands && (
+          <span className={stands.tone === "ask" ? "rf-goal-you" : undefined}>
+            {stands.headline}
+          </span>
+        )}
+        <span className={stands ? "rf-sr" : "rf-goal-phase"}>
+          {active ? "Underway" : "Briefing"}
+        </span>
+        {active && (
+          <span role="status" className="rf-goal-tally">
+            {describeTally(tally)}
+          </span>
+        )}
+      </span>
     </>
   );
   const views = view && (
-    <span role="group" aria-label="Goal view" className="goal-bar-views">
-      <button
-        type="button"
-        aria-pressed={view === "chat"}
-        data-waiting={needsAnswer || undefined}
-        onClick={() => onViewChange("chat")}
-      >
-        {needsAnswer ? "Chat (waiting for you)" : "Chat"}
-      </button>{" "}
-      <button
-        type="button"
-        aria-pressed={view === "workers"}
-        onClick={() => onViewChange("workers")}
-      >
-        Workers
-      </button>
-    </span>
+    <Segmented<GoalView>
+      label="Goal view"
+      className="rf-goal-views"
+      value={view}
+      onChange={onViewChange}
+      options={[
+        {
+          value: "chat",
+          label: needsAnswer ? <span className="rf-goal-you">Chat (waiting for you)</span> : "Chat",
+        },
+        { value: "workers", label: "Workers" },
+      ]}
+    />
   );
-  const tallyLine = active && (
-    <span role="status" className="placeholder-muted goal-bar-tally">
-      {describeTally(tally)}
-    </span>
-  );
+  const shown = PAUSE_SHOWN[runState];
   const pause = active && onPauseChange && (
     <button
       type="button"
+      className={shown ? "rf-text rf-goal-resume" : "rf-icon-btn"}
       aria-pressed={runState === "paused"}
+      aria-label={PAUSE_LABEL[runState]}
+      title={PAUSE_LABEL[runState]}
       onClick={() => onPauseChange(runState === "running")}
     >
-      {PAUSE_LABEL[runState]}
+      {shown ? <PlayIcon size={16} aria-hidden /> : <PauseIcon size={18} aria-hidden />}
+      {shown}
     </button>
   );
   const settings = (
-    <button type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen((open) => !open)}>
-      Goal settings
+    <button
+      type="button"
+      className="rf-icon-btn"
+      aria-haspopup="dialog"
+      aria-label="Goal settings"
+      title="Goal settings"
+      onClick={() => setSettingsOpen((open) => !open)}
+    >
+      <PencilSimpleIcon size={18} aria-hidden />
     </button>
   );
-  const modelLabel = (
-    <label htmlFor={modelId} className="placeholder-muted">
-      Workers&apos; model
-    </label>
-  );
+  const modelLabel = <label htmlFor={modelId}>Workers&apos; model</label>;
   const modelSelect = (
     <select
       id={modelId}
@@ -376,17 +405,20 @@ export function GoalPanel({
     />
   );
 
+  const modelField = (
+    <span className="rf-goal-select">
+      {modelSelect}
+      <CaretDownIcon size={12} aria-hidden />
+    </span>
+  );
+
   // The phone keeps the bar to one row: the goal, its views and a "⋯" that
   // holds Pause, Goal settings and the Workers' model. The finish card scrolls
   // with the Workers (WorkerList.tsx) rather than pushing the courtyard off.
-  const phone = isPhone();
   return (
-    <div className="goal-panel">
-      <div className="goal-bar" role="group" aria-label="Goal">
-        <div className="goal-bar-title">
-          {title}
-          {tallyLine}
-        </div>
+    <div className="goal-panel rf-goal">
+      <div className="rf-goal-bar" role="group" aria-label="Goal">
+        <div className="rf-goal-title">{title}</div>
         {views}
         {phone ? (
           <KleioMenu
@@ -403,44 +435,44 @@ export function GoalPanel({
               { label: "Goal settings", onSelect: () => setSettingsOpen(true) },
             ]}
             extra={
-              <div className="goal-bar-model goal-menu-model">
+              <div className="rf-goal-model is-menu">
                 {modelLabel}
-                <span className="goal-bar-select">{modelSelect}</span>
+                {modelField}
               </div>
             }
           />
         ) : (
-          <div className="goal-bar-tools">
-            <span className="goal-bar-actions">
+          <div className="rf-goal-tools">
+            <span className="rf-goal-model">
+              {modelLabel}
+              {modelField}
+            </span>
+            <span className="rf-goal-acts">
               {pause}
               {settings}
-            </span>
-            <span className="goal-bar-model">
-              {modelLabel}
-              <span className="goal-bar-select">{modelSelect}</span>
             </span>
           </div>
         )}
       </div>
       {status && view === "workers" && (
-        <div className="placeholder-bar goal-status">
+        <div className="rf-goal-status">
           <StatusPill status={status} />
         </div>
       )}
       {askNotice && (
-        <div className="placeholder-notice placeholder-bar goal-ask" role="status">
-          <p className="placeholder-notice-body">
-            <span className="placeholder-notice-headline">The coordinator needs you: </span>
+        <div className="rf-goal-ask" role="status">
+          <p>
+            <strong>The coordinator needs you: </strong>
             {askNotice.question}
             {askNotice.more > 0 && (
-              <span className="placeholder-muted">
+              <span className="rf-goal-ask-more">
                 {askNotice.more === 1
                   ? " And 1 more question."
                   : ` And ${askNotice.more} more questions.`}
               </span>
             )}
           </p>
-          <button type="button" onClick={() => onViewChange("chat")}>
+          <button type="button" className="rf-go" onClick={() => onViewChange("chat")}>
             Answer in Chat
           </button>
         </div>
@@ -455,7 +487,7 @@ export function GoalPanel({
       {settingsOpen && (
         <Modal
           title="Goal settings"
-          className="goal-form-modal"
+          className="goal-form-modal rf-goal-edit"
           onClose={() => setSettingsOpen(false)}
         >
           {settingsForm}

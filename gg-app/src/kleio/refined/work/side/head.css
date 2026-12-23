@@ -1,0 +1,24 @@
+/* ── The top of a side, left or right, and of the iPhone's project sheet ── */
+.rf-side-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  padding: 0 4px;
+}
+/* The window's own buttons sit in this corner, on the same line. */
+html.platform-macos .rf-side.is-left .rf-side-head {
+  padding-left: 74px;
+}
+.rf-side-head .rf-icon-btn,
+.rf-side-foot .rf-icon-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) :is(.rf-side-head, .rf-side-foot) .rf-icon-btn:hover {
+  color: var(--rf-text);
+}

@@ -7,7 +7,7 @@
 // It names moments the other notices already carry (a question, the end of a
 // run) without repeating them: no question text, no score, no buttons.
 
-import type { LiveToolEntry } from "../LiveToolPanel";
+import type { LiveToolEntry } from "../live-tools";
 import type { Item } from "../transcript-item";
 import type { GoalRun } from "./goal-finish";
 import { coordinatorKind, type WorkerAgent } from "./worker-status";

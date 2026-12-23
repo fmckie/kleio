@@ -5,7 +5,7 @@ import { ScheduleHint } from "./ScheduleHint";
 
 /** The slot rendered as active, read from the data attributes. */
 function activeSlot(): string | null {
-  const el = document.querySelector('.schedule-slot[data-active="true"]');
+  const el = document.querySelector('.rf-schedule-slot[data-active="true"]');
   return el?.getAttribute("data-slot") ?? null;
 }
 
@@ -79,7 +79,7 @@ describe("ScheduleHint", () => {
       render(
         <ScheduleHint input="/schedule check logs | 15m" caret={25} onPickInterval={vi.fn()} />,
       );
-      expect(document.querySelector(".schedule-echo-bad")).toBeNull();
+      expect(document.querySelector(".rf-schedule-bad")).toBeNull();
     });
   });
 
@@ -88,7 +88,7 @@ describe("ScheduleHint", () => {
       render(
         <ScheduleHint input="/schedule check logs | 15s" caret={26} onPickInterval={vi.fn()} />,
       );
-      const message = document.querySelector(".schedule-msg");
+      const message = document.querySelector(".rf-schedule-msg");
       expect(message?.textContent).toContain("Use minutes or hours");
       // The rejected text is quoted back in the message, not just underlined.
       expect(message?.textContent).toContain('"15s"');
@@ -98,7 +98,7 @@ describe("ScheduleHint", () => {
       render(
         <ScheduleHint input="/schedule check logs | 15s" caret={26} onPickInterval={vi.fn()} />,
       );
-      const bad = document.querySelector(".schedule-echo-bad");
+      const bad = document.querySelector(".rf-schedule-bad");
       expect(bad?.textContent).toBe("15s");
     });
 
@@ -106,14 +106,14 @@ describe("ScheduleHint", () => {
       render(
         <ScheduleHint input="/schedule check logs | 15m | 0" caret={29} onPickInterval={vi.fn()} />,
       );
-      expect(document.querySelector(".schedule-echo-bad")?.textContent).toBe("0");
+      expect(document.querySelector(".rf-schedule-bad")?.textContent).toBe("0");
       expect(screen.getByText(/at least 1/)).toBeTruthy();
     });
 
     it("reconstructs the original text around the underline", () => {
       const input = "/schedule check logs | 15s";
       render(<ScheduleHint input={input} caret={26} onPickInterval={vi.fn()} />);
-      expect(document.querySelector(".schedule-echo")?.textContent).toBe(input);
+      expect(document.querySelector(".rf-schedule-echo")?.textContent).toBe(input);
     });
 
     it("asks for an interval when none was given", () => {

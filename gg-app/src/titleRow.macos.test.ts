@@ -1,16 +1,38 @@
 import { describe, expect, it } from "vitest";
 import windowsRs from "../src-tauri/src/windows.rs?raw";
-import appCss from "./App.css?raw";
-import phoneCss from "./kleio/kleio-phone.css?raw";
+import pageCss from "./kleio/refined/work/page.css?raw";
+import headerCss from "./kleio/refined/work/header.css?raw";
+import sideCss from "./kleio/refined/work/side/head.css?raw";
 
 describe("the 48px title row", () => {
-  it("is 48px on macOS, with the gutter that clears the traffic lights", () => {
-    expect(appCss).toContain(
-      ".platform-macos .chat-head-strip {\n  height: 48px;\n  padding: 0 var(--rail) 0 82px;\n}",
+  it("is centred on the lights, which macOS draws 30px down, and so is the left side's head", () => {
+    const top = Number(/\.rf-work \{[^}]*\n {2}padding: (\d+)px;/.exec(pageCss)?.[1]);
+    const height = Number(
+      /\.rf-work :is\(\.rf-top, \.rf-side-head\) \{\n {2}height: (\d+)px;/.exec(pageCss)?.[1],
+    );
+    expect(top + height / 2).toBe(30);
+  });
+
+  it("clears the lights, whichever of the two heads is in their corner", () => {
+    for (const [css, head] of [
+      [headerCss, ".rf-top.is-corner"],
+      [sideCss, ".rf-side.is-left .rf-side-head"],
+    ])
+      expect(css).toContain(`html.platform-macos ${head} {\n  padding-left: 74px;\n}`);
+  });
+
+  it("is 48px on Windows and Linux", () => {
+    expect(headerCss).toMatch(/^\.rf-top \{[^}]*\n {2}height: 48px;/m);
+    expect(sideCss).toMatch(/^\.rf-side-head \{[^}]*\n {2}height: 48px;/m);
+  });
+
+  it("lets the iPhone's grow with its second line", () => {
+    expect(headerCss).toContain(
+      "html.platform-ios .rf-top {\n  height: auto;\n  min-height: 52px;",
     );
   });
 
-  it("puts the lights' 16px frame in a 48px title bar, so they centre on the row", () => {
+  it("puts the lights' 16px frame in a 48px title bar", () => {
     const [, x, y] =
       /MAC_TRAFFIC_LIGHTS: tauri::LogicalPosition<f64> =\s+tauri::LogicalPosition::new\(([\d.]+), ([\d.]+)\);/.exec(
         windowsRs,
@@ -26,17 +48,5 @@ describe("the 48px title row", () => {
         windowsRs,
       )?.[0];
     expect(macOnly).toContain(".traffic_light_position(MAC_TRAFFIC_LIGHTS)");
-  });
-
-  it("leaves Windows and Linux at 38px with no gutter", () => {
-    expect(appCss).toMatch(
-      /\n\.chat-head-strip \{\n {2}display: flex;\n {2}align-items: center;\n {2}gap: 12px;\n[^}]*\n {2}height: 38px;\n[^}]*\n {2}padding: 0 var\(--rail\);\n\}/,
-    );
-  });
-
-  it("keeps the 48px and the lights' gutter off the iPhone, whose strip is as tall as its wrapped lines", () => {
-    expect(phoneCss).toMatch(
-      /\nhtml\.platform-ios \.app\.app-session \.chat-head-strip \{\n {2}flex-wrap: wrap;\n {2}height: auto;\n[^}]*\n {2}padding: [^;]*16px[^;]*;\n\}/,
-    );
   });
 });

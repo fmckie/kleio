@@ -11,7 +11,7 @@ import {
   listHostProjectFolders,
   readProjects,
   readSessions,
-  restoreTarget,
+  openSessionPath,
   selectProject,
   setProjectHidden,
   waitForReady,
@@ -32,7 +32,7 @@ vi.mock("./agent", () => ({
   listHostProjectFolders: vi.fn(),
   readProjects: vi.fn(),
   readSessions: vi.fn(),
-  restoreTarget: vi.fn(),
+  openSessionPath: vi.fn(),
   selectProject: vi.fn(),
   setProjectHidden: vi.fn(),
   waitForReady: vi.fn(),
@@ -470,11 +470,7 @@ describe("ProjectPicker rows", () => {
   });
 
   it("marks the session that is open behind it", async () => {
-    vi.mocked(restoreTarget).mockResolvedValue({
-      mode: "code",
-      cwd: PROJECT.path,
-      sessionPath: NATIVE_SESSION.path,
-    });
+    vi.mocked(openSessionPath).mockResolvedValue(NATIVE_SESSION.path);
     getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
     readProjectsMock.mockResolvedValue([PROJECT]);
     readSessionsMock.mockResolvedValue([NATIVE_SESSION, FOREIGN_SESSION]);

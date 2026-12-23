@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LiveToolEntry } from "../LiveToolPanel";
+import type { LiveToolEntry } from "../live-tools";
 import type { SubAgentLine } from "../SubAgentFeed";
 import {
   COORDINATOR_KEY,

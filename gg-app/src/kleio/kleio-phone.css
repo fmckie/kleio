@@ -165,19 +165,17 @@ html.platform-ios .picker-head {
   min-height: 44px;
 }
 /* ── The session ──────────────────────────────────────────────────────────
-   A Code, Chat or Motion session is the desktop's (kleio-theme.css: "Session
-   chrome", "Composer dock" and the panels), fitted to 393px. A rule here is
+   A Code, Chat or Motion session is the desktop's, fitted to 393px. A rule here is
    the desktop rule's own selector under `html.platform-ios`: the same weight,
    and this sheet loads last, so it wins. */
 
-/* One 24px gutter for the transcript, the composer and the panels. */
+/* One 20px gutter for the transcript. */
 html.platform-ios .app.app-session {
-  --kleio-gutter: 24px;
+  --kleio-gutter: 20px;
 }
 /* The bloom, scaled to the screen: the desktop's 620 by 500px would redden
    all of it. Settings has the same surface (kleio-settings.css). !important
-   as there: App.tsx sets `background` inline. */
-html.platform-ios .app.app-session,
+   as there: `background` is set inline. */
 html.platform-ios .app.app-session > .plan-review,
 html.platform-ios .app:has(> .settings-screen) {
   background-image:
@@ -196,280 +194,6 @@ html.platform-ios .app:has(> .settings-screen) {
       rgb(112 22 30 / 0)
     ) !important;
 }
-
-/* The title strip wraps. There are no window buttons to clear, so it is as
-   tall as its lines: a Chat's title takes the first whole, and the host,
-   Specialists, usage and the tools toggle share the next. */
-html.platform-ios .app.app-session .chat-head-strip {
-  flex-wrap: wrap;
-  height: auto;
-  /* 4px between the lines: a control's tap area ends where the next line's
-     control begins. */
-  gap: 4px 12px;
-  /* 4px on top: the title line's tap area reaches 4px above it. */
-  padding: 4px 16px 2px;
-}
-html.platform-ios .app.app-session .chat-head-title {
-  flex-basis: 100%;
-  align-items: center;
-  min-height: 36px;
-}
-/* A Code session's title line is, at this width, its issue and PR counts
-   alone: the Branch panel holds both (the composer's branch button), so the
-   line goes. It comes back while a CI run shows on it, which nothing else does. */
-html.platform-ios
-  .app.app-session
-  .chat-head-title:not(.chat-head-identity):not(:has(.chat-head-ci)) {
-  display: none;
-}
-/* Every control in the header, and in the status row under the composer, is
-   drawn 36px tall, where the desktop has 28, and pressed on 44: an unseen
-   ::after reaches 4px past it into the gaps around it. Drawn at 44 the header
-   alone would be 240px of the screen. */
-html.platform-ios
-  .app.app-session
-  .chat-head
-  :is(button, [role="button"], .btn, .nav-toggle, .kleio-badge) {
-  min-height: 36px;
-}
-html.platform-ios .app.app-session > .footer :is(button, [role="button"]) {
-  min-height: 36px;
-}
-html.platform-ios .app.app-session :is(.chat-head, .footer) :is(button, [role="button"]) {
-  position: relative;
-}
-html.platform-ios .app.app-session :is(.chat-head, .footer) :is(button, [role="button"])::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-}
-/* The header's buttons keep a 1px border, which the ::after starts inside. */
-html.platform-ios .app.app-session .chat-head :is(button, [role="button"])::after {
-  inset: -5px;
-}
-/* "4 issues" and "1 PR" have no border and are a word wide: 6px a side. */
-html.platform-ios .app.app-session .chat-head .chat-head-title > button::after {
-  inset: -4px -6px;
-}
-/* A box that cuts its text with an ellipsis would cut the tap area too, so it
-   is 4px larger each way itself, in the room its margins give back: the title
-   line and the status row's two groups, and the three buttons that cut their
-   own text (the project, the branch, the model), which need no ::after. */
-html.platform-ios .app.app-session .chat-head .chat-head-title {
-  margin-block: -4px;
-  padding-block: 4px;
-}
-html.platform-ios .app.app-session > .footer > :is(.footer-left:not(:empty), .footer-right) {
-  margin: -4px;
-  padding: 4px;
-}
-html.platform-ios .app.app-session .chat-head :is(.chat-head-cwd, .chat-head-branch),
-html.platform-ios .app.app-session > .footer .model-trigger {
-  min-height: 44px;
-  margin: -4px;
-  padding: 0 4px;
-}
-html.platform-ios .app.app-session .chat-head :is(.chat-head-cwd, .chat-head-branch)::after,
-html.platform-ios .app.app-session > .footer .model-trigger::after {
-  content: none;
-}
-html.platform-ios .app.app-session .chat-head .nav-toggle {
-  min-width: 36px;
-  margin-left: auto;
-}
-/* Back and Help keep the row's 36px, under the 44px the phone gives a circle
-   and a pill elsewhere ("Touch targets", below). */
-html.platform-ios .app.app-session .chat-head .btn-icon {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-}
-html.platform-ios .app.app-session .chat-head .btn-nav-icon {
-  justify-content: center;
-  min-width: 36px;
-  height: 36px;
-}
-html.platform-ios .app.app-session .chat-head .rank-badge {
-  height: 36px;
-}
-/* Autopilot is a label, word and switch, with no ::after to spare: it is
-   44px itself, in the room its margins give back. */
-html.platform-ios .app.app-session .chat-head .autopilot-toggle {
-  height: 44px;
-  margin-block: -4px;
-}
-html.platform-ios .app.app-session .chat-head .title-usage-meter {
-  min-height: 36px;
-}
-/* The meter's bar is shorter than the desktop's 64px, so the host, Specialists,
-   the meter and the collapse arrow share the second line (351 of 361px). */
-html.platform-ios .app.app-session .chat-head .title-usage-track {
-  width: 40px;
-}
-/* The tools row is one line: Back, the rank, Autopilot and New. A Code
-   session's other tools are in the composer's More panel (App.tsx); the row
-   still wraps rather than clips if a font runs wide. */
-html.platform-ios .app.app-session .chat-head-nav {
-  min-height: 0;
-  gap: 4px 8px;
-  padding: 4px 16px 6px;
-}
-html.platform-ios .app.app-session .chat-head-nav .picker-head-actions {
-  display: contents;
-}
-
-/* The activity line's tools toggle, and the composer's attach, mic and send:
-   44px, a full touch target. */
-html.platform-ios .app.app-session > .liveregion .tools-toggle {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .app.app-session > .liveregion .task-activity .cancel {
-  min-width: 44px;
-}
-/* The activity line's Stop repeats the composer's red Stop, which is the one
-   kept. While a draft turns that button to Send, this one is the way to stop. */
-html.platform-ios
-  .app.app-session:has(> .inputwrap .icon-circle-primary[data-action="stop"])
-  > .liveregion
-  .task-activity
-  .cancel {
-  display: none;
-}
-/* The idle line's rotating quip says nothing about the session: the line goes
-   until a run starts or there is something to say ("Ready for your next message"). */
-html.platform-ios .app.app-session > .liveregion .task-activity[data-phase="idle"][data-quip] {
-  display: none;
-}
-/* The composer is then a whole box on its own, not the bottom half of one. */
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap {
-  margin-top: 8px;
-  border-top-color: var(--kleio-rule-strong);
-  border-radius: 12px;
-  box-shadow: none;
-}
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap:focus-within {
-  border-top-color: rgb(255 255 255 / 0.22);
-}
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap.dragover {
-  border-top-color: var(--kleio-lapis);
-}
-html.platform-ios .app.app-session > .inputwrap .icon-circle {
-  width: 44px;
-  height: 44px;
-}
-/* The box gives the taller buttons its own padding, so the composer is the
-   height it was with 36px ones. */
-html.platform-ios .app.app-session > .inputwrap {
-  gap: 4px;
-  padding-top: 7px;
-}
-/* The message field is the row's 44px too: one 24px line and 10px each side.
-   The @help copy under it keeps its metrics, and the copy Enhance dissolves
-   keeps the desktop's 4.5px less. The padding is the same on one line and on
-   several: composer-autosize.ts tells them apart by it. */
-html.platform-ios .app.app-session > .inputwrap :is(.input, .ken-input-highlight) {
-  padding-block: 10px;
-}
-html.platform-ios .app.app-session > .inputwrap .enh-diss {
-  padding-block: 5.5px;
-}
-/* The composer's trigger row (More, the branch): 44px buttons in the row's
-   53px, and what the panels hold. */
-html.platform-ios .app.app-session > .inputwrap > .panel-entry-bar {
-  padding-block: 4px;
-}
-html.platform-ios .app.app-session > .inputwrap > .panel-entry-bar .panel-entry {
-  min-width: 44px;
-  height: 44px;
-}
-/* At the header's end, where the hidden "esc" put it. */
-html.platform-ios .app.app-session > .composer-panel .panel-close {
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-}
-/* "esc" is a key a phone has none of: the panels' Close says it. */
-html.platform-ios
-  .app.app-session
-  > :is(.composer-panel, .model-panel)
-  :is(.panel-esc, .model-panel-esc) {
-  display: none;
-}
-/* Branch: its links wrap instead of running off the panel. */
-html.platform-ios .app.app-session > .branch-panel .branch-actions {
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
-html.platform-ios .app.app-session > .branch-panel .branch-action {
-  height: 44px;
-}
-/* Model: seven thinking levels are four and three, each a 44px target. */
-html.platform-ios .app.app-session > .model-panel .thinking-levels {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-html.platform-ios .app.app-session > .model-panel .thinking-choice span {
-  min-height: 44px;
-}
-html.platform-ios .app.app-session > .model-panel .model-close {
-  min-width: 44px;
-}
-html.platform-ios .app.app-session > .model-panel :is(.model-option, .model-search input) {
-  min-height: 44px;
-}
-/* The Model panel keeps its own height and the transcript gives way. Both
-   used to shrink by their content's height, so a long transcript squeezed the
-   panel to a line; with a basis of 0 the transcript takes only what is left.
-   The panel shrinks only past the room between the header and the status row,
-   and then its list scrolls, never under three options and their heading. A
-   group's heading is 36px, a row 44. */
-html.platform-ios .app.app-session:has(> .model-panel) > .transcript-frame {
-  flex: 1 1 0;
-}
-html.platform-ios .app.app-session > .model-panel {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-html.platform-ios .app.app-session > .model-panel > header,
-html.platform-ios .app.app-session > .model-panel .model-choices > * {
-  flex: none;
-}
-html.platform-ios .app.app-session > .model-panel .model-choices {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-html.platform-ios .app.app-session > .model-panel .model-search,
-html.platform-ios .app.app-session > .model-panel .model-review {
-  gap: 8px;
-}
-html.platform-ios .app.app-session > .model-panel .model-search output {
-  min-width: 0;
-}
-html.platform-ios .app.app-session > .model-panel .model-review button {
-  padding-inline: 8px;
-}
-html.platform-ios .app.app-session > .model-panel .model-list {
-  flex: 0 1 calc(3 * 44px + 2 * 36px);
-  height: auto;
-  min-height: calc(3 * 44px + 36px);
-}
-html.platform-ios .app.app-session > .model-panel .model-list[data-expanded] {
-  flex-basis: calc(3 * 44px + 2 * 36px + 106px);
-  height: auto;
-}
 /* Usage, from the status row's meter: the screen's width, scrolling inside
    when a short screen (the keyboard up) can't hold it. !important: the
    desktop places it by an inline `left`. */
@@ -485,115 +209,18 @@ html.platform-ios .usage-popover .usage-close {
   width: 44px;
   height: 44px;
 }
-
-/* The status row under the composer: the running tasks, when there are any,
-   take a line; the meter, thinking and Kleio's model the next. The Helper's
-   model is in the Model panel, so that is one line. Every
-   control is a 36px line, 4px from the next, which its tap area fills. */
-html.platform-ios .app.app-session > .footer {
-  flex-wrap: wrap;
-  gap: 0 8px;
-  min-height: 0;
-  padding: 2px 20px 4px;
-}
-/* The status row sits above the activity line and the composer, so the
-   composer is the last thing on the screen, just over the home indicator
-   (the page's own safe-area padding, kleio-phone.css's first rules). Under
-   the composer it stacked its line on that gap: 76px under the box. */
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap),
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap) ~ * {
-  order: 1;
-}
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap) ~ .footer {
-  order: 0;
-  padding: 2px 20px 6px;
-}
-/* A new chat's rain: its trail wash (WakeScreen.tsx reads --wake-fade from
-   <html>) built up to near black, a dark box behind the words. In the
-   session's own colour it fades the trails into the page instead, and the
-   glyphs are quieter; the words are white on a dark halo, clear of them. */
+/* A new chat's rain fades into the page's own colour (WakeScreen.tsx reads
+   --wake-fade from <html>), not into near black. */
 html.platform-ios {
   --wake-fade: rgb(22 18 19 / 0.18);
 }
-html.platform-ios .app.app-session .wake-rain {
-  opacity: 0.6;
-}
-html.platform-ios .app.app-session .wake-text {
-  color: #fff;
-  font-weight: 600;
-  text-shadow:
-    0 0 2px rgb(0 0 0),
-    0 1px 4px rgb(0 0 0 / 0.9),
-    0 0 18px rgb(12 9 10 / 0.95);
-}
-html.platform-ios .app.app-session .wake-sub {
-  color: var(--text);
-  text-shadow:
-    0 0 2px rgb(0 0 0),
-    0 0 12px rgb(12 9 10 / 0.95);
+html.platform-ios .app.app-session > .transcript-frame > .transcript .user-msg {
+  max-width: 90%;
 }
 /* With the keyboard up the page has no bottom gap: a little air over it. */
 html.platform-ios.bottom-covered .app.app-session {
   padding-bottom: 6px;
 }
-html.platform-ios .app.app-session > .footer > .footer-left:empty {
-  display: none;
-}
-html.platform-ios .app.app-session > .footer > .footer-left:not(:empty) {
-  flex: 1 1 100%;
-  min-height: 28px;
-}
-html.platform-ios .app.app-session > .footer > .footer-right {
-  flex: 1 1 100%;
-  flex-wrap: nowrap;
-  gap: 12px;
-}
-/* The words go and their controls stay, named in full for VoiceOver: the
-   meter's bar and percentage, and Thinking's bars and level. */
-html.platform-ios .app.app-session > .footer :is(.ctx-word, .thinking-word) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-/* Kleio's model gives way first, cut with an ellipsis. */
-html.platform-ios .app.app-session > .footer .model-anchor {
-  min-width: 0;
-}
-html.platform-ios .app.app-session > .footer .model-trigger {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* A model's name is text under an invisible select: the select is the line,
-   and reaches the same 4px past it. */
-/* Its lines already part the groups: a separator at a line's end dangled. */
-html.platform-ios .app.app-session > .footer .footer-sep {
-  display: none;
-}
-/* A chat's agent shares the first line with Context and Thinking, and its
-   model takes the second: two lines where there were three. */
-html.platform-ios .app.app-session > .footer.footer-chat {
-  row-gap: 4px;
-}
-html.platform-ios .app.app-session > .footer.footer-chat > .footer-left:not(:empty) {
-  flex: 0 1 auto;
-}
-html.platform-ios .app.app-session > .footer.footer-chat > .footer-right {
-  display: contents;
-}
-html.platform-ios .app.app-session > .footer .model-picker {
-  align-items: center;
-  min-height: 36px;
-}
-html.platform-ios .app.app-session > .footer .model-select {
-  inset: -4px auto auto -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
-}
-
 /* Plan review: "Your plan" is a 44px title row under the status bar, where
    the desktop gives it 110px with the window's controls above it. */
 html.platform-ios .app.app-session > .plan-review > .plan-review-banner {
@@ -608,51 +235,6 @@ html.platform-ios .app.app-session > .plan-review .plan-logo::after {
 }
 html.platform-ios .app.app-session > .plan-review .plan-logo::after {
   top: 12px;
-}
-/* The Model panel's "Current · …" row says what the footer's model says. */
-html.platform-ios .app.app-session > .model-panel .model-summary {
-  display: none;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs {
-  margin-right: auto;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs button {
-  min-height: 44px;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs + .model-panel-meta {
-  display: none;
-}
-/* Keep the tabs, search, list and confirmation in reach above the keyboard. */
-html.platform-ios.keyboard-open .app.app-session:has(> .model-panel) > :is(.footer, .liveregion),
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-thinking {
-  display: none;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel {
-  flex: 1 1 auto;
-}
-/* Use model stays on screen first: on a phone shorter than an iPhone 16 the
-   list gives up rows rather than push it under the keyboard. */
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-list {
-  flex: 1 1 auto;
-  min-height: 44px;
-}
-/* Its head and Use model's row drawn at their buttons' 44px, and the
-   candidate's name on one line: the list keeps three rows on an iPhone 16. */
-html.platform-ios.keyboard-open .app.app-session > .model-panel > header {
-  padding-block: 0;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review {
-  min-height: 60px;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-copy strong {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-copy strong span {
-  display: none;
 }
 
 /* Plan review: the tray's three buttons, and Send and Cancel under feedback. */
@@ -681,8 +263,7 @@ html.platform-ios .app.app-session > .placeholder-checklist .btn {
 }
 /* ── Touch targets ────────────────────────────────────────────────────── */
 
-/* Apple's 44pt, for everything pressed. The session's header and status row
-   alone draw their controls smaller and press them on 44 ("The session"). */
+/* Apple's 44pt, for everything pressed. */
 html.platform-ios button,
 html.platform-ios [role="button"],
 html.platform-ios .btn {
@@ -823,18 +404,6 @@ html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .enhance-pill-host 
 }
 html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .enhance-pill-host > .enhance-pill {
   height: 44px;
-}
-/* Under the circles a session has its More row: 53px tall, 3px from the box's
-   4px gap. The pill clears it and stays in the circles' row. */
-html.platform-ios
-  .inputwrap:has(> .inputrow.is-multiline):has(> .panel-entry-bar)
-  > .enhance-pill-host {
-  bottom: 60px;
-}
-html.platform-ios
-  .inputwrap:has(> .inputrow.is-multiline):has(> .panel-entry-bar)
-  > .dictation-status {
-  bottom: 69.5px;
 }
 /* Dictation (App.css has the shared rules): the status pill takes the
    phone's larger "Enhance?" geometry, and follows it to the bottom row once
@@ -1099,12 +668,6 @@ html.platform-ios .app.app-session > .goal-workers .goal-finish-actions > button
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
 }
-/* In a goal's Chat the gods' lane repeats the Workers view, one tap away: the
-   phone gives its room to the transcript. A plain session keeps its lane. */
-html.platform-ios .app.app-session:has(> .goal-panel) > .liveregion .oly-lane {
-  display: none;
-}
-
 /* Desktop-only: export lives behind hover and window layout behind a
    mouse and several windows — neither exists on the iPhone. */
 html.platform-ios .export-chat,
@@ -1113,16 +676,11 @@ html.platform-ios .winlayout {
 }
 
 /* The gods' lane, drawn at 72%: 90px of the screen where it took 126, with
-   the same picture. Its margins and corners are divided back, so it still
-   meets the composer's box edge to edge. Its floor measures clientWidth,
-   which zoom leaves in the lane's own pixels. */
+   the same picture. Its corners are divided back. Its floor measures
+   clientWidth, which zoom leaves in the lane's own pixels. */
 html.platform-ios .app.app-session .oly-lane {
   zoom: 0.72;
-  margin-inline: calc(var(--kleio-gutter) / 0.72);
-  border-radius: calc(12px / 0.72) calc(12px / 0.72) 0 0;
-}
-html.platform-ios .app.app-session .oly-lane:not(.is-shut) {
-  margin-top: calc(8px / 0.72);
+  border-radius: calc(8px / 0.72) calc(8px / 0.72) 0 0;
 }
 
 /* ── Transcript ───────────────────────────────────────────────────────── */
@@ -1142,15 +700,13 @@ html.platform-ios .transcript {
    feed. The hidden glyph keeps its line box, so the circle centres on that
    line. Not in a session, which draws its own dots (kleio-theme.css). */
 html.platform-ios
-  :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(
-    .app-session > :is(.transcript-frame, .liveregion) *
-  ) {
+  :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(.app-session > .transcript-frame *) {
   position: relative;
   visibility: hidden;
 }
 html.platform-ios
   :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(
-    .app-session > :is(.transcript-frame, .liveregion) *
+    .app-session > .transcript-frame *
   )::before {
   content: "";
   visibility: visible;
@@ -1165,13 +721,12 @@ html.platform-ios
 /* A reply's dot centres on the reply's first line rather than its own: 15px
    text at line-height 1.55 is a 23.25px line, so its middle is 11.6px down;
    less half the dot. */
-html.platform-ios .assistant-dot:not(.app-session > :is(.transcript-frame, .liveregion) *)::before {
+html.platform-ios .assistant-dot:not(.app-session > .transcript-frame *)::before {
   top: 7px;
 }
 /* Tool and sub-agent rows take the reply dot's 16px gutter, so their text
    starts where a reply's does, whatever the glyph's own width. */
-html.platform-ios
-  :is(.tool-dot, .subagent-icon):not(.app-session > :is(.transcript-frame, .liveregion) *) {
+html.platform-ios :is(.tool-dot, .subagent-icon):not(.app-session > .transcript-frame *) {
   flex: 0 0 16px;
 }
 /* A sub-agent row (name, token counts, summary) is wider than a phone. It
@@ -1771,18 +1326,6 @@ html.platform-ios .modal-actions {
 html.platform-ios .modal-actions:has(> .modal-btn-close:only-child) {
   display: none;
 }
-/* Notes is a notebook: a sheet the screen's height, as Help is, its page
-   filling it. */
-html.platform-ios .modal.notes-modal {
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
-}
-html.platform-ios .notes-modal .notes-input {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
 /* A task's title wraps, where one line cut it after twenty characters. */
 html.platform-ios .tasks-title {
   overflow-wrap: anywhere;
@@ -2013,45 +1556,4 @@ html.platform-ios
   :is(.cx-page, .tl-page, .kl-page, .gn-page, .ap-page, .sr-page, .ab-page)
   :is(button, summary, .ab-link, .settings-link) {
   min-width: 44px;
-}
-
-html.platform-ios .app.app-session .chat-head .tldr-toggle::after {
-  content: none;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle {
-  height: 44px;
-  margin-block: -4px;
-  padding-inline: 8px;
-  gap: 8px;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle svg {
-  width: 16px;
-  height: 16px;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle:active:not(:disabled) {
-  color: var(--kleio-lapis);
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .autopilot-toggle {
-  margin-inline-start: auto;
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-badge {
-  min-width: 36px;
-  padding-inline: 3px;
-}
-/* Save space inside the row, not in the gaps between the 44px tap targets. */
-@media (max-width: 359px) {
-  html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) {
-    padding-inline: 6px;
-  }
-  html.platform-ios .app.app-session .chat-head .tldr-toggle {
-    padding-inline: 0;
-    gap: 5px;
-  }
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-name {
-  display: none;
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-level {
-  border: none;
-  padding: 0;
 }

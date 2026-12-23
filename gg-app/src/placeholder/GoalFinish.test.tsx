@@ -28,11 +28,11 @@ describe("GoalFinish", () => {
       />,
     );
     const card = screen.getByRole("status", { name: "Job done" });
-    // The desktop reads the outcome for the card's leading rule.
+    // The outcome colours its title.
     expect(card.getAttribute("data-outcome")).toBe("done");
-    expect(card.classList.contains("goal-finish")).toBe(true);
+    expect(card.classList.contains("rf-goal-finish")).toBe(true);
     const close = screen.getByRole("button", { name: "Close" });
-    expect(close.parentElement?.className).toBe("goal-finish-actions");
+    expect(close.parentElement?.className).toBe("rf-goal-finish-acts");
     expect(screen.getByRole("button", { name: "Read summary in Chat" }).parentElement).toBe(
       close.parentElement,
     );

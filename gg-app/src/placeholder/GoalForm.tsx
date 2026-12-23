@@ -3,6 +3,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { createGoal, selectProject, type GoalSummary } from "../agent";
 import { Modal } from "../Modal";
 import "./placeholder.css";
+import "../kleio/refined/work/goal.css";
 
 /** Mirrors the sidecar's limits in `core/goals-store.ts`. */
 const NAME_MAX = 15;
@@ -199,7 +200,7 @@ export function GoalForm({
   // The dialog closes on Escape itself.
   const form = (
     <form
-      className="goal-form"
+      className="goal-form rf-goal-form"
       aria-label="New goal"
       onSubmit={(event) => {
         event.preventDefault();
@@ -248,17 +249,17 @@ export function GoalForm({
         </p>
       )}
       <span className="goal-form-actions">
-        <button type="button" onClick={onCancel}>
+        <button type="button" className="rf-text" onClick={onCancel}>
           Cancel
         </button>{" "}
-        <button type="submit" disabled={!canCreate}>
+        <button type="submit" className="rf-go" disabled={!canCreate}>
           {busy ? "Creating…" : "Create goal"}
         </button>
       </span>
     </form>
   );
   return (
-    <Modal title="New goal" className="goal-form-modal" onClose={onCancel}>
+    <Modal title="New goal" className="goal-form-modal rf-goal-edit" onClose={onCancel}>
       {form}
     </Modal>
   );

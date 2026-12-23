@@ -13,12 +13,15 @@
 //   4. with an empty draft, the round button still stops the run (agent_cancel);
 //   5. the @help highlight wraps like the textarea, so the caret lands at the
 //      end of the visible text (with a control showing the old 15px misses);
-//   6. the transcript never scrolls sideways, and the status dots are drawn
-//      circles centred on their line;
+//   6. the transcript never scrolls sideways, and the helpers and the work are
+//      one centred line each, big enough to press, opening to every row;
 //   7. a table wider than the phone keeps every word whole and scrolls
 //      sideways in its own card, never the page (with a control showing the
 //      old split words);
-//   8. a paired host still sending cache expiry never interrupts a draft.
+//   8. a paired host still sending cache expiry never interrupts a draft;
+//   9. the bar holds the plus, the words and one round button, each big enough
+//      to press, on one line inside the screen, and the plus and the line under
+//      it both open Tools, which gives the draft back untouched.
 // Screenshots go to gg-app/.gg/phone-composer/ (git-ignored).
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -172,7 +175,7 @@ async function run(page) {
   const callCount = async (cmd) => (await calls()).filter((c) => c.cmd === cmd).length;
   const prompts = async () =>
     (await calls()).filter((c) => c.cmd === "agent_prompt").map((c) => c.args.text);
-  const roundButton = ".inputactions-trailing .icon-circle-primary";
+  const roundButton = ".rf-bar-row > .rf-send";
   const roundTitle = () => page.getAttribute(roundButton, "title");
   const shot = async (name, options = {}) => {
     const file = path.join(outDir, `${name}.png`);
@@ -181,13 +184,12 @@ async function run(page) {
   };
 
   // ── Into a session ────────────────────────────────────────────────────
-  const textarea = page.locator("textarea.input");
+  const textarea = page.locator(".rf-bar-row textarea.rf-input");
   if (!(await textarea.isVisible().catch(() => false))) {
-    // Kleio home → Code → the project → a fresh session.
+    // Kleio home → Code → the plus beside the project: a fresh session.
     for (const target of [
       page.getByRole("button", { name: "Code", exact: true }),
-      page.locator(".picker-item").first(),
-      page.getByRole("button", { name: "+ New session", exact: true }).first(),
+      page.getByRole("button", { name: /^New session/ }).first(),
     ]) {
       await target
         .click({ timeout: 3000 })
@@ -204,6 +206,52 @@ async function run(page) {
     await page.evaluate(() => document.documentElement.classList.contains("platform-ios")),
     "the app should tag <html> platform-ios for an iPhone user agent",
   );
+
+  // ── The bar ───────────────────────────────────────────────────────────
+  step("the bar is one line of 44px buttons, and Tools opens from it and the line below");
+  const bar = await page.evaluate(() => {
+    const row = document.querySelector(".rf-bar-row");
+    return {
+      page: window.innerWidth,
+      right: row.getBoundingClientRect().right,
+      buttons: [...row.querySelectorAll("button")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: el.ariaLabel,
+          width: r.width,
+          height: r.height,
+          middle: r.top + r.height / 2,
+        };
+      }),
+      desktop: document.querySelectorAll(".rf-strip, .rf-box-foot").length,
+      fontSize: parseFloat(getComputedStyle(row.querySelector("textarea")).fontSize),
+      line: document.querySelector(".rf-session-line").textContent,
+    };
+  });
+  console.log(`  ${JSON.stringify(bar)}`);
+  assert.equal(bar.buttons[0].name, "Tools");
+  assert.equal(bar.buttons.at(-1).name, "Send");
+  for (const each of bar.buttons) {
+    assert(each.width >= 44 && each.height >= 44, `${each.name} is big enough to press`);
+    assert(Math.abs(each.middle - bar.buttons[0].middle) <= 1, `${each.name} is on the one line`);
+  }
+  assert(bar.right <= bar.page, "the bar stays inside the screen");
+  assert.equal(bar.desktop, 0, "the Mac's strip and button row are not here too");
+  assert(bar.fontSize >= 16, "iOS zooms the page into smaller type");
+  assert.match(bar.line, /High/, "the line under the bar says how hard it thinks");
+  await textarea.fill("a draft");
+  const toolsSheet = page.getByRole("dialog", { name: "Tools" });
+  for (const [index, opener] of [".rf-bar-row > .rf-plus", ".rf-session-line"].entries()) {
+    await page.tap(opener);
+    await toolsSheet.waitFor({ state: "visible" });
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), false);
+    if (index === 0) await shot("0-tools");
+    await page.keyboard.press("Escape");
+    await toolsSheet.waitFor({ state: "detached" });
+  }
+  assert.equal(await textarea.inputValue(), "a draft", "Tools leaves the draft alone");
+  await textarea.fill("");
 
   step("an older host's cache expiry neither interrupts a draft nor sends /compact");
   const notice = page.getByText(/cache (?:may have )?expired|Compact first|Send anyway/i);
@@ -290,62 +338,74 @@ async function run(page) {
   }
   await page.waitForTimeout(600);
 
-  // ── Transcript: no sideways scroll; dots drawn and centred ────────────
-  step("transcript stays inside its box; dots are drawn circles on their line");
-  const layout = await page.evaluate(() => {
-    const transcript = document.querySelector(".transcript");
-    const box = transcript.getBoundingClientRect();
-    const lineCentre = (el) => {
-      const r = el.getBoundingClientRect();
-      const lh = parseFloat(getComputedStyle(el).lineHeight);
-      // One-line spans centre on their box; a block's first line on its line height.
-      return r.height <= lh * 1.5 ? r.top + r.height / 2 : r.top + lh / 2;
-    };
-    const dots = [...document.querySelectorAll(".assistant-dot, .tool-dot")].map((el) => {
-      const style = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      const centre = r.top + r.height / 2;
-      const text = el.nextElementSibling;
+  // ── Transcript: no sideways scroll; its two lines open to all they hold ─
+  step("transcript stays inside its box; the helpers and the work open from one line each");
+  const measureLines = () =>
+    page.evaluate(() => {
+      const transcript = document.querySelector(".transcript");
+      const box = transcript.getBoundingClientRect();
+      const middle = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      };
       return {
-        kind: el.className,
-        glyphHidden: style.fontSize === "0px",
-        drawn:
-          style.borderRadius === "50%" &&
-          style.visibility === "visible" &&
-          (style.backgroundColor === style.color ||
-            style.backgroundImage.includes("linear-gradient")),
-        size: `${r.width}px × ${r.height}px`,
-        offset: text ? Math.round((centre - lineCentre(text)) * 10) / 10 : null,
+        scrollWidth: transcript.scrollWidth,
+        clientWidth: transcript.clientWidth,
+        overflowX: getComputedStyle(transcript).overflowX,
+        rowsPastEdge: [
+          ...transcript.querySelectorAll(".rf-line, .rf-steps li, .oly-row, .assistant-msg"),
+        ]
+          .filter((el) => el.getBoundingClientRect().right > box.right + 0.5)
+          .map((el) => el.textContent.slice(0, 40)),
+        lines: [...transcript.querySelectorAll("button.rf-line")].map((el) => ({
+          says: el.querySelector(".rf-line-say").textContent,
+          open: el.getAttribute("aria-expanded"),
+          height: el.getBoundingClientRect().height,
+          // Faces, words, clock and arrow, each against the line's own middle.
+          offsets: [...el.children].map(
+            (part) => Math.round((middle(part) - middle(el)) * 10) / 10,
+          ),
+        })),
       };
     });
-    return {
-      scrollWidth: transcript.scrollWidth,
-      clientWidth: transcript.clientWidth,
-      overflowX: getComputedStyle(transcript).overflowX,
-      rowsPastEdge: [...transcript.querySelectorAll(".oly-row, .tool-row, .assistant-msg")]
-        .filter((el) => el.getBoundingClientRect().right > box.right + 0.5)
-        .map((el) => el.textContent.slice(0, 40)),
-      dots,
-    };
-  });
-  console.log(
-    `  transcript scrollWidth ${layout.scrollWidth} / clientWidth ${layout.clientWidth}, overflow-x ${layout.overflowX}`,
+  const assertInside = (layout) => {
+    console.log(
+      `  transcript scrollWidth ${layout.scrollWidth} / clientWidth ${layout.clientWidth}, overflow-x ${layout.overflowX}`,
+    );
+    assert(layout.scrollWidth <= layout.clientWidth, "nothing in the transcript is wider than it");
+    assert.deepEqual(layout.rowsPastEdge, [], "no row runs past the transcript's edge");
+    assert.equal(layout.overflowX, "hidden");
+  };
+  const shut = await measureLines();
+  assertInside(shut);
+  assert.equal(shut.lines.length, 2, "one line for the helpers, one for the work");
+  assert.equal(shut.lines[0].says, `${agents.length} helpers, ${agents.length - 1} finished`);
+  assert.match(shut.lines[1].says, /^Running /);
+  for (const line of shut.lines) {
+    console.log(
+      `  "${line.says}": ${line.height}px, parts ${line.offsets.join(", ")}px off centre`,
+    );
+    assert.equal(line.open, "false", `"${line.says}" starts folded`);
+    assert(line.height >= 44, `"${line.says}" is big enough to press`);
+    for (const off of line.offsets)
+      assert(Math.abs(off) <= 1.5, `"${line.says}" sits off its line`);
+  }
+  assert.equal(await page.locator(".rf-heads img").count(), agents.length);
+  assert.equal(await page.locator(".rf-heads img.is-on").count(), 1, "one helper still at work");
+  await page.tap(".rf-helpers button.rf-line");
+  await page.waitForTimeout(600);
+  await page.tap(".rf-working.is-live button.rf-line");
+  await page.waitForTimeout(600);
+  const opened = await measureLines();
+  assertInside(opened);
+  assert.deepEqual(
+    opened.lines.map((line) => line.open),
+    ["true", "true"],
   );
-  assert(layout.scrollWidth <= layout.clientWidth, "nothing in the transcript is wider than it");
-  assert.deepEqual(layout.rowsPastEdge, [], "no row runs past the transcript's edge");
-  assert.equal(layout.overflowX, "hidden");
-  const kinds = new Set(layout.dots.map((d) => d.kind.split(" ")[0]));
   assert.equal(await page.locator(".oly-row.is-done .oly-check").count(), agents.length - 1);
   assert.equal(await page.locator(".oly-row.is-run .oly-rim").count(), 1);
-  for (const kind of ["assistant-dot", "tool-dot"]) {
-    assert(kinds.has(kind), `expected a ${kind} on screen`);
-  }
-  for (const dot of layout.dots) {
-    console.log(`  ${dot.kind}: ${dot.size}, ${dot.offset}px from its line's centre`);
-    assert(dot.glyphHidden && dot.drawn, `${dot.kind} should draw a circle, not the ⏺ glyph`);
-    assert.equal(dot.size, dot.kind.includes("tool-dot blink") ? "12px × 12px" : "9px × 9px");
-    if (dot.offset !== null) assert(Math.abs(dot.offset) <= 1.5, `${dot.kind} sits off its line`);
-  }
+  assert.equal(await page.locator(".rf-steps li").count(), 3, "every step is listed");
+  assert.equal(await page.locator(".rf-steps li.is-running").count(), 1);
   await page.evaluate(() => document.querySelector(".oly-rows").scrollIntoView());
   await page.waitForTimeout(150);
   await shot("0-transcript-rows");
@@ -424,7 +484,7 @@ async function run(page) {
   await page.locator(".ken-input-highlight").waitFor({ state: "visible" });
   assert.equal(await textarea.inputValue(), "@help ");
   assert(
-    await page.evaluate(() => document.activeElement?.matches("textarea.input") ?? false),
+    await page.evaluate(() => document.activeElement?.matches("textarea.rf-input") ?? false),
     "the helper mention should leave the cursor in the input",
   );
   assert.equal(await roundTitle(), "Send");
@@ -436,7 +496,7 @@ async function run(page) {
   step("the caret lands at the end of the visible @help text");
   const measure = () =>
     page.evaluate(() => {
-      const ta = document.querySelector("textarea.input");
+      const ta = document.querySelector("textarea.rf-input");
       const overlay = document.querySelector(".ken-input-highlight");
       const cs = getComputedStyle(ta);
       // Where the textarea draws its caret: mirror it from ITS OWN computed
@@ -535,13 +595,13 @@ async function run(page) {
   await shot("1-caret-mid-line-b", { caret: "initial" });
   // The textarea's own glyphs in red over the highlight: they should coincide.
   await page.evaluate(() => {
-    document.querySelector("textarea.input").style.color = "rgba(255, 40, 40, 0.85)";
+    document.querySelector("textarea.rf-input").style.color = "rgba(255, 40, 40, 0.85)";
   });
   await shot("2-textarea-over-highlight", {
-    clip: await page.locator(".inputwrap").boundingBox(),
+    clip: await page.locator(".rf-box").boundingBox(),
   });
   await page.evaluate(() => {
-    document.querySelector("textarea.input").style.color = "";
+    document.querySelector("textarea.rf-input").style.color = "";
   });
 
   // ── Mid-run send ──────────────────────────────────────────────────────
@@ -590,7 +650,8 @@ if (!url) {
   server = await createServer({
     root,
     logLevel: "error",
-    server: { host: "127.0.0.1", port, strictPort: true },
+    // A file saved mid-check must not reload the page under it.
+    server: { host: "127.0.0.1", port, strictPort: true, hmr: false, watch: null },
   });
   await server.listen();
   url = `http://127.0.0.1:${port}/`;

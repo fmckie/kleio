@@ -46,7 +46,7 @@ html.platform-macos .rf-room {
   .rf-room.is-under .rf-bar::before {
     background: var(--rf-desk);
   }
-  .rf-find {
+  .rf-room-find {
     top: var(--rf-bar-tall);
   }
 }
@@ -56,7 +56,7 @@ html.platform-macos .rf-room {
   margin: 0 auto;
   padding: 0 20px 40px;
 }
-.rf-find {
+.rf-room-find {
   position: sticky;
   top: 0;
   z-index: 3;
@@ -67,9 +67,6 @@ html.platform-macos .rf-room {
   padding: 16px 0 14px;
   background: var(--rf-desk);
   color: var(--rf-text);
-}
-.rf-gap {
-  flex: 1;
 }
 .rf-field {
   box-sizing: border-box;
@@ -171,12 +168,9 @@ html:not(.platform-ios) .rf-row-line:hover > .rf-row-open:not(:disabled) {
 .rf-pocket .rf-row-note.is-live {
   color: var(--rf-accent);
 }
-.rf-when {
+:is(.rf-room, .rf-pocket) .rf-when {
   flex: none;
   margin-left: auto;
-  color: var(--rf-muted);
-  font: var(--rf-small);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rf-peek {
@@ -268,10 +262,8 @@ html:not(.platform-ios) .rf-row-line:hover > .rf-row-open:not(:disabled) {
 .rf-older {
   margin: 8px 0;
 }
-.rf-none {
-  margin: 0;
+:is(.rf-room, .rf-pocket) .rf-none {
   padding: 24px 8px;
-  color: var(--rf-muted);
 }
 .rf-empty {
   display: grid;

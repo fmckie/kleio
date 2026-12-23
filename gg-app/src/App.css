@@ -1768,139 +1768,25 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* ── Main chat-view header (.chat-head) ──
-   Two stacked rows under one bottom border:
-   1) .chat-head-strip — the macOS traffic-light row: window title (left, where
-      the native title sat) + the show/hide toggle (right). ALWAYS present.
-   2) .chat-head-nav — the action-button row; collapsed away by the toggle.
-   When collapsed only the strip remains, so the title never moves up into the
-   traffic lights. */
-.chat-head {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--border);
-}
-/* Per-project accent identity. `--project-accent` is set inline per window by
-   WorkspaceHeader (derived from the project folder name, see projectAccent.ts).
-   Deliberately restrained: a single dot by the project name, nothing more. The
-   header keeps the standard `--border` hairline so the chrome stays neutral. */
-.chat-head-accent-dot {
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--project-accent);
-  /* The title row is baseline-aligned, so nudge the dot onto the text's optical
-     (cap-height) centre instead of letting it sit on the baseline. */
-  transform: translateY(-1.5px);
-}
-.chat-head-strip {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  /* Height matches the macOS traffic-light zone so align-items:center lines the
-     title + toggle up with the lights' centerline (~19px from the window top). */
-  height: 38px;
-  /* Native chrome (Windows/Linux): no traffic lights, so no left gutter. */
-  padding: 0 var(--rail);
-}
-/* macOS: left padding clears the traffic lights so the title sits right of them.
-   The row is the mockup's 48px, and the window puts the lights' centre on its
-   24px midline (MAC_TRAFFIC_LIGHTS in src-tauri/src/windows.rs): change the two
-   together. */
-.platform-macos .chat-head-strip {
-  height: 48px;
-  padding: 0 var(--rail) 0 82px;
-}
 /* The visible window title shows project context: cwd, current branch, then the
    uncommitted-file count and GitHub issue/PR chips. It grows into available
    space; on narrow windows the segments truncate in priority order (folder
    name first, then branch) so the compact counts stay visible and the usage
    meter and controls remain reachable. */
-.chat-head-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  display: flex;
-  align-items: baseline;
-  /* Queried by the uncommitted-count steps below, which need the room the
-     title actually has: the window width minus the macOS traffic-light gutter,
-     the usage meter and the window pill. (Its width never depended on its
-     content anyway: it is the strip's only growing item, so it always fills
-     what's left.) */
-  container: chat-head-title / inline-size;
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-}
-.chat-head-cwd {
-  color: var(--text-dim);
-  /* Project identity — outlasts the branch, truncates before the counts. */
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .chat-head-sep {
   flex: none;
   margin: 0 8px;
   color: var(--border);
 }
-.chat-head-branch {
-  color: var(--secondary);
-  /* Stable context, not a changing count — the FIRST segment to give way
-     (higher shrink factor than the folder), and fully hidden ≤600px below. */
-  flex: 0 3 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Uncommitted-file count — teal (--info), deliberately NOT --warning amber:
-   the UI already leans on amber heavily (usage meter, plan mode, code tokens),
-   and an informational git status shouldn't compete with real warnings. */
-.chat-head-dirty {
-  flex: none;
-  color: var(--info);
-}
 /* Narrow-window cascade (media = window width; halves ≈ 750px, quads ≈ 375px).
    Segments drop WHOLE, highest-context-cost first, so every surviving count
    stays complete and readable instead of all ellipsizing into uselessness.
    The full string always remains in the strip's hover tooltip. */
-@media (max-width: 600px) {
-  /* Branch is the least glance-critical (it's stable context, not a changing
-     count) — drop it (+ its leading separator) so folder + counts stay whole. */
-  .chat-head-branch,
-  .chat-head-sep:has(+ .chat-head-branch) {
-    display: none;
-  }
-}
 @media (max-width: 440px) {
   /* Quad-tile widths: the folder had already shrunk to nothing, leaving the
      accent dot and a leading separator. Drop it and that separator explicitly
      so the whole counts get the room. (The separator to drop is the one not
      preceded by a count chip; the uncommitted count before it goes too.) */
-  /* Direct children only: the CI indicator keeps its own separator. */
-  .chat-head-cwd,
-  .chat-head-uncommitted,
-  .chat-head-title > .chat-head-sep:not(.chat-head-github + .chat-head-sep) {
-    display: none;
-  }
-}
-@media (max-width: 520px) {
-  /* Near the 480px minimum window the strip also carries the macOS traffic-light
-     gutter and the usage meter; folder + dirty + issues + PRs don't fit, and the
-     issues chip was hard-clipped mid-word. Keep identity (folder, elastic) +
-     the GitHub counts: the added-roots chip drops whole. */
-  .chat-head-dirty:not(.chat-head-uncommitted),
-  .chat-head-sep:has(+ .chat-head-dirty:not(.chat-head-uncommitted)) {
-    display: none;
-  }
 }
 /* The uncommitted count gives way in two steps, and only to make room for the
    other counts (issues, PRs, CI); beside the folder alone it stays whole.
@@ -1909,28 +1795,7 @@ select {
    so the folder name keeps a few readable characters at each step. The word
    stays readable to screen readers (the .sr-only pattern), and the tooltip
    still spells it out. */
-@container chat-head-title (max-width: 290px) {
-  .chat-head-title:has(.chat-head-github) .chat-head-uncommitted-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-}
-@container chat-head-title (max-width: 190px) {
-  .chat-head-title:has(.chat-head-github) > .chat-head-uncommitted,
-  .chat-head-title:has(.chat-head-github) > .chat-head-sep:has(+ .chat-head-uncommitted) {
-    display: none;
-  }
-}
-/* Folder name + branch double as click targets: folder opens its location in the
-   OS file manager, branch opens the linked GitHub repo. Button reset only — the
-   base .chat-head-cwd / .chat-head-branch classes keep the color, flex, and
-   truncation. Hover brightens to signal the affordance. */
+/* The CI chip's dismiss button (CIIndicator.tsx): a button reset only. */
 .chat-head-link {
   appearance: none;
   background: none;
@@ -2011,14 +1876,6 @@ select {
   outline: 2px solid var(--text);
   outline-offset: -2px;
 }
-@media (max-width: 600px) {
-  /* Live CI takes precedence over static counts/quota so failure controls remain reachable. */
-  .chat-head-strip:has(.chat-head-ci) > .title-usage-meter,
-  .chat-head-title:has(.chat-head-ci) > .chat-head-github,
-  .chat-head-title:has(.chat-head-ci) > .chat-head-sep:has(+ .chat-head-github) {
-    display: none;
-  }
-}
 /* Position pill — "1/4" reading-order indicator for multi-window orientation.
    Shown only when >1 window is open. Dimmed when this window is not focused. */
 .window-index {
@@ -2037,16 +1894,6 @@ select {
 }
 .window-index.dim {
   opacity: 0.45;
-}
-.chat-head-nav {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  /* Wrap the action cluster below the back button on narrow windows instead of
-     letting the fixed-width buttons overflow / clip off the right edge. */
-  flex-wrap: wrap;
-  row-gap: 8px;
-  padding: 2px var(--rail) 12px;
 }
 .picker-head-actions {
   margin-left: auto;
@@ -2611,33 +2458,6 @@ select {
 .modal-btn:disabled {
   cursor: default;
   opacity: 0.4;
-}
-
-/* ── Notes modal (free-form per-project notebook) ── */
-.notes-input {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  /* Fill most of the viewport so it reads as a full notebook, not a chat box.
-     Scrolls internally once the notes outgrow the area. */
-  height: min(72vh, 680px);
-  resize: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 14px 16px;
-  font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.6;
-  outline: none;
-  overflow-y: auto;
-  transition: border-color var(--t-fast);
-}
-.notes-input:focus {
-  border-color: var(--primary);
-}
-/* The notes modal is a workspace, not a small dialog — give it room. */
-.notes-modal {
-  width: min(900px, 94vw);
 }
 
 /* ── What's-new window (post-update release notes) ──
@@ -3919,8 +3739,6 @@ select {
      frame one. Unitless (1.28 x 11px = 14px) so the label still fits when the
      user enlarges text; the max-heights below use the same 1.28em. */
   line-height: 1.28;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   margin-bottom: 6px;
   /* Resting value under the pulse, so the label still reads as secondary when
      the animation is suppressed for reduced motion. */
@@ -4015,10 +3833,6 @@ select {
     background: none;
     -webkit-text-fill-color: currentColor;
   }
-}
-.footer-plan {
-  margin-left: 10px;
-  font-family: var(--sans);
 }
 
 /* ── Assistant message: blue dot + text ── */
@@ -4479,12 +4293,6 @@ select {
    the SAME fixed px width + left-align + gap as the assistant message dot, so
    the icon left edge AND the label both line up with the transcript rows above
    — a px gutter (not em) keeps that true across the bar's smaller font size. */
-.statusrow-icon {
-  display: inline-block;
-  width: 16px;
-  text-align: left;
-  flex: 0 0 auto;
-}
 .spinner {
   /* Brand-blue glow ties the working indicator to the wake-screen aesthetic. */
   text-shadow: 0 0 8px rgba(77, 157, 255, 0.55);
@@ -4513,9 +4321,6 @@ select {
 }
 
 /* ── Pinned live region (tool panel + activity bar) ── */
-.liveregion {
-  flex: 0 0 auto;
-}
 
 .livetoolpanel {
   padding: 8px var(--rail) 4px;
@@ -4555,34 +4360,6 @@ select {
   color: var(--text);
 }
 
-/* Single flex row in both states so content is uniformly vertically centered
-   within the bar (tall spinner/sparkle glyphs otherwise throw off baseline
-   alignment). A fixed line-height keeps the bar height steady. */
-.statusrow {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  /* Owns the full band between the border above and the composer below, so
-     this padding is the actual vertical centring (see .inputwrap: it carries
-     no vertical margin, precisely so this stays honest). */
-  padding: var(--bar-pad) var(--rail);
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-  line-height: 1.5;
-  /* Fixed-width figures so the ticking timer / token count don't reflow the
-     rest of the row as digits change (1 vs 8, etc.). */
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-}
-
-/* Idle "ready" line: icon + label aligned with a clean gap. The 6px gap matches
-   the assistant message row so the label column lines up. */
-.statusrow-ready {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* Plan-step progress badge in the activity bar (amber "Plan Steps n/total"). */
 .plan-steps-badge {
   font-family: var(--sans);
@@ -4595,67 +4372,19 @@ select {
   padding-left: 12px;
   flex: 0 0 auto;
 }
-
-.statusrow .working {
-  font-style: italic;
-}
-
-/* Running state: left cluster grows/shrinks freely; cancel stays pinned right
-   so a widening timer/thinking label never nudges it. */
-.statusrow.running .cancel {
-  margin-left: auto;
-  padding-left: 12px;
-  flex: 0 0 auto;
-}
-/* Right-side cluster (tool-panel toggle + cancel) in the running state. Pinned
-   right as a group; the inner cancel no longer needs its own auto margin. */
-.statusrow-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-.statusrow.running .statusrow-right .cancel {
-  margin-left: 0;
-  padding-left: 0;
-}
 /* The tool-panel chevron lives in the activity bar (idle + running). Inherits
    the nav-toggle look; nudge it to align with the bar's text baseline. */
-.statusrow-tools-toggle {
-  display: inline-flex;
-  align-items: center;
-}
 .tools-toggle {
   flex: 0 0 auto;
 }
-.statusrow-left {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  /* 6px gap matches the assistant row so the done/working label column lines up
-     with the message text above (and spaces the spinner / "Working…" / meta). */
-  gap: 6px;
-}
 
 /* One compact rail: the status wins space over secondary usage metadata. */
-.task-activity {
-  container-type: inline-size;
-}
 .activity-summary {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.task-activity .statusrow-left {
-  flex: 0 1 auto;
-  overflow: hidden;
-}
-.task-activity .statusrow {
-  gap: 8px;
-  white-space: nowrap;
 }
 /* Reuse streaming text's dissolve without replaying on timer updates. */
 .activity-label-reveal {
@@ -4739,10 +4468,6 @@ select {
     display: none;
     animation: none !important;
   }
-}
-.inputwrap.dragover {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface-1));
 }
 /* Composer row: attach | text | send, always one row. The circles are pinned to
    the bottom, so a growing draft pushes text UPWARD past them and every added
@@ -5917,47 +5642,13 @@ select {
   text-decoration-color: currentColor;
 }
 
-.footer {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: var(--bar-pad) var(--rail);
-  font-size: 13px;
-  /* Reserve the bar's height before its contents hydrate so the input/
-     transcript above never shift when the footer fills in (14+14 padding +
-     ~20px line box). Matches .statusrow exactly, so the composer is framed by
-     two identical bands. */
-  min-height: 48px;
-  /* .inputwrap (an earlier sibling) is `position: relative`, which — despite
-     coming first in DOM order — paints ABOVE any non-positioned sibling per
-     CSS stacking rules (positioned elements always paint after static ones).
-     Without this, the growing textarea overlapped the popovers anchored in
-     the footer. Make the footer positioned too, with a higher z-index, so it
-     (and its overlays) stack above the input. */
-  position: relative;
-  z-index: 2;
-}
-.footer-chat {
-  justify-content: flex-end;
-}
-.footer-chat .footer-right {
-  margin-left: auto;
-}
-
-/* Footer clusters reveal as one faded unit once the session has hydrated,
-   instead of cwd/git/thinking/model popping in piecemeal and reflowing. The
-   skeleton occupies the same box first, so this is a true crossfade in place.
-   The transcript's own hydration reveal is the same motion, so both share one
-   rule — they were identical declarations sitting either side of the keyframe. */
-.footer-reveal,
+/* A session's transcript reveals as one faded unit once it has hydrated. */
 .transcript-reveal {
   animation: reveal-up var(--dur-enter) var(--ease-out) both;
 }
 
 /* Shared smooth entrance: a small rise + fade. Fast, eased, no layout cost
-   (transform/opacity only). Reused by footer, transcript, and list reveals. */
+   (transform/opacity only). Reused by transcript and list reveals. */
 @keyframes reveal-up {
   from {
     opacity: 0;
@@ -6043,12 +5734,6 @@ select {
 }
 /* Motion's one-click starting points: a wrapping row just above the activity
    bar, aligned to the same rail as the rest of the live region. */
-.motion-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px var(--rail);
-}
 .motion-starter {
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -6132,7 +5817,6 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .footer-reveal,
   .transcript-reveal,
   .skeleton-msg,
   .skeleton-item {
@@ -6142,38 +5826,6 @@ select {
     animation: none;
     background: var(--surface-1);
   }
-}
-
-/* Left cluster holds transient task/plan status and yields space to the controls
-   when the window narrows. Project context now lives in the title bar. */
-.footer-left {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-/* Dividers sit flush (no flex gap) so ` │ ` reads as one separator unit. */
-.footer-sep {
-  flex: 0 0 auto;
-}
-
-/* Right cluster holds the controls (context, thinking, model, provider) at
-   their natural size so they stay legible and clickable. */
-.footer-right {
-  flex: 0 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  /* Narrow windows: controls wrap to a second line as whole units instead of
-     breaking inside "Thinking medium" or a model name. */
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  row-gap: 6px;
-  white-space: nowrap;
 }
 
 /* Thinking level: borderless colored text (mirrors TUI footer), color graded
@@ -7707,14 +7359,6 @@ select {
 .schedule-preset:hover {
   background: var(--surface-1);
 }
-/* Malformed schedule: tint the composer border so the invalid state is visible
-   even when the eye is on the textarea rather than the hint above it. Overrides
-   the focus-within/window-focused borders, which would otherwise mask it. */
-.app .inputwrap.schedule-invalid,
-.app.window-focused .inputwrap.schedule-invalid,
-.inputwrap.schedule-invalid:focus-within {
-  border-color: var(--error);
-}
 
 /* Schedule popover rows carry an extra cadence column vs. background tasks. */
 .schedules-menu {
@@ -7731,21 +7375,6 @@ select {
    The right cluster is `flex: 0 0 auto` at full width so its controls stay at
    natural size. Below 900px that cluster plus a schedules/tasks pill overflows,
    so the controls are allowed to shrink and the left cluster yields first. */
-@media (max-width: 900px) {
-  .footer {
-    gap: 8px;
-    /* Tighten the gap between clusters, never the rail — the footer has to keep
-       lining up with the composer and transcript above it at every width. */
-  }
-  .footer-right {
-    flex: 0 1 auto;
-    gap: 10px;
-    overflow: hidden;
-  }
-  .footer-left {
-    flex: 1 1 0;
-  }
-}
 /* Narrow windows: the left cluster's pills and the right cluster's controls no
    longer fit on one line, and `.footer-left` clips with `overflow: hidden` — so
    a schedules/tasks pill would silently vanish rather than wrap. Give each
@@ -7753,28 +7382,6 @@ select {
    row when the left cluster is empty (the common case), which is why this is
    not simply `flex-wrap: wrap` for everyone. */
 @media (max-width: 620px) {
-  .footer:has(.footer-left > *) {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .footer:has(.footer-left > *) .footer-left {
-    flex: 1 1 100%;
-    /* Scroll rather than clip if even a full row is too narrow for several
-       pills, so nothing becomes unreachable. */
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .footer:has(.footer-left > *) .footer-left::-webkit-scrollbar {
-    display: none;
-  }
-  .footer:has(.footer-left > *) .footer-right {
-    flex: 1 1 100%;
-    justify-content: flex-end;
-  }
-  .footer-right {
-    gap: 8px;
-    font-size: 12px;
-  }
   .schedules-menu {
     min-width: 0;
     max-width: calc(100vw - 24px);

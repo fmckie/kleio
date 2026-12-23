@@ -8,8 +8,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { subscribe } from "./agent";
-import type { ActiveSchedule } from "./RunningSchedulesButton";
-import type { ParsedSchedule } from "./scheduleCommand";
+import type { ActiveSchedule, ParsedSchedule } from "./scheduleCommand";
 
 export interface Routine extends ActiveSchedule {
   createdAt: number;

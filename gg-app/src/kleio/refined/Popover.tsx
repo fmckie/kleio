@@ -25,6 +25,8 @@ interface Props {
   label: string;
   trigger: (props: PopoverTrigger) => React.ReactNode;
   size?: "small" | "roomy" | "wide";
+  /** What is inside says what it is, so the title is only read aloud. The iPhone's sheet keeps it. */
+  hideTitle?: boolean;
   children: React.ReactNode | ((close: () => void) => React.ReactNode);
 }
 
@@ -58,6 +60,7 @@ function Panel({
   id,
   label,
   size,
+  hideTitle,
   button,
   close,
   children,
@@ -65,6 +68,7 @@ function Panel({
   id: string;
   label: string;
   size: "small" | "roomy" | "wide";
+  hideTitle: boolean;
   button: RefObject<HTMLButtonElement | null>;
   close: () => void;
   children: React.ReactNode;
@@ -104,7 +108,11 @@ function Panel({
   return createPortal(
     <div ref={panel} id={id} className={`rf-panel is-${size}`} role="dialog" aria-label={label}>
       <div className="rf-panel-in">
-        <h2 tabIndex={-1} data-modal-initial-focus>
+        <h2
+          tabIndex={-1}
+          className={hideTitle ? "rf-sr" : undefined}
+          data-modal-initial-focus={hideTitle ? undefined : ""}
+        >
           {label}
         </h2>
         {children}
@@ -114,7 +122,13 @@ function Panel({
   );
 }
 
-export function Popover({ label, trigger, size = "small", children }: Props): React.ReactElement {
+export function Popover({
+  label,
+  trigger,
+  size = "small",
+  hideTitle = false,
+  children,
+}: Props): React.ReactElement {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -134,7 +148,14 @@ export function Popover({ label, trigger, size = "small", children }: Props): Re
             {children}
           </Sheet>
         ) : (
-          <Panel id={id} label={label} size={size} button={button} close={close}>
+          <Panel
+            id={id}
+            label={label}
+            size={size}
+            hideTitle={hideTitle}
+            button={button}
+            close={close}
+          >
             {typeof children === "function" ? children(close) : children}
           </Panel>
         ))}

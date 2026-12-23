@@ -9,8 +9,6 @@ import { Badge } from "../Badge";
 import { ConfirmModal } from "../ConfirmModal";
 import { InitGitModal } from "../InitGitModal";
 import { McpElicitModal } from "../McpElicitModal";
-import { NotesModal } from "../NotesModal";
-import { TasksModal } from "../TasksModal";
 import { Toaster } from "../Toaster";
 import { toast } from "../toast";
 import { UpdateBanner } from "../UpdateBanner";
@@ -62,7 +60,6 @@ const BAR = "html:root :not(.settings-screen) > .picker-head";
 const RADIO = "html:root .radio-modal";
 const GUIDE = "html:root .session-help";
 const SCORECARD = "html:root .scorecard-modal";
-const NOTES = "html:root .notes-modal";
 const MODAL = "html:root .modal";
 const SWITCH = "html:root .cl-switch";
 const CAST_SWITCH = "html:root .cast-switch";
@@ -294,38 +291,6 @@ describe("the flat scorecard", () => {
   });
 });
 
-describe("the flat notes", () => {
-  it("draws the notebook as the flat panel around one flat page, lapis-edged while focused", () => {
-    render(<NotesModal value="Ship list" onChange={() => undefined} onClose={() => undefined} />);
-    const dialog = screen.getByRole("dialog", { name: "Your notes" });
-    expect(dialog.matches("html:root .modal.notes-modal")).toBe(true);
-    const page = within(dialog).getByRole("textbox", { name: "Your notes" });
-    // The page takes focus as the dialog opens, so its focus rule is its resting look.
-    expect(document.activeElement).toBe(page);
-
-    const parts: Array<[Element, string]> = [
-      [within(dialog).getByRole("button", { name: "Close" }), ".modal-close"],
-      [within(dialog).getByRole("heading", { name: "Your notes" }), ".modal-title"],
-      [page, ".notes-input"],
-    ];
-    for (const [part, selector] of parts) {
-      expect(part.matches(`${NOTES} ${selector}`), selector).toBe(true);
-      expect(chromeCss, selector).toContain(`${NOTES} ${selector}`);
-    }
-    expect(chromeCss).toContain(
-      "html:root .modal.notes-modal {\n  border-color: var(--kleio-edge) !important;\n  border-radius: 6px;\n  background: var(--kleio-surface) !important;",
-    );
-    // !important: NotesModal sets the page's fill inline.
-    expect(page.getAttribute("style")).toContain("background");
-    expect(chromeCss).toContain(
-      `${NOTES} .notes-input {\n  border-color: var(--kleio-edge);\n  border-radius: 3px;\n  background: rgb(0 0 0 / 0.18) !important;`,
-    );
-    expect(chromeCss).toContain(
-      `${NOTES} .notes-input:focus {\n  border-color: var(--kleio-lapis);\n}`,
-    );
-  });
-});
-
 describe("every other dialog, flat", () => {
   const none = (): void => undefined;
 
@@ -379,7 +344,7 @@ describe("every other dialog, flat", () => {
     );
   });
 
-  it("draws a dialog's fields and choices flat, and a task's Run as a bounded button", () => {
+  it("draws a dialog's fields and choices flat", () => {
     render(<InitGitModal defaultName="cookbook" onClose={none} onInitialize={none} />);
     const git = screen.getByRole("dialog", { name: "Initialize Git" });
     expect(within(git).getByDisplayValue("cookbook").matches(`${MODAL} .modal-input`)).toBe(true);
@@ -390,25 +355,6 @@ describe("every other dialog, flat", () => {
     expect(chromeCss).toContain(
       `${MODAL} .modal-input {\n  border-color: var(--kleio-edge);\n  border-radius: 3px;\n  background: rgb(0 0 0 / 0.18) !important;`,
     );
-    cleanup();
-
-    const tasks = [
-      { id: "1", title: "Add export", prompt: "Add it", status: "pending" as const, createdAt: "" },
-    ];
-    render(
-      <TasksModal
-        tasks={tasks}
-        running={false}
-        onRun={none}
-        onRunAll={none}
-        onDelete={none}
-        onClose={none}
-      />,
-    );
-    const run = within(screen.getByRole("dialog", { name: "Tasks" })).getAllByRole("button", {
-      name: /Run/,
-    });
-    for (const button of run) expect(button.matches(`${MODAL} :is(.modal-btn, .btn)`)).toBe(true);
   });
 
   it("draws a server's prompt for input flat, a ticked box keeping its fill under the pointer", () => {

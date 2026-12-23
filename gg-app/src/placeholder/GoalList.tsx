@@ -14,6 +14,7 @@ import { goalNews, useNews } from "../kleio/refined/news";
 import { renameGoal, useHostRenames } from "../kleio/refined/roomApi";
 import { RoomPage, type RoomNav, type RoomState } from "../kleio/refined/RoomPage";
 import type { RoomRow } from "../kleio/refined/rows";
+import { useAside } from "../kleio/refined/work/side/aside";
 import "./placeholder.css";
 
 /** How often the open goal list refreshes each goal's status. */
@@ -61,11 +62,15 @@ export function contextSummary(goal: GoalSummary): string | null {
 export function GoalList({
   onChosen,
   nav,
+  current,
 }: {
+  /** The goal being worked on beside the list. */
+  current?: string;
   /** Called after this window has been pointed at the goal's coordinator. */
   onChosen: (cwd: string) => void;
   nav: RoomNav;
 }): React.ReactElement {
+  const aside = useAside();
   const [goals, setGoals] = useState<GoalSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -80,11 +85,11 @@ export function GoalList({
   const [start, setStart] = useState<{ name: string; goal: string }>();
   const [welcome, closeWelcome, showWelcome] = useWelcome(
     "goals",
-    loading || loadError || reconnecting ? null : goals.length > 0,
+    loading || loadError || reconnecting || aside ? null : goals.length > 0,
   );
   const [news, closeNews] = useNews(
     "goals",
-    loading || loadError || reconnecting || welcome
+    loading || loadError || reconnecting || welcome || aside
       ? null
       : (since) =>
           goalNews(goals, since, (goal) => {
@@ -141,7 +146,10 @@ export function GoalList({
     setBusy(true);
     setOpenError(null);
     void selectProject(goal.path, goal.latestSessionPath ?? undefined)
-      .then(() => onChosen(goal.path))
+      .then(() => {
+        onChosen(goal.path);
+        setBusy(false);
+      })
       .catch((reason: unknown) => {
         setOpenError(reason instanceof Error ? reason.message : String(reason));
         setBusy(false);
@@ -175,6 +183,7 @@ export function GoalList({
       title: g.name,
       at: g.lastActiveMs,
       ago: g.lastActiveDisplay,
+      current: current === g.id,
       ...(label
         ? {
             note: {

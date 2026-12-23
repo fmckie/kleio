@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlayIcon } from "@phosphor-icons/react";
 import {
   deleteChat,
+  openSessionPath,
   readSessions,
   readSettings,
-  restoreTarget,
   selectWorkspace,
   waitForReady,
   type ChatAgentId,
@@ -23,6 +23,7 @@ import {
 } from "./kleio/refined/roomApi";
 import { RoomPage, type RoomNav, type RoomState } from "./kleio/refined/RoomPage";
 import type { RoomRow } from "./kleio/refined/rows";
+import { useAside } from "./kleio/refined/work/side/aside";
 import {
   isSessionLost,
   reconnectingWords,
@@ -71,6 +72,9 @@ export function ChatPicker({
   markCurrent = false,
 }: Props): React.ReactElement {
   const copy = COPY[mode];
+  // Beside the work: read again, quietly, when something there has changed.
+  const aside = useAside();
+  const stamp = aside?.stamp ?? 0;
   const [projectsRoot, setProjectsRoot] = useState("");
   const [sessions, setSessions] = useState<RecentSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,13 +96,13 @@ export function ChatPicker({
   useEffect(() => {
     if (!markCurrent) return;
     let cancelled = false;
-    void restoreTarget().then((target) => {
-      if (!cancelled) setCurrentPath(target?.sessionPath ?? null);
+    void openSessionPath().then((path) => {
+      if (!cancelled) setCurrentPath(path);
     });
     return () => {
       cancelled = true;
     };
-  }, [markCurrent]);
+  }, [markCurrent, stamp]);
 
   // The window shortcuts (cycle, arrange) work here through App's listener;
   // handling them here as well made one press act twice.
@@ -144,13 +148,28 @@ export function ChatPicker({
     };
   }, [copy, mode, renewals, again]);
 
+  const seen = useRef(stamp);
+  useEffect(() => {
+    if (seen.current === stamp || !projectsRoot) return;
+    seen.current = stamp;
+    let cancelled = false;
+    void readSessions(projectsRoot, mode === "motion" ? "motion" : "all")
+      .then((recent) => {
+        if (!cancelled) setSessions(recent);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, projectsRoot, stamp]);
+
   // Setup opens a first chat itself, so one chat doesn't mean Chats is known.
   const known = sessions.length > (mode === "chat" ? 1 : 0);
   const listed = !loading && !error && !reconnecting;
-  const [welcome, closeWelcome, showWelcome] = useWelcome(mode, listed ? known : null);
+  const [welcome, closeWelcome, showWelcome] = useWelcome(mode, listed && !aside ? known : null);
   const [news, closeNews] = useNews(
     mode,
-    listed && !welcome ? (since) => sessionNews(mode, sessions, since, choose) : null,
+    listed && !welcome && !aside ? (since) => sessionNews(mode, sessions, since, choose) : null,
   );
 
   function choose(session?: RecentSession, draft?: string): void {
@@ -158,7 +177,11 @@ export function ChatPicker({
     setBusy(true);
     setProblem(null);
     void selectWorkspace(mode, projectsRoot, session?.path, session?.chatAgent ?? initialAgent)
-      .then(() => (draft ? onChosen(projectsRoot, draft) : onChosen(projectsRoot)))
+      .then(() => {
+        if (draft) onChosen(projectsRoot, draft);
+        else onChosen(projectsRoot);
+        setBusy(false);
+      })
       .catch((reason: unknown) => {
         setBusy(false);
         const why = reason instanceof Error ? reason.message : String(reason);

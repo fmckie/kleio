@@ -61,21 +61,6 @@
   padding-left: 1.25rem;
   font-size: 0.85em;
 }
-.placeholder-goals {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  color: var(--text);
-}
-.placeholder-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 1rem;
-  color: var(--text);
-}
 .placeholder-jump {
   position: absolute;
   right: 0;

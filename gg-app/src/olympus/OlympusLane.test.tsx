@@ -16,6 +16,7 @@ import {
 import { CROWN_URLS, FRAME_URLS, START_URLS } from "./cast";
 import type { Floor } from "./floor";
 import laneCss from "./olympus-lane.css?raw";
+import threadCss from "../kleio/refined/work/thread.css?raw";
 import rowsCss from "./olympus-rows.css?raw";
 import { cardAgent, laneAgents, OlympusLane, type LaneGroup, type LaneStage } from "./OlympusLane";
 import { OlympusRows } from "./OlympusRows";
@@ -714,16 +715,9 @@ describe("the lane's CSS", () => {
     const names = (css: string): Set<string> =>
       new Set([...css.matchAll(/\.((?:oly|is)-[\w-]*)/g)].map((m) => m[1]!));
     const mine = names(rules);
-    // Outside its own: only the session's regions it is fitted into.
+    // It sits in the helpers' own fold, so it is fitted to nothing outside its own.
     const all = new Set([...rules.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]!));
-    expect([...all].filter((name) => !/^(oly-|is-)/.test(name)).sort()).toEqual([
-      "app",
-      "app-session",
-      "dragover",
-      "inputwrap",
-      "liveregion",
-      "task-activity",
-    ]);
+    expect([...all].filter((name) => !/^(oly-|is-)/.test(name))).toEqual([]);
     const rows = names(rowsCss.replace(/\/\*[\s\S]*?\*\//g, ""));
     expect([...mine].filter((name) => name.startsWith("oly-") && rows.has(name))).toEqual([]);
   });
@@ -777,12 +771,14 @@ describe("the lane's CSS", () => {
     expect(rules).toMatch(/\.oly-card \{[^}]*display: none;[^}]*width: 272px;/);
     expect(rules).toContain(".oly-card.is-shown {\n  display: block;\n}");
     expect(rules).toMatch(
-      /\.oly-card-anchor \{\n {2}position: relative;\n {2}display: flow-root;[^}]*\n {2}height: 0;\n {2}margin: 0 var\(--kleio-gutter\);/,
+      /\.oly-card-anchor \{\n {2}position: relative;\n {2}display: flow-root;[^}]*\n {2}height: 0;/,
     );
-    // Its foot is the engine's, counted from the lane's inner top: under an 8px margin and a 1px rule.
-    expect(rules).toMatch(/\.oly-card \{[^}]*bottom: calc\(-9px - var\(--oly-ty, 0px\)\);/);
-    expect(rules).toMatch(
-      /\.oly-lane \{[^}]*margin: 8px var\(--kleio-gutter\) 0;[^}]*border: 1px solid/,
+    // Its foot is the engine's, counted from the lane's inner top: no margin and a 1px rule, in a
+    // frame as wide as the lane.
+    expect(rules).toMatch(/\.oly-lane \{[^}]*margin: 0;[^}]*border: 1px solid/);
+    expect(threadCss).toContain(".rf-helpers .oly-card-anchor {\n  margin: 0;\n}");
+    expect(threadCss).toContain(
+      ".rf-helpers .oly-card {\n  bottom: calc(-1px - var(--oly-ty, 0px));\n}",
     );
     expect(rules).toMatch(/\.oly-card::after \{[^}]*left: var\(--oly-caret, 28px\);/);
   });
@@ -853,13 +849,9 @@ describe("the lane's CSS", () => {
     );
   });
 
-  it("joins the lane to the activity line only while it is open, on the desktop and the iPhone", () => {
-    expect(rules).toMatch(
-      /html:root\n {2}\.app\.app-session\n {2}> \.liveregion:has\(> \.oly-lane:not\(\.is-shut\)\)\n {2}> \.oly-lane\n {2}\+ \.task-activity:last-child \{/,
-    );
-    expect(rules).toMatch(
-      /\.oly-lane\.is-shut \{\n {2}height: 0;\n {2}margin-top: 0;\n {2}border-width: 0;/,
-    );
+  it("takes no room at all while it is shut", () => {
+    expect(rules).toMatch(/\.oly-lane \{[^}]*margin: 0;/);
+    expect(rules).toMatch(/\.oly-lane\.is-shut \{\n {2}height: 0;\n {2}border-width: 0;\n\}/);
   });
 });
 

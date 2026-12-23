@@ -47,20 +47,12 @@ describe("the desktop's small gaps", () => {
     expect(themeCss).not.toMatch(/html\.platform-ios[^{]*\.kleio-cloisonne/);
   });
 
-  it("steps the five effort bars from 2px to 10px in the mockup's blue", () => {
-    const bar = "html:root .app.app-session > .footer .effort-mark i:nth-child";
-    [2, 4, 6, 8, 10].forEach((height, index) => {
-      expect(themeCss).toContain(`${bar}(${index + 1}) {\n  height: ${height}px;\n}`);
-    });
-    expect(themeCss).toMatch(/\.effort-mark i \{\n {2}width: 2px;\n {2}background: #94a2c4;\n\}/);
-  });
-
   it("uses the system sans and more line spacing for replies, not plan reviews", () => {
     const reply = /\.transcript \.assistant-text \.markdown \{[^}]*\}/.exec(themeCss)?.[0] ?? "";
     expect(reply).toContain("font-family: var(--sans);");
-    expect(reply).toContain("font-size: 15px;");
+    expect(reply).toContain("font-size: 16px;");
     expect(reply).toContain("font-weight: 400;");
-    expect(reply).toContain("line-height: 1.7;");
+    expect(reply).toContain("line-height: 26px;");
     expect(themeCss).toContain(
       '.plan-review-body .markdown {\n  font-family: "Mukta Malar", var(--sans);',
     );

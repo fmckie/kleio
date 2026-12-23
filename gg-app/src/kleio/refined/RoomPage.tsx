@@ -23,6 +23,8 @@ import { PocketList, PocketRows } from "./PocketRows";
 import { prefersStill } from "./rise";
 import { RoomHeader } from "./RoomHeader";
 import type { PinRoom, RoomRow } from "./rows";
+import { useAside } from "./work/side/aside";
+import { SideRoom } from "./work/side/SideRoom";
 import "./refined.css";
 import "./rooms.css";
 
@@ -67,11 +69,12 @@ export interface RoomPageProps {
   none?: string;
   /** Something in the list is open on the Mac: its own way back and its head, instead of finding. */
   inside?: { key: string; back: string; leave: () => void; head: React.ReactNode };
-  /** Takes the rows' place on the iPhone. */
+  /** Takes the rows' place on the iPhone, and beside the work. */
   pocket?: React.ReactNode;
 }
 
 export function RoomPage(props: RoomPageProps): React.ReactElement {
+  if (useAside()) return <SideRoom {...props} />;
   return isPhone() ? <PocketRoom {...props} /> : <DeskRoom {...props} />;
 }
 
@@ -206,7 +209,7 @@ function DeskRoom({
       </RoomHeader>
       <div className="rf-column">
         {(!empty || inside || problem) && (
-          <div className="rf-find">
+          <div className="rf-room-find">
             {inside?.head ??
               (listed ? (
                 <Find {...find} many={rows.length} className="rf-field" />

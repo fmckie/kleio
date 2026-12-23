@@ -27,9 +27,9 @@ describe("QueuedBar", () => {
         const { rerender } = render(<QueuedBar messages={ONE} onCancel={vi.fn()} />);
         rerender(<QueuedBar messages={[]} onCancel={vi.fn()} />);
 
-        const bar = document.querySelector(".queued-bar");
+        const bar = document.querySelector(".rf-queued");
         expect(bar).toBeTruthy();
-        expect(bar?.className).toContain("leaving");
+        expect(bar?.className).toContain("is-leaving");
         expect(screen.getByText("check the railway logs")).toBeTruthy();
       } finally {
         vi.useRealTimers();
@@ -44,7 +44,7 @@ describe("QueuedBar", () => {
         act(() => {
           vi.advanceTimersByTime(400);
         });
-        expect(document.querySelector(".queued-bar")).toBeNull();
+        expect(document.querySelector(".rf-queued")).toBeNull();
       } finally {
         vi.useRealTimers();
       }
@@ -60,9 +60,9 @@ describe("QueuedBar", () => {
           vi.advanceTimersByTime(400);
         });
         // The queue refilled mid-exit, so the bar must stay and drop `leaving`.
-        const bar = document.querySelector(".queued-bar");
+        const bar = document.querySelector(".rf-queued");
         expect(bar).toBeTruthy();
-        expect(bar?.className).not.toContain("leaving");
+        expect(bar?.className).not.toContain("is-leaving");
       } finally {
         vi.useRealTimers();
       }
@@ -96,7 +96,7 @@ describe("QueuedBar", () => {
     it("shows the count and hides the list until asked", () => {
       render(<QueuedBar messages={THREE} onCancel={vi.fn()} />);
       expect(screen.getByText("3 messages queued for the next turn")).toBeTruthy();
-      expect(document.querySelector(".queued-list")).toBeNull();
+      expect(document.querySelector(".rf-queued-list")).toBeNull();
     });
 
     it("offers no bare cancel while collapsed, since which one is ambiguous", () => {
@@ -107,7 +107,7 @@ describe("QueuedBar", () => {
     it("expands to a cancellable list", () => {
       render(<QueuedBar messages={THREE} onCancel={vi.fn()} />);
       fireEvent.click(screen.getByRole("button", { name: /cancel/ }));
-      expect(document.querySelectorAll(".queued-list-item")).toHaveLength(3);
+      expect(document.querySelectorAll(".rf-queued-list > .rf-queued-row")).toHaveLength(3);
       expect(screen.getByText("run the test suite")).toBeTruthy();
     });
 
@@ -123,7 +123,7 @@ describe("QueuedBar", () => {
       render(<QueuedBar messages={THREE} onCancel={vi.fn()} />);
       fireEvent.click(screen.getByRole("button", { name: /cancel/ }));
       fireEvent.click(screen.getByRole("button", { name: "hide" }));
-      expect(document.querySelector(".queued-list")).toBeNull();
+      expect(document.querySelector(".rf-queued-list")).toBeNull();
     });
   });
 
@@ -132,16 +132,16 @@ describe("QueuedBar", () => {
     // agent consumes the rest.
     const { rerender } = render(<QueuedBar messages={THREE} onCancel={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /cancel/ }));
-    expect(document.querySelector(".queued-list")).toBeTruthy();
+    expect(document.querySelector(".rf-queued-list")).toBeTruthy();
 
     rerender(<QueuedBar messages={ONE} onCancel={vi.fn()} />);
-    expect(document.querySelector(".queued-list")).toBeNull();
+    expect(document.querySelector(".rf-queued-list")).toBeNull();
   });
 
   it("truncates a long message but keeps the full text as a tooltip", () => {
     const long = "a".repeat(200);
     render(<QueuedBar messages={[{ id: "q1", text: long }]} onCancel={vi.fn()} />);
-    const cell = document.querySelector(".queued-bar-text");
+    const cell = document.querySelector(".rf-queued-words");
     expect(cell?.textContent?.length).toBeLessThan(70);
     expect(cell?.getAttribute("title")).toBe(long);
   });

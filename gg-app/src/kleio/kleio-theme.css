@@ -1246,13 +1246,6 @@ img[data-enlarge],
   }
 }
 
-/* A chat whose host is away says so whole (ActivityBar's host-away label):
-   over two lines on a narrow screen rather than cut at "which is as…". */
-.task-activity.is-host-away .statusrow,
-.task-activity.is-host-away .activity-label-reveal {
-  white-space: normal;
-}
-
 /* The titlebar's "on [host]" dot: red while the link check says the host is
    silent, the same state as a chat's headline (KleioBadge). */
 .kleio-badge.is-away .kleio-badge-dot {
@@ -1302,658 +1295,27 @@ html:root .app.app-session {
      Literals, so neither gold is derived from Helper's. */
   --kleio-plan-title: #be9f67;
   --kleio-plan: #b8975a;
-  /* The transcript and the dock share one centred 700px column. A percentage,
-     so it resolves against whichever full-width box uses it. */
-  --kleio-gutter: max(28px, calc((100% - 700px) / 2));
-  /* !important: App.tsx sets the `background` shorthand inline, which would
-     also clear the bloom. Oxblood #70161e at 50% in two corners, static. */
-  background-color: #161213 !important;
-  background-image:
-    radial-gradient(
-      620px 500px at 0 0,
-      rgb(112 22 30 / 0.5),
-      rgb(112 22 30 / 0.3) 35%,
-      rgb(112 22 30 / 0.09) 70%,
-      rgb(112 22 30 / 0)
-    ),
-    radial-gradient(
-      620px 500px at 100% 100%,
-      rgb(112 22 30 / 0.5),
-      rgb(112 22 30 / 0.3) 35%,
-      rgb(112 22 30 / 0.09) 70%,
-      rgb(112 22 30 / 0)
-    ) !important;
+  /* The transcript and the message box share one centred column, 680px of words.
+     A percentage, so it resolves against whichever full-width box uses it. */
+  --kleio-gutter: max(20px, calc((100% - 680px) / 2));
 }
-/* The bloom replaces the ambient glow, with its working and done colours. */
+/* The page has its own light (refined/work/page.css), so the ambient glow goes. */
 html:root .app.app-session::before {
   display: none;
 }
-
-/* The frame: one strong hairline under the chrome, a faint one between rows. */
-html:root .app.app-session .chat-head {
-  border-bottom: 1px solid var(--kleio-rule-strong);
-}
-html:root .app.app-session .chat-head-strip {
-  gap: 16px;
-}
-html:root .app.app-session .chat-head-title {
-  font-size: 12px;
-  font-weight: 400;
-}
-/* Vertical padding only shows when a narrow window wraps the row. */
-html:root .app.app-session .chat-head-nav {
-  min-height: 46px;
-  gap: 12px;
-  row-gap: 8px;
-  padding: 8px 20px;
-  border-top: 1px solid var(--kleio-rule);
-}
-
-/* Quiet controls: every button in the two rows. */
-html:root .app.app-session .chat-head :is(.btn, .nav-toggle, .kleio-badge) {
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  filter: none;
-  color: var(--kleio-text-2);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1;
-}
-html:root .app.app-session .chat-head .btn-icon {
-  padding: 0;
-}
-html:root .app.app-session .chat-head .nav-toggle {
-  min-width: 28px;
-  padding: 0;
-}
-html:root .app.app-session .chat-head .metal-button > .action-metal {
-  display: none;
-}
-html:root .app.app-session .chat-head :is(.nav-toggle, .kleio-badge:not(.kleio-open)) {
-  color: var(--kleio-muted);
-}
-/* A commit that is ready keeps its green, as a label rather than a fill. */
-html:root .app.app-session .chat-head .btn-success {
-  color: var(--success);
-}
 /* The title's links are inline text, so they keep their size and truncation. */
-html:root .app.app-session .chat-head-cwd {
-  color: var(--kleio-ink);
-}
-html:root .app.app-session :is(.chat-head-branch, .chat-head-github) {
+html:root .app.app-session .chat-head-github {
   color: var(--kleio-muted);
 }
 html:root .app.app-session .chat-head-sep {
   color: var(--kleio-rule-strong);
 }
 
-/* Hover and keyboard focus: lapis. Disabled controls stay dimmed and still. */
-html:root
-  .app.app-session
-  .chat-head
-  :is(
-    .btn,
-    .nav-toggle,
-    .kleio-badge,
-    .chat-head-link,
-    .chat-head-github,
-    .title-usage-meter
-  ):focus-visible:not(:disabled, [aria-disabled="true"]) {
-  border-color: transparent;
-  background: none;
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  .chat-head
-  :is(
-    .btn,
-    .nav-toggle,
-    .kleio-badge,
-    .chat-head-link,
-    .chat-head-github,
-    .title-usage-meter
-  ):hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: transparent;
-  background: none;
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session .chat-head :is(button, select, input):focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 1px;
-}
-/* The title clips its overflow, so its links draw the ring inside their own
-   box, widened a little so the ring clears the text. */
-html:root .app.app-session .chat-head-title :is(.chat-head-link, .chat-head-github) {
-  margin-inline: -4px;
-  padding-inline: 4px;
-  border-radius: 3px;
-}
-html:root .app.app-session .chat-head-title button:focus-visible {
-  outline-offset: -2px;
-}
-/* The window-layout select is invisible over its icon: the icon reacts for it. */
-html:root
-  .app.app-session
-  .chat-head
-  .winlayout:has(.winlayout-select:not(:disabled)):focus-within
-  .winlayout-icon-btn {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  .chat-head
-  .winlayout:has(.winlayout-select:not(:disabled)):hover
-  .winlayout-icon-btn {
-  color: var(--kleio-lapis);
-}
-html:root
-  .app.app-session
-  .chat-head
-  .winlayout:has(.winlayout-select:focus-visible)
-  .winlayout-icon-btn {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 1px;
-}
-
-/* Rank: a bordered box, the level in lapis behind a divider, then the name. */
-html:root .app.app-session .chat-head .rank-badge {
-  height: 28px;
-  gap: 7px;
-  padding: 4px 8px;
-  border: 1px solid var(--kleio-rule-strong);
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--kleio-text-2);
-  font-weight: 400;
-}
-html:root .app.app-session .chat-head .rank-badge:focus-visible {
-  background: none;
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session .chat-head .rank-badge:hover {
-  background: none;
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session .chat-head .rank-glyph {
-  display: none;
-}
-html:root .app.app-session .chat-head .rank-level {
-  padding-right: 7px;
-  border-right: 1px solid var(--kleio-rule-strong);
-  color: var(--kleio-lapis);
-  font-weight: 400;
-}
-html:root .app.app-session .chat-head .rank-name {
-  font-weight: 400;
-}
-
-/* Autopilot: a muted label and a small square switch. Off, the thumb sits
-   left; on, it sits right and brightens. */
-html:root .app.app-session .chat-head .autopilot-toggle {
-  height: 28px;
-}
-html:root .app.app-session .chat-head .autopilot-label {
-  font-size: 12px;
-  color: var(--kleio-muted);
-}
-html:root .app.app-session .chat-head :is(.cl-toggle-switch, .cl-switch) {
-  height: 14px;
-}
-html:root .app.app-session .chat-head .cl-switch {
-  width: 26px;
-  cursor: pointer;
-}
-html:root .app.app-session .chat-head .cl-switch > span::before {
-  float: none;
-  display: block;
-  box-sizing: border-box;
-  width: 26px;
-  height: 14px;
-  margin: 0;
-  border: 1px solid var(--kleio-muted);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-html:root .app.app-session .chat-head .cl-switch > span::after {
-  top: 3px;
-  right: auto;
-  left: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 0;
-  background: var(--kleio-text-2);
-  box-shadow: none;
-  scale: none;
-  transition: transform var(--t-fast);
-}
-html:root .app.app-session .chat-head .cl-switch > input:checked + span::before {
-  border-color: var(--kleio-text-2);
-  background: none;
-  box-shadow: none;
-}
-html:root .app.app-session .chat-head .cl-switch > input:checked + span::after {
-  background: var(--kleio-ink);
-  transform: translateX(12px);
-}
-html:root
-  .app.app-session
-  .chat-head
-  .autopilot-toggle:has(input:not(:disabled)):focus-within
-  .autopilot-label {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  .chat-head
-  .autopilot-toggle:has(input:not(:disabled)):hover
-  .autopilot-label {
-  color: var(--kleio-lapis);
-}
-html:root
-  .app.app-session
-  .chat-head
-  .autopilot-toggle:has(input:not(:disabled)):focus-within
-  .cl-switch
-  > span::before {
-  border-color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  .chat-head
-  .autopilot-toggle:has(input:not(:disabled)):hover
-  .cl-switch
-  > span::before {
-  border-color: var(--kleio-lapis);
-}
-/* The checkbox is hidden, so keyboard focus rings its track. */
-html:root .app.app-session .chat-head .cl-switch > input:focus-visible {
-  outline: none;
-}
-html:root .app.app-session .chat-head .cl-switch > input:focus-visible + span::before {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 3px;
-}
-
-/* Usage: mono 11px beside a flat 64×4px track, with no sheen. */
-html:root .app.app-session .chat-head .title-usage-meter {
-  gap: 9px;
-  min-height: 28px;
-  border-radius: 3px;
-  color: var(--kleio-muted);
-}
-html:root .app.app-session .chat-head :is(.title-usage-window, .title-usage-reset) {
-  color: inherit;
-  font-weight: 400;
-}
-/* !important: glass.css sets this track's fill that way. */
-html:root .app.app-session .chat-head .title-usage-track {
-  width: 64px;
-  height: 4px;
-  border: 0;
-  border-radius: 0;
-  background: #3a3334 !important;
-  box-shadow: none;
-}
-html:root .app.app-session .chat-head .title-usage-fill {
-  border-radius: 0;
-  background: var(--kleio-muted);
-  box-shadow: none;
-}
-html:root .app.app-session .chat-head .title-usage-fill::before,
-html:root .app.app-session .chat-head .title-usage-particles {
-  display: none;
-}
-
-/* The "2/4" window counter. */
-html:root .app.app-session .chat-head .window-index {
-  border: 1px solid var(--kleio-rule-strong);
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--kleio-muted);
-}
-
-/* ── Composer dock ── the bottom of a Code, Chat or Motion session: the
-   activity line and the text box as one flat box, square quiet buttons with a
-   crimson Send, and a small status row under it. Scoped to direct children of
-   the session root, so the composers inside overlays keep their look, and to
-   the desktop, like the session chrome above. */
-
-/* The box. Its top half is the activity line, its bottom half the composer. */
-html:root .app.app-session > .liveregion > .task-activity:last-child {
-  margin: 8px var(--kleio-gutter) 0;
-  border: 1px solid var(--kleio-rule-strong);
-  border-bottom: 0;
-  border-radius: 12px 12px 0 0;
-  background: #1d1819;
-  transition: border-color var(--t-fast);
-}
-html:root .app.app-session > .inputwrap {
-  box-sizing: border-box;
-  min-height: 56px;
-  margin: 0 var(--kleio-gutter);
-  padding: 11px 9px 11px 8px;
-  border: 1px solid var(--kleio-rule-strong);
-  border-radius: 12px;
-  background: #1d1819;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-/* Joined: square where the halves meet, with a dark groove and a faint lip. */
-html:root .app.app-session > .liveregion:has(> .task-activity:last-child) + .inputwrap {
-  border-top-color: rgb(0 0 0 / 0.5);
-  border-radius: 0 0 12px 12px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
-}
-/* Focus and file-drop light the whole box, both halves. */
-html:root .app.app-session > .inputwrap:focus-within,
-html:root
-  .app.app-session
-  > .liveregion:has(+ .inputwrap:focus-within)
-  > .task-activity:last-child {
-  border-color: rgb(255 255 255 / 0.22);
-}
-html:root .app.app-session > .inputwrap.dragover,
-html:root .app.app-session > .liveregion:has(+ .inputwrap.dragover) > .task-activity:last-child {
-  border-color: var(--kleio-lapis);
-  background: color-mix(in srgb, var(--kleio-lapis) 8%, #1d1819);
-}
-html:root .app.app-session > .inputwrap.schedule-invalid {
-  border-color: var(--error);
-}
-html:root
-  .app.app-session
-  > .liveregion:has(> .task-activity:last-child)
-  + .inputwrap:is(:focus-within, .dragover, .schedule-invalid) {
-  border-top-color: rgb(0 0 0 / 0.5);
-}
-/* The activity line and the Stop state already show a run. */
-html:root .app.app-session > .inputwrap .working-beam {
-  display: none;
-}
-
-/* Activity line: 40px, quiet text, quiet controls. */
-html:root .app.app-session > .liveregion > .task-activity:last-child .statusrow {
-  box-sizing: border-box;
-  height: 40px;
-  padding: 0 14px;
-  border-top: 0;
-  color: var(--kleio-text-2);
-  font-size: 14px;
-}
-/* !important: the label's colour is inline. Problems keep their own colour. */
-html:root
-  .app.app-session
-  > .liveregion
-  > .task-activity:is(
-    [data-phase="idle"],
-    [data-phase="working"],
-    [data-phase="reviewing"],
-    [data-phase="done"]
-  )
-  .activity-label-reveal
-  > span {
-  --shimmer-base: var(--kleio-text-2) !important;
-  color: var(--kleio-text-2) !important;
-  font-weight: 400;
-}
-html:root .app.app-session > .liveregion .activity-meta {
-  color: var(--kleio-muted);
-}
-html:root .app.app-session > .liveregion .tools-toggle {
-  width: 28px;
-  height: 28px;
-  border-radius: 3px;
-  color: var(--kleio-muted);
-}
-/* !important: Stop's colour is inline. */
-html:root .app.app-session > .liveregion .task-activity .cancel {
-  padding: 4px 6px;
-  border-radius: 3px;
-  color: var(--kleio-muted) !important;
-}
-html:root .app.app-session > .liveregion .tools-toggle:focus-visible {
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .liveregion .tools-toggle:hover {
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .liveregion .task-activity .cancel:focus-visible:not(:disabled) {
-  color: var(--kleio-lapis) !important;
-}
-html:not(.platform-ios) .app.app-session > .liveregion .task-activity .cancel:hover:not(:disabled) {
-  color: var(--kleio-lapis) !important;
-}
-html:root .app.app-session > .liveregion .task-activity :is(.tools-toggle, .cancel):focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-
-/* The draft, in Mukta Malar. The @help overlay and the Enhance animation
-   layer copy the textarea's metrics, so all three change together. */
-html:root .app.app-session > .inputwrap :is(.input, .ken-input-highlight, .enh-diss) {
-  font-family: "Mukta Malar", var(--sans);
-  font-size: 15.5px;
-  line-height: 1.5;
-}
-html:root .app.app-session > .inputwrap :is(.input, .ken-input-highlight) {
-  padding: 4.5px 6px;
-}
-html:root .app.app-session > .inputwrap .enh-diss {
-  padding: 0 6px;
-}
-html:root .app.app-session > .inputwrap .input:not(.input-ken),
-html:root .app.app-session > .inputwrap .ken-input-highlight {
-  color: var(--kleio-ink);
-}
-html:root .app.app-session > .inputwrap .input::placeholder {
-  color: color-mix(in srgb, var(--kleio-muted) 70%, transparent);
-}
-html:root .app.app-session > .inputwrap .inputrow {
-  gap: 4px;
-  padding: 0;
-}
-html:root .app.app-session > .inputwrap .inputactions-trailing {
-  gap: 4px;
-}
-
-/* Attach and mic: 32px, borderless, muted. No swell on hover or press. */
-html:root .app.app-session > .inputwrap .icon-circle {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  width: 32px;
-  height: 32px;
-  border-radius: 3px;
-  box-shadow: none;
-}
-html:root .app.app-session > .inputwrap .icon-circle:not(.icon-circle-primary, .is-recording) {
-  background: transparent;
-  color: var(--kleio-muted);
-}
-html:root
-  .app.app-session
-  > .inputwrap
-  .icon-circle:not(.icon-circle-primary, .is-recording):focus-visible:not(:disabled) {
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  > .inputwrap
-  .icon-circle:not(.icon-circle-primary, .is-recording):hover:not(:disabled) {
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-/* Send, and Stop while a run is going. */
-html:root .app.app-session > .inputwrap .icon-circle-primary {
-  background: #c42638;
-  color: var(--kleio-ink);
-}
-html:root .app.app-session > .inputwrap .icon-circle-primary:focus-visible:not(:disabled) {
-  background: var(--kleio-crimson-hi);
-  color: var(--kleio-ink);
-}
-html:not(.platform-ios) .app.app-session > .inputwrap .icon-circle-primary:hover:not(:disabled) {
-  background: var(--kleio-crimson-hi);
-  color: var(--kleio-ink);
-}
-html:root .app.app-session > .inputwrap :is(.icon-circle, .enhance-pill):focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-
-/* Enhance: a bounded, flat button where the pill was. */
-html:root .app.app-session > .inputwrap .enhance-pill-host {
-  top: -13px;
-}
-html:root .app.app-session > .inputwrap .enhance-pill {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  padding: 3px 9px;
-  border: 1px solid var(--kleio-muted);
-  border-radius: 3px;
-  background: #241f20;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--kleio-ink);
-  font-weight: 500;
-}
-html:root .app.app-session > .inputwrap .enhance-pill:focus-visible:not(:disabled) {
-  border-color: var(--kleio-lapis);
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .inputwrap .enhance-pill:hover:not(:disabled) {
-  border-color: var(--kleio-lapis);
-  background: #241f20;
-  color: var(--kleio-lapis);
-}
-
-/* Status row: 11px, quiet. */
-html:root .app.app-session > .footer {
-  min-height: 44px;
-  padding: 10px calc(var(--rail) + 4px) 12px;
-  font-size: 11px;
-}
-html:root
-  .app.app-session
-  > .footer
-  :is(
-    .thinking-toggle,
-    .model-label,
-    .model-select-text,
-    .model-button,
-    .ctx-meter-pct,
-    .bgtasks-button
-  ) {
-  font-size: 11px;
-}
-/* !important here and below: these colours and borders are inline. */
-html:root .app.app-session > .footer > .footer-left {
-  color: var(--kleio-muted) !important;
-}
-/* WebKit lets a native option's full text extend the window past the footer. */
-html:root .app.app-session > .footer .model-picker-native {
-  overflow: clip;
-}
-html:root .app.app-session > .footer .footer-sep {
-  color: var(--kleio-rule-strong) !important;
-}
-/* Background tasks and schedules: a square lapis border. */
-html:root .app.app-session > .footer .bgtasks-button {
-  padding: 3px 8px;
-  border-color: var(--kleio-lapis) !important;
-  border-radius: 0;
-  color: var(--kleio-text-2) !important;
-}
-html:root .app.app-session > .footer .bgtasks-button:focus-visible {
-  background: #241f20;
-  color: var(--kleio-lapis) !important;
-}
-html:not(.platform-ios) .app.app-session > .footer .bgtasks-button:hover {
-  background: #241f20;
-  color: var(--kleio-lapis) !important;
-}
-/* Context: a 36×3px track before the percentage. Amber and red stay. */
-html:root .app.app-session > .footer .ctx-meter-pct {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-html:root .app.app-session > .footer .ctx-meter-pct::before {
-  content: "";
-  width: 36px;
-  height: 3px;
-  background: linear-gradient(to right, currentColor var(--ctx-pct, 0%), #3a3334 0);
-}
-html:root .app.app-session > .footer .ctx-meter-pct[data-pressure="ok"] {
-  color: var(--kleio-muted) !important;
-}
-/* Context is a button: the word, a 36×3px track and the percentage. The fill's
-   colour is inline: one hue, green at 0 to red at 100. */
-html:root .app.app-session > .footer .ctx-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--kleio-muted);
-  font-family: var(--sans);
-  font-size: 11px;
-  line-height: 1.55;
-  cursor: pointer;
-}
-html:root .app.app-session > .footer .ctx-button .ctx-value {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-html:root .app.app-session > .footer .ctx-button .ctx-track {
-  display: inline-block;
-  width: 36px;
-  height: 3px;
-  background: var(--kleio-track);
-}
-html:root .app.app-session > .footer .ctx-button .ctx-track > i {
-  display: block;
-  height: 100%;
-}
-html:root .app.app-session > .footer .ctx-button:focus-visible,
-html:root .app.app-session > .footer .ctx-button[aria-expanded="true"] {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .footer .ctx-button:hover {
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .footer .ctx-button:focus-visible,
 html:root .usage-popover .usage-close:focus-visible {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
 }
-/* Usage: a small panel above Context, on the body so the footer cannot clip
-   it. It moves nothing: the composer and the bottom controls stay put. */
+/* Usage: a small panel on the body, so nothing clips it. */
 html:root .usage-popover {
   position: fixed;
   z-index: var(--z-modal);
@@ -2018,684 +1380,18 @@ html:root .usage-popover .usage-close:focus-visible {
 html:not(.platform-ios) .usage-popover .usage-close:hover {
   color: var(--kleio-lapis);
 }
-/* Thinking: text only, in the Model panel's level colours. Locked by a run it
-   keeps its dim inline colour; held by the open panel it keeps the level's. */
-html:root .app.app-session > .footer .thinking-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 3px;
-  font-weight: 700 !important;
-}
-/* The effort bars: one per step up from low, each 2px taller than the last. */
-html:root .app.app-session > .footer .thinking-toggle .effort-mark {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 10px;
-}
-html:root .app.app-session > .footer .thinking-toggle .effort-mark i {
-  width: 2px;
-  background: #94a2c4;
-}
-html:root .app.app-session > .footer .effort-mark i:nth-child(1) {
-  height: 2px;
-}
-html:root .app.app-session > .footer .effort-mark i:nth-child(2) {
-  height: 4px;
-}
-html:root .app.app-session > .footer .effort-mark i:nth-child(3) {
-  height: 6px;
-}
-html:root .app.app-session > .footer .effort-mark i:nth-child(4) {
-  height: 8px;
-}
-html:root .app.app-session > .footer .effort-mark i:nth-child(5) {
-  height: 10px;
-}
-html:root .app.app-session > .footer .thinking-toggle:is(:not(:disabled), [data-preview]) {
-  color: var(--kleio-level) !important;
-}
-html:root .app.app-session > .footer .thinking-toggle[data-preview] {
-  opacity: 1;
-  cursor: default;
-}
-html:root .app.app-session > .footer .thinking-toggle[data-level="off"] {
-  --kleio-level: var(--kleio-think-off);
-  --kleio-level-fill: var(--kleio-think-off-fill);
-}
-html:root .app.app-session > .footer .thinking-toggle[data-level="low"] {
-  --kleio-level: var(--kleio-think-low);
-  --kleio-level-fill: var(--kleio-think-low-fill);
-}
-html:root .app.app-session > .footer .thinking-toggle[data-level="medium"] {
-  --kleio-level: var(--kleio-think-medium);
-  --kleio-level-fill: var(--kleio-think-medium-fill);
-}
-html:root .app.app-session > .footer .thinking-toggle[data-level="high"] {
-  --kleio-level: var(--kleio-think-high);
-  --kleio-level-fill: var(--kleio-think-high-fill);
-}
-html:root
-  .app.app-session
-  > .footer
-  .thinking-toggle:is([data-level="xhigh"], [data-level="max"], [data-level="ultra"]) {
-  --kleio-level: var(--kleio-think-top);
-  --kleio-level-fill: var(--kleio-think-top-fill);
-}
-/* xhigh and max: the flat level colour, with no pink sweep. */
-html:root .app.app-session > .footer .thinking-toggle .shimmer-text {
-  animation: none;
-  background: none;
-  -webkit-text-fill-color: currentColor;
-  font-weight: inherit;
-}
-html:not(.platform-ios) .app.app-session > .footer .thinking-toggle:hover:not(:disabled) {
-  background: none;
-  filter: none;
-}
-/* Model pickers. Helper's label (the second pair) keeps its own colour. */
-html:root .app.app-session > .footer .model-anchor:not(.model-anchor ~ .model-anchor) .model-label {
-  color: var(--kleio-text-2) !important;
-}
-html:root .app.app-session > .footer .model-anchor :is(.model-picker, .model-button) {
-  color: var(--kleio-muted) !important;
-}
-html:root .app.app-session > .footer .model-anchor {
-  gap: 6px;
-}
-html:not(.platform-ios)
-  .app.app-session
-  > .footer
-  .model-picker:has(:is(.model-select, .model-button):not(:disabled)):hover
-  :is(.model-select-text, .model-button) {
-  color: var(--kleio-lapis) !important;
-  filter: none;
-}
-html:root
-  .app.app-session
-  > .footer
-  :is(.thinking-toggle, .bgtasks-button, .model-button):focus-visible,
-html:root .app.app-session > .footer .model-picker:has(.model-select:focus-visible) {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-
-/* ── Composer panels ── the trigger row sits inside the bottom of the composer.
-   More and Branch take the composer's body the way the Model panel does: the composer
-   stays mounted, so the draft and attachments survive, and only its row shows. */
-html:root .app.app-session > .inputwrap > .panel-entry-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  margin: 3px -9px -11px -8px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--kleio-edge);
-}
-html:root .app.app-session > .inputwrap > .panel-entry-bar .panel-entry {
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--kleio-muted);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-html:root .app.app-session > .inputwrap > .panel-entry-bar .panel-entry[aria-expanded="true"] {
-  border-bottom-color: var(--kleio-lapis);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .inputwrap > .panel-entry-bar .panel-entry:focus-visible,
-html:root
-  .app.app-session
-  > .composer-panel
-  :is(.panel-close, .priority-action, .branch-action):focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .inputwrap > .panel-entry-bar .panel-entry:hover,
-html:not(.platform-ios)
-  .app.app-session
-  > .composer-panel
-  :is(.panel-close, .priority-action, .branch-action):hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .inputwrap > .panel-entry-bar .panel-entry:focus-visible,
-html:root
-  .app.app-session
-  > .composer-panel
-  :is(.panel-close, .priority-action, .branch-action):focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-html:root .app.app-session > .composer-panel {
-  box-sizing: border-box;
-  flex: none;
-  margin: 0 var(--kleio-gutter);
-  border: 1px solid var(--kleio-rule-strong);
-  border-bottom: 0;
-  border-radius: 12px 12px 0 0;
-  background: var(--kleio-surface);
-  color: var(--kleio-text);
-}
-html:root .app.app-session > .liveregion:has(> .task-activity:last-child) + .composer-panel {
-  border-top-color: rgb(0 0 0 / 0.5);
-  border-radius: 0;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
-}
-html:root .app.app-session > .composer-panel + .inputwrap {
-  min-height: 0;
-  padding: 0;
-  gap: 0;
-  border-top: 0;
-  border-radius: 0 0 12px 12px;
-}
-html:root .app.app-session > .composer-panel + .inputwrap:focus-within {
-  border-color: var(--kleio-rule-strong);
-}
-html:root .app.app-session > .composer-panel + .inputwrap > :not(.panel-entry-bar) {
-  display: none;
-}
-html:root .app.app-session > .composer-panel + .inputwrap > .panel-entry-bar {
-  margin: 0;
-}
-html:root .app.app-session > .composer-panel > .panel-header {
-  display: flex;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--kleio-edge);
-}
-html:root .app.app-session > .composer-panel > .panel-header h3 {
-  margin: 0;
-  color: var(--kleio-text);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-html:root .app.app-session > .composer-panel .panel-esc {
-  margin-left: auto;
-  color: var(--kleio-muted);
-  font: 11px var(--mono);
-}
-html:root .app.app-session > .composer-panel .panel-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: none;
-  color: var(--kleio-muted);
-  cursor: pointer;
-}
-html:root .app.app-session > .composer-panel svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-html:root .app.app-session > .composer-panel .priority-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  padding: 12px 16px;
-}
-html:root .app.app-session > .composer-panel .priority-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--kleio-raised);
-  color: var(--kleio-text);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-/* Branch: the branch, its counts and the way to GitHub. No list of changes. */
-html:root .app.app-session > .inputwrap > .panel-entry-bar .branch-entry {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-html:root .app.app-session > .branch-panel > .panel-header h3 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html:root .app.app-session > .branch-panel .panel-meta {
-  flex: none;
-  color: var(--kleio-muted);
-  font-size: 12px;
-}
-html:root .app.app-session > .branch-panel .branch-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
-}
-html:root .app.app-session > .branch-panel .branch-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--kleio-muted);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-html:root .app.app-session > .branch-panel .view-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-html:root .app.app-session > .branch-panel .branch-github {
-  margin-left: auto;
-}
-
-/* ── Model panel ── opened from the Kleio model control, it takes the composer's
-   place in the dock and grows upward; the status row under it does not move.
-   The composer stays mounted under it, so the draft and attachments survive. */
-html:root .app.app-session:has(> .model-panel) > .inputwrap {
-  display: none;
-}
-html:root .app.app-session > .footer .model-trigger {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html:root .app.app-session > .footer .model-trigger[aria-expanded="true"] {
-  color: var(--kleio-lapis) !important;
-}
-html:root .app.app-session > .footer .thinking-toggle:focus-visible {
-  outline-offset: 3px;
-}
-html:root .app.app-session > .model-panel {
-  box-sizing: border-box;
-  flex: none;
-  margin: 0 var(--kleio-gutter);
-  overflow: hidden;
-  border: 1px solid var(--kleio-rule-strong);
-  border-radius: 12px;
-  background: var(--kleio-surface);
-  color: var(--kleio-text);
-  font-size: 12px;
-}
-html:root .app.app-session > .liveregion:has(> .task-activity:last-child) + .model-panel {
-  border-top-color: rgb(0 0 0 / 0.5);
-  border-radius: 0 0 12px 12px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
-}
-html:root .app.app-session > .model-panel > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--kleio-rule);
-}
-html:root .app.app-session > .model-panel > header h3 {
-  margin: 0;
-  color: var(--kleio-text-2);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-html:root .app.app-session > .model-panel .model-tabs {
-  display: flex;
-  gap: 8px;
-}
-html:root .app.app-session > .model-panel .model-tabs button {
-  padding: 6px 8px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--kleio-text-2);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-html:root .app.app-session > .model-panel .model-tabs button[aria-selected="true"] {
-  border-color: var(--kleio-lapis);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .model-panel .model-tabs button:disabled {
-  color: var(--kleio-muted);
-  cursor: default;
-}
-html:not(.platform-ios) .app.app-session > .model-panel .model-tabs button:enabled:hover {
-  background: var(--kleio-raised);
-}
-html:root .app.app-session > .model-panel .model-panel-meta {
-  flex: 1;
-  min-width: 0;
-  color: var(--kleio-muted);
-  font-size: 11px;
-}
-html:root .app.app-session > .model-panel .model-panel-esc {
-  padding: 1px 5px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  color: var(--kleio-muted);
-  font-size: 10px;
-}
-html:root .app.app-session > .model-panel .model-close {
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--kleio-muted);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-html:root .app.app-session > .model-panel .model-close:focus-visible {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .model-panel .model-close:hover {
-  color: var(--kleio-lapis);
-}
-html:root
-  .app.app-session
-  > .model-panel
-  :is(.model-close, .model-tabs button, .model-review button):focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-html:root
-  .app.app-session
-  > .model-panel
-  :is(.model-summary, .model-search, .model-thinking, .model-review) {
-  padding: 10px 16px;
-}
-html:root .app.app-session > .model-panel .model-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid var(--kleio-rule);
-}
-html:root .app.app-session > .model-panel :is(.model-summary, .model-thinking) small {
-  color: var(--kleio-muted);
-}
-html:root .app.app-session > .model-panel .model-search {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-html:root .app.app-session > .model-panel .model-search input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: var(--kleio-raised);
-  color: var(--kleio-text);
-  font: inherit;
-}
-html:root .app.app-session > .model-panel .model-search input:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: -1px;
-}
-html:root .app.app-session > .model-panel .model-search output {
-  min-width: 65px;
-  color: var(--kleio-muted);
-}
-html:root .app.app-session > .model-panel .model-list {
-  height: 176px;
-  padding: 0 16px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-color: var(--kleio-muted) var(--kleio-surface);
-}
-/* Let Helper's list take the space of Kleio's Thinking row so the tabs stay put. */
-html:root .app.app-session > .model-panel .model-list[data-expanded] {
-  height: calc(176px + 82px);
-}
-html:root .app.app-session > .model-panel .model-group h4 {
-  margin: 12px 0 6px;
-  color: var(--kleio-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-html:root .app.app-session > .model-panel .model-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--kleio-text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-html:root .app.app-session > .model-panel .model-option span {
-  overflow-wrap: anywhere;
-}
-html:root .app.app-session > .model-panel .model-option small {
-  color: var(--kleio-muted);
-  font-size: 11px;
-  text-align: right;
-}
-html:root .app.app-session > .model-panel .model-option[aria-pressed="true"] {
-  border-color: var(--kleio-lapis);
-  background: var(--kleio-raised);
-}
-html:root .app.app-session > .model-panel .model-option:not(:disabled):focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .model-panel .model-option:not(:disabled):hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .model-panel .model-option:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: -2px;
-}
-html:root .app.app-session > .model-panel .model-option:disabled {
-  color: var(--kleio-muted);
-  opacity: 0.6;
-  cursor: default;
-}
-html:root .app.app-session > .model-panel .model-empty {
-  margin: 0;
-  padding: 24px 0;
-  color: var(--kleio-muted);
-}
-html:root .app.app-session > .model-panel .model-thinking {
-  border-top: 1px solid var(--kleio-rule);
-}
-html:root .app.app-session > .model-panel .thinking-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-html:root .app.app-session > .model-panel .thinking-levels {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-}
-html:root .app.app-session > .model-panel .thinking-choice[data-level="off"] {
-  --kleio-level: var(--kleio-think-off);
-  --kleio-level-fill: var(--kleio-think-off-fill);
-}
-html:root .app.app-session > .model-panel .thinking-choice[data-level="low"] {
-  --kleio-level: var(--kleio-think-low);
-  --kleio-level-fill: var(--kleio-think-low-fill);
-}
-html:root .app.app-session > .model-panel .thinking-choice[data-level="medium"] {
-  --kleio-level: var(--kleio-think-medium);
-  --kleio-level-fill: var(--kleio-think-medium-fill);
-}
-html:root .app.app-session > .model-panel .thinking-choice[data-level="high"] {
-  --kleio-level: var(--kleio-think-high);
-  --kleio-level-fill: var(--kleio-think-high-fill);
-}
-html:root
-  .app.app-session
-  > .model-panel
-  .thinking-choice:is([data-level="xhigh"], [data-level="max"], [data-level="ultra"]) {
-  --kleio-level: var(--kleio-think-top);
-  --kleio-level-fill: var(--kleio-think-top-fill);
-}
-html:root .app.app-session > .model-panel .thinking-choice {
-  position: relative;
-  min-width: 0;
-}
-html:root .app.app-session > .model-panel .thinking-choice input {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-html:root .app.app-session > .model-panel .thinking-choice span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 34px;
-  border: 2px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: var(--kleio-raised);
-  color: var(--kleio-level);
-  font-size: 12px;
-  transition:
-    background-color 160ms ease-out,
-    border-color 160ms ease-out,
-    color 160ms ease-out;
-}
-html:root .app.app-session > .model-panel .thinking-choice span::before {
-  content: "✓";
-  visibility: hidden;
-}
-html:root .app.app-session > .model-panel .thinking-choice input:checked + span::before {
-  visibility: visible;
-}
-html:not(.platform-ios) .app.app-session > .model-panel .thinking-choice input:hover + span {
-  border-color: color-mix(in srgb, var(--kleio-level) 65%, var(--kleio-edge));
-  background: color-mix(in srgb, var(--kleio-level-fill) 45%, var(--kleio-raised));
-  color: color-mix(in srgb, var(--kleio-level) 92%, var(--kleio-ink));
-}
-html:root .app.app-session > .model-panel .thinking-choice input:checked + span {
-  border-color: var(--kleio-level);
-  background: var(--kleio-level-fill);
-  color: var(--kleio-level);
-  font-weight: 700;
-}
-html:not(.platform-ios)
-  .app.app-session
-  > .model-panel
-  .thinking-choice
-  input:checked:hover
-  + span {
-  background: color-mix(in srgb, var(--kleio-level-fill) 92%, var(--kleio-surface));
-}
-html:root .app.app-session > .model-panel .thinking-choice input:focus-visible + span {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 3px;
-}
-@media (prefers-reduced-motion: reduce) {
-  html:root .app.app-session > .model-panel .thinking-choice span {
-    transition: none;
-  }
-}
-html:root .app.app-session > .model-panel .model-review {
-  display: flex;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 16px;
-  min-height: 82px;
-  border-top: 1px solid var(--kleio-edge);
-}
-html:root .app.app-session > .model-panel .model-review-copy {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-html:root .app.app-session > .model-panel .model-review p {
-  margin: 4px 0 0;
-  color: var(--kleio-text-2);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-html:root .app.app-session > .model-panel .model-review button {
-  flex: none;
-  padding: 8px 12px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: none;
-  color: var(--kleio-text);
-  font: inherit;
-  cursor: pointer;
-}
-html:root .app.app-session > .model-panel .model-review button:not(:disabled):focus-visible {
-  border-color: var(--kleio-lapis);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .app.app-session > .model-panel .model-review button:not(:disabled):hover {
-  border-color: var(--kleio-lapis);
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session > .model-panel .model-review button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-html:root .app.app-session > .model-panel .placeholder-notice {
-  margin: 10px 16px;
-}
 
 /* ── Transcript column ── the conversation of a Code, Chat or Motion session,
-   in the same centred column as the dock: flat bubbles for your messages,
-   replies in the system sans with lapis list markers, and a crimson lead dot
-   hanging in the margin so every line of text shares one edge. Blocks and the
-   rows between replies are in "Transcript blocks and rows" below, and Helper's
-   in "Helper's turns". */
+   in the same centred column as the message box: your messages in crimson on
+   the right, and replies as plain text under their speaker's name
+   (refined/work/thread.css). It fades out at both ends. Blocks and the rows
+   between replies are in "Transcript blocks and rows" below, and Helper's in
+   "Helper's turns". */
 html:root .app.app-session > .transcript-frame > .transcript {
-  padding: 30px calc(var(--kleio-gutter) - var(--scrollbar)) 16px var(--kleio-gutter);
+  --thread-ends: linear-gradient(transparent, #000 20px calc(100% - 28px), transparent);
+  padding: 28px calc(var(--kleio-gutter) - var(--scrollbar)) 40px var(--kleio-gutter);
+  -webkit-mask-image: var(--thread-ends);
+  mask-image: var(--thread-ends);
 }
 /* The empty state fills the body, as before. */
 html:root .app.app-session > .transcript-frame > .transcript:has(> .wake-screen) {
@@ -2707,64 +1403,75 @@ html:root .app.app-session .wake-screen {
   gap: 12px;
 }
 html:root .app.app-session .wake-rain {
-  opacity: 0.85;
-  --wake-edges:
-    linear-gradient(to bottom, transparent, #000 60px, #000 calc(100% - 100px), transparent),
-    radial-gradient(ellipse 70% 80% at 50% 50%, #000 35%, transparent 100%);
+  opacity: 0.28;
+  --wake-edges: radial-gradient(ellipse 56% 66% at 50% 50%, transparent 40%, #000 120%);
   -webkit-mask-image: var(--wake-edges);
   mask-image: var(--wake-edges);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  transition: opacity 700ms;
 }
-html:root .app.app-session :is(.wake-text, .wake-sub) {
-  text-shadow:
-    0 0 2px var(--bg),
-    0 1px 5px var(--bg),
-    0 0 12px var(--bg);
+/* It quietens as you write. */
+html:root .app.app-session:has(> .rf-composer .rf-input:not(:placeholder-shown)) .wake-rain {
+  opacity: 0.05;
+}
+html:root .app.app-session .wake-text {
+  min-height: 44px;
+  color: var(--kleio-ink);
+  font:
+    400 34px/44px Didot,
+    "Bodoni 72",
+    "Bodoni MT",
+    "Times New Roman",
+    serif;
+  letter-spacing: 0;
+  text-align: center;
+  text-shadow: none;
+  text-wrap: balance;
+  white-space: normal;
 }
 html:root .app.app-session :is(.wake-cursor, .wake-cursor-rest) {
   color: #ed7380;
 }
+html:root .app.app-session .wake-cursor {
+  font: 400 24px/44px var(--mono);
+}
 html:root .app.app-session .wake-sub {
   position: relative;
   z-index: 1;
+  max-width: 440px;
   margin: 0;
+  color: var(--kleio-muted);
   font-size: 13px;
-  color: var(--text-secondary);
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
 }
-/* The rest of the dock follows the column; the tool panel's rule stays full width. */
-html:root .app.app-session > .liveregion :is(.livetoolpanel, .motion-starters),
-html:root .app.app-session > .liveregion .ken-statusrow {
-  padding-left: var(--kleio-gutter);
-  padding-right: var(--kleio-gutter);
-}
-
-/* Your messages: flat, with one tight corner. */
+/* Your messages, on the right, with one tight corner. */
 html:root .app.app-session > .transcript-frame > .transcript .user-msg {
-  max-width: 76%;
-  /* With a reply's own 4px, 26px between turns. */
-  margin: 22px 0 22px auto;
-  padding: 9px 15px 10px;
-  border-radius: 14px 14px 4px 14px;
-  background: #241f20;
+  max-width: 80%;
+  margin: 40px 0 36px auto;
+  padding: 11px 18px;
+  border-radius: 18px 18px 6px 18px;
+  background: color-mix(in oklab, #b31d30 26%, var(--surface-1));
   box-shadow: none;
-  font-size: 15.5px;
-  line-height: 1.5;
+  color: #f3e9e6;
+  font-size: 16px;
+  line-height: 26px;
 }
-html:root .app.app-session > .transcript-frame > .transcript > .user-msg:first-child {
+html:root
+  .app.app-session
+  > .transcript-frame
+  > .transcript
+  > :is(.user-msg:first-child, .row-enter:first-child > .user-msg) {
   margin-top: 0;
 }
-html:root .app.app-session > .transcript-frame > .transcript .user-msg {
-  color: var(--kleio-ink);
-}
-/* A queued bubble keeps its own border as the state signal; the "Sent to
-   Kleio" chip has its own (see "Helper's turns"). */
+/* Only a queued bubble has a border you can see; the "Sent to Kleio" chip has
+   its own (see "Helper's turns"). */
 html:root
   .app.app-session
   > .transcript-frame
   > .transcript
   .user-msg:not(.queued, .user-ken-sent) {
-  border-color: var(--kleio-rule);
+  border-color: transparent;
 }
 /* Queued to sent: ends on the bubble's resting border, not a transparent one. */
 html:root .app.app-session > .transcript-frame > .transcript .user-msg.promoted {
@@ -2777,44 +1484,42 @@ html:root .app.app-session > .transcript-frame > .transcript .user-msg.promoted 
   }
 }
 
-/* The lead dot: out of the row, 20px left of the text edge. */
+/* Reply prose. */
 html:root .app.app-session > .transcript-frame > .transcript .assistant-msg {
   position: relative;
   gap: 0;
 }
-html:root .app.app-session > .transcript-frame > .transcript .assistant-dot {
-  position: absolute;
-  left: -20px;
-  /* Centre the 9px dot on the first line below the row's padding. */
-  top: calc(4px + 15px * 1.7 / 2 - 4.5px);
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: currentColor;
-  /* The glyph stays in the markup; the circle is drawn, so its size is exact. */
-  font-size: 0;
-  line-height: 0;
+html:root .app.app-session > .transcript-frame > .transcript .assistant-text {
+  color: var(--kleio-text-2);
 }
-/* !important: the dot's colour is inline. Helper's dot (gold, through `--ken`)
-   and the compaction notice's (no markdown inside) keep theirs. */
 html:root
   .app.app-session
   > .transcript-frame
   > .transcript
-  .assistant-msg:not(.ken-msg):has(> .assistant-text > .markdown)
-  > .assistant-dot {
-  color: #c42638 !important;
-}
-
-/* Reply prose. */
-html:root .app.app-session > .transcript-frame > .transcript .assistant-text {
-  color: var(--kleio-text);
+  .assistant-text
+  .markdown
+  :is(h1, h2, h3, h4, strong, th) {
+  color: var(--kleio-ink);
 }
 html:root .app.app-session > .transcript-frame > .transcript .assistant-text .markdown {
   font-family: var(--sans);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 400;
-  line-height: 1.7;
+  line-height: 26px;
+}
+/* A reply's own title is the page's: carved, not bold. */
+html:root
+  .app.app-session
+  > .transcript-frame
+  > .transcript
+  .assistant-text
+  .markdown
+  :is(h1, h2):is(h1, h2) {
+  font-family: Didot, "Bodoni 72", "Bodoni MT", "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 34px;
+  text-wrap: balance;
 }
 html:root .app.app-session > .plan-review > .plan-review-body .markdown {
   font-family: "Mukta Malar", var(--sans);
@@ -2910,11 +1615,12 @@ html:root
   :not(pre)
   > code,
 html:root .app.app-session > .plan-review > .plan-review-body .markdown :not(pre) > code {
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.055);
+  padding: 0;
+  border-radius: 0;
+  background: none;
   box-shadow: none;
-  color: var(--kleio-text-2);
-  font-size: 0.85em;
+  color: var(--kleio-ink);
+  font-size: 0.875em;
 }
 
 /* ── Transcript blocks and rows ── code blocks, tables, quotes and rules, and
@@ -3046,6 +1752,8 @@ html:root
 html:root .app.app-session > .transcript-frame > .transcript .markdown table,
 html:root .app.app-session > .plan-review > .plan-review-body .markdown table {
   margin: 0;
+  font-size: 14px;
+  line-height: 20px;
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -3065,6 +1773,7 @@ html:root .app.app-session > .plan-review > .plan-review-body .markdown :is(th, 
 }
 html:root .app.app-session > .transcript-frame > .transcript .markdown th,
 html:root .app.app-session > .plan-review > .plan-review-body .markdown th {
+  white-space: nowrap;
   border-bottom-color: var(--kleio-rule-strong);
   color: var(--kleio-text-2);
   font-weight: 600;
@@ -3129,7 +1838,14 @@ html:root
   > .transcript
   .assistant-msg:not(:has(> .assistant-text > .markdown))
   > .assistant-dot {
+  position: absolute;
   left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  font-size: 0;
+  line-height: 0;
   /* The row's 4px, then centred on the x-height of 13.5px text. */
   top: calc(4px + 0.81 * 13.5px - 4.5px);
 }
@@ -3235,88 +1951,6 @@ html:root .app.app-session > .transcript-frame > .transcript .task-row-glyph {
   width: 24px;
 }
 
-/* The question band. The chosen option keeps its crimson fill (Solid fills, above). */
-html:root .app.app-session > .transcript-frame > .transcript .ask-band:not(.is-done, .is-closed) {
-  border-color: var(--kleio-rule-strong);
-  border-radius: 8px;
-  background: var(--kleio-surface);
-}
-html:root .app.app-session > .transcript-frame > .transcript .ask-options .btn {
-  border-radius: 3px;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html:root .app.app-session > .transcript-frame > .transcript .ask-options .btn:not(.btn-primary) {
-  border-color: var(--kleio-rule-strong);
-  background: #241f20;
-  color: var(--kleio-text-2);
-}
-html:root
-  .app.app-session
-  > .transcript-frame
-  > .transcript
-  .ask-options
-  .btn:not(.btn-primary):focus-visible:not(:disabled) {
-  border-color: var(--kleio-lapis);
-  background: #241f20;
-  color: var(--kleio-ink);
-}
-html:not(.platform-ios)
-  .app.app-session
-  > .transcript-frame
-  > .transcript
-  .ask-options
-  .btn:not(.btn-primary):hover:not(:disabled) {
-  border-color: var(--kleio-lapis);
-  background: #241f20;
-  color: var(--kleio-ink);
-}
-html:root .app.app-session > .transcript-frame > .transcript .ask-options .btn:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-
-/* Tool rows, in the dock: verdigris when done, red when failed, a half-filled
-   ink ring while running. Verb colours stay. */
-html:root .app.app-session > .liveregion .livetoolpanel .tool-row {
-  gap: 0;
-  align-items: center;
-  font-size: 14px;
-}
-html:root .app.app-session > .liveregion .livetoolpanel .tool-dot {
-  --success: var(--kleio-done);
-  --primary: var(--kleio-ink);
-  box-sizing: border-box;
-  width: 9px;
-  height: 9px;
-  margin-right: 15px;
-  border-radius: 50%;
-  background: currentColor;
-  font-size: 0;
-}
-html:root .app.app-session > .liveregion .livetoolpanel .tool-dot.blink {
-  width: 12px;
-  height: 12px;
-  margin-right: 12px;
-  border: 1.5px solid currentColor;
-  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
-}
-html:root .app.app-session > .liveregion .livetoolpanel .tool-line {
-  --text: var(--kleio-muted);
-  --text-dim: var(--kleio-muted);
-}
-/* A running row reads in ink, like its ring. */
-html:root
-  .app.app-session
-  > .liveregion
-  .livetoolpanel
-  .tool-row:has(> .tool-dot.blink)
-  .tool-line {
-  --text: var(--kleio-ink);
-  --text-dim: var(--kleio-ink);
-}
-
 /* Export chat: flat, lapis on hover and keyboard focus. */
 html:root .app.app-session > .transcript-frame > .export-chat {
   border-color: var(--kleio-rule-strong);
@@ -3380,7 +2014,7 @@ html:not(.platform-ios) .app.app-session > .transcript-frame > .export-chat:disa
    one variable `--ken` (App.css, theme.ts), re-pointed here on the session's
    own regions, so the phone, Home, the pickers, Settings and the overlays
    keep theirs. */
-html:root .app.app-session > :is(.transcript-frame, .liveregion, .inputwrap, .footer) {
+html:root .app.app-session > :is(.transcript-frame, .rf-composer) {
   --ken: var(--kleio-help);
 }
 /* The plan review sits outside those regions; its "reviewing" line is Helper speaking. */
@@ -3392,23 +2026,6 @@ html:root .app.app-session > .plan-review {
 html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-text {
   padding-left: 0;
   border-left: 0;
-}
-/* Its name, as generated text: not selectable, and not in an exported chat. */
-html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-text::before {
-  content: "Helper";
-  display: block;
-  width: fit-content;
-  margin-bottom: 2px;
-  font-family: "Mukta Malar", var(--sans);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 24.8px;
-  -webkit-user-select: none;
-  user-select: none;
-}
-/* Helper's dot lines up with its name rather than the reply below. */
-html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-dot {
-  top: calc(4px + 0.81 * 15px - 4.5px + 0.775px);
 }
 /* Headings, bold and links take the reply's colours (App.css). */
 html:root
@@ -3567,8 +2184,7 @@ html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prom
 }
 
 /* The gilt: a still deep, champagne and antique gradient, clipped to the
-   letters of Helper's name, its mention, the prompt label and Send. */
-html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-text::before,
+   letters of its mention, the prompt label and Send. */
 html:root .app.app-session > .transcript-frame > .transcript .user-msg.user-ken .helper-mention,
 html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prompt-block::before,
 html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prompt-send:not(.sent) {
@@ -3586,7 +2202,6 @@ html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prom
 }
 /* Forced colours: plain system text, never transparent letters. */
 @media (forced-colors: active) {
-  html:root .app.app-session > .transcript-frame > .transcript .ken-msg > .assistant-text::before,
   html:root .app.app-session > .transcript-frame > .transcript .user-msg.user-ken .helper-mention,
   html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prompt-block::before,
   html:root
@@ -4022,30 +2637,15 @@ html:root
   color: var(--kleio-text-2);
 }
 
-/* The footer's "plan mode": plan gold, flat, with no sweep. The fill is set
-   too, because the sweep paints the letters through it. */
-html:root .app.app-session > .footer .footer-plan .shimmer-text {
-  animation: none;
-  background: none;
-  color: var(--kleio-plan-title);
-  -webkit-text-fill-color: var(--kleio-plan-title);
-  font-size: 11px;
-  font-weight: 400;
-}
-
 /* The buttons are Feedback, Reject, Accept in the markup, for the desktop's
    tray. The iPhone keeps its own order: Accept first. */
 html.platform-ios .plan-review-actions > .btn-primary {
   order: -1;
 }
 
-/* ── A session's last glass ── what the session's rows and dock still drew as
-   glass: Motion's starting points, the buttons that jump down the transcript,
-   the slash and @ menus above the box, and the chips for attached and named
-   files. Bounded flat buttons, a flat panel and flat wells, lapis under the
-   pointer. !important on the menu: glass.css sets its fill that way and the
-   menu sets it inline. */
-html:root .app.app-session > .liveregion .motion-starter,
+/* ── A session's last glass ── what the session's rows still drew as
+   glass: the buttons that jump down the transcript, and the chips for files in
+   your messages. Bounded flat buttons and flat wells, lapis under the pointer. */
 html:root .app.app-session > .transcript-frame > .placeholder-jump > .btn {
   --glass-hover-scale: 1;
   --glass-press-scale: 1;
@@ -4061,7 +2661,6 @@ html:root .app.app-session > .transcript-frame > .placeholder-jump > .btn {
   color: var(--kleio-text-2);
   font: 12px var(--sans);
 }
-html:root .app.app-session > .liveregion .motion-starter:focus-visible:not(:disabled),
 html:root
   .app.app-session
   > .transcript-frame
@@ -4072,7 +2671,6 @@ html:root
   filter: none;
   color: var(--kleio-lapis);
 }
-html:not(.platform-ios) .app.app-session > .liveregion .motion-starter:hover:not(:disabled),
 html:not(.platform-ios)
   .app.app-session
   > .transcript-frame
@@ -4083,37 +2681,12 @@ html:not(.platform-ios)
   filter: none;
   color: var(--kleio-lapis);
 }
-html:root .app.app-session > .liveregion .motion-starter:focus-visible,
 html:root .app.app-session > .transcript-frame > .placeholder-jump > .btn:focus-visible {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
 }
-/* The slash and @ menus: a command's name is lapis, the row in hand lifts. */
-html:root .app.app-session > .inputwrap .slash-menu {
-  --primary: var(--kleio-lapis);
-  border-color: var(--kleio-edge) !important;
-  border-radius: 6px;
-  background: var(--kleio-surface) !important;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html:root .app.app-session > .inputwrap .slash-item {
-  border-radius: 3px;
-  box-shadow: none;
-  scale: none;
-}
-html:root .app.app-session > .inputwrap .slash-item.active {
-  background: var(--kleio-raised);
-  box-shadow: none;
-}
-html:not(.platform-ios) .app.app-session > .inputwrap .slash-item:hover {
-  background: var(--kleio-raised);
-  box-shadow: none;
-}
 /* Chips: an attached file above the box, a named file, and both again in
    the message they were sent with. */
-html:root .app.app-session > .inputwrap :is(.attach-chip, .mention-chip),
 html:root .app.app-session > .transcript-frame > .transcript .user-file-chip {
   --primary: var(--kleio-lapis);
   border-color: var(--kleio-edge);
@@ -4123,18 +2696,6 @@ html:root .app.app-session > .transcript-frame > .transcript .user-file-chip {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   color: var(--kleio-text-2);
-}
-html:root .app.app-session > .inputwrap .attach-remove {
-  border-radius: 3px;
-}
-html:root .app.app-session > .inputwrap :is(.attach-remove, .mention-chip-remove):focus-visible {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .app.app-session
-  > .inputwrap
-  :is(.attach-remove, .mention-chip-remove):hover {
-  color: var(--kleio-lapis);
 }
 
 /* ── The Checklist ── Code's project checklist (placeholder/ChecklistView.tsx)
@@ -5132,32 +3693,6 @@ html:root .app.app-session > .goal-workers .goal-stele-copy:focus-visible {
   outline-offset: 2px;
 }
 
-/* ── A Chat's title ── "Chats / session title" in the window's title row, in
-   place of the folder and branch. One line: the row keeps its height. */
-html:root .app.app-session .chat-head-identity {
-  gap: 10px;
-  color: var(--kleio-muted);
-}
-html:root .app.app-session .chat-head-chats {
-  flex: none;
-  color: var(--kleio-text-2);
-}
-html:root .app.app-session .chat-head-slash {
-  flex: none;
-}
-html:root .app.app-session .chat-head-session {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--kleio-text);
-  font: inherit;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
 /* Where Kleio lives (WhereKleioLives.tsx): two choices, then setup's steps. */
 .kleio-gate:has(.kleio-where-host) {
   overflow-y: auto;
@@ -5208,36 +3743,4 @@ html:root .app.app-session .chat-head-session {
 }
 .kleio-where-step[aria-current="step"] {
   color: var(--text);
-}
-
-html:root .app.app-session .chat-head .tldr-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 0 0 7px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  background: none;
-  color: var(--kleio-muted);
-  border: none;
-  cursor: pointer;
-}
-html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] {
-  color: var(--kleio-ink);
-}
-html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] rect {
-  fill: var(--kleio-lapis);
-  stroke: var(--kleio-lapis);
-}
-html:root .app.app-session .chat-head .tldr-toggle[aria-pressed="true"] path {
-  stroke: var(--kleio-surface);
-}
-html:not(.platform-ios) .app.app-session .chat-head .tldr-toggle:hover:not(:disabled) {
-  color: var(--kleio-lapis);
-}
-html:root .app.app-session .chat-head .tldr-toggle:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 1px;
 }

@@ -93,7 +93,7 @@ it.each(["ChatGPT", "Claude"])(
       fireEvent.change(field, { target: { value: "demo" } });
       await click("Submit");
     }
-    const composer = await screen.findByPlaceholderText("Ask anything…");
+    const composer = await screen.findByPlaceholderText("Tell Kleio what you want");
     await waitFor(() => expect(document.activeElement).toBe(composer));
     expect(shouldOpenSetup(localStorage, false)).toBe(false);
     expect(sessionStorage.length).toBe(1);
@@ -266,7 +266,7 @@ it("opens the paste route without reading the clipboard, requires verification a
       screen.getByText("Brain can save memories on Studio Mac and share them with your AI."),
     ).toBeTruthy();
     await click("Continue with ChatGPT");
-    const composer = await screen.findByPlaceholderText("Ask anything…");
+    const composer = await screen.findByPlaceholderText("Tell Kleio what you want");
     await waitFor(() => expect(document.activeElement).toBe(composer));
     expect(sessionStorage.length).toBe(1);
     expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe("link:openai");
@@ -356,7 +356,7 @@ it("uses the existing handoff to a configured model only after approval and rest
     state.control("KeyA", restart);
   });
   await restartStudio();
-  expect(await screen.findByPlaceholderText("Ask anything…")).toBeTruthy();
+  expect(await screen.findByPlaceholderText("Tell Kleio what you want")).toBeTruthy();
   expect(screen.queryByText("Choose your AI")).toBeNull();
   expect(await sim("agent_state")).toMatchObject({ provider: "openai", mode: "chat" });
 });

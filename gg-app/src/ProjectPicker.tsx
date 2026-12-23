@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { FolderOpenIcon, FolderPlusIcon, NotePencilIcon, XIcon } from "@phosphor-icons/react";
 import {
+  openSessionPath,
   waitForReady,
   readProjects,
   readSessions,
-  restoreTarget,
   setProjectHidden,
   selectProject,
   importTranscript,
@@ -21,7 +21,7 @@ import { withViewTransition } from "./view-transition";
 import { Welcome } from "./kleio/welcome/LazyWelcome";
 import { useWelcome } from "./kleio/welcomeSeen";
 import { listProjects as listKleioProjects, type ProjectSummary } from "./kleio/kleioApi";
-import { CodeTree, pinKey } from "./kleio/refined/CodeTree";
+import { CodeTree, pinKey, type TreeProps } from "./kleio/refined/CodeTree";
 import { Emblem } from "./kleio/refined/Emblem";
 import { codeNews, useNews } from "./kleio/refined/news";
 import { useProjectSessions } from "./kleio/refined/projectSessions";
@@ -33,6 +33,8 @@ import {
 } from "./kleio/refined/roomApi";
 import { RoomPage, type RoomMake, type RoomNav, type RoomState } from "./kleio/refined/RoomPage";
 import type { RoomRow } from "./kleio/refined/rows";
+import { useAside } from "./kleio/refined/work/side/aside";
+import { SideTree } from "./kleio/refined/work/side/SideTree";
 import { Sheet, SheetRow } from "./kleio/refined/Sheet";
 import { awaySince } from "./kleio/refined/visits";
 import { NewProjectModal } from "./NewProjectModal";
@@ -104,7 +106,11 @@ export function ProjectPicker({
   initialProjectPath,
   markCurrent = false,
 }: Props): React.ReactElement {
-  const phone = isPhone();
+  // Beside the work, sessions unfold under their project as they do on the iPhone.
+  const aside = useAside();
+  const beside = aside !== null;
+  const phone = isPhone() || beside;
+  const stamp = aside?.stamp ?? 0;
   const [projects, setProjects] = useState<DiscoveredProject[]>([]);
   const [loading, setLoading] = useState(true);
   // The Mac's open project, and the one the iPhone unfolds and brings into view.
@@ -136,12 +142,12 @@ export function ProjectPicker({
   const listed = !loading && !loadError && !reconnecting;
   const [welcome, closeWelcome, showWelcome] = useWelcome(
     "code",
-    listed && !selected ? known : null,
+    listed && !selected && !beside ? known : null,
   );
   // What Kleio has been doing in its projects, asked only after some time away.
   const [working, setWorking] = useState<readonly ProjectSummary[] | null>(null);
   useEffect(() => {
-    if (awaySince("code") === null) return;
+    if (beside || awaySince("code") === null) return;
     let gone = false;
     void listKleioProjects()
       .then((read) => read.projects ?? [])
@@ -152,16 +158,20 @@ export function ProjectPicker({
     return () => {
       gone = true;
     };
-  }, []);
+  }, [beside]);
   const [news, closeNews] = useNews(
     "code",
-    !listed || selected || welcome || !working
+    !listed || selected || welcome || beside || !working
       ? null
       : (since) => codeNews(projects, working, since, (project) => openProject(project)),
   );
   // An example picked in the welcome, waiting for the project it will run in.
   const [waiting, setWaiting] = useState<string | null>(null);
-  const chosen = (cwd: string): void => (waiting ? onChosen(cwd, waiting) : onChosen(cwd));
+  const chosen = (cwd: string): void => {
+    if (waiting) onChosen(cwd, waiting);
+    else onChosen(cwd);
+    setBusy(false);
+  };
 
   // The window shortcuts (cycle, arrange) work here through App's listener;
   // handling them here as well made one press act twice.
@@ -169,13 +179,13 @@ export function ProjectPicker({
   useEffect(() => {
     if (!markCurrent) return;
     let cancelled = false;
-    void restoreTarget().then((target) => {
-      if (!cancelled) setCurrentPath(target?.sessionPath ?? null);
+    void openSessionPath().then((path) => {
+      if (!cancelled) setCurrentPath(path);
     });
     return () => {
       cancelled = true;
     };
-  }, [markCurrent]);
+  }, [markCurrent, stamp]);
 
   useEffect(() => {
     let cancelled = false;
@@ -222,6 +232,29 @@ export function ProjectPicker({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewals, again]);
+
+  // The project being worked in may have a new session, or a new name for one.
+  const seen = useRef({ stamp, path: initialProjectPath });
+  const { read } = sessions;
+  useEffect(() => {
+    const was = seen.current;
+    if (was.stamp === stamp && was.path === initialProjectPath) return;
+    seen.current = { stamp, path: initialProjectPath };
+    if (!initialProjectPath || !listed) return;
+    if (projects.some((one) => one.path === initialProjectPath)) {
+      read(initialProjectPath);
+      return;
+    }
+    let cancelled = false;
+    void readProjects()
+      .then((found) => {
+        if (!cancelled) setProjects(found);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialProjectPath, listed, projects, read, stamp]);
 
   // The open project's sessions are read again after the host comes back.
   useEffect(() => {
@@ -443,10 +476,39 @@ export function ProjectPicker({
   const folder: RoomMake = { label: "Open a folder", run: openExisting, disabled: busy };
   const make: RoomMake = selected
     ? { label: "New session", run: () => choose(selected.path), disabled: busy }
-    : phone && state.kind !== "empty"
-      ? { label: "New session or project", run: () => setShowMake(true), disabled: busy }
-      : newProject;
+    : beside
+      ? {
+          label: "New session",
+          run: () => {
+            const inIt = initialProjectPath ?? projects[0]?.path;
+            if (inIt) choose(inIt);
+            else setShowNew(true);
+          },
+          disabled: busy,
+        }
+      : phone && state.kind !== "empty"
+        ? { label: "New session or project", run: () => setShowMake(true), disabled: busy }
+        : newProject;
   const latest = projects[0];
+
+  const tree: TreeProps = {
+    projects: projects.map((project) => {
+      const mine = sessions.of(project.path);
+      return {
+        project,
+        row: projectRow(project),
+        sessions: mine,
+        rows: (mine?.rows ?? []).map((session) => sessionRow(project, session)),
+        onNew: () => choose(project.path),
+        onRetry: () => sessions.read(project.path),
+      };
+    }),
+    query,
+    here,
+    want,
+    busy,
+    onAdd: openExisting,
+  };
 
   return (
     <>
@@ -511,25 +573,10 @@ export function ProjectPicker({
           : {})}
         {...(phone
           ? {
-              pocket: (
-                <CodeTree
-                  projects={projects.map((project) => {
-                    const mine = sessions.of(project.path);
-                    return {
-                      project,
-                      row: projectRow(project),
-                      sessions: mine,
-                      rows: (mine?.rows ?? []).map((session) => sessionRow(project, session)),
-                      onNew: () => choose(project.path),
-                      onRetry: () => sessions.read(project.path),
-                    };
-                  })}
-                  query={query}
-                  here={here}
-                  want={want}
-                  busy={busy}
-                  onAdd={openExisting}
-                />
+              pocket: beside ? (
+                <SideTree {...tree} current={initialProjectPath ?? null} />
+              ) : (
+                <CodeTree {...tree} />
               ),
             }
           : {})}

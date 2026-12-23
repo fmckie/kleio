@@ -300,7 +300,7 @@ describe("the New goal dialog", () => {
     const dialog = await open();
     const form = dialog.querySelector("form");
 
-    expect(form?.className).toBe("goal-form");
+    expect(form?.className).toContain("goal-form");
     expect(
       Array.from(form?.querySelectorAll(":scope > .goal-form-split") ?? [], (el) =>
         el.textContent?.trim(),
@@ -365,7 +365,7 @@ describe("GoalList on the iPhone", () => {
     fireEvent.click(screen.getByRole("button", { name: "New goal" }));
     const dialog = screen.getByRole("dialog", { name: "New goal" });
     expect(dialog.classList.contains("goal-form-modal")).toBe(true);
-    expect(screen.getByRole("form", { name: "New goal" }).className).toBe("goal-form");
+    expect(screen.getByRole("form", { name: "New goal" }).className).toContain("goal-form");
   });
 });
 
