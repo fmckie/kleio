@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -54,9 +55,11 @@ function release(world = {}) {
   temps.push(root);
   const app = join(root, "gg-app");
   const state = join(root, "state");
+  const temp = join(root, "temp");
   const bundle = join(app, "src-tauri", "target", "release", "bundle");
   for (const dir of [
     state,
+    temp,
     join(app, "scripts"),
     join(app, "src-tauri", "sidecar"),
     join(app, "src-tauri", "host"),
@@ -129,6 +132,7 @@ function release(world = {}) {
   return {
     root,
     state,
+    temp,
     draftPath,
     keyPath,
     world: read,
@@ -535,13 +539,18 @@ describe("setup-mac-release", () => {
     "kleio-notary": { secret: PASSWORDS.notary, account: PASSWORDS.appleId },
     "kleio-notary-team": { secret: "35MTH2SNXQ" },
   };
-  const setup = (mac, input = "y\n") => mac.run("setup-mac-release.mjs", [], { input });
+  const setup = (mac, input = "y\n") =>
+    mac.run("setup-mac-release.mjs", [], {
+      input,
+      env: { TMPDIR: mac.temp, TEMP: mac.temp, TMP: mac.temp },
+    });
 
   it("locks the environments to main and the owner, then sends seven secrets", () => {
     const mac = release({ keychain });
     const { code, text, calls } = setup(mac);
     expect(text).toContain("Done. All 7 secrets");
     expect(code).toBe(0);
+    expect(readdirSync(mac.temp)).toEqual([]);
     const { secrets, environments, branches } = mac.world();
     expect(Object.keys(secrets)).toEqual(SECRETS);
     expect(secrets).toMatchObject({
@@ -583,6 +592,7 @@ describe("setup-mac-release", () => {
     const { code, text } = setup(mac, input);
     expect(text).toMatch(reason);
     expect(code).toBe(1);
+    expect(readdirSync(mac.temp)).toEqual([]);
     expect(mac.world()).not.toHaveProperty("environments");
     expect(mac.world()).not.toHaveProperty("secrets");
   });

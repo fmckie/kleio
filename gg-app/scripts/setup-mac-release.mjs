@@ -82,20 +82,19 @@ FileHandle.standardOutput.write(exported as Data)
 
 function exportCertificate(fingerprint, password) {
   const dir = mkdtempSync(join(tmpdir(), "kleio-setup-"));
+  // Not a finally block: stop() exits at once and would skip it.
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
   const program = join(dir, "kleio-release-setup");
-  try {
-    writeFileSync(`${program}.swift`, EXPORT_IDENTITY);
-    const built = run("xcrun", ["--sdk", "macosx", "swiftc", `${program}.swift`, "-o", program]);
-    if (!built.ok) stop(`the certificate exporter did not build:\n${built.err}`);
-    const exported = run(program, [fingerprint], { input: `${password}\n`, encoding: "buffer" });
-    if (!exported.ok || !exported.out.length)
-      stop(
-        `the certificate was not exported, and nothing was sent: ${String(exported.err).trim()}`,
-      );
-    return exported.out.toString("base64");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  writeFileSync(`${program}.swift`, EXPORT_IDENTITY);
+  const built = run("xcrun", ["--sdk", "macosx", "swiftc", `${program}.swift`, "-o", program]);
+  if (!built.ok) stop(`the certificate exporter did not build:\n${built.err}`);
+  const exported = run(program, [fingerprint], {
+    input: Buffer.from(`${password}\n`),
+    encoding: "buffer",
+  });
+  if (!exported.ok || !exported.out.length)
+    stop(`the certificate was not exported, and nothing was sent: ${String(exported.err).trim()}`);
+  return exported.out.toString("base64");
 }
 
 function protect(repo, name, reviewer) {

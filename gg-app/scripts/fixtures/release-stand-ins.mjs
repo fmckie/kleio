@@ -245,7 +245,11 @@ function answer(cmd, args = [], options = {}) {
   return known ? known(args, options) : no(`no stand-in for ${cmd}`);
 }
 
-childProcess.spawnSync = (cmd, args, options) => answer(cmd, args, options);
+childProcess.spawnSync = (cmd, args, options) => {
+  // As Node does it, so an encoding it would refuse fails here too.
+  if (typeof options?.input === "string") Buffer.from(options.input, options.encoding);
+  return answer(cmd, args, options);
+};
 childProcess.execFileSync = (cmd, args, options) => {
   const result = answer(cmd, args, options);
   if (result.status !== 0) throw new Error(`Command failed: ${cmd}\n${result.stderr}`);
