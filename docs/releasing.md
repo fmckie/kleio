@@ -68,17 +68,37 @@ up. Merge once CI is green.
 ## 5. Show the owner, then stop
 
 Report the version, the notes, the main commit that will be released (the
-merged release PR), and the checks. Also check that the notarization
-credentials are in the keychain, and report it if they aren't:
-
-```
-security find-generic-password -s kleio-notary | grep '"acct"'   # the Apple ID
-security find-generic-password -s kleio-notary-team -w           # 35MTH2SNXQ
-```
+merged release PR), the checks, and whether main's CI is green on that commit.
 
 Wait for the owner to say go.
 
-## 6. Tag and publish (after the owner says go)
+## 6. Release on GitHub (after the owner says go)
+
+[Release the Mac app](https://github.com/fmckie/kleio/actions/workflows/mac-release.yml)
+does the whole release on GitHub's Mac. It needs its one-time setup first
+([gg-app/DISTRIBUTION.md](../gg-app/DISTRIBUTION.md), "Kleio releases on GitHub").
+
+1. **Run workflow**, on `main`. Leave **Dry run** ticked for a rehearsal that
+   publishes nothing; untick it for the release. The first job stops in about a
+   minute if the version is already out or a version field disagrees.
+2. Approve **mac-release**. This lets the build use the signing secrets. The Mac
+   builds, signs, notarizes and checks the app. A dry run ends here.
+3. A release then holds the four files on a draft that only the repository's
+   writers can see, and the last job waits. Look at the draft under Releases.
+4. Once CI is green on that commit, approve **mac-release-publish**. The job checks
+   CI, that the draft is untouched and that its files are the ones that were built,
+   then publishes them. It doesn't build again.
+
+Whatever goes wrong before the end, the release stays a draft:
+
+| What happened                                                   | What to do                                                                                                                              |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| The build was cancelled after 15 minutes, before its first step | GitHub had no Mac free. **Re-run failed jobs**, later if need be.                                                                       |
+| "CI has not passed on main"                                     | Re-run CI's failed jobs on that commit. When it is green, **Re-run failed jobs** on the release and approve again. The draft is reused. |
+| The build failed after making the draft, or a file changed      | Delete the draft (`gh release delete kleio-v<version> -R fmckie/kleio`), then run the workflow again.                                   |
+| GitHub can't do it today                                        | Release from the Mac, below. Delete the draft first if there is one.                                                                    |
+
+### Backup: release from the Mac
 
 From that commit on main, with a clean tree:
 
@@ -90,14 +110,26 @@ pnpm --filter gg-app run publish:update                # publishes kleio-v<versi
 `publish:update` reads the version from gg-app/package.json and makes the tag
 `kleio-v<version>` on the pushed commit. It builds and signs the Mac app on this
 Mac (Developer ID, and the updater key in ~/.tauri/kleio-updater.key), has Apple
-notarize the app and the DMG, and staples both. Installed copies offer the update
-in their banner. The iPhone isn't updated this way: install it with
-`pnpm --filter gg-app ios:device` (or Xcode).
+notarize the app and the DMG, and staples both. It doesn't look at CI: check that
+yourself.
 
 Notarization needs two keychain items, set up once on this Mac (the commands are
 in gg-app/DISTRIBUTION.md, "Kleio releases from this Mac"): `kleio-notary` (the
 Apple ID and its app-specific password) and `kleio-notary-team` (`35MTH2SNXQ`).
-Without them both commands stop before building.
+Without them both commands stop before building. To see that they are there:
+
+```
+security find-generic-password -s kleio-notary | grep '"acct"'   # the Apple ID
+security find-generic-password -s kleio-notary-team -w           # 35MTH2SNXQ
+```
+
+`publish:update -- --draft` stops at the draft, as GitHub does, and prints the
+command that publishes it with the same checks.
+
+### Either way
+
+Installed copies offer the update in their banner. The iPhone isn't updated this
+way: install it with `pnpm --filter gg-app ios:device` (or Xcode).
 
 The dry run must end with "built, signed, notarized and verified", after every
 check line says `ok`, including `spctl` with `source=Notarized Developer ID` for

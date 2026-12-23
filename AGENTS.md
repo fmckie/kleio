@@ -34,7 +34,8 @@ The full test suite on macOS runs only after merge (push to `main`), daily and
 on manual runs, so it **must pass locally on a Mac (`pnpm test`) before a PR
 merges**. This is because of the macOS runner shortage that began on 30
 November 2026; revisit it when capacity returns. The Windows leg is a blocking
-gate; never make it pass with `continue-on-error` or skipped tests. Kleio releases are published from a Mac with `publish:update`; see
-`docs/releasing.md`.
+gate; never make it pass with `continue-on-error` or skipped tests. Mac releases run
+from the `mac-release.yml` workflow, or from a Mac with `publish:update` as the backup;
+see `docs/releasing.md`.
 
 Never commit with `--no-verify`.

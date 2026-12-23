@@ -56,8 +56,8 @@ export function parseSpctl(text) {
 
 // Runs a command and returns its exit status with stdout and stderr together
 // (codesign, spctl and stapler report on stderr).
-export function tool(cmd, args) {
-  const result = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+export function tool(cmd, args, env = process.env) {
+  const result = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env });
   const text = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? String(result.error) : ""}`;
   return {
     status: result.error ? 1 : result.status,

@@ -1,0 +1,175 @@
+name: Release the Mac app
+
+# Started by hand, on main only. docs/releasing.md has the steps, and
+# gg-app/scripts/setup-mac-release.mjs makes the two environments and their secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build, sign, notarize and check, but publish nothing"
+        type: boolean
+        default: true
+
+run-name: ${{ inputs.dry_run && 'Dry run' || 'Release' }} of the Mac app
+
+# Each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases run on main only. Choose main under Run workflow."
+          exit 1
+
+      # Two commits: the version test compares the iPhone build number with the one before.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Stop if this version is already out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node gg-app/scripts/mac-release.mjs check ${MODE:+"$MODE"}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          package-manager-cache: false
+
+      - name: Stop if the version fields disagree
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter gg-app
+          pnpm --filter gg-app exec vitest run scripts/version-alignment.test.mjs
+
+  build:
+    name: Build, sign and notarize
+    needs: check
+    # The image that has the Xcode releases are built with on the Mac.
+    runs-on: xcode-27
+    timeout-minutes: 120
+    # Holds the secrets: main only, after approval.
+    environment: mac-release
+    permissions:
+      contents: write # the draft release
+    outputs:
+      draft: ${{ steps.draft.outputs.record }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Stop if a secret is missing
+        env:
+          MISSING: >-
+            ${{ secrets.KLEIO_MAC_CERTIFICATE == '' && 'KLEIO_MAC_CERTIFICATE' || '' }}
+            ${{ secrets.KLEIO_MAC_CERTIFICATE_PASSWORD == '' && 'KLEIO_MAC_CERTIFICATE_PASSWORD' || '' }}
+            ${{ secrets.KLEIO_UPDATER_PRIVATE_KEY == '' && 'KLEIO_UPDATER_PRIVATE_KEY' || '' }}
+            ${{ secrets.KLEIO_UPDATER_KEY_PASSWORD == '' && 'KLEIO_UPDATER_KEY_PASSWORD' || '' }}
+            ${{ secrets.KLEIO_NOTARY_APPLE_ID == '' && 'KLEIO_NOTARY_APPLE_ID' || '' }}
+            ${{ secrets.KLEIO_NOTARY_PASSWORD == '' && 'KLEIO_NOTARY_PASSWORD' || '' }}
+            ${{ secrets.KLEIO_NOTARY_TEAM_ID == '' && 'KLEIO_NOTARY_TEAM_ID' || '' }}
+        run: |
+          missing=$(xargs <<< "$MISSING")
+          if [ -n "$missing" ]; then
+            echo "::error::Missing from the mac-release environment: $missing. Run gg-app/scripts/setup-mac-release.mjs."
+            exit 1
+          fi
+
+      - name: Stop if this Mac lacks the release Xcode
+        run: |
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "::error::$DEVELOPER_DIR is not on this image. Update DEVELOPER_DIR in mac-release.yml."
+            exit 1
+          fi
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          spctl --status || true
+
+      # Every branch and commit: publish:update checks that this one is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # No caches: another workflow could have written to one.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Make the temporary keychain
+        id: keychain
+        env:
+          KLEIO_MAC_CERTIFICATE: ${{ secrets.KLEIO_MAC_CERTIFICATE }}
+          KLEIO_MAC_CERTIFICATE_PASSWORD: ${{ secrets.KLEIO_MAC_CERTIFICATE_PASSWORD }}
+          KLEIO_UPDATER_PRIVATE_KEY: ${{ secrets.KLEIO_UPDATER_PRIVATE_KEY }}
+        run: node gg-app/scripts/mac-release.mjs unlock
+
+      - name: Build, sign, notarize and check
+        env:
+          MODE: ${{ inputs.dry_run && '--dry-run' || '--draft' }}
+          # A dry run has nothing to upload, so it gets no token.
+          GH_TOKEN: ${{ !inputs.dry_run && github.token || '' }}
+          KLEIO_UPDATER_KEY_PASSWORD: ${{ secrets.KLEIO_UPDATER_KEY_PASSWORD }}
+          KLEIO_NOTARY_APPLE_ID: ${{ secrets.KLEIO_NOTARY_APPLE_ID }}
+          KLEIO_NOTARY_PASSWORD: ${{ secrets.KLEIO_NOTARY_PASSWORD }}
+          KLEIO_NOTARY_TEAM_ID: ${{ secrets.KLEIO_NOTARY_TEAM_ID }}
+        run: node gg-app/scripts/publish-update.mjs "$MODE"
+
+      - name: Delete the temporary keychain
+        if: always() && steps.keychain.outcome != 'skipped'
+        run: node gg-app/scripts/mac-release.mjs lock
+
+      - name: Keep the draft's fingerprints for the publish job
+        id: draft
+        if: ${{ !inputs.dry_run }}
+        run: echo "record=$(cat gg-app/src-tauri/target/release/bundle/draft.json)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish the draft
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Holds no secrets: it only waits for approval.
+    environment: mac-release-publish
+    permissions:
+      contents: write # publish the draft
+      actions: read # main's CI result
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check CI and the draft, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORD: ${{ needs.build.outputs.draft }}
+        run: |
+          printf '%s' "$RECORD" > "$RUNNER_TEMP/draft.json"
+          node gg-app/scripts/mac-release.mjs publish "$RUNNER_TEMP/draft.json"
