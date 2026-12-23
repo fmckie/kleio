@@ -505,6 +505,8 @@ export interface DiscoveredProject {
   name: string;
   path: string;
   lastActiveDisplay: string;
+  /** Absent from an older host. */
+  lastActiveMs?: number;
   sources: string[];
 }
 
@@ -520,6 +522,10 @@ export interface RecentSession {
   lastActiveMs?: number;
   /** Whose message is its newest; absent from an older host, and mid-turn. */
   lastFrom?: "user" | "assistant";
+  /** Stays the same as the conversation grows; absent from an older host. */
+  conversationId?: string;
+  /** `preview` is a name the person gave it. */
+  named?: true;
   messageCount: number;
   chatAgent?: ChatAgentId;
   /**

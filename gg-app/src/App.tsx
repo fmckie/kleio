@@ -118,7 +118,6 @@ import { McpElicitModal } from "./McpElicitModal";
 import { windowShortcut } from "./window-shortcuts";
 // Experimental gaze focus — disabled for now (see main.tsx).
 // import { GazeButton } from "./GazeButton";
-import { ProjectPicker } from "./ProjectPicker";
 import { BackButton } from "./BackButton";
 import { SettingsModal } from "./LazySettingsModal";
 import {
@@ -146,11 +145,13 @@ import { RemoteHostModal } from "./kleio/LazyRemoteHostModal"; // kleio: registr
 import { KleioScreen } from "./kleio/LazyKleioScreen";
 import type { KleioScreenTab } from "./kleio/KleioScreen";
 import { KleioHome } from "./kleio/KleioHome";
+import type { RoomNav } from "./kleio/refined/Places";
 import { useStay, type VisitedSection } from "./kleio/refined/visits";
+import type { WelcomeSection } from "./kleio/welcomeSeen";
 import { KleioBadge } from "./kleio/KleioBadge";
 import { useKleioRemote } from "./kleio/useKleioRemote";
 import { NewPairingNotice } from "./kleio/LazyNewPairingNotice";
-import { talkToKleio } from "./kleio/VoiceMode";
+import { callKleio, talkToKleio } from "./kleio/VoiceMode";
 import { WorkspaceFilesProvider } from "./kleio/WorkspaceFiles";
 import { HistoryImagesProvider } from "./historyImages";
 import { TitleUsageMeter } from "./TitleUsageMeter";
@@ -221,6 +222,9 @@ const GoalPanel = lazy(() =>
 const WorkerList = lazy(() =>
   import("./placeholder/WorkerList").then((m) => ({ default: m.WorkerList })),
 );
+const ProjectPicker = lazy(() =>
+  import("./ProjectPicker").then((m) => ({ default: m.ProjectPicker })),
+);
 // So does Motion: its screen (the Chats browser, in Motion's mode) and its starters.
 const ChatPicker = lazy(() => import("./ChatPicker").then((m) => ({ default: m.ChatPicker })));
 const MotionStarters = lazy(() =>
@@ -288,6 +292,21 @@ const ENTRY_SECTIONS: Record<EntryView, VisitedSection | null> = {
   motion: "motion",
   goals: "goals",
   kleio: "specialists",
+};
+/** Each of Home's places: its page, and the mode its sessions run in. */
+type Place = Exclude<WelcomeSection, "voice">;
+const PLACE_VIEWS: Record<Place, EntryView> = {
+  chat: "chats",
+  code: "projects",
+  motion: "motion",
+  goals: "goals",
+  specialists: "kleio",
+};
+const PLACE_MODES: Partial<Record<Place, WorkspaceMode>> = {
+  chat: "chat",
+  code: "code",
+  motion: "motion",
+  goals: "code",
 };
 
 /** kleio (iPhone): the agent or group a tapped notification opens. `key`
@@ -2762,6 +2781,41 @@ function App(): React.ReactElement {
     onClose: close,
   });
 
+  // To one of Home's places, from Home or from another of them.
+  const goTo = (place: Place, way?: "in"): void =>
+    withViewTransition(() => {
+      const mode = PLACE_MODES[place];
+      if (mode) setWorkspaceMode(mode);
+      setShowPicker(false);
+      setNeedsProject(true);
+      setEntryView(PLACE_VIEWS[place]);
+    }, way);
+  const openKleioSettings = (tab: SettingsTabId): void =>
+    withViewTransition(() => {
+      setShowPicker(false);
+      setNeedsProject(true);
+      setSettingsProvider(null);
+      setSettingsTab(tab);
+      setEntryView("settings");
+    });
+  const roomNav: RoomNav = {
+    home: () =>
+      withViewTransition(() => {
+        setShowPicker(false);
+        setNeedsProject(true);
+        setEntryView("home");
+      }, "out"),
+    go: (place) => {
+      if (place !== "voice") return goTo(place);
+      void callKleio().then((called) => {
+        if (called) return;
+        openKleioSettings("kleio");
+        toast("Voice agent needs an OpenAI key. Add it here.", "warning");
+      });
+    },
+    settings: () => openKleioSettings("general"),
+  };
+
   // Show explicit recovery feedback while Rust resolves this window's durable
   // target. This branch used to paint only the dark background, which looked
   // indistinguishable from a dead/black webview during a slow recovery.
@@ -2783,39 +2837,13 @@ function App(): React.ReactElement {
           <KleioHome
             shortcuts={homeShortcuts}
             // Chat is upstream's Chat button: the general agent.
-            onChat={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("chat");
-                setEntryView("chats");
-              })
-            }
-            onCode={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("code");
-                setEntryView("projects");
-              })
-            }
-            onMotion={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("motion");
-                setEntryView("motion");
-              })
-            }
-            onGoals={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("code");
-                setEntryView("goals");
-              })
-            }
-            onBlobs={() => withViewTransition(() => setEntryView("kleio"))}
+            onChat={() => goTo("chat", "in")}
+            onCode={() => goTo("code", "in")}
+            onMotion={() => goTo("motion", "in")}
+            onGoals={() => goTo("goals", "in")}
+            onBlobs={() => goTo("specialists", "in")}
             onSpecialist={(agentId) => openTapped({ kind: "agent", agentId })}
-            onSettings={(tab) =>
-              withViewTransition(() => {
-                setSettingsProvider(null);
-                setSettingsTab(tab ?? "general");
-                setEntryView("settings");
-              })
-            }
+            onSettings={(tab) => openKleioSettings(tab ?? "general")}
             refreshSignal={homeRefreshSignal}
           />
         ) : entryView === "kleio" ? (
@@ -2839,32 +2867,20 @@ function App(): React.ReactElement {
           />
         ) : entryView === "goals" ? (
           <Suspense fallback={null}>
-            <GoalList
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <GoalList onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : entryView === "chats" ? (
           <Suspense fallback={null}>
-            <ChatPicker
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <ChatPicker key="chat" onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : entryView === "motion" ? (
           <Suspense fallback={null}>
-            <ChatPicker
-              mode="motion"
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <ChatPicker key="motion" mode="motion" onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : (
-          <ProjectPicker
-            onChosen={onProjectChosen}
-            // Every window can return to the mode-neutral home screen.
-            onClose={() => withViewTransition(() => setEntryView("home"))}
-          />
+          <Suspense fallback={null}>
+            <ProjectPicker onChosen={onProjectChosen} nav={roomNav} />
+          </Suspense>
         )}
         {/* At the bottom of home and Kleio's pages too, not only in a chat. */}
         <UpdateBanner update={appUpdate} />
@@ -2897,12 +2913,7 @@ function App(): React.ReactElement {
           resetForChosenProject();
           setDraftPending(draft ?? null);
         }),
-      onClose: () =>
-        withViewTransition(() => {
-          setShowPicker(false);
-          setNeedsProject(true);
-          setEntryView("home" as const);
-        }),
+      nav: roomNav,
     };
     return (
       <div className="app" style={{ background: theme.background }}>
@@ -2919,7 +2930,9 @@ function App(): React.ReactElement {
             <GoalList {...pickerProps} />
           </Suspense>
         ) : (
-          <ProjectPicker initialProjectPath={state?.cwd ?? null} {...pickerProps} />
+          <Suspense fallback={null}>
+            <ProjectPicker initialProjectPath={state?.cwd ?? null} markCurrent {...pickerProps} />
+          </Suspense>
         )}
         <UpdateBanner update={appUpdate} />
         <NewPairingNotice key="new-pairing-notice" active={kleioRemote.status?.active ?? null} />

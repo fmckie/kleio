@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import {
   arrangeAllWindows,
@@ -9,7 +10,8 @@ import {
   importTranscript,
   listHostProjectFolders,
   readProjects,
-  listSessions,
+  readSessions,
+  restoreTarget,
   selectProject,
   setProjectHidden,
   waitForReady,
@@ -21,7 +23,6 @@ import { useKleioRemote } from "./kleio/useKleioRemote";
 import { WELCOMES_KEY } from "./kleio/welcomeSeen";
 import { ProjectPicker } from "./ProjectPicker";
 import { announceSessionRenewed } from "./session-renewal";
-import themeCss from "./kleio/kleio-theme.css?raw";
 
 vi.mock("./agent", () => ({
   arrangeAllWindows: vi.fn(),
@@ -30,11 +31,13 @@ vi.mock("./agent", () => ({
   importTranscript: vi.fn(),
   listHostProjectFolders: vi.fn(),
   readProjects: vi.fn(),
-  listSessions: vi.fn(),
+  readSessions: vi.fn(),
+  restoreTarget: vi.fn(),
   selectProject: vi.fn(),
   setProjectHidden: vi.fn(),
   waitForReady: vi.fn(),
 }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("./kleio/useKleioRemote", () => ({ useKleioRemote: vi.fn() }));
 vi.mock("./RadioButton", () => ({ RadioButton: () => <button>Radio</button> }));
@@ -60,7 +63,7 @@ function setPaired(host: string | null): void {
   });
 }
 const readProjectsMock = vi.mocked(readProjects);
-const listSessionsMock = vi.mocked(listSessions);
+const readSessionsMock = vi.mocked(readSessions);
 const selectProjectMock = vi.mocked(selectProject);
 const setProjectHiddenMock = vi.mocked(setProjectHidden);
 const waitForReadyMock = vi.mocked(waitForReady);
@@ -94,19 +97,32 @@ async function renderSessionList(sessions: RecentSession[]): Promise<void> {
   getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
   waitForReadyMock.mockResolvedValue();
   readProjectsMock.mockResolvedValue([PROJECT]);
-  listSessionsMock.mockResolvedValue(sessions);
+  readSessionsMock.mockResolvedValue(sessions);
   selectProjectMock.mockResolvedValue();
 
-  render(<ProjectPicker onChosen={vi.fn()} initialProjectPath={PROJECT.path} />);
+  render(<ProjectPicker nav={nav} onChosen={vi.fn()} initialProjectPath={PROJECT.path} />);
   await screen.findByText(sessions[0]!.preview);
 }
 
-beforeEach(() => setPaired(null));
+const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn() };
+/** A row's details, where it is hidden or renamed. */
+const more = (name: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: `More about ${name}` }));
+};
+
+beforeEach(() => {
+  setPaired(null);
+  // An older host: it can't rename or look inside, unless a test says so.
+  vi.mocked(invoke).mockRejectedValue(new Error("unknown command"));
+  readSessionsMock.mockResolvedValue([]);
+});
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   document.documentElement.classList.remove("platform-ios");
+  localStorage.removeItem("kleio.pins");
+  localStorage.removeItem("kleio.folds");
 });
 
 const OTHER_PROJECT: DiscoveredProject = {
@@ -122,7 +138,7 @@ async function renderProjectList(projects: DiscoveredProject[]): Promise<void> {
   waitForReadyMock.mockResolvedValue();
   readProjectsMock.mockResolvedValue(projects);
 
-  render(<ProjectPicker onChosen={vi.fn()} />);
+  render(<ProjectPicker nav={nav} onChosen={vi.fn()} />);
   await screen.findByText(projects[0]!.name);
 }
 
@@ -142,7 +158,8 @@ describe("ProjectPicker hide", () => {
     setProjectHiddenMock.mockResolvedValue();
     await renderProjectList([PROJECT, OTHER_PROJECT]);
 
-    fireEvent.click(screen.getByLabelText("Hide scratch"));
+    more("scratch");
+    fireEvent.click(screen.getByRole("button", { name: "Hide scratch" }));
 
     await waitFor(() => expect(screen.queryByText("scratch")).toBeNull());
     expect(setProjectHiddenMock).toHaveBeenCalledWith("/private/tmp", true);
@@ -154,11 +171,12 @@ describe("ProjectPicker hide", () => {
     setProjectHiddenMock.mockRejectedValue(new Error("disk full"));
     await renderProjectList([PROJECT, OTHER_PROJECT]);
 
-    fireEvent.click(screen.getByLabelText("Hide ui-test"));
+    more("ui-test");
+    fireEvent.click(screen.getByRole("button", { name: "Hide ui-test" }));
 
     // Comes back rather than lying about what the next launch will show, and
     // returns to its original position rather than the end of the list.
-    await waitFor(() => expect(screen.getByText("ui-test")).toBeTruthy());
+    expect((await screen.findByRole("alert")).textContent).toBe("ui-test could not be hidden.");
     const names = screen.getAllByText(/^(ui-test|scratch)$/).map((n) => n.textContent);
     expect(names).toEqual(["ui-test", "scratch"]);
   });
@@ -168,9 +186,7 @@ describe("ProjectPicker session list", () => {
   it("badges a Claude Code session with its source", async () => {
     await renderSessionList([NATIVE_SESSION, FOREIGN_SESSION]);
 
-    // The foreign row is labelled; the native one carries no source tag.
-    const badge = screen.getByText("Claude Code");
-    expect(badge.className).toContain("picker-source-tag");
+    // The foreign row is labelled; the native one carries no source.
 
     const foreignRow = screen.getByText(FOREIGN_SESSION.preview).closest("button");
     expect(foreignRow?.textContent).toContain("Claude Code");
@@ -244,7 +260,7 @@ describe("ProjectPicker open existing", () => {
     selectProjectMock.mockResolvedValue();
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
 
     await waitFor(() =>
       expect(selectProjectMock).toHaveBeenCalledWith("/Users/dev/picked", undefined),
@@ -262,7 +278,7 @@ describe("ProjectPicker open existing", () => {
     selectProjectMock.mockResolvedValue();
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
 
     expect(await screen.findByText("Open from mac-mini-1")).toBeDefined();
     expect(openFolderDialogMock).not.toHaveBeenCalled();
@@ -296,7 +312,7 @@ describe("ProjectPicker open existing", () => {
     selectProjectMock.mockResolvedValue();
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
     fireEvent.click(await screen.findByText("site"));
 
     await waitFor(() =>
@@ -315,7 +331,7 @@ describe("ProjectPicker open existing", () => {
     );
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Your host needs a Kleio update before it can list its folders here.",
@@ -332,7 +348,7 @@ describe("ProjectPicker open existing", () => {
       ]);
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("site")).toBeDefined();
@@ -354,7 +370,7 @@ describe("ProjectPicker open existing", () => {
     ]);
     await renderProjectList([PROJECT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open existing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
     // Only a name two folders share needs to say where it lives.
     expect((await screen.findByText("app-0")).closest("button")?.textContent).toBe("app-0");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search folders" }), {
@@ -377,62 +393,203 @@ describe("folderPlace", () => {
   });
 });
 
-describe("ProjectPicker flat list", () => {
-  /** The stylesheet's Projects section, up to the next one. */
-  function projectsCss(): string {
-    const from = themeCss.indexOf("/* ── The Projects list ──");
-    return themeCss.slice(from, themeCss.indexOf("/* ── The Checklist ──", from));
-  }
-
-  it("names a source with a dot and a quiet label, not a tinted pill", async () => {
-    // The native store's own source, as the other fixture has it.
-    await renderProjectList([{ ...PROJECT, sources: [...OTHER_PROJECT.sources, "folder"] }]);
-
-    const tag = screen.getByText("Kleio");
-    expect(tag.className).toBe("source-tag");
-    // The hue is the dot's alone: the label carries no inline tint.
-    expect(tag.getAttribute("style")).toBeNull();
-    expect(tag.querySelector("i.source-tag-dot")?.getAttribute("aria-hidden")).toBe("true");
-    expect(tag.matches("html:root .project-picker .source-tag")).toBe(true);
-    expect(screen.getByText("Folder").className).toBe("source-tag");
+describe("ProjectPicker rows", () => {
+  it("says where a project is and which apps it came from, once its row is opened", async () => {
+    readSessionsMock.mockResolvedValue([NATIVE_SESSION]);
+    await renderProjectList([
+      { ...PROJECT, sources: ["ggcoder", "claude-code"] },
+      { ...OTHER_PROJECT, sources: ["folder"] },
+    ]);
+    expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe("Search 2 projects");
+    expect(readSessionsMock).not.toHaveBeenCalled();
+    more("ui-test");
+    expect(screen.getByText("~/ui-test, from Kleio and Claude Code")).toBeDefined();
+    expect(await screen.findByText(NATIVE_SESSION.preview)).toBeDefined();
+    more("scratch");
+    expect(screen.getByText("/private/tmp, not opened yet")).toBeDefined();
   });
 
-  it("names it the same way on the iPhone, and leaves the row's name to the stylesheet", async () => {
-    document.documentElement.classList.add("platform-ios");
-    await renderProjectList([{ ...PROJECT, sources: OTHER_PROJECT.sources }]);
-
-    const tag = screen.getByText("Kleio");
-    expect(tag.className).toBe("source-tag");
-    expect(tag.matches("html:root .project-picker .source-tag")).toBe(true);
-    expect(tag.querySelector("i.source-tag-dot")).not.toBeNull();
-    expect(screen.getByText("ui-test").getAttribute("style")).toBeNull();
+  it("finds a project by its name or its folder", async () => {
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    const search = screen.getByRole("searchbox", { name: "Search projects" });
+    fireEvent.change(search, { target: { value: "private" } });
+    expect(screen.getByText("scratch")).toBeDefined();
+    expect(screen.queryByText("ui-test")).toBeNull();
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.getByRole("status").textContent).toBe("No projects match “zzz”");
   });
 
-  it("draws rows flat in the session's palette, lit from the wrap so the X keeps them lit", async () => {
+  it("never shows one project's sessions under another, however slow the first is", async () => {
+    let slow: (sessions: RecentSession[]) => void = () => {};
+    readSessionsMock.mockImplementation((path) =>
+      path === PROJECT.path
+        ? new Promise((resolve) => (slow = resolve))
+        : Promise.resolve([{ ...NATIVE_SESSION, preview: "In scratch" }]),
+    );
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    fireEvent.click(screen.getByTitle(PROJECT.path));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Code" }));
+    fireEvent.click(screen.getByTitle(OTHER_PROJECT.path));
+    expect(await screen.findByText("In scratch")).toBeDefined();
+    await act(async () => slow([{ ...NATIVE_SESSION, preview: "In ui-test" }]));
+    expect(screen.queryByText("In ui-test")).toBeNull();
+    expect(screen.getByText("In scratch")).toBeDefined();
+  });
+
+  it("says when a project's sessions couldn't be read, and tries again", async () => {
+    readSessionsMock.mockRejectedValueOnce(new Error("offline"));
+    await renderProjectList([PROJECT]);
+    fireEvent.click(screen.getByTitle(PROJECT.path));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Its sessions could not be loaded.",
+    );
+    expect(screen.queryByText("No previous sessions yet.")).toBeNull();
+    readSessionsMock.mockResolvedValue([NATIVE_SESSION]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(NATIVE_SESSION.preview)).toBeDefined();
+  });
+
+  it("renames Kleio's own sessions, and leaves another app's alone", async () => {
+    vi.mocked(invoke).mockResolvedValue({ status: 200, body: { last: null } });
     await renderSessionList([NATIVE_SESSION, FOREIGN_SESSION]);
-    const css = projectsCss();
-    const scope = "html:root .project-picker";
-
-    const used = new Set(css.match(/--kleio-[a-z0-9-]+/g));
-    expect(used.size).toBeGreaterThan(5);
-    for (const name of used) expect(themeCss, name).toContain(`  ${name}: `);
-    expect(css).not.toMatch(/liquid-rim|blur\(|var\(--glass/);
-
-    // Session rows sit in wraps too, so the hairline and the hover reach them.
-    const row = screen.getByText(FOREIGN_SESSION.preview).closest("button");
-    expect(row?.matches(`${scope} .picker-item-wrap > .picker-item`)).toBe(true);
-    expect(screen.getByText(FOREIGN_SESSION.preview).getAttribute("style")).toBeNull();
-    expect(css).toContain(
-      `${scope} .picker-item-wrap + .picker-item-wrap {\n  border-top: 1px solid var(--kleio-rule);\n}`,
+    more(FOREIGN_SESSION.preview);
+    expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+    more(NATIVE_SESSION.preview);
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Rename ${NATIVE_SESSION.preview}` }),
     );
-    // The pointer's half is the desktop's alone: a tap leaves iOS's hover on.
-    const lit =
-      "{\n  border-color: transparent;\n  background: var(--kleio-raised);\n  box-shadow: none;\n  color: var(--kleio-lapis);\n}";
-    expect(css).toContain(`${scope} .picker-item:focus-visible ${lit}`);
-    expect(css).toContain(
-      `html:not(.platform-ios) .project-picker .picker-item-wrap:hover > .picker-item:not(:disabled) ${lit}`,
+    const field = screen.getByRole("textbox");
+    fireEvent.change(field, { target: { value: "Dark mode" } });
+    fireEvent.submit(field.closest("form")!);
+    expect(await screen.findByText("Dark mode")).toBeDefined();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("agent_request", {
+      method: "POST",
+      path: "/sessions/rename",
+      body: { path: NATIVE_SESSION.path, name: "Dark mode" },
+    });
+  });
+
+  it("marks the session that is open behind it", async () => {
+    vi.mocked(restoreTarget).mockResolvedValue({
+      mode: "code",
+      cwd: PROJECT.path,
+      sessionPath: NATIVE_SESSION.path,
+    });
+    getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
+    readProjectsMock.mockResolvedValue([PROJECT]);
+    readSessionsMock.mockResolvedValue([NATIVE_SESSION, FOREIGN_SESSION]);
+    render(
+      <ProjectPicker nav={nav} onChosen={vi.fn()} initialProjectPath={PROJECT.path} markCurrent />,
     );
-    expect(css).toContain(`${scope} .picker-name {\n  color: inherit;\n`);
+    const mark = await screen.findByText("Current session");
+    expect(mark.closest("button")?.textContent).toContain(NATIVE_SESSION.preview);
+  });
+});
+
+describe("ProjectPicker on the iPhone", () => {
+  const inScratch: RecentSession = {
+    ...NATIVE_SESSION,
+    id: "gg-2",
+    path: "/sessions/gg-2.jsonl",
+    preview: "Sort the photos",
+  };
+  const many = (n: number): DiscoveredProject[] =>
+    Array.from({ length: n }, (_, i) => ({ ...PROJECT, name: `app-${i}`, path: `/p/app-${i}` }));
+
+  beforeEach(() => {
+    document.documentElement.classList.add("platform-ios");
+    selectProjectMock.mockResolvedValue();
+    readSessionsMock.mockImplementation(async (path) =>
+      path === OTHER_PROJECT.path ? [inScratch] : path === PROJECT.path ? [NATIVE_SESSION] : [],
+    );
+  });
+
+  it("lists each project with its sessions under it, and opens one", async () => {
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    const project = screen.getByRole("region", { name: "scratch" });
+    fireEvent.click(await within(project).findByText("Sort the photos"));
+    await waitFor(() =>
+      expect(selectProjectMock).toHaveBeenCalledWith(OTHER_PROJECT.path, inScratch.path),
+    );
+  });
+
+  it("starts a session in the project whose plus is pressed", async () => {
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    fireEvent.click(screen.getByRole("button", { name: "New session in scratch" }));
+    await waitFor(() =>
+      expect(selectProjectMock).toHaveBeenCalledWith(OTHER_PROJECT.path, undefined),
+    );
+  });
+
+  it("reads only the projects that are open, and remembers which", async () => {
+    await renderProjectList(many(5));
+    await waitFor(() => expect(readSessionsMock).toHaveBeenCalledTimes(3));
+    fireEvent.click(screen.getByRole("button", { name: "app-4" }));
+    await waitFor(() => expect(readSessionsMock).toHaveBeenCalledWith("/p/app-4"));
+    fireEvent.click(screen.getByRole("button", { name: "app-0" }));
+    cleanup();
+
+    await renderProjectList(many(5));
+    const open = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect([open("app-0"), open("app-1"), open("app-3"), open("app-4")]).toEqual([
+      "false",
+      "true",
+      "false",
+      "true",
+    ]);
+  });
+
+  it("finds a session in any project, reading the ones it hasn't yet", async () => {
+    await renderProjectList([...many(4), OTHER_PROJECT]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a session" }), {
+      target: { value: "photos" },
+    });
+    expect(await screen.findByText("Sort the photos")).toBeDefined();
+    expect(screen.queryByText("app-0")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(await screen.findByText("Nothing matches that.")).toBeDefined();
+  });
+
+  it("shows a pinned session even when its project is folded", async () => {
+    localStorage.setItem(
+      "kleio.pins",
+      JSON.stringify({ code: [`${OTHER_PROJECT.path}#${inScratch.id}`] }),
+    );
+    await renderProjectList([...many(4), OTHER_PROJECT]);
+    const pinned = await screen.findByRole("region", { name: "Pinned" });
+    expect(within(pinned).getByText("Sort the photos")).toBeDefined();
+    expect(screen.getAllByText("Sort the photos")).toHaveLength(1);
+  });
+
+  it("offers a session, a project or a folder from its plus", async () => {
+    openFolderDialogMock.mockResolvedValue("/Users/dev/picked");
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    fireEvent.click(screen.getByRole("button", { name: "New session or project" }));
+    const sheet = screen.getByRole("dialog", { name: "New" });
+    expect(within(sheet).getByText("In ui-test")).toBeDefined();
+    expect(within(sheet).getByText("New project")).toBeDefined();
+    fireEvent.click(within(sheet).getByText("Open a folder"));
+    await waitFor(() =>
+      expect(selectProjectMock).toHaveBeenCalledWith("/Users/dev/picked", undefined),
+    );
+  });
+
+  it("hides a project from its choices", async () => {
+    setProjectHiddenMock.mockResolvedValue();
+    await renderProjectList([PROJECT, OTHER_PROJECT]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    more("scratch");
+    fireEvent.click(await screen.findByRole("button", { name: "Hide scratch" }));
+    await waitFor(() => expect(screen.queryByText("scratch")).toBeNull());
+    expect(setProjectHiddenMock).toHaveBeenCalledWith(OTHER_PROJECT.path, true);
+  });
+
+  it("unfolds the project it was opened from", async () => {
+    getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
+    readProjectsMock.mockResolvedValue([...many(4), OTHER_PROJECT]);
+    render(<ProjectPicker nav={nav} onChosen={vi.fn()} initialProjectPath={OTHER_PROJECT.path} />);
+    expect(await screen.findByText("Sort the photos")).toBeDefined();
   });
 });
 
@@ -443,7 +600,7 @@ describe("ProjectPicker after the host restarts", () => {
     waitForReadyMock.mockResolvedValue();
     readProjectsMock.mockRejectedValue("agent_projects failed: unknown session");
 
-    render(<ProjectPicker onChosen={vi.fn()} />);
+    render(<ProjectPicker nav={nav} onChosen={vi.fn()} />);
 
     expect(await screen.findByText("Reconnecting to mac-mini-1…")).toBeDefined();
     expect(screen.queryByText("No projects yet.")).toBeNull();
@@ -460,7 +617,7 @@ describe("ProjectPicker after the host restarts", () => {
     waitForReadyMock.mockResolvedValue();
     readProjectsMock.mockRejectedValue(new Error("boom"));
 
-    render(<ProjectPicker onChosen={vi.fn()} />);
+    render(<ProjectPicker nav={nav} onChosen={vi.fn()} />);
 
     expect(await screen.findByText("Projects could not be loaded.")).toBeDefined();
     expect(screen.queryByText("No projects yet.")).toBeNull();
@@ -473,10 +630,10 @@ describe("ProjectPicker's welcome", () => {
     getSettingsMock.mockResolvedValue({ projectsRoot: "/Users/dev", configured: true });
     waitForReadyMock.mockResolvedValue();
     readProjectsMock.mockResolvedValue(projects);
-    listSessionsMock.mockResolvedValue([]);
+    readSessionsMock.mockResolvedValue([]);
     selectProjectMock.mockResolvedValue();
     const onChosen = vi.fn();
-    render(<ProjectPicker onChosen={onChosen} />);
+    render(<ProjectPicker nav={nav} onChosen={onChosen} />);
     return onChosen;
   }
 
@@ -489,7 +646,7 @@ describe("ProjectPicker's welcome", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(example);
     fireEvent.click(screen.getByTitle(PROJECT.path));
-    fireEvent.click((await screen.findAllByRole("button", { name: "+ New session" }))[0]!);
+    fireEvent.click((await screen.findAllByRole("button", { name: "New session" }))[0]!);
     await waitFor(() => expect(onChosen).toHaveBeenCalledWith(PROJECT.path, example));
   });
 
@@ -502,7 +659,7 @@ describe("ProjectPicker's welcome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Forget the example" }));
     expect(screen.queryByText("Add a dark mode to the settings page")).toBeNull();
     fireEvent.click(screen.getByTitle(PROJECT.path));
-    fireEvent.click((await screen.findAllByRole("button", { name: "+ New session" }))[0]!);
+    fireEvent.click((await screen.findAllByRole("button", { name: "New session" }))[0]!);
     await waitFor(() => expect(onChosen).toHaveBeenCalledExactlyOnceWith(PROJECT.path));
   });
 

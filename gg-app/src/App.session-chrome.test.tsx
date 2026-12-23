@@ -102,7 +102,7 @@ describe("a Chat's title", () => {
     );
 
     fireEvent.click(chats);
-    await waitFor(() => expect(container.querySelector(".chat-browser")).toBeTruthy());
+    await waitFor(() => expect(container.querySelector(".rf-room")).toBeTruthy());
     expect(container.querySelector(".chat-head")).toBeNull();
   });
 

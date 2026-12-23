@@ -254,10 +254,9 @@
   ):active:not(:disabled) {
   scale: 0.96;
 }
-:is(.picker-item, .slash-item, .dropdown-option:not([aria-disabled="true"])):active {
+:is(.slash-item, .dropdown-option:not([aria-disabled="true"])):active {
   scale: 0.99;
 }
-.picker-item:active,
 .slash-item.active {
   background: var(--surface-1);
 }
@@ -275,7 +274,6 @@
     .attach-remove,
     .mcp-delete,
     .tasks-delete,
-    .picker-item,
     .slash-item,
     .dropdown-option
   ):active {
@@ -3237,163 +3235,12 @@ select {
   font-size: 14px;
   line-height: 1.5;
 }
-.picker-error {
-  flex: 0 0 auto;
-  margin-bottom: 8px;
-  padding: 10px 12px;
-  /* Ink and mark: readable ink on a neutral surface, with the error red
-     carried by a solid leading rule and the border alone. */
-  color: var(--text);
-  background: var(--surface-1);
-  border: 1px solid color-mix(in srgb, var(--error) 35%, var(--border));
-  box-shadow: inset 3px 0 0 var(--error);
-  border-radius: var(--radius-button);
-  font-size: 13px;
-  line-height: 1.45;
-}
-/* Row + its hover-revealed hide affordance. The hide control can't nest inside
-   .picker-item (button-in-button is invalid), so it's an absolutely positioned
-   sibling. */
-.picker-item-wrap {
-  position: relative;
-  display: flex;
-}
-.picker-hide {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--text-dim);
-  font-family: var(--sans);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  transition:
-    opacity var(--t-fast),
-    color var(--t-fast),
-    background-color var(--t-fast),
-    box-shadow var(--t-fast);
-}
 /* Small dismiss buttons holding the drawn X icon (hide, delete, cancel):
    centre the icon exactly, whatever padding each button carries. */
-:is(.picker-hide, .mcp-delete, .tasks-delete, .queued-cancel) {
+:is(.mcp-delete, .tasks-delete, .queued-cancel) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-.picker-item-wrap:hover .picker-hide,
-.picker-hide:focus-visible {
-  opacity: 1;
-}
-/* Chat rows: keep the timestamp badge clear of the delete control. */
-.picker-item-deletable > .picker-item {
-  padding-right: 40px;
-}
-.picker-item-deletable > .picker-item:disabled {
-  opacity: 0.5;
-}
-/* Second step of a chat delete: a small, always-visible danger button. */
-.picker-hide.picker-delete-confirm {
-  width: auto;
-  padding: 0 8px;
-  opacity: 1;
-  font-size: 12px;
-  color: var(--error);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, var(--border));
-}
-.picker-hide.picker-delete-confirm:hover {
-  color: var(--error);
-}
-/* Touch screens (the iPhone build) have no hover to reveal the X. */
-@media (hover: none) {
-  .picker-hide.picker-delete {
-    opacity: 1;
-  }
-}
-.picker-hide:hover {
-  /* Two steps above the row's own hover (--surface-1), or the button is the
-     same value as the thing behind it and reads as invisible. */
-  background: var(--surface-3);
-  color: var(--text);
-}
-.picker-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-button);
-  font-family: var(--sans);
-  text-align: left;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition:
-    color var(--t-fast),
-    background-color var(--t-fast),
-    border-color var(--t-fast),
-    box-shadow var(--t-fast);
-}
-.picker-item:hover {
-  background: var(--surface-1);
-  border-color: var(--border);
-}
-/* The timestamp is scanned down a column, not read as a label: plain faint
-   text with fixed-width digits so "3m ago" / "19h ago" line up, instead of a
-   bordered chip repeated on every row. It brightens with its row on hover. */
-.picker-row > .badge {
-  flex: 0 0 auto;
-  padding: 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-  transition: color var(--t-fast);
-}
-.picker-item:hover .picker-row > .badge {
-  color: var(--text-muted);
-}
-.picker-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  /* Reserve the hide button's lane. It is absolutely positioned over the row,
-     so without this the timestamp badge — pushed to the same right edge — sits
-     underneath it. 24px control + 8px inset + 6px breathing room. */
-  padding-right: 38px;
-}
-.picker-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-/* A project's sources (gg-coder, Claude Code, Codex, Folder) as tinted pills
-   in a row; a session from another tool leads its meta line with one. */
-.picker-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-family: var(--sans);
-}
-.picker-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--sans);
-  font-size: 12px;
 }
 /* Open existing on a paired device (HostFoldersModal): the Kleio host's
    folders as a grouped list, hidden ones in a group of their own. A long list
@@ -3550,13 +3397,6 @@ select {
   color: var(--text-secondary);
   background: var(--gloss-neutral);
   box-shadow: var(--gloss-shadow-neutral);
-}
-.picker-preview {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Multi-window layout control: looks like the old icon button, but a
@@ -6291,23 +6131,11 @@ select {
   border-radius: var(--radius-sm);
 }
 
-/* Picker list reveal: the loaded rows fade up once when discovery finishes
-   (the wrapper mounts once, so filtering doesn't re-trigger it). */
-.picker-reveal {
-  display: contents;
-}
-.picker-reveal > .picker-item,
-.picker-reveal > .picker-item-wrap {
-  animation: reveal-up var(--dur-row) var(--ease-out) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .footer-reveal,
   .transcript-reveal,
   .skeleton-msg,
-  .skeleton-item,
-  .picker-reveal > .picker-item,
-  .picker-reveal > .picker-item-wrap {
+  .skeleton-item {
     animation-name: none;
   }
   .skeleton {

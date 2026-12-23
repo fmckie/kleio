@@ -287,18 +287,122 @@ html.platform-ios .rf-seg button {
   background: var(--rf-scrim);
   color: var(--rf-text);
 }
+
+/* ── The iPhone's sheets (Sheet.tsx) ── */
+.rf-sheet-room {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: var(--app-height, 100%);
+}
+.rf-sheet-room > .rf-veil {
+  position: absolute;
+  transition: opacity 240ms;
+}
+.rf-veil.is-out {
+  opacity: 0;
+}
 .rf-panel.is-sheet {
+  position: absolute;
   inset: auto 0 0;
   width: 100%;
   max-width: none;
   max-height: 86%;
   border-radius: 24px 24px 0 0;
-  background: var(--rf-surface);
+  background: radial-gradient(ellipse 90% 180px at 50% 0%, var(--rf-ember-low), transparent)
+    var(--rf-surface);
   color: var(--rf-text);
+  box-shadow: inset 0 1px 0 var(--rf-sheen);
+  scrollbar-width: none;
+  transition: translate 240ms ease-in;
+}
+.rf-panel.is-sheet.is-tall {
+  height: 86%;
+}
+.rf-panel.is-sheet.is-out {
+  translate: 0 103%;
+}
+.rf-panel.is-sheet::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rf-edge);
+  translate: -50% 0;
 }
 .rf-panel.is-sheet > .rf-panel-in {
-  padding: 24px max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 16px)
+  padding: 30px max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 10px)
     max(20px, env(safe-area-inset-left));
+}
+.rf-panel.is-sheet h2 {
+  overflow: hidden;
+  font: 400 24px/32px var(--rf-didot);
+  text-overflow: ellipsis;
+}
+.rf-sheet-note {
+  padding: 0 0 8px;
+  color: var(--rf-muted);
+  font: 400 15px/22px var(--sans);
+}
+.rf-sheet-note p {
+  margin: 0 0 4px;
+}
+.rf-sheet-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-sheet-rows > li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: 400 16px/22px var(--sans);
+  text-align: left;
+}
+.rf-sheet-row:disabled {
+  color: var(--rf-muted);
+}
+.rf-sheet-row > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-sheet-row.is-you,
+.rf-sheet-row.is-you > svg {
+  color: var(--rf-accent);
+}
+.rf-sheet-row:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-two {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.rf-two > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-two strong {
+  font-weight: 500;
+}
+.rf-two span {
+  color: var(--rf-muted);
+  font: var(--rf-ui);
 }
 
 /* ── The two sides (SideDock.tsx) ──
@@ -374,6 +478,12 @@ html.platform-ios .rf-seg button {
 }
 
 /* ── A section's head (RoomHeader.tsx) ── */
+.rf-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+}
 .rf-band {
   position: relative;
   display: flex;
@@ -394,13 +504,16 @@ html.platform-ios .rf-seg button {
   position: absolute;
   bottom: 0;
   left: 50%;
-  height: 100%;
+  height: 156px;
   image-rendering: pixelated;
   translate: -50% 0;
 }
-.rf-band-plate {
+.rf-band .rf-band-plate {
   --plate-scale: calc(4 / 3);
   margin-top: -24px;
+}
+.rf-back > svg {
+  color: var(--rf-accent);
 }
 .rf-back {
   position: absolute;
@@ -420,11 +533,8 @@ html:not(.platform-ios) .rf-back:hover {
   color: var(--rf-text);
 }
 /* The window's own buttons sit in this corner. */
-html.platform-macos .rf-band > .rf-back {
+html.platform-macos .rf-bar > .rf-back {
   top: 42px;
-}
-html.platform-ios .rf-band > .rf-back {
-  top: calc(env(safe-area-inset-top) + 6px);
 }
 .rf-band-end {
   position: absolute;
@@ -434,11 +544,27 @@ html.platform-ios .rf-band > .rf-back {
   display: flex;
   gap: 4px;
 }
+/* Radio and window layout, which look otherwise on the working screen's own bar. */
+.rf-band-end .btn-nav-icon {
+  display: grid;
+  place-items: center;
+  width: var(--rf-tap);
+  height: var(--rf-tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  box-shadow: none;
+}
+html:not(.platform-ios)
+  .rf-band-end
+  :is(.btn-nav-icon:hover, .winlayout:hover .btn-nav-icon):not(:disabled) {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
 html.platform-ios .rf-band-end {
   top: calc(env(safe-area-inset-top) + 6px);
-}
-html.platform-ios .rf-band-scene {
-  height: 190px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -518,5 +644,51 @@ html.platform-ios .rf-band-scene {
   to {
     opacity: 0;
     transform: translateY(-20px);
+  }
+}
+
+/* ── Pages travel sideways on the iPhone (view-transition.ts) ── */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-way]::view-transition-old(root),
+  html[data-way]::view-transition-new(root) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--rf-glide);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+  }
+  html[data-way="in"]::view-transition-old(root) {
+    animation-name: rf-to-left;
+  }
+  html[data-way="in"]::view-transition-new(root) {
+    animation-name: rf-from-right;
+  }
+  html[data-way="out"]::view-transition-old(root) {
+    z-index: 1;
+    animation-name: rf-to-right;
+  }
+  html[data-way="out"]::view-transition-new(root) {
+    animation-name: rf-from-left;
+  }
+}
+@keyframes rf-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes rf-to-left {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+@keyframes rf-from-left {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+@keyframes rf-to-right {
+  to {
+    transform: translateX(100%);
   }
 }

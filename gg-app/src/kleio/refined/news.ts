@@ -7,6 +7,7 @@ import type { DiscoveredProject, GoalSummary, RecentSession } from "../../agent"
 import { readableSessionTitle } from "../../session-title";
 import { formatClock, plainSummary } from "../blobFormat";
 import type { Blob, ProjectSummary } from "../kleioApi";
+import { openWindow } from "../welcomeSeen";
 import { awaySince, markVisit, type VisitedSection } from "./visits";
 
 export interface NewsItem {
@@ -236,7 +237,7 @@ export function useNews(
         item.open();
       },
     }));
-    setNews({ ...told, items });
+    void openWindow(() => setNews({ ...told, items }));
   }, [read, since, section, close]);
   return [news, close];
 }

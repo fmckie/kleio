@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiscoveredProject, GoalSummary, RecentSession } from "../../agent";
 import type { Blob } from "../kleioApi";
+import { loadWelcome } from "../welcome/LazyWelcome";
 import { codeNews, goalNews, momentOf, sessionNews, specialistNews, useNews } from "./news";
 import { awaySince, markVisit, useStay, VISITS_KEY } from "./visits";
 
@@ -141,13 +142,15 @@ describe("news", () => {
 });
 
 describe("visits", () => {
-  it("counts an absence only after ten minutes, and is news once", () => {
+  it("counts an absence only after ten minutes, and is news once", async () => {
     markVisit("goals", ago(5));
     expect(awaySince("goals")).toBeNull();
     markVisit("goals", ago(30));
     expect(awaySince("goals")).toBe(ago(30));
     expect(awaySince("chat")).toBeNull();
 
+    // Its window is loaded by the time any section has news.
+    await loadWelcome();
     const open = vi.fn();
     const read = vi.fn((since: number) =>
       goalNews(
@@ -161,6 +164,8 @@ describe("visits", () => {
     });
     expect(result.current[0]).toBeNull();
     rerender({ on: true });
+    // The window waits for whatever is moving to arrive.
+    await act(async () => {});
     expect(result.current[0]?.go).toBe("Open API");
     act(() => result.current[0]?.items[0]?.open());
     expect(open).toHaveBeenCalledOnce();

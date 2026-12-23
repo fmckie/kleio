@@ -557,9 +557,9 @@ describe("toasts, the update banner and the bar's pills, flat", () => {
     expect(chromeCss).toContain("html:root .update-banner::after {\n  display: none;\n}");
   });
 
-  it("draws a count or a state in the bar as Settings' outline pill, and not in Settings or the project list", async () => {
+  it("draws a count or a state in the bar as Settings' outline pill, and not in Settings", async () => {
     const pill =
-      "html:not(.platform-ios) :not(.settings-screen, .project-picker) > .picker-head :is(.badge, .settings-head-status .badge)";
+      "html:not(.platform-ios) :not(.settings-screen) > .picker-head :is(.badge, .settings-head-status .badge)";
     await act(async () => {
       render(
         <div className="picker kleio-screen">
@@ -572,17 +572,14 @@ describe("toasts, the update banner and the bar's pills, flat", () => {
     expect(screen.getByText("4").matches(pill)).toBe(true);
     cleanup();
 
-    for (const screenClass of ["picker settings-screen", "picker project-picker"]) {
-      render(
-        <div className={screenClass}>
-          <div className="picker-head">
-            <Badge>4</Badge>
-          </div>
-        </div>,
-      );
-      expect(screen.getByText("4").matches(pill), screenClass).toBe(false);
-      cleanup();
-    }
+    render(
+      <div className="picker settings-screen">
+        <div className="picker-head">
+          <Badge>4</Badge>
+        </div>
+      </div>,
+    );
+    expect(screen.getByText("4").matches(pill)).toBe(false);
   });
 });
 

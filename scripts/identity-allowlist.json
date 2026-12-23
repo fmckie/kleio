@@ -205,6 +205,24 @@
       "removeWhen": "Only after the engine's SessionSource identifier is migrated."
     },
     {
+      "id": "app-picker-row-sources-test",
+      "path": "gg-app/src/ProjectPicker.test.tsx",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "sources: [\"ggcoder\", \"claude-code\"]"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio framework maintainers",
+      "reason": "Fixture for the persisted SessionSource identifiers that an opened project row names as Kleio and Claude Code.",
+      "removeWhen": "Only after the engine's SessionSource identifier is migrated."
+    },
+    {
       "id": "app-sidecar-legacy-login-translation",
       "path": "packages/ggcoder/src/app-sidecar.ts",
       "scope": "content",
@@ -234,7 +252,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1198,
+        "tracked": 1197,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -447,7 +465,7 @@
         "literal": "ggcoder"
       },
       "expectedOccurrences": {
-        "tracked": 1609,
+        "tracked": 1610,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -2935,7 +2953,7 @@
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 4
+        "tracked": 3
       },
       "bucket": "provenance",
       "owner": "Kleio framework maintainers",
@@ -6273,25 +6291,6 @@
       ],
       "match": {
         "regex": "(?:const motionBundleSource = join\\(repoRoot, \"packages\", \"ggcoder\", \"assets\", \"motion\"\\);)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned upstream text imported by the 2026-09-30 sync (3f2bb6bc): GG Coder app labels, changelog copy and Motion-mode assets. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260930-f4fd734276d2",
-      "path": "gg-app/src/App.css",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\/\\* A project's sources \\(gg-coder, Claude Code, Codex, Folder\\) as tinted pills)",
         "flags": "gu"
       },
       "expectedOccurrences": {

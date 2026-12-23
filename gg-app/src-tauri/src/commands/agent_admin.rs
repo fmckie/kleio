@@ -857,6 +857,90 @@ pub(crate) async fn agent_delete_chat(
         .map_err(|e| e.to_string())
 }
 
+/// The sidecar routes `agent_request` may call, each with its own methods. A page
+/// that can reach the app can reach these, so nothing is added here without a use.
+fn request_allowed(method: &str, path: &str) -> bool {
+    let (route, query) = path.split_once('?').unwrap_or((path, ""));
+    let plain = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'#' | b'\\' | b'?'))
+    };
+    if !plain(route) || !plain(query) || route.contains(['.', '%']) || route.contains("//") {
+        return false;
+    }
+    match method {
+        "GET" => route == "/sessions/peek" || route.starts_with("/git/"),
+        "POST" => {
+            matches!(route, "/sessions/rename" | "/goals/rename") || route.starts_with("/git/")
+        }
+        _ => false,
+    }
+}
+
+/// Calls one of the sidecar's newer routes for this window's session. The status comes
+/// back with the body, so a page can tell a host that doesn't have the route yet.
+#[tauri::command]
+pub(crate) async fn agent_request(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    method: String,
+    path: String,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    if !request_allowed(&method, &path) {
+        return Err("agent_request: not allowed".into());
+    }
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let url = format!("{}{}", sidecar_base(port), path);
+    let mut req = if method == "GET" {
+        client.get(url)
+    } else {
+        client.post(url)
+    }
+    .header("x-gg-session", &gg_sid)
+    // Bounded like every read, with room for a push over a slow line.
+    .timeout(std::time::Duration::from_secs(120));
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let res = req.send_for(&gg_sid).await.map_err(|e| e.to_string())?;
+    let status = res.status().as_u16();
+    let body = res.json::<serde_json::Value>().await.unwrap_or_default();
+    Ok(serde_json::json!({ "status": status, "body": body }))
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::request_allowed;
+
+    #[test]
+    fn only_the_listed_routes_and_methods() {
+        for (method, path) in [
+            ("GET", "/sessions/peek?path=%2FUsers%2Fa%2Fx.jsonl"),
+            ("POST", "/sessions/rename"),
+            ("POST", "/goals/rename"),
+            ("GET", "/git/changes"),
+            ("POST", "/git/commit"),
+        ] {
+            assert!(request_allowed(method, path), "{method} {path}");
+        }
+        for (method, path) in [
+            ("GET", "/sessions/rename"),
+            ("POST", "/sessions/delete"),
+            ("DELETE", "/git/changes"),
+            ("POST", "/prompt"),
+            ("GET", "/git/../auth/status"),
+            ("GET", "/git/%2e%2e/auth"),
+            ("GET", "//evil.example/git/"),
+            ("GET", "/sessions/peek?path=a#b"),
+            ("GET", "sessions/peek"),
+        ] {
+            assert!(!request_allowed(method, path), "{method} {path}");
+        }
+    }
+}
+
 /// Proxy: search project files for the chat input's `@` picker. Empty `query`
 /// returns the most-recently-modified files; a query returns fuzzy matches.
 #[tauri::command]

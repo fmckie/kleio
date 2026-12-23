@@ -53,13 +53,15 @@ const goalRecordSchema = z.object({
   pausedAt: z.string().optional(),
 });
 
+const goalNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Give the goal a name")
+  .max(GOAL_NAME_MAX, `Keep the name to ${GOAL_NAME_MAX} characters`);
+
 /** What the app sends to create a goal. Context kinds are re-derived on disk. */
 export const createGoalInputSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Give the goal a name")
-    .max(GOAL_NAME_MAX, `Keep the name to ${GOAL_NAME_MAX} characters`),
+  name: goalNameSchema,
   goal: z.string().trim().min(1, "Describe the goal").max(GOAL_TEXT_MAX),
   context: z.array(z.string().min(1)).max(GOAL_CONTEXT_MAX).default([]),
   instructions: z
@@ -69,8 +71,9 @@ export const createGoalInputSchema = z.object({
     .optional(),
 });
 
-/** What the app sends to change a goal's context or instructions after it's created. */
+/** What the app sends to change a goal after it's created. */
 export const updateGoalInputSchema = z.object({
+  name: goalNameSchema.optional(),
   context: z.array(z.string().min(1)).max(GOAL_CONTEXT_MAX).optional(),
   instructions: z
     .string()
@@ -399,7 +402,8 @@ export async function updateGoal(
   return withGoalLock(dir, async (): Promise<GoalResult<GoalRecord>> => {
     const record = await readGoal(dir);
     if (!record) return { ok: false, error: "Goal not found" };
-    let next: GoalRecord = record;
+    let next: GoalRecord =
+      parsed.data.name === undefined ? record : { ...record, name: parsed.data.name };
     if (parsed.data.context) {
       const resolved = await resolveContext(parsed.data.context);
       if (!resolved.ok) return resolved;

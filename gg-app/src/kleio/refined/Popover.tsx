@@ -6,6 +6,7 @@ import { useDialogFocus } from "../../dialog-focus";
 import { isPhone } from "../../platform";
 import { pageZoom } from "../flip";
 import { useEscapeLayer, usePressOutside } from "./layers";
+import { Sheet } from "./Sheet";
 import "./refined.css";
 
 const EDGE = 12;
@@ -69,13 +70,11 @@ function Panel({
   children: React.ReactNode;
 }): React.ReactElement {
   const panel = useRef<HTMLDivElement>(null);
-  const sheet = isPhone();
   useDialogFocus(panel);
   useEscapeLayer(true, () => panel.current, close);
   usePressOutside(true, () => [panel.current, button.current], close);
 
   useLayoutEffect(() => {
-    if (sheet) return;
     const place = (): void => {
       const el = panel.current;
       const from = button.current;
@@ -100,27 +99,17 @@ function Panel({
       window.removeEventListener("resize", place);
       watch?.disconnect();
     };
-  }, [button, sheet]);
+  }, [button]);
 
   return createPortal(
-    <>
-      {sheet && <div className="rf-veil" aria-hidden="true" />}
-      <div
-        ref={panel}
-        id={id}
-        className={`rf-panel is-${size}${sheet ? " is-sheet" : ""}`}
-        role="dialog"
-        aria-modal={sheet || undefined}
-        aria-label={label}
-      >
-        <div className="rf-panel-in">
-          <h2 tabIndex={-1} data-modal-initial-focus>
-            {label}
-          </h2>
-          {children}
-        </div>
+    <div ref={panel} id={id} className={`rf-panel is-${size}`} role="dialog" aria-label={label}>
+      <div className="rf-panel-in">
+        <h2 tabIndex={-1} data-modal-initial-focus>
+          {label}
+        </h2>
+        {children}
       </div>
-    </>,
+    </div>,
     document.body,
   );
 }
@@ -139,11 +128,16 @@ export function Popover({ label, trigger, size = "small", children }: Props): Re
         "aria-expanded": open,
         "aria-controls": open ? id : undefined,
       })}
-      {open && (
-        <Panel id={id} label={label} size={size} button={button} close={close}>
-          {typeof children === "function" ? children(close) : children}
-        </Panel>
-      )}
+      {open &&
+        (isPhone() ? (
+          <Sheet id={id} label={label} onClose={close}>
+            {children}
+          </Sheet>
+        ) : (
+          <Panel id={id} label={label} size={size} button={button} close={close}>
+            {typeof children === "function" ? children(close) : children}
+          </Panel>
+        ))}
     </>
   );
 }

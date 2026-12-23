@@ -162,50 +162,7 @@ html:not(.platform-ios) .rf-status:hover {
 .rf-needs-faces > * + * {
   margin-left: -8px;
 }
-.rf-needs-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.rf-needs-list li + li {
-  border-top: 1px solid var(--rf-hair);
-}
-.rf-needs-list button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  margin: 0;
-  padding: 8px 0;
-  border: 0;
-  background: transparent;
-  color: var(--rf-text);
-  font: var(--rf-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.rf-needs-list button > span {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.rf-needs-list strong {
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rf-needs-list button > span > span,
-.rf-needs-list button > svg:last-child {
-  color: var(--rf-muted);
-}
-.rf-needs-list button > svg:last-child {
-  flex: none;
-}
-:is(.rf-needs, .rf-needs-list button):focus-visible {
+.rf-needs:focus-visible {
   outline: 2px solid var(--rf-text);
   outline-offset: 2px;
 }

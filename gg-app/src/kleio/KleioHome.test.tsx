@@ -211,7 +211,7 @@ describe("KleioHome", () => {
       expect(within(sheet).queryByText("Docs")).toBeNull();
       fireEvent.click(within(sheet).getByRole("button", { name: /Ledger/ }));
       expect(p.onSpecialist).toHaveBeenCalledWith("ledger");
-      expect(screen.queryByRole("dialog")).toBeNull();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       cleanup();
       vi.mocked(listBlobs).mockRejectedValue(new Error("offline"));
       vi.mocked(listGoals).mockRejectedValue(new Error("offline"));

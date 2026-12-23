@@ -829,6 +829,10 @@ export interface RecentSession {
   lastActiveMs?: number;
   /** Whose message is its newest, when that is the person's or the assistant's. */
   lastFrom?: "user" | "assistant";
+  /** The same through every checkpoint of a conversation, where `id` and `path` change. */
+  conversationId?: string;
+  /** The person named it themselves (session-names.ts); `preview` is that name. */
+  named?: true;
   messageCount: number;
   /**
    * Which store this row came from. Absent means `ggcoder` — a session that is
@@ -847,6 +851,7 @@ export async function listRecentSessions(
   cwd: string,
   limit = 5,
   sessionsDir = getAppPaths().sessionsDir,
+  names?: ReadonlyMap<string, string>,
 ): Promise<RecentSession[]> {
   const dir = path.join(sessionsDir, encodeCwd(cwd));
   const files = await collectGgcoderSessionFiles(dir, 1);
@@ -861,8 +866,8 @@ export async function listRecentSessions(
     if (!parsed || parsed.messageCount === 0) continue;
     if (seenConversationIds.has(parsed.conversationId)) continue;
     seenConversationIds.add(parsed.conversationId);
-    const { conversationId: _conversationId, ...session } = parsed;
-    out.push(session);
+    const name = names?.get(parsed.conversationId);
+    out.push(name ? { ...parsed, preview: name, named: true } : parsed);
   }
   return out;
 }

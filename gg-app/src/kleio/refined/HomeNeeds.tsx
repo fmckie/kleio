@@ -4,6 +4,7 @@ import { ArrowRightIcon } from "@phosphor-icons/react";
 import { BlobAvatar } from "../BlobAvatar";
 import type { Need } from "./needs";
 import { Popover } from "./Popover";
+import { SheetRow } from "./Sheet";
 
 export function HomeNeeds({
   needs,
@@ -35,24 +36,19 @@ export function HomeNeeds({
       )}
     >
       {(close) => (
-        <ul className="rf-needs-list">
+        <ul className="rf-sheet-rows">
           {needs.map((need) => (
-            <li key={need.key}>
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  onOpen(need);
-                }}
-              >
-                {need.look && <BlobAvatar look={need.look} size={34} />}
-                <span>
-                  <strong>{need.name}</strong>
-                  <span>{need.why}</span>
-                </span>
-                <ArrowRightIcon size={16} aria-hidden="true" />
-              </button>
-            </li>
+            <SheetRow
+              key={need.key}
+              name={need.name}
+              why={need.why}
+              art={need.look && <BlobAvatar look={need.look} size={34} />}
+              end={<ArrowRightIcon size={16} aria-hidden="true" />}
+              onClick={() => {
+                close();
+                onOpen(need);
+              }}
+            />
           ))}
         </ul>
       )}

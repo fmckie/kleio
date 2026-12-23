@@ -9,8 +9,8 @@
    <body>, so its rules follow it from every screen, a session included. So
    do the guide a screen's ? opens, the scorecard its rank box opens and Code's
    notes. At the foot of this sheet, what was still glass once those were
-   done: every other dialog, toasts, the update banner, the bar's status pills
-   and the lists' last glass buttons.
+   done: every other dialog, toasts, the update banner and the bar's status
+   pills.
 
    Loaded after kleio-settings.css (main.tsx). The iPhone draws the same bar
    and dialogs (it has no radio): a rule is under `html:root`, the weight
@@ -862,10 +862,7 @@ html:root .update-banner .update-banner-fill {
    waits in lapis. !important twice: a coloured badge sets its gradient and
    its shadow inline (Badge.tsx). The project list's count keeps its square
    well (kleio-theme.css). */
-html:root
-  :not(.settings-screen, .project-picker)
-  > .picker-head
-  :is(.badge, .settings-head-status .badge) {
+html:root :not(.settings-screen) > .picker-head :is(.badge, .settings-head-status .badge) {
   --success: var(--kleio-done);
   --warning: var(--kleio-lapis);
   padding: 1px 9px 2px;
@@ -876,73 +873,6 @@ html:root
   backdrop-filter: none;
   font-size: 12px;
   font-weight: 500;
-}
-
-/* ── The lists' last glass ── a Chats or Motion row's delete, its confirm,
-   and the buttons an empty Chats, Motion or project list offers. The delete
-   is the project list's X; the rest are the browser's New button. */
-html:root .chat-browser .picker-hide {
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--kleio-muted);
-}
-html:root .chat-browser .picker-hide:focus-visible {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .chat-browser .picker-hide:hover {
-  color: var(--kleio-lapis);
-}
-html:root .chat-browser .picker-hide.picker-delete-confirm,
-html:root .chat-browser .picker-hide.picker-delete-confirm:focus-visible {
-  border: 1px solid color-mix(in srgb, var(--error) 45%, var(--kleio-edge));
-  background: var(--kleio-surface);
-  color: var(--error);
-}
-html:not(.platform-ios) .chat-browser .picker-hide.picker-delete-confirm:hover {
-  border: 1px solid color-mix(in srgb, var(--error) 45%, var(--kleio-edge));
-  background: var(--kleio-surface);
-  color: var(--error);
-}
-html:root .chat-browser .picker-hide:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  filter: none;
-  color: var(--kleio-text);
-  font: 12px var(--sans);
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn:focus-visible:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  :is(.chat-browser, .project-picker)
-  .picker-empty
-  .btn:hover:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
 }
 
 /* ── Switches ── every one on the desktop, in a dialog or on a page: Settings'

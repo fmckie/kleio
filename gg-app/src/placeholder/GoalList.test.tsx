@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   createGoal,
@@ -13,7 +14,6 @@ import {
 import { GoalList, contextSummary } from "./GoalList";
 import { announceSessionRenewed } from "../session-renewal";
 import { WELCOMES_KEY } from "../kleio/welcomeSeen";
-import themeCss from "../kleio/kleio-theme.css?raw";
 
 vi.mock("../agent", () => ({
   createGoal: vi.fn(),
@@ -22,6 +22,7 @@ vi.mock("../agent", () => ({
   selectProject: vi.fn(),
   waitForReady: vi.fn(),
 }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("../RadioButton", () => ({ RadioButton: () => <button>Radio</button> }));
 vi.mock("../WindowLayoutButton", () => ({
@@ -32,6 +33,8 @@ const listGoalsMock = vi.mocked(listGoals);
 const createGoalMock = vi.mocked(createGoal);
 const selectProjectMock = vi.mocked(selectProject);
 const openDialogMock = vi.mocked(openDialog);
+
+const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn() };
 
 const GOAL: GoalSummary = {
   id: "api-latency",
@@ -54,31 +57,40 @@ function renderList(goals: GoalSummary[]): { onChosen: ReturnType<typeof vi.fn> 
   listGoalsMock.mockResolvedValue(goals);
   selectProjectMock.mockResolvedValue();
   const onChosen = vi.fn();
-  render(<GoalList onChosen={onChosen} onClose={vi.fn()} />);
+  render(<GoalList onChosen={onChosen} nav={nav} />);
   return { onChosen };
 }
 
+/** A goal's details, where it is renamed or deleted. */
+const more = (name: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: `More about ${name}` }));
+};
+
+beforeEach(() => {
+  // An older host: it can't rename, unless a test says so.
+  vi.mocked(invoke).mockRejectedValue(new Error("unknown command"));
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  document.documentElement.classList.remove("platform-ios");
 });
 
 describe("GoalList", () => {
-  it("lists goals with their total, objective and context, and resumes the latest session", async () => {
+  it("lists goals with their objective and context, and resumes the latest session", async () => {
     const { onChosen } = renderList([GOAL]);
 
     const row = (await screen.findByText("API latency")).closest("button");
-    expect(screen.getByRole("heading", { name: "Goals 1" }).textContent).toBe("Goals 1");
-    // A row: the name and its age, the objective, then what is attached.
-    expect(Array.from(row?.children ?? [], (cell) => cell.textContent)).toEqual([
-      "API latency",
-      "2m ago",
-      GOAL.goal,
-      "2 folders · 1 file",
-    ]);
+    expect(screen.getByRole("heading", { name: "Goals" })).toBeDefined();
+    expect(row?.textContent).toMatch(/^API latency/);
+    // The objective and what is attached are a press away, without opening the goal.
+    more("API latency");
+    expect(screen.getByText(GOAL.goal)).toBeDefined();
+    expect(screen.getByText("2 folders, 1 file")).toBeDefined();
+    expect(selectProjectMock).not.toHaveBeenCalled();
     expect(screen.getByRole("searchbox", { name: "Search goals" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "+ New goal" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Back" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "New goal" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Back to Home" })).toBeDefined();
 
     fireEvent.click(row as HTMLElement);
 
@@ -91,22 +103,23 @@ describe("GoalList", () => {
     await screen.findByText("API latency");
     vi.mocked(deleteGoal).mockRejectedValueOnce(new Error("This goal is open in another window."));
 
+    more("API latency");
     fireEvent.click(screen.getByRole("button", { name: "Delete API latency" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete it: Delete API latency" }));
 
     expect(await screen.findByText("This goal is open in another window.")).toBeDefined();
     expect(screen.getByText("API latency")).toBeDefined();
 
     vi.mocked(deleteGoal).mockResolvedValueOnce();
     fireEvent.click(screen.getByRole("button", { name: "Delete API latency" }));
-    const confirm = screen.getByRole("alertdialog", { name: "Delete goal" });
+    const confirm = screen.getByRole("alertdialog", { name: /^Delete “API latency”/ });
     expect(confirm.textContent).toContain("attached folders and files are not touched");
     // On the row it is about, in place of the row's delete control.
     expect(confirm.closest("li")?.textContent).toContain("API latency");
     expect(screen.queryByRole("button", { name: "Delete API latency" })).toBeNull();
-    // Cancel takes focus: the safe answer is the default.
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete goal" }));
+    // Keeping it takes focus: the safe answer is the default.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete it: Delete API latency" }));
 
     await waitFor(() => expect(screen.queryByText("API latency")).toBeNull());
     expect(deleteGoal).toHaveBeenLastCalledWith("api-latency");
@@ -152,19 +165,21 @@ describe("GoalList", () => {
     expect(screen.queryByText("Docs")).toBeNull();
     expect(screen.getByText("API latency")).toBeDefined();
     // The count is the list's, not the search's.
-    expect(screen.getByRole("heading").textContent).toBe("Goals 2");
+    expect(search.getAttribute("placeholder")).toBe("Search 2 goals");
 
     fireEvent.change(search, { target: { value: "taxes" } });
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByRole("status").textContent).toBe("No goals match “taxes”");
   });
 
-  it("drops an open delete confirm when the search changes", async () => {
+  it("drops an open delete confirm when the search is used", async () => {
     renderList([GOAL]);
     await screen.findByText("API latency");
+    more("API latency");
     fireEvent.click(screen.getByRole("button", { name: "Delete API latency" }));
     expect(screen.getByRole("alertdialog")).toBeDefined();
 
+    act(() => screen.getByRole("searchbox").focus());
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "API" } });
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -174,14 +189,14 @@ describe("GoalList", () => {
   it("offers a new goal when there are none, and shows a retry when listing fails", async () => {
     renderList([]);
     expect(await screen.findByText(/No goals yet/)).toBeDefined();
-    // In the heading and under the empty list's line.
-    expect(screen.getAllByRole("button", { name: "+ New goal" })).toHaveLength(2);
+    // Once: an empty list has nothing to find, so its own button is enough.
+    expect(screen.getAllByRole("button", { name: "New goal" })).toHaveLength(1);
     expect(screen.queryByRole("searchbox")).toBeNull();
     cleanup();
 
     vi.mocked(waitForReady).mockResolvedValue();
     listGoalsMock.mockRejectedValueOnce(new Error("down"));
-    render(<GoalList onChosen={vi.fn()} />);
+    render(<GoalList onChosen={vi.fn()} nav={nav} />);
     expect(await screen.findByText("Couldn't load your goals.")).toBeDefined();
     listGoalsMock.mockResolvedValueOnce([GOAL]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -195,7 +210,7 @@ describe("GoalList", () => {
     createGoalMock.mockResolvedValue(created);
     openDialogMock.mockResolvedValue(["/repos/api"]);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "+ New goal" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "New goal" })[0] as HTMLElement);
     const dialog = screen.getByRole("dialog", { name: "New goal" });
     const create = screen.getByRole("button", { name: "Create goal" });
     expect(dialog.contains(create)).toBe(true);
@@ -245,7 +260,7 @@ describe("GoalList", () => {
     await screen.findByText(/No goals yet/);
     createGoalMock.mockRejectedValue(new Error("Not found: /gone"));
 
-    fireEvent.click(screen.getAllByRole("button", { name: "+ New goal" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "New goal" })[0] as HTMLElement);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
     fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "y" } });
     fireEvent.click(screen.getByRole("button", { name: "Create goal" }));
@@ -260,7 +275,7 @@ describe("the New goal dialog", () => {
   async function open(): Promise<HTMLElement> {
     renderList([GOAL]);
     await screen.findByText("API latency");
-    fireEvent.click(screen.getByRole("button", { name: "+ New goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "New goal" }));
     return screen.getByRole("dialog", { name: "New goal" });
   }
 
@@ -269,11 +284,11 @@ describe("the New goal dialog", () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "+ New goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "New goal" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "+ New goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "New goal" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(createGoalMock).not.toHaveBeenCalled();
@@ -299,60 +314,58 @@ describe("the New goal dialog", () => {
   });
 });
 
-describe("the Goals browser, with the real theme loaded", () => {
-  const gutter = (element: Element | null): string =>
-    element ? getComputedStyle(element).getPropertyValue("--kleio-gutter").trim() : "missing";
-
-  afterEach(() => {
-    for (const style of document.head.querySelectorAll("style")) style.remove();
-  });
-
-  it("takes the Chats browser's column for its heading and its list", async () => {
-    const style = document.createElement("style");
-    style.textContent = themeCss;
-    document.head.append(style);
-    vi.mocked(waitForReady).mockResolvedValue();
-    listGoalsMock.mockResolvedValue([GOAL]);
-    const { container } = render(
-      <>
-        <div className="app">
-          <GoalList onChosen={vi.fn()} />
-        </div>
-        <div className="app app-session">
-          <div className="inputwrap" />
-        </div>
-      </>,
-    );
+describe("renaming a goal", () => {
+  it("renames it in its row, and says why when it can't", async () => {
+    let refuse = true;
+    vi.mocked(invoke).mockImplementation(async (_command, args) => {
+      const { path } = args as { path: string };
+      if (path !== "/goals/rename" || !refuse) return { status: 200, body: { last: null } };
+      return { status: 500, body: { error: "The goal could not be read." } };
+    });
+    renderList([GOAL]);
     await screen.findByText("API latency");
+    more("API latency");
+    fireEvent.click(await screen.findByRole("button", { name: "Rename API latency" }));
+    const field = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "New name for API latency",
+    });
+    expect(field.maxLength).toBe(15);
+    // A goal always has a name.
+    fireEvent.change(field, { target: { value: " " } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
 
-    const sessionGutter = gutter(container.querySelector(".app-session > .inputwrap"));
-    expect(sessionGutter).toMatch(/^max\(28px,/);
-    expect(gutter(container.querySelector(".goal-browser > .chat-browser-heading"))).toBe(
-      sessionGutter,
-    );
-    expect(gutter(container.querySelector(".goal-browser > .picker-list"))).toBe(sessionGutter);
+    fireEvent.change(field, { target: { value: "Fast API" } });
+    fireEvent.submit(field.closest("form")!);
+    expect((await screen.findByRole("alert")).textContent).toBe("The goal could not be read.");
+
+    refuse = false;
+    fireEvent.submit(field.closest("form")!);
+    expect(await screen.findByText("Fast API")).toBeDefined();
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("agent_request", {
+      method: "POST",
+      path: "/goals/rename",
+      body: { id: "api-latency", name: "Fast API" },
+    });
   });
 });
 
 describe("GoalList on the iPhone", () => {
-  it("is the desktop's browser, and New goal is its dialog", async () => {
+  it("shows each goal with its objective, and New goal is the same dialog", async () => {
     document.documentElement.classList.add("platform-ios");
-    try {
-      renderList([GOAL]);
+    renderList([GOAL]);
+    const row = (await screen.findByText("API latency")).closest("button");
+    expect(row?.textContent).toContain(GOAL.goal);
+    expect(screen.getByRole("searchbox", { name: "Search goals" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    more("API latency");
+    expect(screen.getByText("2 folders, 1 file")).toBeDefined();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-      expect((await screen.findByRole("heading", { name: /Goals/ })).textContent).toBe("Goals 1");
-      expect(document.querySelector(".goal-browser")).not.toBeNull();
-      expect(document.querySelector(".placeholder-goals, .placeholder-list")).toBeNull();
-      expect(screen.getByRole("searchbox", { name: "Search goals" })).toBeDefined();
-      expect(screen.getByText(/2 folders · 1 file/)).toBeDefined();
-
-      fireEvent.click(screen.getByRole("button", { name: "+ New goal" }));
-      const dialog = screen.getByRole("dialog", { name: "New goal" });
-      expect(dialog.classList.contains("goal-form-modal")).toBe(true);
-      expect(screen.getByRole("form", { name: "New goal" }).className).toBe("goal-form");
-    } finally {
-      document.documentElement.classList.remove("platform-ios");
-    }
+    fireEvent.click(screen.getByRole("button", { name: "New goal" }));
+    const dialog = screen.getByRole("dialog", { name: "New goal" });
+    expect(dialog.classList.contains("goal-form-modal")).toBe(true);
+    expect(screen.getByRole("form", { name: "New goal" }).className).toBe("goal-form");
   });
 });
 
@@ -368,7 +381,7 @@ describe("GoalList after the host restarts", () => {
     vi.mocked(waitForReady).mockResolvedValue();
     listGoalsMock.mockRejectedValue("unknown session");
 
-    render(<GoalList onChosen={vi.fn()} />);
+    render(<GoalList onChosen={vi.fn()} nav={nav} />);
 
     expect(await screen.findByText("Reconnecting to your host…")).toBeDefined();
     expect(screen.queryByText("Couldn't load your goals.")).toBeNull();
@@ -396,7 +409,7 @@ describe("GoalList's welcome", () => {
     expect(createGoalMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "+ New goal" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "New goal" })[0]!);
     expect((screen.getByLabelText("Goal") as HTMLTextAreaElement).value).toBe("");
   });
 

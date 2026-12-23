@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { PushPinIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
+import { keep, readKept } from "./kept";
 import { useEscapeLayer, usePressOutside } from "./layers";
 import { rise } from "./rise";
 import "./refined.css";
@@ -17,26 +18,9 @@ const LEAVE_MS = 240;
 /** Once tucked away, its button can land under the pointer; that isn't asking to look again. */
 const QUIET_MS = 600;
 
-function readKept(side: DockSide, otherwise: boolean): boolean {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const mine = (kept as Record<string, unknown> | null)?.[side];
-    return typeof mine === "boolean" ? mine : otherwise;
-  } catch {
-    return otherwise;
-  }
-}
-
-function keep(side: DockSide, open: boolean): void {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({ ...(typeof kept === "object" ? kept : {}), [side]: open }),
-    );
-  } catch {
-    // Not kept: it opens as it usually does next time.
-  }
+function keptOpen(side: DockSide, otherwise: boolean): boolean {
+  const mine = readKept(KEY)[side];
+  return typeof mine === "boolean" ? mine : otherwise;
 }
 
 const showId = (id: string): string => `${id}-show`;
@@ -91,7 +75,7 @@ export function useSideDock({
   busy?: () => boolean;
 }): SideDockControl {
   const id = useId();
-  const [kept, setKept] = useState(() => readKept(side, openAtFirst));
+  const [kept, setKept] = useState(() => keptOpen(side, openAtFirst));
   const [over, setOver] = useState<"no" | "peek" | "held">("no");
   const timer = useRef(0);
   const quietTill = useRef(0);
@@ -106,7 +90,7 @@ export function useSideDock({
   const settle = useCallback(
     (open: boolean) => {
       setKept(open);
-      keep(side, open);
+      keep(KEY, { [side]: open });
     },
     [side],
   );

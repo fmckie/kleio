@@ -2,7 +2,7 @@
 // its plate, which opens the introduction again.
 
 import { lazy, Suspense } from "react";
-import { CaretLeftIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { KleioPlate } from "../KleioPlate";
 import type { WelcomeSection } from "../welcomeSeen";
 import "./refined.css";
@@ -18,7 +18,7 @@ export function BackButton({
 }): React.ReactElement {
   return (
     <button type="button" className="rf-back" aria-label={`Back to ${to}`} onClick={onClick}>
-      <CaretLeftIcon size={18} aria-hidden="true" />
+      <ArrowLeftIcon size={18} aria-hidden="true" />
       <span>{to}</span>
     </button>
   );
@@ -42,20 +42,25 @@ export function RoomHeader({
   children?: React.ReactNode;
 }): React.ReactElement {
   return (
-    <header className="rf-band" data-tauri-drag-region>
-      <Suspense fallback={<div className="rf-band-scene" />}>
-        <Scene section={section} className="rf-band-scene" scale={1.5} restAfter={8} />
-      </Suspense>
-      <BackButton to={backTo} onClick={onBack} />
-      {children && <div className="rf-band-end">{children}</div>}
-      <h1 className="rf-sr">{name}</h1>
-      <KleioPlate
-        className="rf-band-plate"
-        label={name}
-        aria-label={`${name}: about this section`}
-        title={`About ${name}`}
-        onClick={onAbout}
-      />
-    </header>
+    <>
+      {/* Its own row, so it stays when the scene has scrolled away. */}
+      <div className="rf-bar" data-tauri-drag-region>
+        <BackButton to={backTo} onClick={onBack} />
+        {children && <div className="rf-band-end">{children}</div>}
+      </div>
+      <header className="rf-band" data-tauri-drag-region>
+        <Suspense fallback={<div className="rf-band-scene" />}>
+          <Scene section={section} className="rf-band-scene" scale={1.5} restAfter={8} />
+        </Suspense>
+        <h1 className="rf-sr">{name}</h1>
+        <KleioPlate
+          className="rf-band-plate"
+          label={name}
+          aria-label={`${name}: about this section`}
+          title={`About ${name}`}
+          onClick={onAbout}
+        />
+      </header>
+    </>
   );
 }
