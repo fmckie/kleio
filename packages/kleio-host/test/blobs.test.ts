@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApnsPusher } from "../src/apns.js";
 import { nextOccurrence } from "../src/blob-schedule.js";
-import { DEFAULT_BLOB_MODEL, defaultLook } from "../src/blobs.js";
+import {
+  createBlobs,
+  DEFAULT_BLOB_MODEL,
+  defaultLook,
+  QUIET_RULE,
+  quietReply,
+} from "../src/blobs.js";
 import { createDeviceRegistry, type DeviceRegistry } from "../src/device-registry.js";
 import { createFileKeychain, generateMasterKey } from "../src/file-keychain.js";
 import { createHost, DEVICE_TOKEN_HEADER, type Host } from "../src/host.js";
@@ -209,6 +215,7 @@ async function frame(sid: string, type: string, data: unknown = {}): Promise<voi
   sidecar.emit(sid, `data: ${JSON.stringify({ type, data })}`);
 }
 const blobCreates = (): any[] => sidecar.creates.filter((c) => c.persona);
+const lastCreate = (): any => blobCreates()[blobCreates().length - 1];
 
 async function newBlob(extra: Record<string, unknown> = {}): Promise<any> {
   const r = await call("POST", "/kleio/blobs", {
@@ -436,9 +443,57 @@ describe("blobs: CRUD", () => {
     expect((await call("GET", "/kleio/blobs")).body.blobs[0].schedules).toEqual([]);
   });
 
+  it("keeps how hard it thinks and whether it only tells you what matters, both optional", async () => {
+    const plain = await newBlob();
+    expect(plain).toMatchObject({ thinking: null, onlyWhenItMatters: false });
+    const b = await newBlob({ thinking: "high", onlyWhenItMatters: true });
+    expect(b).toMatchObject({ thinking: "high", onlyWhenItMatters: true });
+
+    await call("GET", `/kleio/blobs/${b.id}/session`);
+    expect(lastCreate()).toMatchObject({ thinking: "high" });
+    // A new level starts the conversation again with it, on the same transcript.
+    await call("PATCH", `/kleio/blobs/${b.id}`, { thinking: "off" });
+    await call("GET", `/kleio/blobs/${b.id}/session`);
+    expect(lastCreate()).toMatchObject({ thinking: "off" });
+    // Back to the engine's own choice: nothing is sent, and nothing else is lost.
+    const back = await call("PATCH", `/kleio/blobs/${b.id}`, { thinking: null });
+    expect(back.body.blob).toMatchObject({ thinking: null, onlyWhenItMatters: true });
+    await call("GET", `/kleio/blobs/${b.id}/session`);
+    expect(lastCreate()).not.toHaveProperty("thinking");
+    expect((await call("PATCH", `/kleio/blobs/${b.id}`, { thinking: "deeply" })).status).toBe(400);
+  });
+
+  it("never writes over a list it can't read, and says so", async () => {
+    await newBlob();
+    await host.stop();
+    const file = join(home, "blobs.json");
+    const whole = readFileSync(file, "utf8");
+    writeFileSync(file, whole.slice(0, 40));
+    host = await startHost();
+    expect((await call("GET", "/kleio/blobs")).status).toBe(500);
+    const made = await call("POST", "/kleio/blobs", { name: "Another", job: "Anything." });
+    expect(made.status).toBe(500);
+    expect(readFileSync(file, "utf8")).toBe(whole.slice(0, 40));
+    // Put right, it is simply read.
+    writeFileSync(file, whole);
+    expect((await call("GET", "/kleio/blobs")).body.blobs).toHaveLength(1);
+  });
+
   it("GET /kleio/models lists private models first, via the home session", async () => {
     sidecar.models.push(
-      { id: "anthropic/claude", name: "Claude", provider: "anthropic" },
+      {
+        id: "anthropic/claude",
+        name: "Claude",
+        provider: "anthropic",
+        thinkingLevels: ["low", "high"],
+      },
+      {
+        id: "x/always",
+        name: "Always",
+        provider: "xai",
+        requiresThinking: true,
+        thinkingLevels: ["high"],
+      },
       { id: DEFAULT_BLOB_MODEL, name: "Kimi K3", provider: "local", local: true },
       { id: "local/ollama/llama", provider: "local", local: true },
     );
@@ -448,9 +503,19 @@ describe("blobs: CRUD", () => {
       models: [
         { id: DEFAULT_BLOB_MODEL, label: "Kimi K3", private: true },
         { id: "local/ollama/llama", label: "local/ollama/llama", private: true },
-        { id: "anthropic/claude", label: "Claude", private: false },
+        // Only an engine that names a model's levels can be told how hard to think.
+        {
+          id: "anthropic/claude",
+          label: "Claude",
+          private: false,
+          thinking: ["off", "low", "high"],
+        },
+        { id: "x/always", label: "Always", private: false, thinking: ["high"] },
       ],
       defaultBlobModel: DEFAULT_BLOB_MODEL,
+      onlyWhenItMatters: true,
+      groupAim: true,
+      groupAnswers: ["best", "everyone"],
     });
     const pinned = JSON.parse(readFileSync(join(home, "home.json"), "utf8"));
     expect(sidecar.seen.some((s) => s.url === "/models")).toBe(true);
@@ -792,7 +857,7 @@ describe("blobs: conversation", () => {
     const next = await call("GET", `/kleio/blobs/${b.id}/session`);
     expect(next.body).toMatchObject({ sessionPath: path, created: true });
     expect(next.body.sessionId).not.toBe(sid);
-    expect(blobCreates().at(-1)).toMatchObject({
+    expect(lastCreate()).toMatchObject({
       sessionPath: path,
       persona: { name: "Gardener", instructions: "Water the plants." },
       model: "anthropic/claude",
@@ -801,7 +866,7 @@ describe("blobs: conversation", () => {
     // POST /new is a fresh conversation, no sessionPath.
     const fresh = await call("POST", `/kleio/blobs/${b.id}/new`);
     expect(fresh.body.created).toBe(true);
-    expect(blobCreates().at(-1)).not.toHaveProperty("sessionPath");
+    expect(lastCreate()).not.toHaveProperty("sessionPath");
 
     // DELETE disposes the live session; the transcript stays on disk.
     await call("DELETE", `/kleio/blobs/${b.id}`);
@@ -979,6 +1044,39 @@ describe("blobs: scheduler", () => {
     expect(r.body.run).toMatchObject({ outcome: "skipped", scheduleId: aSched.id });
   });
 
+  it("a run with nothing to report is kept, marked quiet, and tells nobody", async () => {
+    expect(quietReply("Nothing to report.\nNo rain today.")).toBe("No rain today.");
+    expect(quietReply("**Nothing to report**")).toBe("");
+    expect(quietReply("Nothing to report from Gmail, but your flight moved.")).toBeNull();
+
+    const b = await newBlob({ onlyWhenItMatters: true });
+    const s = await schedule(b.id, { kind: "daily", time: "18:00" });
+    const run = async (reply: string): Promise<any> => {
+      const fired = await call("POST", `/kleio/blobs/${b.id}/schedules/${s.id}/run`);
+      const { session, body } = sidecar.prompts.at(-1)!;
+      expect(body.text).toBe(`⏰ Scheduled task "Digest":\nWrite the digest.\n\n${QUIET_RULE}`);
+      await frame(session!, "run_start");
+      await frame(session!, "text_delta", { text: reply });
+      await frame(session!, "run_end", { runState: "idle", failed: false });
+      const same = async (): Promise<any> =>
+        (await runs(b.id)).find((r) => r.id === fired.body.run.id);
+      await until(async () => Boolean((await same())?.endedAt));
+      await settle();
+      return same();
+    };
+    expect(await run("Nothing to report\nNo rain today.")).toMatchObject({
+      outcome: "ok",
+      quiet: true,
+      summary: "No rain today.",
+    });
+    expect(nudges).toEqual([]);
+
+    const news = await run("Rain from four. Take a coat.");
+    expect(news).not.toHaveProperty("quiet");
+    expect(nudges).toMatchObject([{ kind: "finished", text: "Rain from four. Take a coat." }]);
+    expect(await runs(b.id)).toHaveLength(2);
+  });
+
   it("run-now fires at once; a failed run is closed as an error; runs survive a restart", async () => {
     const b = await newBlob();
     const s = await schedule(b.id, { kind: "daily", time: "18:00", notify: false });
@@ -1079,5 +1177,66 @@ describe("blobs: scheduler", () => {
       nextRunAt: null,
       lastRun: { outcome: "skipped" },
     });
+  });
+});
+
+describe("blobs: waiting on you", () => {
+  const LINK = "mcp__composio__COMPOSIO_MANAGE_CONNECTIONS";
+
+  it("says what it waits on: a question until it settles, an app until it is signed in", async () => {
+    let missing: { name: string } | null = { name: "Gmail" };
+    const blobs = createBlobs({
+      statePath: join(home, "waiting.json"),
+      cwdRoot: join(home, "waiting"),
+      defaultModel: DEFAULT_BLOB_MODEL,
+      call: async (method, path) => ({
+        status: 200,
+        body: method === "POST" && path === "/session" ? '{"sessionId":"s1"}' : "{}",
+      }),
+      track: async () => {},
+      untrack: async () => {},
+      homeSession: async () => ({ ok: false, error: { error: "none" } }),
+      missingApp: async () => missing,
+      now: () => new Date(clock),
+    });
+    await blobs.load();
+    const made = await blobs.route("POST", "/kleio/blobs", async () => ({
+      name: "Scout",
+      job: "Read my mail.",
+      autoSchedule: false,
+    }));
+    const { id } = (made!.body as any).blob;
+    await blobs.route("GET", `/kleio/blobs/${id}/session`, async () => ({}));
+    const send = (type: string, data: unknown = {}): unknown =>
+      blobs.onFrame("s1", `data: ${JSON.stringify({ type, data })}`);
+    const waiting = async (): Promise<any> => {
+      await settle(10);
+      const r = await blobs.route("GET", `/kleio/blobs/${id}`, async () => ({}));
+      return (r!.body as any).blob.waiting;
+    };
+
+    send("run_start");
+    send("ask_user", { id: "q1", questions: [{ question: "Which inbox?" }] });
+    expect(await waiting()).toMatchObject({ kind: "question", text: "Which inbox?" });
+    send("ask_user_deferred", { id: "q1" });
+    expect(await waiting()).toMatchObject({ kind: "question" });
+    send("ask_user_done", { id: "q1" });
+    expect(await waiting()).toBeUndefined();
+
+    send("tool_call_start", { toolCallId: "t1", name: LINK, args: { toolkits: ["gmail"] } });
+    send("run_end");
+    expect(await waiting()).toMatchObject({ kind: "app", toolkit: "gmail", name: "Gmail" });
+    await blobs.appsConnected(new Set(["notion"]));
+    expect(await waiting()).toMatchObject({ toolkit: "gmail" });
+    await blobs.appsConnected(new Set(["gmail"]));
+    expect(await waiting()).toBeUndefined();
+
+    // Asked for an app that is signed in after all, or can't be told: it waits on nothing.
+    missing = null;
+    send("run_start");
+    send("tool_call_start", { toolCallId: "t2", name: LINK, args: { toolkits: ["gmail"] } });
+    send("run_end");
+    expect(await waiting()).toBeUndefined();
+    await blobs.flush();
   });
 });

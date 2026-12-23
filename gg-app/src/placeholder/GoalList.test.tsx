@@ -34,7 +34,7 @@ const createGoalMock = vi.mocked(createGoal);
 const selectProjectMock = vi.mocked(selectProject);
 const openDialogMock = vi.mocked(openDialog);
 
-const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn() };
+const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn(), crew: vi.fn() };
 
 const GOAL: GoalSummary = {
   id: "api-latency",

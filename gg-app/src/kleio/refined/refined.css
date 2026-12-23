@@ -166,6 +166,15 @@ html:not(.platform-ios) .rf-icon-btn:hover:not(:disabled) {
   transition:
     opacity 180ms,
     visibility 0s;
+  /* Cut off only while it opens: a menu inside may reach past it. */
+  overflow: visible;
+  animation: rf-fold-open 280ms;
+}
+@keyframes rf-fold-open {
+  from,
+  to {
+    overflow: hidden;
+  }
 }
 .rf-fold-arrow {
   flex: none;

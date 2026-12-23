@@ -1,0 +1,99 @@
+/* The specialists as small gods (God.tsx) and the temple they stand in (Temple.tsx).
+   --rf-dot is one art pixel of the temple. */
+
+.rf-god {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+/* As tall as its place, and never too low for a god. */
+.rf-temple {
+  width: 100%;
+  height: 100%;
+  min-height: 236px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.rf-temple-hall {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  overflow: clip;
+}
+.rf-temple-hall > canvas {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  image-rendering: pixelated;
+}
+.rf-temple-place {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  min-width: 44px;
+  padding: 0 0 var(--rf-dot);
+  border: 0;
+  background: transparent;
+  color: var(--rf-soft);
+  -webkit-tap-highlight-color: transparent;
+}
+.rf-temple-place:focus-visible {
+  outline: 2px solid var(--rf-accent);
+  outline-offset: -4px;
+}
+.rf-temple-place > strong {
+  box-sizing: border-box;
+  max-width: calc(38 * var(--rf-dot));
+  height: calc(14 * var(--rf-dot));
+  padding-top: calc(3 * var(--rf-dot));
+  overflow: hidden;
+  color: var(--rf-bone);
+  font:
+    400 calc((4px + 6 * var(--rf-dot)) * var(--rf-fit, 1)) / calc(11 * var(--rf-dot)) "Alagard",
+    var(--rf-didot);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-temple-line {
+  max-width: calc(100% - 8px);
+  height: calc(9 * var(--rf-dot));
+  margin-top: calc(4 * var(--rf-dot));
+  overflow: hidden;
+  font: var(--rf-small);
+  line-height: calc(9 * var(--rf-dot));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-temple-place.is-live > .rf-temple-line {
+  color: var(--rf-accent);
+}
+.rf-temple-say {
+  margin-bottom: calc(37 * var(--rf-dot));
+  padding: 4px 10px;
+  border: 1px solid var(--rf-edge);
+  border-radius: 999px;
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  font: var(--rf-small);
+  white-space: nowrap;
+}
+.rf-temple-say.is-you {
+  border-color: var(--rf-crimson);
+  color: var(--rf-accent);
+}
+html:not(.platform-ios) button.rf-temple-place:hover {
+  color: var(--rf-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rf-temple {
+    scroll-behavior: smooth;
+  }
+}

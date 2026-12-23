@@ -58,6 +58,15 @@ export function useFollowLatest(logRef: React.RefObject<HTMLElement | null>): Fo
     if (followsOutput(pinnedRef.current, heldRef.current)) jump();
   }, [jump]);
 
+  // The list itself got shorter: the box under it grew a line, or the keyboard came up.
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => catchUp());
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [logRef, catchUp]);
+
   const follow = useCallback(() => {
     pinnedRef.current = true;
     catchUp();

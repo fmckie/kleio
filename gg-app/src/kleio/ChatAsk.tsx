@@ -62,9 +62,6 @@ export function ChatAsk({
         onAnswer={(delta) => void answer(delta)}
         onTypeInstead={(_id, seed) => onTypeInstead(seed)}
       />
-      {!sent && prompt.questions.some(allowsText) && (
-        <p className="kleio-ask-hint">Or type your own answer below.</p>
-      )}
       {error && (
         <p className="kleio-error" role="alert">
           Couldn't send your answer: {error}

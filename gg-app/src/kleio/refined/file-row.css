@@ -1,0 +1,134 @@
+/* ── A file linked in a chat (FileCard.tsx): one line, and a picture above it ── */
+.kleio-files {
+  margin-top: 14px;
+}
+.rf-file {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-file:last-child {
+  border-bottom: 1px solid var(--rf-hair);
+}
+.rf-file-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 4px;
+}
+/* The whole line is pressed, and the buttons at its end are above it. */
+.rf-file-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  transition: background-color 180ms;
+}
+html:not(.platform-ios) .rf-file-open:hover:not(:disabled) {
+  background: var(--rf-wash);
+}
+.rf-file-open:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+.rf-file-row > :not(.rf-file-open, button) {
+  position: relative;
+  pointer-events: none;
+}
+.rf-file-row > button:not(.rf-file-open) {
+  position: relative;
+  flex: none;
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) .rf-file-row > button:not(.rf-file-open, :disabled):hover {
+  color: var(--rf-text);
+}
+.rf-file-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 36px;
+  color: var(--rf-muted);
+}
+.rf-file-art.is-waiting {
+  animation: rf-file-wait 1.4s ease-in-out infinite;
+}
+@keyframes rf-file-wait {
+  50% {
+    opacity: 0.4;
+  }
+}
+.rf-file-art > img {
+  width: 28px;
+  height: 36px;
+  border-radius: 3px;
+  background: #fff;
+  object-fit: cover;
+  object-position: top center;
+}
+.rf-file-say {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.rf-file-say > strong {
+  overflow: hidden;
+  color: var(--rf-text);
+  font: 500 15px/22px var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-file-say > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  overflow: hidden;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-file-say > small > span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.rf-file.is-missing .rf-file-say > strong {
+  color: var(--rf-muted);
+}
+.rf-file-arrow {
+  flex: none;
+  color: var(--rf-muted);
+}
+.is-missing .rf-file-arrow {
+  display: none;
+}
+.rf-file-note {
+  margin: 0;
+  padding: 0 4px 10px 44px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-file-picture {
+  display: block;
+  margin: 12px 4px 4px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: var(--rf-raised);
+}
+.rf-file-picture > img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-file-art.is-waiting {
+    animation: none;
+  }
+  .rf-file-open {
+    transition: none;
+  }
+}

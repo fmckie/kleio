@@ -20,7 +20,7 @@
     radial-gradient(ellipse 46% 56% at 98% 96%, var(--rf-ember), transparent);
   pointer-events: none;
 }
-html:root .rf-work > .app.app-session {
+html:root .rf-work > :is(.app.app-session, .rf-crew) {
   flex: 1;
   min-width: 0;
   height: auto;
@@ -52,7 +52,7 @@ html.platform-ios .rf-work {
   display: block;
   padding: 0;
 }
-html.platform-ios:root .rf-work > .app.app-session {
+html.platform-ios:root .rf-work > :is(.app.app-session, .rf-crew) {
   height: 100%;
   border-radius: 0;
   box-shadow: none;

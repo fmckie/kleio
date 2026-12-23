@@ -52,7 +52,7 @@ const session: RecentSession = {
   chatAgent: "therapist",
 };
 
-const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn() };
+const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn(), crew: vi.fn() };
 const invokeMock = vi.mocked(invoke);
 /** A row's details, where it is renamed or deleted. */
 const more = async (title: string): Promise<void> => {

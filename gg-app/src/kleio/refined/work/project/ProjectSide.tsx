@@ -2,7 +2,7 @@
 // requests, your notes, its tasks and its checklist. Beside a chat, what Kleio
 // remembers. On the Mac it is the right side; on the iPhone a sheet.
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   GitBranchIcon,
   GithubLogoIcon,
@@ -14,10 +14,10 @@ import type { GitHubCI, ProjectTask } from "../../../../agent";
 import { CIIndicator } from "../../../../CIIndicator";
 import { isPhone } from "../../../../platform";
 import { Emblem } from "../../Emblem";
-import { rise } from "../../rise";
 import { Segmented, type Segment } from "../../Segmented";
 import { SideDock, SideKeepButton, type SideDockControl } from "../../SideDock";
 import { Sheet } from "../../Sheet";
+import { useStage } from "../../useStage";
 import { useGitDesk, useGitRead, type Issues, type Pulls } from "./git";
 import type { ChecklistPaneProps } from "./ChecklistPane";
 import { NotesView } from "./NotesView";
@@ -195,17 +195,7 @@ function Inside({
     ),
   });
 
-  const stage = useRef<HTMLDivElement>(null);
-  const was = useRef(view);
-  useLayoutEffect(() => {
-    const before = was.current;
-    was.current = view;
-    if (before === view || !stage.current) return;
-    stage.current.scrollTop = 0;
-    const way = Math.sign(order.indexOf(view) - order.indexOf(before)) || 1;
-    rise(stage.current.children, { x: way * 16, y: 0, gap: 24, time: 440 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new view arrives; the order is read as it is then
-  }, [view]);
+  const stage = useStage(view, order);
 
   const branch = repo ? repo.branch : p.branch;
   return (

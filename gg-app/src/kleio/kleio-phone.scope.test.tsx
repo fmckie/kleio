@@ -237,22 +237,11 @@ describe("the desktop's rules, shared with the iPhone", () => {
   });
 });
 
-// kleio-cast.css loads with its page, after the phone's sheet, so a tie goes to
-// the Cast: the cascade above takes it last, and the phone's rule must still win.
+// The Cast's sheets load with their pages, after the phone's sheet, so a tie goes
+// to the Cast: the cascade above takes it last, and the phone's rule must still win.
 describe("on the iPhone, the Cast", () => {
   beforeEach(() => {
     document.documentElement.classList.add("platform-ios");
-    document.body.innerHTML = `
-      <div class="cast-page" data-tier="crowd">
-        <div class="cast"><div class="cast-row"></div></div>
-        <section class="cast-profile is-group"><div class="cast-p-col"></div></section>
-      </div>
-      <div class="cast-form cast-gform">
-        <div class="cast-creator">
-          <div class="cast-creator-grid"><div class="cast-who"></div></div>
-        </div>
-      </div>
-      <div class="cast-room"><div class="cast-thread"></div><div class="cast-composer"></div></div>`;
   });
   afterEach(() => {
     document.body.innerHTML = "";
@@ -265,148 +254,52 @@ describe("on the iPhone, the Cast", () => {
     return phoneStyle(el, property);
   };
 
-  it("is one column: the profile, in any tier, and the form", () => {
-    for (const selector of [".cast-profile", ".cast-creator-grid"])
-      expect(fitted(selector, "grid-template-columns"), selector).toMatchObject({
-        value: "minmax(0, 1fr)",
-        sheet: "./kleio-phone.css",
-      });
-    expect(fitted(".cast-p-col", "padding-left")).toMatchObject({ value: "0" });
-    expect(fitted(".cast-who", "position")).toMatchObject({ value: "static" });
-  });
-
-  it("sizes every place to its picture, in every tier, and the row to what rises over it", () => {
-    for (const tier of ["solo", "one", "two", "crowd"]) {
-      document.querySelector(".cast-page")?.setAttribute("data-tier", tier);
-      expect(fitted(".cast-page", "--size"), tier).toMatchObject({ value: "56px" });
-      expect(fitted(".cast-page", "--slot"), tier).toMatchObject({ value: "76px" });
-      expect(fitted(".cast-page", "--row-h")?.value, tier).toBe(
-        "calc(var(--size) + var(--floor) + 36px)",
-      );
-    }
-    expect(fitted(".cast-page", "--inset")).toMatchObject({ value: "16px" });
-    expect(fitted(".cast-row", "width")).toMatchObject({ value: "max-content" });
-  });
-
-  it("scrolls the shelf sideways only, each place settling at the edge, nothing bouncing", () => {
+  it("keeps a header with a menu to one row, its search on a line of its own", () => {
     document.body.innerHTML = `
-      <div class="cast-page" data-tier="crowd">
-        <div class="cast" data-scroll><div class="cast-row"><button class="cast-actor"></button></div></div>
-        <p class="cast-more">4 more below · scroll</p>
-      </div>`;
-    expect(fitted(".cast", "overflow-x")).toMatchObject({ value: "auto" });
-    expect(fitted(".cast", "overflow-y")).toMatchObject({ value: "hidden" });
-    expect(fitted(".cast", "max-height")).toMatchObject({ value: "none" });
-    expect(fitted(".cast", "scroll-snap-type")).toMatchObject({ value: "x mandatory" });
-    expect(fitted(".cast", "scroll-padding-inline")).toMatchObject({ value: "var(--inset)" });
-    expect(fitted(".cast", "overscroll-behavior-x")).toMatchObject({ value: "none" });
-    // A swipe up or down still moves the page around it.
-    expect(fitted(".cast", "overscroll-behavior-y")).toMatchObject({ value: "auto" });
-    expect(fitted(".cast", "mask-image")).toMatchObject({ value: "none" });
-    expect(fitted(".cast-actor", "scroll-snap-align")).toMatchObject({ value: "start" });
-    expect(fitted(".cast-actor", "height")?.value).toBe("calc(var(--size) + var(--floor) + 12px)");
-    expect(fitted(".cast-more", "display")).toMatchObject({ value: "none" });
-  });
-
-  it("wraps a long word or link in the spotlight, so the page stays the screen's width", () => {
-    document.body.innerHTML = `
-      <div class="cast-page" data-tier="one"><section class="cast-profile"><div class="cast-p-id">
-        <p class="cast-p-job">https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789</p>
-      </div></section></div>`;
-    expect(fitted(".cast-profile", "overflow-wrap")).toMatchObject({ value: "anywhere" });
-  });
-
-  it("leads the spotlight with who it is and its buttons, Details at their end", () => {
-    document.body.innerHTML = `
-      <div class="cast-page" data-tier="crowd"><section class="cast-profile">
-        <div class="cast-p-id"><div class="cast-p-head"><h2>Email</h2></div>
-          <p class="cast-p-state"></p>
-          <p class="cast-p-job clamp-text"><span class="clamp-body">Every weekday…</span></p></div>
-        <div class="cast-p-actions"><button class="btn btn-primary btn-sm">Open chat</button></div>
-        <button class="btn btn-ghost btn-sm cast-p-more" aria-expanded="false">Details</button>
-      </section></div>`;
-    expect(fitted(".cast-p-id", "display")).toMatchObject({ value: "flex" });
-    expect(fitted(".cast-profile", "grid-template-columns")).toMatchObject({
-      value: "minmax(0, 1fr) auto",
-    });
-    expect(fitted(".cast-p-id", "grid-column")).toMatchObject({ value: "1 / -1" });
-    expect(fitted(".cast-p-actions", "grid-column")).toMatchObject({ value: "1" });
-    expect(fitted(".cast-p-more", "grid-column")).toMatchObject({ value: "2" });
-    expect(fitted(".cast-p-more", "min-height")).toMatchObject({ value: "44px" });
-    expect(fitted(".cast-p-actions", "border-top")).toMatchObject({ value: "0" });
-    // The job is one line until tapped.
-    expect(fitted(".cast-p-job", "display")).toMatchObject({ value: "block" });
-    expect(fitted(".cast-p-job > .clamp-body", "-webkit-line-clamp")).toMatchObject({
-      value: "1",
-    });
-  });
-
-  it("keeps a header with a menu to one row, its pills their numbers", () => {
-    document.body.innerHTML = `
-      <div class="picker kleio-screen has-dock">
+      <div class="picker kleio-screen">
         <div class="kleio-page">
           <div class="picker-head kleio-head has-menu">
             <button class="btn btn-ghost btn-icon">Back</button>
             <h1 class="picker-title">Specialists</h1>
-            <span class="cast-pills"><span class="cast-pill">3<span class="cast-pill-word"> working</span></span></span>
             <input class="picker-search" />
             <span class="picker-head-actions"><span class="kleio-menu-wrap">
               <button class="btn btn-ghost btn-icon kleio-menu-btn"></button>
               <div class="kleio-menu" role="menu"><button role="menuitem">Connect apps</button></div>
             </span></span>
           </div>
-          <div class="cast-page"></div>
         </div>
         <div class="settings-tab-dock"><div class="settings-tabs"><button class="settings-tab"></button></div></div>
       </div>`;
     expect(fitted(".kleio-head > .picker-title", "flex")).toMatchObject({ value: "1 1 0" });
-    expect(fitted(".kleio-head > .cast-pills", "flex")).toMatchObject({ value: "none" });
-    expect(fitted(".cast-pill-word", "position")).toMatchObject({ value: "absolute" });
     expect(fitted(".kleio-head > .picker-search", "flex")).toMatchObject({ value: "1 1 100%" });
     expect(fitted(".kleio-menu-btn", "width")).toMatchObject({ value: "44px" });
     expect(fitted(".kleio-menu-btn", "height")).toMatchObject({ value: "44px" });
     expect(fitted(".kleio-menu > button", "min-height")).toMatchObject({ value: "44px" });
     expect(fitted(".kleio-menu", "position")).toMatchObject({ value: "absolute" });
-    // The Specialists and Groups switch is in the flow, and the list's spacer for it goes.
+    // The Specialists and Groups switch is in the flow.
     expect(fitted(".kleio-screen > .settings-tab-dock", "position")).toMatchObject({
       value: "static",
     });
     expect(fitted(".settings-tab-dock .settings-tab", "height")).toMatchObject({ value: "44px" });
-    const spacer = RULES.filter(
-      (rule) =>
-        rule.selector.endsWith(".kleio-screen.has-dock .cast-page::after") &&
-        rule.declarations.has("content"),
-    );
-    const phone = spacer.find((rule) => rule.sheet === "./kleio-phone.css");
-    expect(phone?.declarations.get("content")?.value).toBe("none");
-    for (const other of spacer) expect(phone!.weight).toBeGreaterThanOrEqual(other.weight);
   });
 
-  it("draws a room's members as one row of faces, and its chips as one row", () => {
+  it("gives a room's thread and message box the screen's width, and a question 44px answers", () => {
     document.body.innerHTML = `
-      <div class="cast-room">
-        <div class="cast-room-stage is-crowd"><div class="cast-shelf"></div>
-          <div class="cast-room-members">
-            <button class="cast-actor cast-member is-live"><span class="cast-figure"></span>
-              <span class="cast-name">Quill</span><span class="cast-state">Replying…</span></button>
-          </div>
-        </div>
-        <div class="cast-composer"><div class="cast-mentions"><button>@Quill</button></div></div>
-      </div>`;
-    expect(fitted(".cast-room-stage", "height")).toMatchObject({ value: "56px" });
-    for (const gone of [".cast-shelf", ".cast-name", ".cast-state"])
-      expect(fitted(gone, "display"), gone).toMatchObject({ value: "none" });
-    expect(fitted(".cast-member", "width")).toMatchObject({ value: "44px" });
-    expect(fitted(".cast-member", "height")).toMatchObject({ value: "44px" });
-    expect(fitted(".cast-member .cast-figure", "box-shadow")?.value).toContain("--primary-hi");
-    expect(fitted(".cast-mentions", "flex-wrap")).toMatchObject({ value: "nowrap" });
-    expect(fitted(".cast-mentions", "overflow-x")).toMatchObject({ value: "auto" });
-    expect(fitted(".cast-mentions button", "height")).toMatchObject({ value: "44px" });
-  });
-
-  it("gives the room's thread and message box the screen's width", () => {
-    expect(fitted(".cast-thread", "padding")).toMatchObject({ value: "0 16px" });
-    expect(fitted(".cast-composer", "padding")).toMatchObject({ value: "8px 16px 12px" });
+      <div class="cast-room"><div class="cast-room-main rf-talk">
+        <div class="kleio-transcript cast-thread"><div class="rf-talk-column">
+          <div class="rf-room-ask"><div class="rf-room-question">
+            <div class="rf-room-options"><button class="rf-quiet">Yes</button></div>
+            <form class="rf-room-typed"><input /><button class="rf-quiet">Answer</button></form>
+            <button class="rf-go">Confirm</button>
+          </div></div>
+        </div></div>
+        <form class="kleio-composer cast-composer"></form>
+      </div></div>`;
+    expect(fitted(".rf-talk-column", "padding-inline")).toMatchObject({ value: "16px" });
+    expect(fitted(".cast-composer", "padding-inline")).toMatchObject({ value: "12px" });
+    expect(fitted(".rf-room-options", "max-width")).toMatchObject({ value: "none" });
+    for (const press of [".rf-room-options > button", ".rf-room-typed > input", ".rf-go"])
+      expect(fitted(press, "min-height"), press).toMatchObject({ value: "44px" });
   });
 });
 
@@ -953,7 +846,7 @@ describe("on the iPhone, a description", () => {
     expect(style(shut, "overflow")).toMatchObject({ value: "hidden" });
     expect(style(".kleio-job-text > .clamp-body", "display")).toMatchObject({ value: "block" });
     expect(style(".kleio-job-text > .clamp-body", "-webkit-line-clamp")).toBeNull();
-    for (const selector of [".kleio-chat-intro", ".kleio-job-text", ".kleio-chat-intro-job"])
+    for (const selector of [".kleio-job-text", ".kleio-chat-intro-job"])
       expect(style(selector, "overflow-wrap"), selector).toMatchObject({ value: "anywhere" });
   });
 

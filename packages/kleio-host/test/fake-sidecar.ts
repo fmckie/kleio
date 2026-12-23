@@ -61,7 +61,14 @@ export interface FakeSidecar {
   /** Ids of every DELETE /session/:id. */
   disposed: string[];
   /** What GET /models answers. */
-  models: { id: string; name?: string; provider: string; local?: boolean }[];
+  models: {
+    id: string;
+    name?: string;
+    provider: string;
+    local?: boolean;
+    requiresThinking?: boolean;
+    thinkingLevels?: string[];
+  }[];
   /** Bodies of every POST /complete. */
   completions: any[];
   /** Every POST /ask/<id>: the question it answers, its x-gg-session and body. */

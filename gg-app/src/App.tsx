@@ -287,11 +287,12 @@ const PLACE_MODES: Partial<Record<Place, WorkspaceMode>> = {
   goals: "code",
 };
 
-/** kleio (iPhone): the agent or group a tapped notification opens. `key`
- *  remounts the Kleio screen so each tap lands on its own item. */
+/** kleio: the specialist or group to open, from a tapped notification or a chat's left
+ *  side; no id is the form for a new one. Each has its own `key`, so the same one can be
+ *  asked for again. */
 interface KleioOpen {
   tab: KleioScreenTab;
-  id: string;
+  id: string | null;
   key: number;
 }
 
@@ -2576,6 +2577,16 @@ function App(): React.ReactElement {
   // screen. An agent or group opens on its Kleio page; a chat or project is
   // reopened exactly as picking it from the chat list would. The ref keeps the
   // listener stable while it always runs this render's handlers.
+  const openCrew = (tab: KleioScreenTab, id: string | null): void =>
+    // In the same update that shows the screen, so it never shows without it.
+    withViewTransition(() => {
+      setKleioOpen({ tab, id, key: Date.now() });
+      setShowPicker(false);
+      // Over the open session, which stays as it is underneath.
+      if (!needsProject && kleioRemote.status?.active) return setShowKleioOverlay(true);
+      setNeedsProject(true);
+      setEntryView("kleio");
+    });
   const openTappedRef = useRef<(where: TapDestination) => void>(() => {});
   openTappedRef.current = (where: TapDestination): void => {
     if (where.kind === "none") return;
@@ -2593,22 +2604,10 @@ function App(): React.ReactElement {
         .catch((e: unknown) => toast(`Could not open that chat: ${String(e)}`, "error"));
       return;
     }
-    const open: KleioOpen = {
-      tab: where.kind === "agent" ? "blobs" : "groups",
-      id: where.kind === "agent" ? where.agentId : where.groupId,
-      // A fresh key remounts the Kleio screen, so a second tap opens its item.
-      key: Date.now(),
-    };
-    // In the same update that shows the screen, so it never shows without it.
-    withViewTransition(() => {
-      setKleioOpen(open);
-      setShowPicker(false);
-      if (needsProject) {
-        setEntryView("kleio");
-      } else {
-        setShowKleioOverlay(true);
-      }
-    });
+    openCrew(
+      where.kind === "agent" ? "blobs" : "groups",
+      where.kind === "agent" ? where.agentId : where.groupId,
+    );
   };
   const openTapped = useCallback((where: TapDestination) => openTappedRef.current(where), []);
   useNotificationTaps(openTapped);
@@ -2749,7 +2748,16 @@ function App(): React.ReactElement {
   }, [kleioShown]);
   // The Kleio screen, opened on a tapped agent or group when there is one.
   const kleioScreenProps = (close: () => void): React.ComponentProps<typeof KleioScreen> => ({
-    ...(kleioOpen ? { initialTab: kleioOpen.tab, openId: kleioOpen.id } : {}),
+    open: kleioOpen,
+    world: {
+      nav: roomNav,
+      onChosen: (cwd, draft) => {
+        setShowKleioOverlay(false);
+        onProjectChosen(cwd, draft);
+      },
+      remote: kleioRemote.status?.active ?? null,
+      onHost: () => setShowKleioRemote(true),
+    },
     onClose: close,
   });
 
@@ -2759,12 +2767,14 @@ function App(): React.ReactElement {
       const mode = PLACE_MODES[place];
       if (mode) setWorkspaceMode(mode);
       setShowPicker(false);
+      setShowKleioOverlay(false);
       setNeedsProject(true);
       setEntryView(PLACE_VIEWS[place]);
     }, way);
   const openKleioSettings = (tab: SettingsTabId): void =>
     withViewTransition(() => {
       setShowPicker(false);
+      setShowKleioOverlay(false);
       setNeedsProject(true);
       setSettingsProvider(null);
       setSettingsTab(tab);
@@ -2774,6 +2784,7 @@ function App(): React.ReactElement {
     home: () =>
       withViewTransition(() => {
         setShowPicker(false);
+        setShowKleioOverlay(false);
         setNeedsProject(true);
         setEntryView("home");
       }, "out"),
@@ -2786,6 +2797,7 @@ function App(): React.ReactElement {
       });
     },
     settings: () => openKleioSettings("general"),
+    crew: (kind, id) => openCrew(kind === "group" ? "groups" : "blobs", id),
   };
 
   // Show explicit recovery feedback while Rust resolves this window's durable
@@ -2820,7 +2832,6 @@ function App(): React.ReactElement {
           />
         ) : entryView === "kleio" ? (
           <KleioScreen
-            key={kleioOpen?.key}
             {...kleioScreenProps(() => withViewTransition(() => setEntryView("home")))}
           />
         ) : entryView === "settings" ? (
@@ -2864,10 +2875,7 @@ function App(): React.ReactElement {
         {/* ⌘⇧L works from Home and Settings too, not only over a workspace. */}
         {showKleioOverlay && kleioRemote.status?.active && (
           <div className="kleio-overlay">
-            <KleioScreen
-              key={kleioOpen?.key}
-              {...kleioScreenProps(() => setShowKleioOverlay(false))}
-            />
+            <KleioScreen {...kleioScreenProps(() => setShowKleioOverlay(false))} />
           </div>
         )}
         <Toaster />
@@ -3452,10 +3460,7 @@ function App(): React.ReactElement {
         {showKleioRemote && <RemoteHostModal onClose={() => setShowKleioRemote(false)} />}
         {showKleioOverlay && kleioRemote.status?.active && (
           <div className="kleio-overlay">
-            <KleioScreen
-              key={kleioOpen?.key}
-              {...kleioScreenProps(() => setShowKleioOverlay(false))}
-            />
+            <KleioScreen {...kleioScreenProps(() => setShowKleioOverlay(false))} />
           </div>
         )}
         {showScorecard && progress && (

@@ -28,7 +28,8 @@ export interface TitleMenu {
   readonly host?: React.ReactNode;
 }
 
-export function WorkHeader({
+/** A page's head: the way back, its name with what can be done with it, and its two sides' buttons. */
+export function TopBar({
   back,
   title,
   under,
@@ -36,22 +37,20 @@ export function WorkHeader({
   left,
   right,
   end,
-  chips,
-  celebrate,
+  beside,
 }: {
   back: { readonly label: string; readonly name: string; readonly run: () => void };
   title: string;
-  /** The iPhone's second line: the project and its branch. */
+  /** The iPhone's second line. */
   under?: string;
-  menu: TitleMenu;
+  /** What opens under the title. */
+  menu: (close: () => void) => React.ReactNode;
   left?: SideDockControl;
   right?: SideDockControl;
   /** Beside the right side's button. */
   end?: React.ReactNode;
-  /** "+20 XP", as it is earned. */
-  chips: readonly { readonly id: string; readonly label: string }[];
-  /** Set for a moment when the rank goes up: the badge shows, then leaves again. */
-  celebrate: string | null;
+  /** Beside the title. */
+  beside?: React.ReactNode;
 }): React.ReactElement {
   return (
     <header
@@ -85,8 +84,36 @@ export function WorkHeader({
             </button>
           )}
         >
-          {(close) => <Menu menu={menu} title={title} close={close} />}
+          {menu}
         </Popover>
+        {beside}
+      </h1>
+      <div className="rf-top-side is-end" data-tauri-drag-region>
+        {end}
+        {right && <SideDockButton dock={right} />}
+      </div>
+    </header>
+  );
+}
+
+export function WorkHeader({
+  menu,
+  end,
+  chips,
+  celebrate,
+  ...bar
+}: Omit<React.ComponentProps<typeof TopBar>, "menu" | "beside"> & {
+  menu: TitleMenu;
+  /** "+20 XP", as it is earned. */
+  chips: readonly { readonly id: string; readonly label: string }[];
+  /** Set for a moment when the rank goes up: the badge shows, then leaves again. */
+  celebrate: string | null;
+}): React.ReactElement {
+  return (
+    <TopBar
+      {...bar}
+      menu={(close) => <Menu menu={menu} title={bar.title} close={close} />}
+      beside={
         <span className="rank-xp-chip-layer" aria-hidden="true">
           {chips.map((chip) => (
             <span className="rank-xp-chip" key={chip.id}>
@@ -94,15 +121,16 @@ export function WorkHeader({
             </span>
           ))}
         </span>
-      </h1>
-      <div className="rf-top-side is-end" data-tauri-drag-region>
-        {celebrate && (
-          <RankBadge snapshot={menu.progress} celebrateNonce={celebrate} onClick={menu.onRank} />
-        )}
-        {end}
-        {right && <SideDockButton dock={right} />}
-      </div>
-    </header>
+      }
+      end={
+        <>
+          {celebrate && (
+            <RankBadge snapshot={menu.progress} celebrateNonce={celebrate} onClick={menu.onRank} />
+          )}
+          {end}
+        </>
+      }
+    />
   );
 }
 

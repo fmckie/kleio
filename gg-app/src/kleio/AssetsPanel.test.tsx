@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { AssetsPanel, type Asset } from "./AssetsPanel";
+import { useAssetOpen, type Asset } from "./AssetsPanel";
 import { FileViewerProvider } from "./FileViewerProvider";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-// The panel's chrome (its radio button) and the viewer's Markdown reach the Tauri bridge on import.
+// The viewer's Markdown reaches the Tauri bridge on import.
 vi.mock("../agent", () => ({ openProjectPath: vi.fn(), sendPrompt: vi.fn() }));
 
 const OWNER = { kind: "blob", blobId: "b_1234abcd" } as const;
@@ -20,20 +20,31 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderPanel(onError = vi.fn()): void {
+function Row({ asset, onError }: { asset: Asset; onError: (message: string) => void }) {
+  const { open } = useAssetOpen(asset, onError);
+  return (
+    <button type="button" onClick={() => void open()}>
+      Open {asset.label}, from {asset.by}
+    </button>
+  );
+}
+
+function renderRows(onError = vi.fn()): void {
   render(
     <FileViewerProvider>
-      <AssetsPanel assets={ASSETS} onError={onError} />
+      {ASSETS.map((asset) => (
+        <Row key={asset.path} asset={asset} onError={onError} />
+      ))}
     </FileViewerProvider>,
   );
 }
 
-describe("AssetsPanel", () => {
+describe("useAssetOpen", () => {
   it("opens a row's file in the viewer, asked of the host as the specialist's", async () => {
     // The host is still readying the show: the viewer says it's opening.
     vi.mocked(invoke).mockReturnValue(new Promise(() => {}));
-    renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Open The findings, shared by Chef" }));
+    renderRows();
+    fireEvent.click(screen.getByRole("button", { name: "Open The findings, from Chef" }));
     expect(await screen.findByRole("dialog", { name: "The findings" })).toBeTruthy();
     expect(invoke).toHaveBeenCalledWith("kleio_api", {
       method: "POST",
@@ -46,8 +57,8 @@ describe("AssetsPanel", () => {
   it("opens a web page's row as a site, and words its errors as a site's", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("not found"));
     const onError = vi.fn();
-    renderPanel(onError);
-    fireEvent.click(screen.getByRole("button", { name: "Open The menu site, shared by Chef" }));
+    renderRows(onError);
+    fireEvent.click(screen.getByRole("button", { name: "Open The menu site, from Chef" }));
     await waitFor(() =>
       expect(onError).toHaveBeenCalledWith("Your host needs an update to open sites."),
     );

@@ -170,9 +170,12 @@ export function useSideDock({
   };
 }
 
+/** Mid-sentence, and a name in it keeps its capitals. */
+const lower = (label: string): string => label.charAt(0).toLowerCase() + label.slice(1);
+
 /** Shows the side again. It belongs in the page's own header. */
 export function SideDockButton({ dock }: { dock: SideDockControl }): React.ReactElement {
-  const words = `Show ${dock.label.toLowerCase()}`;
+  const words = `Show ${lower(dock.label)}`;
   return (
     <button
       id={showId(dock.id)}
@@ -195,7 +198,7 @@ export function SideDockButton({ dock }: { dock: SideDockControl }): React.React
 /** Tucks the side away, or keeps it once it was only being looked at. It belongs in the side's header. */
 export function SideKeepButton({ dock }: { dock: SideDockControl }): React.ReactElement {
   const pinning = dock.state === "over" && !dock.held;
-  const words = `${pinning ? "Keep open" : "Tuck away"}: ${dock.label.toLowerCase()}`;
+  const words = `${pinning ? "Keep open" : "Tuck away"}: ${lower(dock.label)}`;
   const Icon = pinning ? PushPinIcon : SidebarSimpleIcon;
   return (
     <button

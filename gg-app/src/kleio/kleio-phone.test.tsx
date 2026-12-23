@@ -4,9 +4,9 @@
 // that list can't be pressed and held to copy: the specialist and group chats
 // and the voice captions were (Oct 2026). These render the real views (a group
 // is the Cast's room now) and work out each element's user-select from that
-// stylesheet.
+// stylesheet and the chats' own (refined/cast/talk.css).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GroupsPage } from "./GroupsPage";
 import type * as KleioApi from "./kleioApi";
 import {
@@ -24,6 +24,7 @@ import glassCss from "../glass.css?raw";
 import pagesCss from "./kleio-pages.css?raw";
 import phoneCss from "./kleio-phone.css?raw";
 import themeCss from "./kleio-theme.css?raw";
+import talkCss from "./refined/cast/talk.css?raw";
 import { ThreadChat } from "./ThreadChat";
 import type { CallState } from "./voiceCall";
 import { VoiceMode } from "./VoiceMode";
@@ -63,7 +64,7 @@ vi.mock("../WindowLayoutButton", () => ({ WindowLayoutButton: () => null }));
 
 type Select = "text" | "none";
 
-/** The selectors of the stylesheet's rules that set user-select, by value. */
+/** The selectors of a stylesheet's rules that set user-select, by value. */
 function userSelectRules(css: string): Record<Select, string[]> {
   const rules: Record<Select, string[]> = { text: [], none: [] };
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -76,7 +77,7 @@ function userSelectRules(css: string): Record<Select, string[]> {
   return rules;
 }
 
-const RULES = userSelectRules(phoneCss);
+const RULES = userSelectRules(phoneCss + talkCss);
 
 /**
  * An element's user-select on the iPhone. WebKit carries it down to children,
@@ -206,9 +207,12 @@ describe("on the iPhone, message text is selectable and chrome is not", () => {
       />,
     );
     await screen.findByText(/three courses/);
+    // A scheduled run is a dated line, which opens to what was asked.
+    fireEvent.click(screen.getByRole("button", { name: /\bMenu$/ }));
+    expect(screen.getByText("What should we cook?")).toBeTruthy();
     expectSelects(
-      [".user-msg:not(.kleio-scheduled)", ".kleio-scheduled", ".markdown p", ".markdown pre code"],
-      [".kleio-scheduled-tag", ".assistant-dot", ".code-copy", ".kleio-composer button"],
+      [".user-msg", ".rf-talk-sent", ".rf-talk-sent > p", ".markdown p", ".markdown pre code"],
+      [".rf-talk-when", ".code-copy", ".rf-talk-state", ".kleio-composer button"],
     );
   });
 
@@ -223,19 +227,21 @@ describe("on the iPhone, message text is selectable and chrome is not", () => {
       typing: [],
       lastSeq: 2,
     });
-    render(<GroupsPage onClose={() => undefined} openId="g1" />);
+    render(<GroupsPage onClose={() => undefined} open={{ id: "g1", key: 1 }} />);
     await screen.findByText(/three courses/);
     expectSelects(
       [
         ".cast-msg.is-you .cast-bub",
-        ".cast-msg-body .cast-bub .markdown p",
-        ".cast-msg-body .cast-bub .markdown pre code",
+        ".cast-msg .assistant-text .cast-bub .markdown p",
+        ".cast-msg .assistant-text .cast-bub .markdown pre code",
       ],
       [
-        ".cast-msg .blob-av",
+        ".cast-msg .rf-god",
         ".cast-msg-who",
-        ".cast-msg-body .code-copy",
-        ".kleio-head .picker-title",
+        ".cast-msg .code-copy",
+        ".rf-top-title",
+        ".rf-top-back",
+        ".rf-room-mate",
         ".cast-composer button",
       ],
     );

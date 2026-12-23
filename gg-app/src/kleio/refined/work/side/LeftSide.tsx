@@ -1,5 +1,6 @@
 // What is in each part of Kleio, without leaving the work. The lists are the section
-// pages' own (ChatPicker, ProjectPicker, GoalList), drawn small by SideRoom.
+// pages' own (ChatPicker, ProjectPicker, GoalList), drawn small by SideRoom; the
+// specialists and the voice agent have a room of their own here.
 
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
@@ -20,6 +21,8 @@ import { Segmented, type Segment } from "../../Segmented";
 import { SideDock, SideKeepButton, type SideDockControl } from "../../SideDock";
 import { AsideContext, type Aside } from "./aside";
 import { HostLine } from "./HostLine";
+import { SideCall } from "./SideCall";
+import type { CrewPick } from "./SideCrew";
 import "./head.css";
 import "./left.css";
 
@@ -32,6 +35,7 @@ const ProjectPicker = lazy(() =>
 const GoalList = lazy(() =>
   import("../../../../placeholder/GoalList").then((m) => ({ default: m.GoalList })),
 );
+const SideCrew = lazy(() => import("./SideCrew").then((m) => ({ default: m.SideCrew })));
 
 const ROOMS: readonly Segment<WelcomeSection>[] = [
   { value: "chat", name: "Chat", label: <ChatCircleIcon size={18} aria-hidden="true" /> },
@@ -54,6 +58,8 @@ export interface LeftSideProps {
   /** The project or goal being worked in. */
   cwd: string | null;
   goalId?: string;
+  /** The specialist or group open beside it. */
+  crew?: CrewPick;
   /** What the open session is called. */
   title: string;
   live: Aside["live"];
@@ -72,6 +78,7 @@ export function LeftSide({
   here,
   cwd,
   goalId,
+  crew,
   title,
   live,
   stamp,
@@ -110,11 +117,7 @@ export function LeftSide({
         look="line"
         options={ROOMS}
         value={room}
-        onChange={(next) => {
-          // The specialists have their own page, and a call is one press.
-          if (next === "specialists" || next === "voice") nav.go(next);
-          else setRoom(next);
-        }}
+        onChange={setRoom}
       />
       <AsideContext.Provider value={aside}>
         <Suspense fallback={<div className="rf-side-list" />}>
@@ -127,6 +130,10 @@ export function LeftSide({
             />
           ) : room === "goals" ? (
             <GoalList nav={nav} onChosen={onChosen} {...(goalId ? { current: goalId } : {})} />
+          ) : room === "specialists" ? (
+            <SideCrew nav={nav} current={crew} host={remote?.host} />
+          ) : room === "voice" ? (
+            <SideCall nav={nav} />
           ) : (
             <ChatPicker
               key={room}

@@ -17,6 +17,8 @@ export interface RoomNav {
   home: () => void;
   go: (section: WelcomeSection) => void;
   settings: () => void;
+  /** Opens a specialist's or a group's chat; with no id, the form for a new one. */
+  crew: (kind: "specialist" | "group", id: string | null) => void;
 }
 
 const PLACES: readonly (readonly [WelcomeSection, string, Icon])[] = [

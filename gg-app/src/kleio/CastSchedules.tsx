@@ -29,6 +29,7 @@ import {
   type Schedule,
 } from "./kleioApi";
 import { useKleioRemote } from "./useKleioRemote";
+import "./refined/cast/week.css";
 
 const NEW = "new";
 
@@ -54,7 +55,7 @@ function Mark({
   return (
     <button
       type="button"
-      className={`cast-mark${auto ? " is-auto" : ""}${selected ? " is-sel" : ""}${s.enabled ? "" : " is-off"}`}
+      className={`rf-week-mark${s.enabled ? "" : " is-off"}`}
       aria-pressed={selected}
       aria-label={`${s.label}, ${when}${auto ? ", read from the job" : ""}${s.enabled ? "" : ", off"}`}
       title={auto ? "Read from the job" : s.label}
@@ -119,48 +120,42 @@ export function CastSchedules({
   );
 
   return (
-    <section className="cast-card cast-sched-card" aria-labelledby={headId}>
-      <div className="cast-card-head">
-        <h2 className="cast-label" id={headId}>
-          Schedules{blob && <span className="cast-count">{schedules.length}</span>}
+    <section className="rf-week" aria-labelledby={headId}>
+      <div className="rf-week-head">
+        <h2 id={headId}>
+          {schedules.length > 1 ? `${schedules.length} schedules` : "This week"}, times in{" "}
+          {systemTimezone()}
         </h2>
-        {blob && <span className="cast-hint">{systemTimezone()}</span>}
         {blob && (
-          <button type="button" className="kleio-text-btn" onClick={() => setPicked(NEW)}>
-            <PlusIcon size={12} weight="bold" aria-hidden="true" />
-            Add
+          <button type="button" className="rf-text" onClick={() => setPicked(NEW)}>
+            <PlusIcon size={14} aria-hidden="true" />
+            Add a time
           </button>
         )}
       </div>
       {error && (
-        <p className="kleio-error" role="alert">
+        <p className="rf-job-error" role="alert">
           {error}
         </p>
       )}
-      {flash && <p className="kleio-note">{flash}</p>}
-      <ol className="cast-week" aria-label="This week">
+      {flash && <p className="rf-job-note">{flash}</p>}
+      <ol className="rf-week-days" aria-label="This week">
         {week.days.map((d) => (
           <li key={d.day}>
-            <span className="cast-wd">{DAY_NAMES[d.day]}</span>
+            <span>{DAY_NAMES[d.day]}</span>
             {d.marks.map((m) => mark(m, d.day))}
           </li>
         ))}
       </ol>
       {week.loose.length > 0 && (
-        <div className="cast-loose" role="group" aria-label="Not on a day this week">
+        <div className="rf-week-loose" role="group" aria-label="Not on a day this week">
           {week.loose.map((m) => mark(m))}
         </div>
       )}
-      {schedules.some((s) => s.source === "auto") && (
-        <p className="cast-legend">
-          <span className="cast-key" aria-hidden="true" />
-          Dashed: read from the job, so it follows the job when you change it.
-        </p>
-      )}
-      {!blob && <p className="kleio-empty">Times are in {systemTimezone()}.</p>}
       {blob && schedules.length === 0 && !adding && (
-        <p className="kleio-empty">
-          No schedules. Mention timing in the job (“every weekday at 7:30”) or add one.
+        <p className="rf-job-note">
+          It runs only when you ask. Say a time in the job, like “every weekday at 7:30”, or add
+          one.
         </p>
       )}
       {blob && (selected || adding) && (
@@ -248,32 +243,31 @@ function Editor({
   }
 
   return (
-    <div className="cast-se" role="group" aria-label={schedule ? schedule.label : "New schedule"}>
-      <div className="cast-se-top">
+    <div
+      className="rf-week-edit"
+      role="group"
+      aria-label={schedule ? schedule.label : "New schedule"}
+    >
+      <div className="rf-week-top">
         <input
-          className="cast-se-name"
+          type="text"
           value={draft.label}
           maxLength={60}
           onChange={(e) => draft.setLabel(e.target.value)}
           placeholder="Morning check-in"
           aria-label="Schedule name"
         />
-        {schedule?.source === "auto" && (
-          <span className="kleio-tag" title="Read from the job">
-            Auto
-          </span>
-        )}
-        <span className="cast-se-next">
+        <span className="rf-job-from">
           {!schedule
-            ? "New schedule"
+            ? "New"
             : !schedule.enabled
-              ? "off"
+              ? "Off"
               : schedule.nextRunAt
-                ? `next ${formatWhen(schedule.nextRunAt, now)}`
+                ? `Next ${formatWhen(schedule.nextRunAt, now)}`
                 : ""}
         </span>
         {schedule && (
-          <label className="cast-switch">
+          <label className="rf-week-tick">
             <input
               type="checkbox"
               checked={schedule.enabled}
@@ -282,13 +276,15 @@ function Editor({
               }
               aria-label={`${schedule.label} on`}
             />
-            <span />
+            On
           </label>
         )}
       </div>
-      {late && <p className="cast-se-late">{late}</p>}
+      {schedule?.source === "auto" && (
+        <p className="rf-job-note">Read from the job, so it follows the job when you change it.</p>
+      )}
+      {late && <p className="rf-job-note">{late}</p>}
       <textarea
-        className="cast-se-prompt"
         rows={1}
         value={draft.prompt}
         maxLength={4000}
@@ -296,8 +292,8 @@ function Editor({
         placeholder="Check today's London weather and tell me what to wear."
         aria-label="What to do"
       />
-      <div className="cast-se-when">
-        <div className="cast-seg" role="radiogroup" aria-label="When">
+      <div className="rf-week-when">
+        <div className="rf-job-opts" role="radiogroup" aria-label="When">
           {KINDS.map(([k, l]) => (
             <button
               key={k}
@@ -311,7 +307,7 @@ function Editor({
           ))}
         </div>
         {kind === "weekly" && (
-          <div className="cast-days" role="group" aria-label="Days">
+          <div className="rf-week-days-pick" role="group" aria-label="Days">
             {DAY_ORDER.map((i) => (
               <button
                 key={i}
@@ -328,7 +324,6 @@ function Editor({
         {(kind === "daily" || kind === "weekly") && (
           <input
             type="time"
-            className="cast-field"
             value={draft.time}
             onChange={(e) => draft.setTime(e.target.value)}
             aria-label="Time"
@@ -348,32 +343,27 @@ function Editor({
         {kind === "once" && (
           <input
             type="datetime-local"
-            className="cast-field"
             value={draft.at}
             onChange={(e) => draft.setAt(e.target.value)}
             aria-label="Date and time"
           />
         )}
       </div>
-      <div className="cast-se-foot">
-        <label className="cast-check">
-          <span className="cast-switch">
-            <input
-              type="checkbox"
-              checked={draft.notify}
-              onChange={(e) => draft.setNotify(e.target.checked)}
-            />
-            <span />
-          </span>
-          Notify me with the result
+      <div className="rf-week-foot">
+        <label className="rf-week-tick">
+          <input
+            type="checkbox"
+            checked={draft.notify}
+            onChange={(e) => draft.setNotify(e.target.checked)}
+          />
+          Tell me the result
         </label>
-        <span className="cast-grow" />
         {/* A changed schedule is saved or put back before it can be run. */}
         {draft.dirty || !schedule ? (
           <>
             <button
               type="button"
-              className="kleio-text-btn"
+              className="rf-text"
               aria-label={`Cancel ${what}`}
               onClick={onCancel}
               disabled={saving}
@@ -382,7 +372,7 @@ function Editor({
             </button>
             <button
               type="button"
-              className="cast-se-save"
+              className="rf-go"
               onClick={() => void save()}
               disabled={saving || !draft.valid}
             >
@@ -392,32 +382,32 @@ function Editor({
         ) : (
           <button
             type="button"
-            className="kleio-text-btn"
+            className="rf-text"
             onClick={() =>
               void act(
                 () => runScheduleNow(blobId, schedule.id),
-                "Started — the result will show in Recent activity.",
+                "Started. The result comes in its chat.",
               )
             }
           >
-            <PlayIcon size={12} weight="fill" aria-hidden="true" />
+            <PlayIcon size={14} aria-hidden="true" />
             Run now
           </button>
         )}
         {schedule && (
           <button
             type="button"
-            className="kleio-text-btn is-danger"
+            className="rf-icon-btn"
             aria-label={`Delete ${schedule.label}`}
             title={`Delete ${schedule.label}`}
             onClick={onDelete}
           >
-            <TrashIcon size={12} weight="bold" aria-hidden="true" />
+            <TrashIcon size={16} aria-hidden="true" />
           </button>
         )}
       </div>
       {error && (
-        <p className="kleio-error" role="alert">
+        <p className="rf-job-error" role="alert">
           {error}
         </p>
       )}

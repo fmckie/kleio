@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { agentRowState } from "./AgentRow";
 import { BlobsPage } from "./BlobsPage";
-import { formatWhenShort, ranLate } from "./blobFormat";
-import type * as BlobSchedulesModule from "./BlobSchedules";
+import { ranLate } from "./blobFormat";
 import {
   CAST_MODELS,
   CAST_NOW,
@@ -13,8 +12,8 @@ import {
   castRuns,
   type RosterSize,
 } from "./castFixtures";
-import { castLayout, castOf } from "./castLayout";
-import castCss from "./kleio-cast.css?raw";
+import { CastSchedules } from "./CastSchedules";
+import teamCss from "./refined/cast/team.css?raw";
 import {
   deleteBlob,
   getBlobActivity,
@@ -32,6 +31,7 @@ import type * as KleioApi from "./kleioApi";
 import { useKleioRemote } from "./useKleioRemote";
 import type { HistoryEntry } from "../agent";
 
+vi.mock("../agent", () => ({ openUrl: vi.fn() }));
 vi.mock("../RadioButton", () => ({ RadioButton: () => <button type="button">Radio</button> }));
 vi.mock("../WindowLayoutButton", () => ({
   WindowLayoutButton: () => <button type="button">Windows</button>,
@@ -52,39 +52,30 @@ vi.mock("./ThreadChat", async () => {
     },
   };
 });
-vi.mock("./BlobSchedules", () => ({
-  Schedules: ({ blob }: { blob: Blob }) => <p>schedules for {blob.name}</p>,
+vi.mock("./refined/cast/JobForm", () => ({
+  JobForm: ({
+    blob,
+    onCancel,
+    onChanged,
+    startJob,
+  }: {
+    blob?: Blob;
+    onCancel: () => void;
+    onChanged: () => Promise<void>;
+    startJob?: string;
+  }) => (
+    <div>
+      <p>{blob ? `editing ${blob.name}` : "new agent form"}</p>
+      {startJob && <p>{`starting job: ${startJob}`}</p>}
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+      <button type="button" onClick={() => void onChanged()}>
+        schedule changed
+      </button>
+    </div>
+  ),
 }));
-// Both forms as one stand-in, marked with which it is: today's (the iPhone) or the Cast's.
-const formStub = vi.hoisted(
-  () =>
-    (which: string) =>
-    ({
-      blob,
-      onCancel,
-      onChanged,
-      startJob,
-    }: {
-      blob?: Blob;
-      onCancel: () => void;
-      onChanged?: () => Promise<void>;
-      startJob?: string;
-    }) => (
-      <div data-form={which}>
-        <p>{blob ? `editing ${blob.name}` : "new agent form"}</p>
-        {startJob && <p>{`starting job: ${startJob}`}</p>}
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        {onChanged && (
-          <button type="button" onClick={() => void onChanged()}>
-            schedule changed
-          </button>
-        )}
-      </div>
-    ),
-);
-vi.mock("./CastForm", () => ({ CastForm: formStub("cast") }));
 vi.mock("./kleioApi", async (importOriginal) => {
   const real = await importOriginal<typeof KleioApi>();
   return {
@@ -131,21 +122,24 @@ function blob(over: Partial<Blob>): Blob {
   };
 }
 
-async function renderPage(onClose: () => void = () => undefined): Promise<void> {
+async function renderPage(
+  onClose: () => void = () => undefined,
+  onGroups?: () => void,
+): Promise<void> {
   await act(async () => {
-    render(<BlobsPage onClose={onClose} />);
+    render(<BlobsPage onClose={onClose} {...(onGroups ? { onGroups } : {})} />);
   });
-  // The shelf's own reads (the selected specialist's runs, the models) land.
+  // The card's own reads (the selected specialist's runs, the models) land.
   await act(async () => {});
 }
 
-/** A click selects; the profile's button opens the chat. */
+/** A click selects; the card's button opens the chat. */
 function openChat(name: string): void {
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}\\.`) }));
+  fireEvent.click(actor(name));
   fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
 }
 
-/** Let the shelf's reads for a new selection land. */
+/** Let the card's reads for a new selection land. */
 const settle = (): Promise<void> => act(async () => {});
 
 async function asPhone(run: () => Promise<void>): Promise<void> {
@@ -192,103 +186,144 @@ afterEach(async () => {
   chatHistory.entries = [];
 });
 
-/** A header pill by what it says: its number and its words are separate elements. */
-function pill(text: string): HTMLElement | undefined {
-  return [...document.querySelectorAll<HTMLElement>(".cast-pill")].find(
-    (el) => el.textContent === text,
-  );
+/** Open what the name at the top of a chat holds: a panel, or a sheet on the iPhone. */
+function titleMenu(name: string): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.getByRole("dialog", { name });
+}
+/** What there is to know about the one that is open, beside its chat. */
+const about = (name: string): HTMLElement =>
+  screen.getByRole("complementary", { name: `About ${name}` });
+/** Tucked away, it is still in the page, but nothing in it can be reached. */
+const tuckedAway = (name: string): boolean =>
+  about(name).querySelector(".rf-side-in")?.hasAttribute("inert") ?? false;
+/** Show one of its tabs. The page opens on the one looked at last, whoever that was. */
+function showTab(tab: "Runs" | "Files" | "Setup", side: HTMLElement): void {
+  fireEvent.click(within(side).getByRole("button", { name: new RegExp(`^${tab}`) }));
 }
 
-/** Choose an entry of the phone header's "⋯". */
-function fromMenu(name: string, within: HTMLElement = document.body): void {
-  fireEvent.click(
-    [...within.querySelectorAll<HTMLElement>(".kleio-menu-btn")][0] ??
-      (() => {
-        throw new Error("no header menu");
-      })(),
-  );
-  fireEvent.click(screen.getByRole("menuitem", { name }));
+/** jsdom lays nothing out: give the page a width, so its side has room or hasn't. */
+function pageWidth(px: number): void {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: px });
 }
 
 describe("BlobsPage", () => {
-  it("on the iPhone, stands every specialist on the Cast's shelf, with search behind its button", async () => {
+  beforeEach(() => pageWidth(1240));
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+  });
+
+  it("on the iPhone, stands every specialist in the temple, with the find box under the card", async () => {
     await asPhone(async () => {
       await renderPage();
       expect(screen.getByRole("heading", { name: "Specialists" })).toBeTruthy();
-      for (const name of ["Research", "Chef"])
-        expect(actor(name).matches(".cast-page .cast-actor")).toBe(true);
-      expect(document.querySelector(".picker-item.kleio-row")).toBeNull();
-      expect(screen.queryByRole("searchbox")).toBeNull();
-      // One row: search, Connect apps and New are the header menu's.
+      for (const name of ["Research", "Chef"]) expect(temple().contains(actor(name))).toBe(true);
+      expect(screen.getByRole("searchbox", { name: FIND })).toBeTruthy();
+      // One row: the header's own search button is the desktop's.
       expect(screen.queryByRole("button", { name: "Search specialists" })).toBeNull();
-      fromMenu("Search specialists");
-      expect(screen.getByRole("searchbox", { name: "Search specialists" })).toBeTruthy();
-      fromMenu("Close search");
-      expect(screen.queryByRole("searchbox")).toBeNull();
     });
   });
 
-  it("filters the shelf by name or job, from the search button", async () => {
+  it("finds by name or job, from the search button", async () => {
     await renderPage();
     expect(screen.queryByRole("searchbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Search specialists" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search specialists" }), {
-      target: { value: "chef" },
-    });
-    await settle();
-    expect(screen.queryByRole("button", { name: /^Research\./ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^Chef\./ })).toBeTruthy();
-    // One match stands alone; the place for a new specialist is for a cast of one.
-    expect(screen.queryByRole("button", { name: /Give it a job/ })).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search specialists" }), {
-      target: { value: "nothing like this" },
-    });
+    const find = screen.getByRole("searchbox", { name: FIND });
+    fireEvent.change(find, { target: { value: "chef" } });
+    const found = within(screen.getByRole("region", { name: "Found" }));
+    expect(found.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Chef/),
+    ]);
+    fireEvent.change(find, { target: { value: "nothing like this" } });
     expect(screen.getByText(/No specialists match/)).toBeTruthy();
-    expect(document.querySelector(".cast-profile")).toBeNull();
-    // Closing the search brings everyone back.
-    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
-    await settle();
-    expect(screen.getByRole("button", { name: /^Research\./ })).toBeTruthy();
+    expect(found.queryByRole("button")).toBeNull();
+    // Leaving the search puts the page back.
+    fireEvent.keyDown(find, { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(actor("Research")).toBeTruthy();
   });
 
-  it("opens a specialist into its chat, with its job and schedules alongside", async () => {
+  it("opens a specialist into its chat, with its runs, job and schedules alongside", async () => {
+    vi.mocked(listRuns).mockResolvedValue([
+      {
+        id: "r1",
+        blobId: "b1",
+        scheduleId: "s1",
+        label: "Morning news",
+        startedAt: "2026-09-01T08:00:00Z",
+        endedAt: "2026-09-01T08:01:00Z",
+        outcome: "ok",
+        summary: "Three stories today.",
+      },
+    ]);
     await renderPage();
     openChat("Research");
+    await settle();
     expect(screen.getByRole("heading", { name: "Research", level: 1 })).toBeTruthy();
     expect(screen.getByText("chat with Research")).toBeTruthy();
-    const side = screen.getByRole("complementary", { name: "Research details" });
+    const side = about("Research");
+    expect(side.className).toBe("rf-side is-right is-open");
+    expect(tuckedAway("Research")).toBe(false);
+    expect(within(side).getByText(agentRowState(blob({})).text)).toBeTruthy();
+
+    showTab("Runs", side);
+    const runs = within(side).getByRole("list", { name: "Runs, newest first" });
+    expect(within(runs).getByText("Three stories today.")).toBeTruthy();
+    showTab("Setup", side);
     expect(within(side).getByText("Latest AI news every day")).toBeTruthy();
-    expect(within(side).getByText("schedules for Research")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(within(side).getByText("Morning news")).toBeTruthy();
     await settle();
-    expect(screen.getByRole("button", { name: /^Research\./ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to specialists" }));
+    await settle();
+    expect(actor("Research")).toBeTruthy();
+    expect(screen.queryByText("chat with Research")).toBeNull();
   });
 
-  it("on the iPhone, sets the specialist's state beside its name in the bar, as the desktop does", async () => {
+  it("on the iPhone, keeps its state in a sheet about it, and what can be done under its name", async () => {
     await asPhone(async () => {
       await renderPage();
       openChat("Research");
+      await settle();
+      // No room for sides: only the head, the chat and what the head opens.
+      expect(screen.queryByRole("complementary")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 
-      const heading = screen.getByRole("heading", { name: "Research", level: 1 });
-      const head = heading.parentElement as HTMLElement;
-      expect(head.classList.contains("kleio-head")).toBe(true);
-      expect(within(head).getByText(agentRowState(blob({})).text)).toBeTruthy();
-      expect(within(head).queryByRole("button", { name: "Edit" })).toBeNull();
-      fireEvent.click(within(head).getByRole("button", { name: "More" }));
+      fireEvent.click(screen.getByRole("button", { name: "About Research" }));
+      const sheet = screen.getByRole("dialog", { name: "Research" });
+      expect(within(sheet).getByText(agentRowState(blob({})).text)).toBeTruthy();
+      showTab("Setup", sheet);
+      expect(within(sheet).getByText("Latest AI news every day")).toBeTruthy();
+      await settle();
+      fireEvent.keyDown(sheet, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      const menu = titleMenu("Research");
       expect(
-        within(head)
-          .getAllByRole("menuitem")
-          .map((item) => item.textContent),
-      ).toEqual([expect.stringMatching(/^(Show|Hide) sidebar$/), "New conversation", "Edit"]);
-      expect(document.querySelector(".kleio-head-titles, .kleio-head-sub")).toBeNull();
+        within(menu)
+          .getAllByRole("button")
+          .map((row) => row.textContent),
+      ).toEqual([
+        expect.stringMatching(/^New conversation/),
+        expect.stringMatching(/^Edit/),
+        "Delete",
+      ]);
+      fireEvent.click(within(menu).getByRole("button", { name: /^Edit/ }));
+      expect(screen.getByText("editing Research")).toBeTruthy();
     });
   });
 
-  it("shows an empty Assets panel until the specialist shares a file", async () => {
+  it("says what Files is for until the specialist shares one", async () => {
     await renderPage();
     openChat("Research");
-    const side = screen.getByRole("complementary", { name: "Research details" });
-    expect(within(side).getByText("Files your specialists share will appear here.")).toBeTruthy();
+    const side = about("Research");
+    showTab("Files", side);
+    expect(
+      within(side).getByText("Nothing yet. Anything Research makes is kept here."),
+    ).toBeTruthy();
+    expect(within(side).getByRole("button", { name: /^Files/ }).textContent).toBe("Files");
+    expect(within(side).queryByRole("list")).toBeNull();
+    await settle();
   });
 
   it("lists files the specialist linked by absolute path in its own folder", async () => {
@@ -300,44 +335,50 @@ describe("BlobsPage", () => {
     ];
     await renderPage();
     openChat("Research");
-    const side = screen.getByRole("complementary", { name: "Research details" });
-    const list = await within(side).findByRole("list", {
-      name: "Files shared in this conversation, newest first",
-    });
+    const side = about("Research");
+    showTab("Files", side);
+    const list = await within(side).findByRole("list", { name: "Files, newest first" });
     expect(
       within(list)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Open Plan, shared by Research"]);
+    ).toEqual(["Open Plan"]);
+    expect(within(side).getByRole("button", { name: /^Files/ }).textContent).toBe("Files1");
   });
 
-  it("keeps the sidebar on the left, and remembers when you hide it", async () => {
+  it("keeps what there is to know on the right, and remembers when you tuck it away", async () => {
     await renderPage();
     openChat("Research");
-    const side = screen.getByRole("complementary", { name: "Research details" });
-    const split = side.parentElement;
-    expect(split?.firstElementChild).toBe(side);
-    expect(split?.className).not.toContain("is-side-collapsed");
+    await settle();
+    const side = about("Research");
+    expect(side.previousElementSibling?.contains(screen.getByText("chat with Research"))).toBe(
+      true,
+    );
+    expect(side.className).toContain("is-open");
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
-    expect(split?.className).toContain("is-side-collapsed");
-    expect(side.hasAttribute("inert")).toBe(true);
-    expect(localStorage.getItem("kleio-sidebar-hidden")).toBe("1");
+    fireEvent.click(within(side).getByRole("button", { name: /^Tuck away: about Research$/i }));
+    expect(side.className).not.toContain("is-open");
+    expect(tuckedAway("Research")).toBe(true);
+    expect(JSON.parse(localStorage.getItem("kleio.sides") ?? "{}")).toEqual({ right: false });
 
-    // Leaving and coming back keeps it hidden.
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    // Leaving and coming back keeps it tucked away.
+    fireEvent.click(screen.getByRole("button", { name: "Back to specialists" }));
     openChat("Research");
-    fireEvent.click(screen.getByRole("button", { name: "Show sidebar" }));
-    expect(
-      screen.getByRole("complementary", { name: "Research details" }).parentElement?.className,
-    ).not.toContain("is-side-collapsed");
+    await settle();
+    expect(tuckedAway("Research")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Show about Research$/i }));
+    expect(about("Research").className).toContain("is-open");
+    expect(tuckedAway("Research")).toBe(false);
+    expect(JSON.parse(localStorage.getItem("kleio.sides") ?? "{}")).toEqual({ right: true });
   });
 
-  it("starts a new conversation from the pen button, after asking", async () => {
+  it("starts a new conversation from its name's menu, after asking", async () => {
     vi.mocked(newBlobSession).mockResolvedValue({ sessionId: "s_new" } as never);
     await renderPage();
     openChat("Research");
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(
+      within(titleMenu("Research")).getByRole("button", { name: /^New conversation/ }),
+    );
     expect(newBlobSession).not.toHaveBeenCalled();
     const confirm = screen.getByRole("dialog", { name: "Start a new conversation?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "New conversation" }));
@@ -347,40 +388,95 @@ describe("BlobsPage", () => {
     );
   });
 
-  it("asks before deleting a specialist", async () => {
+  it("asks once, in place, before deleting a specialist", async () => {
     vi.mocked(deleteBlob).mockResolvedValue(undefined);
     await renderPage();
     openChat("Research");
-    fireEvent.click(screen.getByRole("button", { name: "Delete Research" }));
+    const side = about("Research");
+    showTab("Runs", side);
+    const ask = (): HTMLElement => {
+      fireEvent.click(within(titleMenu("Research")).getByRole("button", { name: "Delete" }));
+      // Asked where it is set up, not in a pop-up.
+      expect(screen.queryByRole("dialog")).toBeNull();
+      return within(side).getByRole("group", { name: /^Delete Research\?/ });
+    };
+    fireEvent.click(within(ask()).getByRole("button", { name: "Keep" }));
+    expect(within(side).queryByRole("group", { name: /^Delete Research\?/ })).toBeNull();
+    const question = ask();
     expect(deleteBlob).not.toHaveBeenCalled();
-    const confirm = screen.getByRole("dialog", { name: "Delete Research?" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteBlob).toHaveBeenCalledWith("b1"));
+    await waitFor(() => expect(temple()).toBeTruthy());
+  });
+
+  it("opens straight into one, and into another when asked while it is open", async () => {
+    const page = (id: string | null, key: number): React.ReactElement => (
+      <BlobsPage onClose={() => undefined} open={{ id, key }} />
+    );
+    const { rerender } = render(page("b1", 1));
+    await settle();
+    expect(screen.getByText("chat with Research")).toBeTruthy();
+
+    rerender(page("b2", 2));
+    await settle();
+    expect(screen.getByText("chat with Chef")).toBeTruthy();
+    expect(screen.queryByText("chat with Research")).toBeNull();
+
+    // The same one again, after leaving it; then the form for a new one.
+    fireEvent.click(screen.getByRole("button", { name: "Back to specialists" }));
+    await settle();
+    rerender(page("b2", 2));
+    expect(screen.queryByText("chat with Chef")).toBeNull();
+    rerender(page("b2", 3));
+    await settle();
+    expect(screen.getByText("chat with Chef")).toBeTruthy();
+    rerender(page(null, 4));
+    expect(screen.getByText("new agent form")).toBeTruthy();
   });
 
   it("opens the new-specialist form from the header and returns to the list", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "+ New specialist" }));
+    fireEvent.click(screen.getByRole("button", { name: "New specialist" }));
     expect(screen.getByText("new agent form")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await settle();
-    expect(screen.getByRole("button", { name: /^Research\./ })).toBeTruthy();
+    expect(actor("Research")).toBeTruthy();
   });
 
-  it("tells the screen when it leaves the list, so the switcher hides", async () => {
-    const onListChange = vi.fn();
-    await act(async () => {
-      render(<BlobsPage onClose={() => undefined} onListChange={onListChange} />);
-    });
-    expect(onListChange).toHaveBeenLastCalledWith(true);
+  it("switches to Groups from the list only", async () => {
+    const onGroups = vi.fn();
+    await renderPage(undefined, onGroups);
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    expect(onGroups).toHaveBeenCalledOnce();
     openChat("Research");
-    expect(onListChange).toHaveBeenLastCalledWith(false);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Groups" })).toBeNull();
+  });
+
+  it("holds Groups back until there is a first specialist, but not while they are being read", async () => {
+    const onGroups = vi.fn();
+    const none = async (): Promise<void> => {
+      vi.mocked(listBlobs).mockResolvedValue([]);
+      await renderPage(undefined, onGroups);
+      const groups = screen.getByRole("button", { name: "Groups. Create a specialist first" });
+      expect((groups as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(groups);
+      expect(onGroups).not.toHaveBeenCalled();
+      cleanup();
+    };
+    await none();
+    await asPhone(none);
+
+    vi.mocked(listBlobs).mockReturnValue(new Promise(() => undefined));
+    await renderPage(undefined, onGroups);
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    expect(onGroups).toHaveBeenCalledOnce();
   });
 
   it("goes back out of Specialists from the list", async () => {
     const onClose = vi.fn();
     await renderPage(onClose);
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -399,7 +495,7 @@ describe("BlobsPage", () => {
   });
 });
 
-// ─── the Cast shelf ───────────────────────────────────────────────────────────
+// ─── the temple and its card ───────────────────────────────────────────────────────────
 
 /** The page with the mockup's roster, on its Monday at 14:10. */
 async function renderCast(size: RosterSize | 0, extra: Blob[] = []): Promise<void> {
@@ -410,28 +506,42 @@ async function renderCast(size: RosterSize | 0, extra: Blob[] = []): Promise<voi
   await renderPage();
 }
 
-/** Put a character in the spotlight and let its profile's reads land. */
+/** Choose someone and let the card's reads land. */
 async function pick(name: string): Promise<void> {
   await act(async () => {
     fireEvent.click(actor(name));
   });
 }
 
+const FIND = "Find a specialist by name or job";
+const temple = (): HTMLElement => screen.getByRole("group", { name: "Specialists" });
+const seated = (): number => within(temple()).getAllByRole("button").length;
+const rows = (): HTMLElement[] =>
+  within(screen.getByRole("region", { name: "More specialists" })).getAllByRole("listitem");
+/** In the temple, or in the list under the card. */
 const actor = (name: string): HTMLElement =>
-  screen.getByRole("button", { name: new RegExp(`^${name}\\.`) });
-const shelves = (): number[] =>
-  [...document.querySelectorAll(".cast-row")].map((r) => r.querySelectorAll(".cast-actor").length);
+  screen.getByRole("button", { name: new RegExp(`^${name}`) });
 const profile = (name: string): HTMLElement => screen.getByRole("region", { name });
-/** The profile's buttons, in the order they stand. */
+/** The card's buttons, in the order they stand. */
 const offered = (name: string): (string | null)[] =>
   within(profile(name))
     .getAllByRole("button")
-    .map((b) => b.textContent);
+    .map((b) => b.textContent)
+    .filter((text) => text !== DETAILS);
+const DETAILS = "Schedule and past runs";
 const press = async (el: HTMLElement): Promise<void> => {
   await act(async () => {
     fireEvent.click(el);
   });
 };
+/** Choose someone and open the card's details. */
+async function details(name: string): Promise<ReturnType<typeof within>> {
+  await pick(name);
+  const card = within(profile(name));
+  const fold = card.getByRole("button", { name: DETAILS });
+  if (fold.getAttribute("aria-expanded") !== "true") await press(fold);
+  return card;
+}
 /** One whose chat failed: its last run belonged to no schedule. */
 const stuck = (error = "Couldn't open Gmail."): Blob =>
   blob({
@@ -450,238 +560,184 @@ const stuck = (error = "Couldn't open Gmail."): Blob =>
     },
   });
 
-describe("the Cast shelf", () => {
-  it("shows a working specialist bouncing, in the spotlight, saying what it's doing", async () => {
+describe("the temple and its card", () => {
+  it("starts on a working specialist, saying what it's doing", async () => {
     await renderCast(7);
-    const courier = actor("Courier");
-    expect(courier.className).toContain("is-working");
-    expect(within(courier).getByText("Working now")).toBeTruthy();
-    expect(courier.querySelector(".blob-av.is-live")).toBeTruthy();
-    // The spotlight starts on whoever is working, with its live tool call.
-    expect(courier.getAttribute("aria-pressed")).toBe("true");
-    expect(within(courier).getByText("Searching web…")).toBeTruthy();
-    expect(pill("1 working")).toBeTruthy();
+    expect(actor("Courier").getAttribute("aria-pressed")).toBe("true");
+    const courier = within(profile("Courier"));
+    expect(courier.getByText(/^Searching.*, working since 14:08$/)).toBeTruthy();
+    expect(screen.getByText("7 in all, 1 working")).toBeTruthy();
   });
 
-  it("shows an idle specialist with its next run or On call, blinking on its own clock", async () => {
+  it("says when an idle specialist runs next, or that it is on call", async () => {
     await renderCast(7);
-    const herald = actor("Herald");
-    expect(herald.className).toContain("is-scheduled");
-    expect(within(herald).getByText("Next tomorrow 07:30")).toBeTruthy();
-    const scout = actor("Scout");
-    expect(scout.className).toContain("is-oncall");
-    expect(within(scout).getByText("On call")).toBeTruthy();
-    // Open-eyed faces blink, each on a different clock; a smiling face has no eyes to shut.
-    expect(herald.dataset.clock).toBe("b1");
-    expect(scout.dataset.clock).toBe("b2");
-    expect(scout.querySelector(".blob-av.is-animated")).toBeTruthy();
-    expect(actor("Chef").dataset.clock).toBeUndefined();
-    for (const idle of [herald, scout]) {
-      expect(idle.getAttribute("aria-pressed")).toBe("false");
-      expect(idle.querySelector(".cast-bubble, .cast-zz, .is-live")).toBeNull();
-    }
+    expect(actor("Herald").getAttribute("aria-label")).toBe("Herald, Tomorrow 07:30");
+    expect(actor("Scout").getAttribute("aria-label")).toBe("Scout, On call");
+    await pick("Herald");
+    expect(within(profile("Herald")).getByText("Next tomorrow 07:30")).toBeTruthy();
+    await pick("Scout");
+    expect(within(profile("Scout")).getByText(/^On call\./)).toBeTruthy();
   });
 
-  it("shows a paused specialist asleep", async () => {
+  it("says when a specialist is paused", async () => {
     await renderCast(7);
-    const gardener = actor("Gardener");
-    expect(gardener.className).toContain("is-paused");
-    expect(within(gardener).getByText("Paused")).toBeTruthy();
-    expect(gardener.querySelector(".cast-zz")?.textContent).toBe("zz");
-    expect(gardener.dataset.clock).toBeUndefined();
-    expect(gardener.querySelector(".is-live, .is-animated, .cast-bubble")).toBeNull();
+    expect(actor("Gardener").getAttribute("aria-label")).toBe("Gardener, Paused");
+    await pick("Gardener");
+    expect(within(profile("Gardener")).getByText(/^Paused\./)).toBeTruthy();
   });
 
-  it("shows a specialist that needs you saying why, in a bubble and in the header", async () => {
+  it("counts who needs you in the header, which goes to each in turn and says why", async () => {
     const long = "Couldn't open Gmail: the sign-in expired on Friday and needs doing again.";
     await renderCast(7, [stuck(long)]);
-    const ledger = actor("Ledger");
-    expect(ledger.className).toContain("is-failed");
-    expect(within(ledger).getByText("Last run failed")).toBeTruthy();
-    expect(within(ledger).getByText("Gmail needs signing in")).toBeTruthy();
-    expect(pill("2 need you")).toBeTruthy();
-    // A long reason stays on one line (the CSS clips it); the whole of it is the bubble's title.
-    const bubble = actor("Stuck").querySelector(".cast-bubble");
-    expect(bubble?.getAttribute("title")).toBe(long);
-    expect(bubble?.querySelector(".cast-btxt")?.textContent).toBe(long);
+    const needs = screen.getByRole("button", { name: "2 need you" });
+    await press(needs);
+    expect(within(profile("Ledger")).getByText("Last run failed")).toBeTruthy();
+    expect(within(profile("Ledger")).getByText(/Gmail needs signing in/)).toBeTruthy();
+    await press(needs);
+    expect(within(profile("Stuck")).getByText(new RegExp(long))).toBeTruthy();
+    await press(needs);
+    expect(profile("Ledger")).toBeTruthy();
   });
 
-  it("stands one specialist alone, large, beside a place for the next", async () => {
+  it("shows one specialist alone, with a way to the next", async () => {
     await renderCast(1);
-    expect(screen.getByRole("group", { name: "Your 1 specialist" })).toBeTruthy();
-    expect(document.querySelector(".cast-page")?.getAttribute("data-tier")).toBe("solo");
-    expect(shelves()).toEqual([2]);
+    expect(seated()).toBe(1);
     expect(actor("Herald").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("1")).toBeTruthy();
-    expect(screen.queryByText(/working$/)).toBeNull();
-    const place = screen.getByRole("button", { name: /New specialist.*Give it a job/ });
-    expect(place.querySelector(".blob-av-outline")).toBeTruthy();
-    fireEvent.click(place);
+    expect(screen.getByText("1 in all")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Give another one a job" }));
     expect(screen.getByText("new agent form")).toBeTruthy();
   });
 
-  it("stands seven on one shelf, with next runs in full", async () => {
+  it("stands seven in the temple, with nobody left to list", async () => {
     await renderCast(7);
-    expect(screen.getByRole("group", { name: "Your 7 specialists" })).toBeTruthy();
-    expect(document.querySelector(".cast-page")?.getAttribute("data-tier")).toBe("one");
-    expect(shelves()).toEqual([7]);
-    expect(within(actor("Chef")).getByText(/^Next Thu,? 12 Nov 18:30$/)).toBeTruthy();
-    // One shelf: the profile needs no picture, and its pointer finds the place.
-    const courier = profile("Courier");
-    expect(courier.querySelector(".blob-av")).toBeNull();
-    expect(courier.style.getPropertyValue("--col")).toBe("3");
-    expect(courier.style.getPropertyValue("--notch")).toBe("1");
+    expect(seated()).toBe(7);
+    expect(screen.queryByRole("region", { name: "More specialists" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Give another one a job" })).toBeNull();
   });
 
-  it("stands twenty on two shelves of ten, with short labels and no working bubbles", async () => {
-    await renderCast(20);
-    expect(screen.getByRole("group", { name: "Your 20 specialists" })).toBeTruthy();
-    expect(document.querySelector(".cast-page")?.getAttribute("data-tier")).toBe("two");
-    expect(shelves()).toEqual([10, 10]);
-    expect(within(actor("Herald")).getByText("Tue 07:30")).toBeTruthy();
-    expect(within(actor("Postie")).getByText("Today 15:00")).toBeTruthy();
-    expect(pill("3 working")).toBeTruthy();
-    expect(pill("3 need you")).toBeTruthy();
-    // A crowd stays calm: working shows by bouncing, each on its own beat, and
-    // idle eyes blink on the slow clocks.
-    expect(actor("Courier").querySelector(".cast-bubble")).toBeNull();
-    expect(
-      ["Courier", "Atlas", "Scribe"].map((n) => actor(n).style.getPropertyValue("--bd")),
-    ).toEqual(["0.00s", "-0.38s", "-0.76s"]);
-    expect(actor("Herald").dataset.clock).toBe("c1");
-    expect(within(actor("Librarian")).getByText("Notion sign-in expired")).toBeTruthy();
-    // More than one shelf: the profile shows whose it is, and points only at the front shelf.
-    expect(profile("Courier").querySelector(".blob-av")).toBeTruthy();
-    expect(profile("Courier").style.getPropertyValue("--notch")).toBe("0");
-    await pick("Tutor");
-    expect(profile("Tutor").style.getPropertyValue("--notch")).toBe("1");
-    expect(profile("Tutor").style.getPropertyValue("--col")).toBe("9");
-  });
+  it.each([
+    [20, "20 in all, 3 working", "3 need you", "Tutor"],
+    [26, "26 in all, 3 working", "4 need you", "Critic"],
+  ] as const)(
+    "lists the rest of %i under the card, everyone in one place",
+    async (size, count, needs, last) => {
+      await renderCast(size);
+      expect(seated()).toBe(7);
+      expect(rows()).toHaveLength(size - 7);
+      expect(screen.getByText(count)).toBeTruthy();
+      expect(screen.getByRole("button", { name: needs })).toBeTruthy();
+      // The busy and the stuck are in the temple, before anyone idle.
+      for (const name of ["Courier", "Atlas", "Scribe", "Ledger"])
+        expect(temple().contains(actor(name)), name).toBe(true);
+      await pick(last);
+      expect(temple().contains(actor(last))).toBe(true);
+      expect(actor(last).getAttribute("aria-pressed")).toBe("true");
+      expect(actor("Courier").getAttribute("aria-pressed")).toBe("false");
+      expect(profile(last)).toBeTruthy();
+      expect(rows()).toHaveLength(size - 7);
+    },
+  );
 
-  it("stands twenty-six on three shelves, the short one centred", async () => {
-    await renderCast(26);
-    expect(screen.getByRole("group", { name: "Your 26 specialists" })).toBeTruthy();
-    expect(document.querySelector(".cast-page")?.getAttribute("data-tier")).toBe("crowd");
-    expect(shelves()).toEqual([9, 9, 8]);
-    const rows = [...document.querySelectorAll<HTMLElement>(".cast-row")];
-    expect(rows.map((r) => r.style.getPropertyValue("--n"))).toEqual(["", "", "8"]);
-    expect(pill("4 need you")).toBeTruthy();
-    expect(document.querySelector(".cast-more")).toBeNull();
-    await pick("Critic");
-    expect(actor("Critic").getAttribute("aria-pressed")).toBe("true");
-    expect(actor("Courier").getAttribute("aria-pressed")).toBe("false");
-    // The eighth of eight on a shelf of nine places: half a place in.
-    expect(profile("Critic").style.getPropertyValue("--col")).toBe("7.5");
-  });
-
-  it("follows the shelf rule at every size: one to 9, two to 24, three from 25, scrolling past 36", () => {
-    expect(castLayout(9)).toMatchObject({ tier: "one", rows: [9], hidden: 0 });
-    expect(castLayout(10)).toMatchObject({ tier: "two", rows: [5, 5] });
-    expect(castLayout(21)).toMatchObject({ tier: "two", rows: [11, 10], cols: 11 });
-    expect(castLayout(24)).toMatchObject({ tier: "two", rows: [12, 12] });
-    expect(castLayout(25)).toMatchObject({ tier: "crowd", rows: [9, 9, 7] });
-    expect(castLayout(36)).toMatchObject({ tier: "crowd", rows: [12, 12, 12], hidden: 0 });
-    expect(castLayout(37)).toMatchObject({ tier: "crowd", rows: [10, 10, 10, 7], hidden: 7 });
-    // Everyone gets a place, and no two neighbours blink on the same clock.
-    const { actors } = castOf(castRoster(26), CAST_NOW);
-    expect(actors).toHaveLength(26);
-    const clocks = actors.flatMap((a) => (a.clock ? [a.clock] : []));
-    clocks.slice(1).forEach((c, i) => expect(c).not.toBe(clocks[i]));
-    expect(formatWhenShort("not a date")).toBe("");
-  });
-
-  it("says how many are below once the shelves scroll", async () => {
+  it("lists everyone past the temple however many there are, and finds among them", async () => {
     const more = Array.from({ length: 11 }, (_, i) =>
       blob({ id: `x${i}`, name: `Extra ${i}`, schedules: [] }),
     );
     await renderCast(26, more);
-    expect(shelves()).toEqual([10, 10, 10, 7]);
-    expect(document.querySelector(".cast")?.hasAttribute("data-scroll")).toBe(true);
-    expect(screen.getByText("7 more below · scroll")).toBeTruthy();
+    expect(seated() + rows().length).toBe(37);
+    expect(screen.getByPlaceholderText("Find one of 37")).toBeTruthy();
   });
 
-  it("shows the selected specialist's profile, which opens its chat or its form", async () => {
+  it("shows the chosen specialist's details, and opens its form", async () => {
     await renderCast(7);
-    const courier = profile("Courier");
-    expect(within(courier).getByText("since 14:08")).toBeTruthy();
-    expect(within(courier).getByText("Claude Haiku 4.5 · cloud")).toBeTruthy();
-    const calls = within(courier).getByRole("list", { name: "Courier’s tool calls, oldest first" });
+    const courier = await details("Courier");
+    expect(courier.getByText(/^Claude Haiku 4\.5\. /)).toBeTruthy();
+    const calls = courier.getByRole("list", { name: "Courier’s steps, oldest first" });
     expect(within(calls).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(calls).getByText(/^live · /)).toBeTruthy();
-    expect(within(courier).getByText("Flight watch")).toBeTruthy();
-    expect(within(courier).getByText("Auto")).toBeTruthy();
-    expect(within(courier).getByText("Every 2 hours · next today 16:08")).toBeTruthy();
-    expect(within(courier).getByText("No changes. All 12 flights on time.")).toBeTruthy();
+    expect(courier.getByText("Flight watch")).toBeTruthy();
+    expect(courier.getByText("From the job")).toBeTruthy();
+    expect(courier.getByText("Every 2 hours, next today 16:08")).toBeTruthy();
+    expect(courier.getAllByText(/No changes\. All 12 flights on time\./).length).toBeGreaterThan(0);
 
-    // Someone who needs you: the failed run leads its recent runs.
-    await pick("Ledger");
-    const ledger = profile("Ledger");
+    // Someone who needs you: the failed run leads its past runs.
+    const ledger = await details("Ledger");
     expect(screen.queryByRole("region", { name: "Courier" })).toBeNull();
-    const runs = within(ledger).getAllByRole("listitem");
-    expect(runs[0]?.className).toBe("is-failed");
-    expect(runs[0]?.textContent).toContain("Gmail needs signing in");
-    expect(within(ledger).getByText("Qwen3 14B · private, runs on your host")).toBeTruthy();
-    expect(within(ledger).queryByText(/^since /)).toBeNull();
+    const past = ledger.getByText("Past runs").nextElementSibling as HTMLElement;
+    expect(within(past).getAllByRole("listitem")[0]?.textContent).toContain(
+      "Failed: Gmail needs signing in",
+    );
+    expect(ledger.getByText(/^Qwen3 14B\. /)).toBeTruthy();
+    expect(ledger.queryByText(/since /)).toBeNull();
     // What failed can run again, before the chat and the form.
     expect(offered("Ledger")).toEqual(["Run now", "Open chat", "Edit"]);
 
     // On call: how to use it, and no runs asked for.
     vi.mocked(listRuns).mockClear();
-    await pick("Scout");
-    expect(within(profile("Scout")).getByText("How to use it")).toBeTruthy();
-    expect(within(profile("Scout")).getByText(/^No schedules\./)).toBeTruthy();
-    expect(within(profile("Scout")).getByText("Default · Claude Sonnet 4.5 · cloud")).toBeTruthy();
+    const scout = await details("Scout");
+    expect(scout.getByText("How to use it")).toBeTruthy();
+    expect(scout.getByText(/^No schedules\./)).toBeTruthy();
+    expect(scout.getByText(/^Default: Claude Sonnet 4\.5\. /)).toBeTruthy();
     expect(listRuns).not.toHaveBeenCalled();
 
     // Paused: its schedule reads off.
-    await pick("Gardener");
-    expect(within(profile("Gardener")).getByText("Mon at 08:00 · off")).toBeTruthy();
-    expect(
-      within(profile("Gardener")).getByText(
-        "Llama 3.3 70B (Tinfoil) · private, in Tinfoil’s sealed cloud",
-      ),
-    ).toBeTruthy();
+    const gardener = await details("Gardener");
+    expect(gardener.getByText("Mon at 08:00, off")).toBeTruthy();
+    expect(gardener.getByText(/^Llama 3\.3 70B \(Tinfoil\)\. /)).toBeTruthy();
 
-    fireEvent.click(within(profile("Gardener")).getByRole("button", { name: "Edit" }));
+    fireEvent.click(gardener.getByRole("button", { name: "Edit" }));
     expect(screen.getByText("editing Gardener")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await settle();
     expect(screen.getByText("chat with Gardener")).toBeTruthy();
   });
 
-  it("opens the chat from the profile", async () => {
+  it("opens the chat from the card", async () => {
     await renderCast(7);
     fireEvent.click(within(profile("Courier")).getByRole("button", { name: "Open chat" }));
+    await settle();
     expect(screen.getByText("chat with Courier")).toBeTruthy();
   });
 
-  it("welcomes you on the first run with one blob in the spotlight and places waiting", async () => {
+  it("comes back from a chat to that specialist, standing in the temple", async () => {
+    await renderCast(26);
+    // Neither who it starts on, nor one of the seven it would seat.
+    expect(actor("Courier").getAttribute("aria-pressed")).toBe("true");
+    expect(temple().contains(actor("Critic"))).toBe(false);
+    await pick("Critic");
+    fireEvent.click(within(profile("Critic")).getByRole("button", { name: "Open chat" }));
+    expect(screen.getByText("chat with Critic")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to specialists" }));
+    await settle();
+    expect(temple().contains(actor("Critic"))).toBe(true);
+    expect(actor("Critic").getAttribute("aria-pressed")).toBe("true");
+    expect(profile("Critic")).toBeTruthy();
+  });
+
+  it("asks for the first one on the first run, with nothing else to press", async () => {
     await renderCast(0);
     expect(screen.getByRole("heading", { name: "No specialists yet" })).toBeTruthy();
-    expect(screen.getByText("Give me a job, and I’ll do it on mac-mini-1.")).toBeTruthy();
-    expect(document.querySelectorAll(".cast-stage .blob-av-outline")).toHaveLength(4);
-    expect(document.querySelector(".cast-stage .is-hero .blob-av.cast-bob")).toBeTruthy();
+    expect(screen.getByText(/does one job for you on mac-mini-1/)).toBeTruthy();
     expect(screen.getByText(/Open Specialists from anywhere with/).textContent).toContain("⌘⇧L");
     // Nothing to count, search or select yet; the one way in is the big button.
-    expect(screen.queryByRole("button", { name: "+ New specialist" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New specialist" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Search specialists" })).toBeNull();
-    expect(document.querySelector(".cast, .cast-profile, .cast-pills")).toBeNull();
+    expect(screen.queryByText(/in all/)).toBeNull();
     expect(listModels).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Create your first specialist/ }));
     expect(screen.getByText("new agent form")).toBeTruthy();
   });
 
-  it("offers Run now after the chat and the form, for the schedule next due", async () => {
+  it("offers Run now after the chat, for the schedule next due", async () => {
     await renderCast(7);
     await pick("Herald");
-    expect(offered("Herald")).toEqual(["Open chat", "Edit", "Run now"]);
+    expect(offered("Herald")).toEqual(["Open chat", "Run now", "Edit"]);
     const chat = within(profile("Herald")).getByRole("button", { name: "Open chat" });
-    expect(chat.className).toContain("btn-primary");
+    expect(chat.className).toBe("rf-go");
 
     // The host runs a schedule, not a specialist: of Chef's two, Thursday's is next.
     await pick("Chef");
     const run = within(profile("Chef")).getByRole("button", { name: "Run now" });
     expect(run.title).toBe("Run “Thursday top-up” now");
-    expect(run.className).not.toContain("btn-primary");
+    expect(run.className).not.toBe("rf-go");
     let land: () => void = () => undefined;
     vi.mocked(runScheduleNow).mockImplementationOnce(
       () => new Promise((ok) => (land = () => ok(castRuns("chef")[0] as never))),
@@ -693,12 +749,12 @@ describe("the Cast shelf", () => {
     expect((starting as HTMLButtonElement).disabled).toBe(true);
     expect(listBlobs).not.toHaveBeenCalled();
     await act(async () => land());
-    // The list is read again, and the profile says so in words.
+    // The list is read again, and the card says so in words.
     expect(listBlobs).toHaveBeenCalledTimes(1);
     expect(within(profile("Chef")).getByRole("status").textContent).toBe(
-      "Started. The result will show in Recent runs.",
+      "Started. The result will show in past runs.",
     );
-    expect(offered("Chef")).toEqual(["Open chat", "Edit", "Run now"]);
+    expect(offered("Chef")).toEqual(["Open chat", "Run now", "Edit"]);
     // That word is Chef's alone.
     await pick("Herald");
     expect(within(profile("Herald")).queryByRole("status")).toBeNull();
@@ -717,11 +773,11 @@ describe("the Cast shelf", () => {
     await pick("Ledger");
     expect(offered("Ledger")).toEqual(["Run now", "Open chat", "Edit"]);
     const run = within(profile("Ledger")).getByRole("button", { name: "Run now" });
-    expect(run.className).toContain("btn-primary");
+    expect(run.className).toBe("rf-go");
     expect(run.title).toBe("Run “Friday receipts” now");
-    expect(
-      within(profile("Ledger")).getByRole("button", { name: "Open chat" }).className,
-    ).not.toContain("btn-primary");
+    expect(within(profile("Ledger")).getByRole("button", { name: "Open chat" }).className).not.toBe(
+      "rf-go",
+    );
     await press(run);
     expect(runScheduleNow).toHaveBeenCalledWith("ledger", "ledger-s1");
 
@@ -745,7 +801,7 @@ describe("the Cast shelf", () => {
     await pick("Gardener");
     expect(offered("Gardener")).toEqual(["Turn schedule on", "Open chat", "Edit"]);
     const on = within(profile("Gardener")).getByRole("button", { name: "Turn schedule on" });
-    expect(on.className).toContain("btn-primary");
+    expect(on.className).toBe("rf-go");
     vi.mocked(listBlobs).mockClear();
     await press(on);
     expect(updateSchedule).toHaveBeenCalledWith("gardener", "gardener-s1", { enabled: true });
@@ -764,7 +820,7 @@ describe("the Cast shelf", () => {
     expect(runScheduleNow).not.toHaveBeenCalled();
   });
 
-  it("says why a run couldn't start, on that specialist's profile only, and lets you try again", async () => {
+  it("says why a run couldn't start, on that specialist's card only, and lets you try again", async () => {
     await renderCast(7);
     await pick("Herald");
     vi.mocked(runScheduleNow).mockRejectedValueOnce(new Error("The host is asleep."));
@@ -811,132 +867,50 @@ describe("the Cast shelf", () => {
   });
 
   it("gives the list's error line its padding back, which the page's reset would take", () => {
-    const rules = castCss.replace(/\/\*[\s\S]*?\*\//g, "");
     // The reset reaches every <p> on the page, the error line among them.
-    expect(rules).toMatch(/\.cast-page :where\([^)]*\bp\b[^)]*\) \{[^}]*padding: 0;/);
-    const own = /(?:^|\n)\.cast-error \{([^}]*)\}/.exec(rules)?.[1] ?? "";
-    expect(own).toMatch(/padding: 9px 12px;/);
-    expect(rules.indexOf(".cast-error {")).toBeGreaterThan(rules.indexOf(".cast-page :where("));
+    expect(teamCss).toMatch(/\.rf-team :where\([^)]*\bp\b[^)]*\) \{[^}]*padding: 0;/);
+    expect(/\n\.rf-team-error \{([^}]*)\}/.exec(teamCss)?.[1]).toMatch(/padding: 9px 12px;/);
   });
 
-  it("in a wide window enlarges a specialist's own picture, never the three in a group's", () => {
-    const rules = castCss.replace(/\/\*[\s\S]*?\*\//g, "");
-    const wide = [...rules.matchAll(/@media \(min-width: 1400px\) \{([\s\S]*?)\n\}/g)]
-      .map((m) => m[1] ?? "")
-      .join("\n");
-    expect(wide).toMatch(/\.cast-p-head > \.blob-av \{\s*width: 44px;\s*height: 44px;/);
-    // A descendant selector would reach every member in the group's picture (.blob-cluster).
-    expect(wide).not.toMatch(/\.cast-p-head \.blob-av/);
+  it("moves only for those who haven't asked for less motion", () => {
+    const block = /@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}/;
+    expect(block.exec(teamCss)?.[0]).toContain("animation: rf-team-pulse");
+    expect(teamCss.replace(block, "")).not.toMatch(/\b(animation|transition):/);
   });
 
-  it("holds the profile's buttons still with reduced motion", async () => {
-    const block = /@media \(prefers-reduced-motion: reduce\) \{\n([\s\S]*?)\n\}\n?$/.exec(castCss);
-    const still = (/^\s*([^{]+)\{/.exec(block?.[1] ?? "")?.[1] ?? "")
-      .split(",")
-      .map((s) => s.trim());
-    expect(still).toContain(".cast-page *");
-    await renderCast(7);
-    await pick("Herald");
-    await press(within(profile("Herald")).getByRole("button", { name: "Run now" }));
-    const parts = [...document.querySelectorAll(".cast-p-actions > *")];
-    expect(parts.length).toBe(4);
-    for (const el of parts) expect(el.matches(".cast-page *")).toBe(true);
-    // They only change colour under the pointer, which the block switches off; nothing of theirs is animated.
-    const rules = castCss.replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const m of rules.matchAll(/([^{}]*\.cast-(?:p-started|p-error)[^{}]*)\{([^{}]*)\}/g))
-      expect(m[2]).not.toMatch(/\banimation/);
-  });
-
-  it("holds everything still with reduced motion", async () => {
-    const block = /@media \(prefers-reduced-motion: reduce\) \{\n([\s\S]*?)\n\}\n?$/.exec(castCss);
-    const rule = /^\s*([^{]+)\{([^}]*)\}/.exec(block?.[1] ?? "");
-    expect(rule?.[2]).toContain("animation: none !important");
-    expect(rule?.[2]).toContain("transition: none !important");
-    const still = (rule?.[1] ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => s && !s.includes("::"));
-    expect(still).toEqual([".cast-dot", ".cast-page *", ".cast-form *", ".cast-room *"]);
-    // The hover lift is a plain transform, so it is switched off by name.
-    expect(block?.[1]).toMatch(/\.cast-actor:hover \.cast-figure \{\s*transform: none;/);
-
-    // Everything that moves on the shelf is one of those: the bounce, the
-    // blinks, the z's, the live dots and the profile's running tool call.
-    await renderCast(7);
-    const moving = [
-      ".blob-av.is-live .blob-av-body",
-      ".blob-av.is-animated .blob-av-eyes",
-      ".cast-zz i",
-      ".cast-dot",
-      ".tool-dot.blink",
-      ".cast-figure",
-      ".cast-profile",
-    ].flatMap((sel) => {
-      const found = [...document.querySelectorAll(sel)];
-      expect(found.length, sel).toBeGreaterThan(0);
-      return found;
-    });
-    for (const el of moving) expect(still.some((sel) => el.matches(sel))).toBe(true);
-    cleanup();
-    // And the first run's bob.
-    await renderCast(0);
-    const bob = document.querySelector(".cast-bob");
-    expect(bob && still.some((sel) => bob.matches(sel))).toBe(true);
-    // No animation in the stylesheet belongs to anything outside the shelf.
-    const animated = [
-      ...castCss
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .matchAll(/([^{}]+)\{[^{}]*\banimation(?:-delay)?:/g),
-    ].map((m) => (m[1] ?? "").trim());
-    expect(animated.length).toBeGreaterThan(16);
-    for (const sel of animated) expect(sel).toMatch(/^\.cast-/);
-  });
-
-  it("opens the Cast's form, and reads the specialists again when a schedule changes", async () => {
+  it("opens the form, and reads the specialists again when a schedule changes", async () => {
     await renderCast(7);
     await pick("Chef");
     fireEvent.click(within(profile("Chef")).getByRole("button", { name: "Edit" }));
-    expect(screen.getByText("editing Chef").closest("[data-form]")?.getAttribute("data-form")).toBe(
-      "cast",
-    );
+    expect(screen.getByText("editing Chef")).toBeTruthy();
     vi.mocked(listBlobs).mockClear();
     fireEvent.click(screen.getByRole("button", { name: "schedule changed" }));
     await settle();
     expect(listBlobs).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    cleanup();
-
-    await renderCast(7);
-    fireEvent.click(screen.getByRole("button", { name: "+ New specialist" }));
-    expect(
-      screen.getByText("new agent form").closest("[data-form]")?.getAttribute("data-form"),
-    ).toBe("cast");
   });
 
-  it("opens the Cast's form on the iPhone too, for a new specialist and for an edit", async () => {
+  it("opens the form on the iPhone too, for a new specialist and for a change", async () => {
     await asPhone(async () => {
       await renderCast(7);
-      fromMenu("New specialist");
-      const made = screen.getByText("new agent form").closest("[data-form]");
-      expect(made?.getAttribute("data-form")).toBe("cast");
+      // By the thumb, beside the find box.
+      const dock = document.querySelector<HTMLElement>(".rf-dock") as HTMLElement;
+      expect(within(dock).getByRole("searchbox", { name: FIND })).toBeTruthy();
+      fireEvent.click(within(dock).getByRole("button", { name: "New specialist" }));
+      expect(screen.getByText("new agent form")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       await settle();
 
       await pick("Chef");
       fireEvent.click(within(profile("Chef")).getByRole("button", { name: "Edit" }));
-      const edit = screen.getByText("editing Chef").closest("[data-form]");
-      expect(edit?.getAttribute("data-form")).toBe("cast");
-      // Schedules are the form's, as on the desktop.
-      expect(screen.getByRole("button", { name: "schedule changed" })).toBeTruthy();
+      expect(screen.getByText("editing Chef")).toBeTruthy();
     });
   });
 
-  it("is drawn on the iPhone too: the shelf, a profile that opens the chat, and the first run's stage", async () => {
+  it("is drawn on the iPhone too: the temple, a card that opens the chat, and the first run", async () => {
     await asPhone(async () => {
       await renderCast(7);
-      expect(shelves()).toEqual([7]);
-      expect(document.querySelector(".picker-item.kleio-row")).toBeNull();
-      // A tap selects; the profile's button opens the chat.
+      expect(seated()).toBe(7);
+      // A tap selects; the card's button opens the chat.
       await pick("Courier");
       expect(screen.queryByText("chat with Courier")).toBeNull();
       fireEvent.click(within(profile("Courier")).getByRole("button", { name: "Open chat" }));
@@ -944,8 +918,6 @@ describe("the Cast shelf", () => {
       cleanup();
 
       await renderCast(0);
-      expect(document.querySelector(".cast-first .cast-stage")).toBeTruthy();
-      expect(document.querySelector(".kleio-first")).toBeNull();
       expect(screen.getByRole("button", { name: /Create your first specialist/ })).toBeTruthy();
     });
   });
@@ -987,17 +959,15 @@ describe("a schedule that ran late", () => {
   };
 
   it("shows the line under the schedule, with the host and the time it was for", async () => {
-    // The real card: the page's tests stand it in.
-    const { Schedules } = await vi.importActual<typeof BlobSchedulesModule>("./BlobSchedules");
     await act(async () => {
-      render(<Schedules blob={blob({ schedules: [late] })} onChanged={async () => {}} />);
+      render(<CastSchedules blob={blob({ schedules: [late] })} onChanged={async () => {}} />);
     });
     expect(screen.getByText("Ran late: mac-mini-1 was asleep at 09:00.")).toBeTruthy();
     cleanup();
 
     // On time: no line.
     await act(async () => {
-      render(<Schedules blob={blob({})} onChanged={async () => {}} />);
+      render(<CastSchedules blob={blob({})} onChanged={async () => {}} />);
     });
     expect(screen.queryByText(/^Ran late/)).toBeNull();
   });

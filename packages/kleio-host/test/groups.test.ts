@@ -1364,3 +1364,265 @@ describe("groups: Blob changes", () => {
     expect(resumed.persona.instructions).toContain("Coach");
   });
 });
+
+describe("groups: aim, who answers, waiting", () => {
+  const file = (): string => join(home, "groups.json");
+  const stored = (): any => JSON.parse(readFileSync(file(), "utf8"));
+  const view = async (gid: string): Promise<any> =>
+    (await call("GET", `/kleio/groups/${gid}`)).body.group;
+  const say = (gid: string, text: string): Promise<Res> =>
+    call("POST", `/kleio/groups/${gid}/messages`, { text });
+  const authors = async (gid: string): Promise<string[]> =>
+    (await allMessages(gid)).map((m) => m.authorName);
+
+  it("an old file loads as it is, and keeps what this host doesn't know", async () => {
+    const a = await newBlob("Chef");
+    await host.stop();
+    const old = {
+      version: 1,
+      later: { kept: true },
+      groups: [
+        {
+          id: "g_0000000a",
+          name: "Old",
+          emoji: "💬",
+          color: "lilac",
+          members: [a.id],
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+          mood: "calm",
+          sessions: {
+            [a.id]: {
+              sessionPath: null,
+              seenSeq: 0,
+              createdAt: "2026-10-01T00:00:00.000Z",
+              updatedAt: "2026-10-01T00:00:00.000Z",
+              extra: 1,
+            },
+          },
+        },
+      ],
+    };
+    const raw = JSON.stringify(old);
+    writeFileSync(file(), raw);
+    host = await startHost();
+
+    expect(await view("g_0000000a")).toMatchObject({
+      name: "Old",
+      aim: null,
+      answers: null,
+      waiting: false,
+    });
+    expect(readFileSync(file(), "utf8")).toBe(raw);
+
+    sidecar.autoReply = () => "Hello.";
+    await say("g_0000000a", "hi");
+    await until(async () => (await allMessages("g_0000000a")).length === 2);
+    await quiet("g_0000000a");
+    await call("PATCH", "/kleio/groups/g_0000000a", { emoji: "🍲" });
+    const now = stored();
+    expect(now).toMatchObject({ version: 1, later: { kept: true } });
+    expect(now.groups[0]).toMatchObject({ name: "Old", emoji: "🍲", mood: "calm" });
+    expect(now.groups[0].sessions[a.id]).toMatchObject({ extra: 1, seenSeq: 2 });
+    for (const k of ["aim", "answers", "waiting"]) expect(now.groups[0]).not.toHaveProperty(k);
+  });
+
+  it("an unreadable file is never written over, and is read again once put right", async () => {
+    const a = await newBlob("Chef");
+    const g = await newGroup([a.id]);
+    await host.stop();
+    const good = readFileSync(file(), "utf8");
+    for (const broken of [good.slice(0, -20), '{"groups":{}}', "null"]) {
+      writeFileSync(file(), broken);
+      host = await startHost();
+      expect((await call("GET", "/kleio/groups")).status).toBe(500);
+      const made = await call("POST", "/kleio/groups", { name: "New", members: [a.id] });
+      expect(made.status).toBe(500);
+      // A specialist's change saves the groups too.
+      await call("PATCH", `/kleio/blobs/${a.id}`, { job: `Cooks ${broken.length}.` });
+      await settle();
+      expect(readFileSync(file(), "utf8")).toBe(broken);
+      writeFileSync(file(), good);
+      expect((await call("GET", "/kleio/groups")).body.groups[0].id).toBe(g.id);
+      await host.stop();
+    }
+    host = await startHost();
+  });
+
+  it("aim: checked, stored, shown, told to members, and cleared", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    for (const aim of ["x".repeat(301), 7])
+      expect(
+        (await call("POST", "/kleio/groups", { name: "X", members: [a.id], aim })).status,
+      ).toBe(400);
+    const g = await newGroup([a.id, b.id], { aim: "  Eat well all week " });
+    expect(g.aim).toBe("Eat well all week");
+    expect(stored().groups[0].aim).toBe("Eat well all week");
+
+    sidecar.autoReply = () => "Ok.";
+    await say(g.id, "@Chef hi");
+    await until(async () => (await allMessages(g.id)).length === 2);
+    await quiet(g.id);
+    const told = (): string =>
+      sidecar.creates.filter((c) => c.cwd?.includes(GROUPS_DIR)).at(-1).persona.instructions;
+    expect(told()).toContain("What the group is for: Eat well all week\n");
+
+    // A new aim reaches a conversation that is already going.
+    const p = await call("PATCH", `/kleio/groups/${g.id}`, { aim: "y".repeat(300) });
+    expect(p.body.group.aim).toBe("y".repeat(300));
+    await say(g.id, "@Chef again");
+    await until(async () => (await allMessages(g.id)).length === 4);
+    await quiet(g.id);
+    expect(told()).toContain("y".repeat(300));
+
+    expect((await call("PATCH", `/kleio/groups/${g.id}`, { name: "Crew" })).body.group.aim).toBe(
+      "y".repeat(300),
+    );
+    expect((await call("PATCH", `/kleio/groups/${g.id}`, { aim: "" })).body.group.aim).toBeNull();
+    expect(stored().groups[0]).not.toHaveProperty("aim");
+  });
+
+  it("answers: checked, stored, shown and cleared", async () => {
+    const a = await newBlob("Chef");
+    const bad = { name: "X", members: [a.id], answers: "all" };
+    expect((await call("POST", "/kleio/groups", bad)).status).toBe(400);
+    const g = await newGroup([a.id], { answers: "best" });
+    expect(g.answers).toBe("best");
+    const path = `/kleio/groups/${g.id}`;
+    expect((await call("PATCH", path, { answers: "everyone" })).body.group.answers).toBe(
+      "everyone",
+    );
+    expect(stored().groups[0].answers).toBe("everyone");
+    expect((await call("PATCH", path, { answers: null })).body.group.answers).toBeNull();
+    expect(stored().groups[0]).not.toHaveProperty("answers");
+  });
+
+  it("best: the one the router picks answers, and nobody carries on", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const g = await newGroup([a.id, b.id], { answers: "best" });
+    sidecar.autoReply = (sid) => `${nameOf(sid)} ok.`;
+    const asked: RouteRequest[] = [];
+    routeWith = async (req) => {
+      asked.push(req);
+      return { ranked: [b.id, a.id], stop: false, note: "next" };
+    };
+    await say(g.id, "plan");
+    await until(async () => (await allMessages(g.id)).length === 2);
+    await quiet(g.id);
+    expect(await authors(g.id)).toEqual(["You", "Coach"]);
+    expect(asked).toHaveLength(1);
+
+    // The router can't say: still only one.
+    routeWith = async () => null;
+    await say(g.id, "Chef, dinner?");
+    await until(async () => (await allMessages(g.id)).length === 4);
+    await quiet(g.id);
+    expect(await authors(g.id)).toEqual(["You", "Coach", "You", "Chef"]);
+  });
+
+  it("best: the next one is asked when the first has nothing to add", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const g = await newGroup([a.id, b.id], { answers: "best" });
+    sidecar.autoReply = (sid) => (nameOf(sid) === "Chef" ? "PASS" : "Coach ok.");
+    routeWith = async (req) => ({ ranked: req.members.map((m) => m.id), stop: false, note: "n" });
+    await say(g.id, "plan");
+    await until(async () => (await allMessages(g.id)).length === 2);
+    await quiet(g.id);
+    expect(await authors(g.id)).toEqual(["You", "Coach"]);
+  });
+
+  it("everyone: each member has one turn, and one with nothing to add shows as that", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const c = await newBlob("Critic");
+    const g = await newGroup([a.id, b.id, c.id], { answers: "everyone" });
+    sidecar.autoReply = (sid) => (nameOf(sid) === "Coach" ? "PASS" : `${nameOf(sid)} ok.`);
+    let asked = 0;
+    routeWith = async () => {
+      asked += 1;
+      return { ranked: [a.id], stop: false, note: "next" };
+    };
+    await say(g.id, "plan");
+    await until(async () => (await allMessages(g.id)).length === 3);
+    await quiet(g.id);
+    expect(await authors(g.id)).toEqual(["You", "Chef", "Critic"]);
+    expect(asked).toBe(0);
+    expect((await page(g.id)).outcomes).toEqual({
+      [a.id]: { kind: "replied", reason: "" },
+      [b.id]: { kind: "passed", reason: "had nothing to add" },
+      [c.id]: { kind: "replied", reason: "" },
+    });
+    expect((await view(g.id)).waiting).toBe(false);
+  });
+
+  it("a message that names someone goes to them, whatever `answers` says", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const g = await newGroup([a.id, b.id], { answers: "everyone" });
+    sidecar.autoReply = (sid) => `${nameOf(sid)} ok.`;
+    await say(g.id, "@Coach reps?");
+    await until(async () => (await allMessages(g.id)).length === 2);
+    await quiet(g.id);
+    expect(await authors(g.id)).toEqual(["You", "Coach"]);
+  });
+
+  it("waiting: on while a question is open, off once it is answered or closed", async () => {
+    const a = await newBlob("Chef");
+    const g = await newGroup([a.id]);
+    sidecar.autoReply = null;
+    await say(g.id, "plan");
+    await until(() => sidecar.prompts.length === 1);
+    const sid = sidecar.prompts[0]!.session!;
+    expect((await view(g.id)).waiting).toBe(false);
+    const ask = (id: string): unknown => ({ id, questions: [{ id: "q1", question: "Fish?" }] });
+    await frame(sid, "ask_user", ask("ask-1"));
+    await until(async () => (await view(g.id)).waiting === true);
+    expect(stored().groups[0]).not.toHaveProperty("waiting");
+    await frame(sid, "ask_user_done", { id: "ask-1" });
+    await until(async () => (await view(g.id)).waiting === false);
+    await frame(sid, "ask_user", ask("ask-2"));
+    await until(async () => (await view(g.id)).waiting === true);
+    await frame(sid, "ask_user_closed", { ids: ["ask-2"] });
+    await until(async () => (await view(g.id)).waiting === false);
+    // The turn is still going: it was the frame that cleared it.
+    expect((await view(g.id)).typing).toEqual([a.id]);
+    await frame(sid, "run_end", { failed: false });
+    await quiet(g.id);
+    expect((await view(g.id)).waiting).toBe(false);
+  });
+
+  it("waiting: on after the last turn failed, off at the next message; Stop isn't a failure", async () => {
+    const a = await newBlob("Chef");
+    const g = await newGroup([a.id]);
+    sidecar.autoReply = null;
+    await say(g.id, "go");
+    await until(() => sidecar.prompts.length === 1);
+    await frame(sidecar.prompts[0]!.session!, "run_end", { failed: true });
+    await until(async () => (await view(g.id)).waiting === true);
+
+    await say(g.id, "try again");
+    await until(() => sidecar.prompts.length === 2);
+    expect((await view(g.id)).waiting).toBe(false);
+    await call("POST", `/kleio/groups/${g.id}/stop`);
+    await quiet(g.id);
+    expect((await view(g.id)).waiting).toBe(false);
+  });
+
+  it("waiting: on when the router says the group needs the user", async () => {
+    const a = await newBlob("Chef");
+    const b = await newBlob("Coach");
+    const g = await newGroup([a.id, b.id]);
+    sidecar.autoReply = () => "Which day suits you?";
+    routeWith = async (req) => ({
+      ranked: [req.members[0]!.id],
+      stop: !req.first,
+      note: "n",
+      reason: "waiting",
+    });
+    await say(g.id, "plan");
+    await until(async () => (await view(g.id)).waiting === true);
+  });
+});

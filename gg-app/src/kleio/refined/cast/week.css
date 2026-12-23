@@ -1,0 +1,169 @@
+/* A specialist's schedules as a week, and the one open for changing (CastSchedules.tsx). */
+.rf-week {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rf-week-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rf-week-head h2 {
+  margin: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-week-head .rf-text {
+  margin-left: auto;
+}
+.rf-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-week-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 72px;
+  border-top: 1px solid var(--rf-rule);
+}
+.rf-week-days li + li {
+  border-left: 1px solid var(--rf-hair);
+}
+.rf-week-days li > span {
+  padding: 6px 0 2px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-week-mark {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 100%;
+  min-height: var(--rf-tap);
+  padding: 4px 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+}
+.rf-week-mark small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--rf-muted);
+  font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-week-mark.is-off {
+  color: var(--rf-muted);
+  text-decoration: line-through;
+}
+.rf-week-mark[aria-pressed="true"] {
+  background: var(--rf-wash-on);
+  box-shadow: inset 0 -2px 0 var(--rf-accent);
+}
+html:not(.platform-ios) .rf-week-mark:hover {
+  background: var(--rf-wash);
+}
+/* Under the week: a repeat, or a one-off in another week. */
+.rf-week-loose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rf-week-loose .rf-week-mark {
+  width: auto;
+  max-width: 220px;
+  padding-inline: 12px;
+}
+
+.rf-week-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-week-top,
+.rf-week-when,
+.rf-week-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.rf-week-top input[type="text"] {
+  flex: 1;
+  min-width: 140px;
+}
+.rf-week-edit :is(input:not([type="checkbox"]), textarea) {
+  min-height: var(--rf-tap);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: var(--rf-wash-on);
+  color: var(--rf-text);
+  color-scheme: dark;
+  font: var(--rf-ui);
+}
+.rf-week-edit textarea {
+  width: 100%;
+  resize: vertical;
+}
+.rf-week-edit ::placeholder {
+  color: var(--rf-muted);
+}
+.rf-week-days-pick {
+  display: flex;
+}
+.rf-week-days-pick button {
+  width: var(--rf-tap);
+  height: var(--rf-tap);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+}
+.rf-week-days-pick button[aria-pressed="true"] {
+  color: var(--rf-text);
+  box-shadow: inset 0 -2px 0 var(--rf-accent);
+}
+html:not(.platform-ios) .rf-week-days-pick button:hover {
+  color: var(--rf-text);
+}
+.rf-week-when .dropdown {
+  min-width: 170px;
+}
+.rf-week-foot > label {
+  margin-right: auto;
+}
+.rf-week-tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--rf-tap);
+  font: var(--rf-ui);
+}
+@media (max-width: 420px) {
+  .rf-week-days li > span {
+    font-size: 12px;
+  }
+  .rf-week-days-pick {
+    flex: 1 0 100%;
+  }
+  .rf-week-days-pick button {
+    flex: 1;
+    width: auto;
+  }
+}

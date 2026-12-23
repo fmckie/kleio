@@ -104,7 +104,7 @@ async function renderSessionList(sessions: RecentSession[]): Promise<void> {
   await screen.findByText(sessions[0]!.preview);
 }
 
-const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn() };
+const nav = { home: vi.fn(), go: vi.fn(), settings: vi.fn(), crew: vi.fn() };
 /** A row's details, where it is hidden or renamed. */
 const more = (name: string): void => {
   fireEvent.click(screen.getByRole("button", { name: `More about ${name}` }));

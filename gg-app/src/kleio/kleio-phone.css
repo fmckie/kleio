@@ -72,7 +72,6 @@ html.platform-ios [contenteditable="true"] {
    full output, Send to Kleio) and a scheduled message's tag stay chrome. */
 html.platform-ios .kleio-transcript .markdown button,
 html.platform-ios .cast-thread .cast-bub button,
-html.platform-ios .kleio-transcript .kleio-scheduled-tag,
 html.platform-ios .voice-show-doc button {
   -webkit-user-select: none;
   user-select: none;
@@ -286,8 +285,7 @@ html.platform-ios .setup-dictation-try-row > .dictate-btn {
 }
 /* The desktop's circles (back, the agent page's icon buttons) stay circles at
    a size a thumb can hit; a minimum height alone stretched them into ovals. */
-html.platform-ios .btn-icon:not(.home-settings),
-html.platform-ios .kleio-icon-btn {
+html.platform-ios .btn-icon:not(.home-settings) {
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -308,8 +306,7 @@ html.platform-ios .modal-close,
 html.platform-ios .attach-remove,
 html.platform-ios .tasks-delete,
 html.platform-ios .mcp-delete,
-html.platform-ios .toast-close,
-html.platform-ios .kleio-text-btn.is-danger {
+html.platform-ios .toast-close {
   flex: none;
   justify-content: center;
   width: 44px;
@@ -419,7 +416,7 @@ html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .dictation-status {
   bottom: 20.5px;
 }
 /* Header pill buttons: the same 44px, with the desktop's proportions. */
-html.platform-ios .btn-nav-icon:not(.btn-icon, .kleio-icon-btn) {
+html.platform-ios .btn-nav-icon:not(.btn-icon) {
   min-width: 44px;
   height: 44px;
   padding: 0 14px;
@@ -443,12 +440,6 @@ html.platform-ios .markdown .code-copy {
 /* An Overview row that opens its page says so with its arrow. */
 html.platform-ios .settings-screen .ov-chevron {
   opacity: 1;
-}
-/* Delete is red before it is pressed: a schedule's bin, a specialist's and a
-   group's Delete. */
-html.platform-ios .kleio-text-btn.is-danger,
-html.platform-ios .btn.kleio-danger-btn {
-  color: var(--error);
 }
 
 /* The @ menu: a long file name ends in an ellipsis beside its folder, where
@@ -837,142 +828,12 @@ html.platform-ios .settings-screen .settings-head-actions .cx-more {
   min-height: 44px;
 }
 
-/* ── The Cast ── specialists and groups on their shelf, the form that makes
-   one and a group's room (kleio-cast.css). That sheet sizes by how many stand
-   on a shelf, not by the window, and loads with its page, after this one: so
-   every rule here outweighs the one it fits. */
-
-/* A place is its picture with a name under it, the same size on every shelf:
-   a 56px figure in a 76px place, and a row only as tall as a bubble over it
-   needs. A shelf wider than the screen scrolls sideways, all its rows
-   together, and only sideways: each place settles at the edge, nothing bounces
-   past the ends, and a swipe up or down moves the page. Every row shows, so
-   "more below" has nothing under it. */
-html.platform-ios .cast-page,
-html.platform-ios
-  .cast-page:is([data-tier="solo"], [data-tier="one"], [data-tier="two"], [data-tier="crowd"]) {
-  --inset: 16px;
-  --size: 56px;
-  --slot: 76px;
-  --pad-b: 4px;
-  --name-gap: 6px;
-  --name-fs: 12.5px;
-  --name-lh: 16px;
-  --state-fs: 11px;
-  --state-lh: 14px;
-  --bubble-gap: 7px;
-  --row-h: calc(var(--size) + var(--floor) + 36px);
-  --cone-w: calc(var(--slot) * 1.6);
-  --cone-h: calc(var(--row-h) - var(--floor) + 6px);
-  --cone-foot: 10px;
-}
-html.platform-ios .cast,
-html.platform-ios .cast[data-scroll] {
-  max-height: none;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--inset);
-  scrollbar-width: none;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-html.platform-ios .cast-more {
-  display: none;
-}
-/* As wide as its places, so the shelf's line runs under all of them. */
-html.platform-ios .cast-row {
-  width: max-content;
-  min-width: 100%;
-}
-/* The place itself is no taller than what stands in it; its bubble and the
-   spotlight still rise above it. */
-html.platform-ios .cast-row > .cast-actor {
-  align-self: end;
-  height: calc(var(--size) + var(--floor) + 12px);
-  scroll-snap-align: start;
-}
-/* The profile's three columns are one, each under a hairline. Its pointer is
-   left out: the shelf scrolls under it. */
-html.platform-ios .cast-profile,
-html.platform-ios .cast-profile.is-group,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 14px;
-  padding: 16px;
-}
-html.platform-ios .cast-profile::before {
-  display: none;
-}
-html.platform-ios .cast-profile .cast-p-col {
-  padding-top: 14px;
-  padding-left: 0;
-  border-top: 1px solid var(--border);
-  border-left: 0;
-}
-html.platform-ios .cast-profile .cast-p-actions {
-  flex-wrap: wrap;
-}
-/* The spotlight leads with who it is and what to do: the picture, name and
-   state on one line, the job on one more (a tap shows it all), then its
-   buttons. Its model, runs and schedules are behind Details (CastList.tsx). */
-html.platform-ios .cast-profile .cast-p-id,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile .cast-p-id {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-}
-/* The name keeps its width; the state moves under it when both don't fit. */
-html.platform-ios .cast-profile .cast-p-head {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-html.platform-ios .cast-profile .cast-p-head h2 {
-  font-size: 22px;
-}
-html.platform-ios .cast-profile .cast-p-head > .blob-av {
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-html.platform-ios .cast-profile .cast-p-state {
-  flex: none;
-  margin-top: 0;
-}
-html.platform-ios .cast-profile :is(.cast-p-job, .cast-p-brain) {
-  flex: 1 1 100%;
-}
-html.platform-ios .cast-profile .cast-p-job,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile .cast-p-job {
-  display: block;
-  margin-top: 8px;
-  overflow: visible;
-  -webkit-line-clamp: none;
-}
-html.platform-ios .cast-profile .cast-p-job.clamp-text:not([data-open]) > .clamp-body {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-html.platform-ios .cast-profile > .cast-p-actions,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile > .cast-p-actions {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-html.platform-ios .cast-profile > .cast-p-error + .cast-p-actions {
-  margin-top: 0;
-}
-html.platform-ios .cast-profile > .cast-p-error {
-  margin: 0;
-}
+/* ── The Cast ── specialists, groups and a group's room. Their sheets load with
+   their pages, after this one: so every rule here outweighs the one it fits. */
 /* A description is two lines, cut with an ellipsis; a tap on it shows the
    rest (ClampText.tsx). Long words and links wrap rather than widen the page:
    a job with a URL in it made the whole Cast scroll sideways. */
-html.platform-ios
-  :is(.cast-profile, .kleio-chat-intro, .kleio-job-text, .cast-g-text, .clamp-text) {
+html.platform-ios .clamp-text {
   overflow-wrap: anywhere;
 }
 html.platform-ios .clamp-text > .clamp-body {
@@ -1002,112 +863,8 @@ html.platform-ios .clamp-text[role="button"]:focus-visible {
   outline-offset: 2px;
   border-radius: 4px;
 }
-/* Details shares the buttons' line, at its end: a quiet word, not a third
-   button. */
-html.platform-ios .cast-page[data-tier] .cast-profile:has(> .cast-p-more) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-html.platform-ios .cast-profile:has(> .cast-p-more) > :not(.cast-p-actions, .cast-p-more) {
-  grid-column: 1 / -1;
-}
-html.platform-ios .cast-profile:has(> .cast-p-more) > .cast-p-actions {
-  grid-column: 1;
-}
-html.platform-ios .cast-profile > .cast-p-more {
-  grid-column: 2;
-  align-self: start;
-  min-height: 44px;
-  margin-right: -8px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--text-secondary);
-}
-/* The first run: five places across the screen, the one in the light larger. */
-html.platform-ios .cast-page .cast-stage {
-  padding: 0 var(--inset);
-}
-html.platform-ios .cast-page .cast-first {
-  --size: 56px;
-}
-html.platform-ios .cast-first .cast-slot.is-hero {
-  --size: 96px;
-}
-/* A keyboard shortcut a phone can't press. */
-html.platform-ios .cast-welcome .cast-tip {
-  display: none;
-}
 
-/* The form: who it is, then what it does, in one column. */
-html.platform-ios .cast-form .cast-creator-grid {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 16px;
-  padding: 6px 16px 18px;
-}
-html.platform-ios .cast-gform .cast-who {
-  position: static;
-}
-/* A look is chosen on a 44px square: eight shapes and eight faces are four
-   and four, twelve colours six and six, where one row would wrap its last
-   alone. A colour's dot stays small inside its square. */
-html.platform-ios .cast-pickers .kleio-look-options {
-  display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 8px;
-}
-html.platform-ios .cast-pickers .is-colours .kleio-look-options {
-  grid-template-columns: repeat(6, 44px);
-  gap: 8px;
-}
-html.platform-ios .cast-pickers .kleio-look-option {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .cast-pickers .is-colours .kleio-look-option {
-  width: 44px;
-  height: 44px;
-  padding: 8px;
-}
-/* A switch's unseen checkbox is what is pressed: 44px around its 30 by 18. */
-html.platform-ios .cast-switch input {
-  inset: 50% auto auto 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-html.platform-ios .cast-form .cast-name-input {
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-se-name {
-  min-height: 44px;
-}
-/* A week of seven narrow days: a mark keeps its time, less its side padding. */
-html.platform-ios .cast-week .cast-mark {
-  padding-inline: 2px;
-  font-size: 12px;
-}
-/* A form done with a thumb: 44px for everything pressed in it. */
-html.platform-ios .cast-form .cast-seg button,
-html.platform-ios .cast-form .cast-field,
-html.platform-ios .cast-form .cast-se-when .dropdown-trigger,
-html.platform-ios .cast-form .cast-se-save {
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-days button,
-html.platform-ios .cast-form .cast-shuffle {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-se-prompt,
-html.platform-ios .cast-form .cast-brain .dropdown-trigger,
-html.platform-ios .cast-page .cast-btn-lg {
-  height: 44px;
-}
-
-/* The Cast's headers are one row: Back, the title, its pills, and one "⋯"
+/* The Cast's headers are one row: Back, the title and one "⋯"
    holding the buttons the desktop gives a second row (KleioChrome.tsx). The
    title gives way first, cut short; a search field takes a line of its own. */
 html.platform-ios .kleio-head.has-menu {
@@ -1116,7 +873,7 @@ html.platform-ios .kleio-head.has-menu {
 html.platform-ios .kleio-head.has-menu > .picker-title {
   flex: 1 1 0;
 }
-html.platform-ios .kleio-head.has-menu > :is(.cast-pills, .cast-pill, .badge) {
+html.platform-ios .kleio-head.has-menu > .badge {
   flex: none;
 }
 html.platform-ios .kleio-head.has-menu > .picker-search {
@@ -1128,15 +885,6 @@ html.platform-ios .kleio-head.has-menu > .picker-search {
 html.platform-ios .kleio-head.has-menu > .picker-head-actions {
   flex: none;
   margin-left: 0;
-}
-/* A pill is its number and mark: the words stay for VoiceOver. */
-html.platform-ios .kleio-head .cast-pill-word {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 html.platform-ios .kleio-menu-wrap {
   position: relative;
@@ -1186,101 +934,6 @@ html.platform-ios .kleio-screen > .settings-tab-dock .settings-tabs {
   height: 46px;
 }
 html.platform-ios .kleio-screen > .settings-tab-dock .settings-tab {
-  height: 44px;
-}
-html.platform-ios .kleio-screen.has-dock .cast-page::after {
-  content: none;
-}
-
-/* A group's room: its members are a row of faces, each still the button that
-   mentions them, its state the ring's colour (and in its name for VoiceOver).
-   The names, the shelf, the spotlight and the turn's arc are the desktop's
-   stage. */
-html.platform-ios .cast-room .cast-room-stage,
-html.platform-ios .cast-room .cast-room-stage.is-crowd {
-  --size: 32px;
-  height: 56px;
-  padding: 6px 16px;
-}
-html.platform-ios
-  .cast-room
-  .cast-room-stage
-  :is(.cast-shelf, .cast-baton, .cast-bubble, .cast-name, .cast-state) {
-  display: none;
-}
-html.platform-ios .cast-room .cast-room-members {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member {
-  flex: none;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member::before {
-  content: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure {
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--kleio-rule-strong);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure::after {
-  content: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure .blob-av {
-  translate: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member.is-live .cast-figure {
-  box-shadow: 0 0 0 2px var(--primary-hi);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member:is(.is-warn, .is-failed) .cast-figure {
-  box-shadow: 0 0 0 2px var(--warning);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member.is-idle .cast-figure {
-  box-shadow: 0 0 0 2px transparent;
-}
-/* The @ chips are one row that scrolls sideways, never two. */
-html.platform-ios .cast-room .cast-mentions {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-html.platform-ios .cast-room .cast-mentions button {
-  flex: none;
-}
-
-/* A group's room: the thread and the message box take the screen's width, and
-   its side panel slides over them (CastRoom.tsx, below 900px). */
-html.platform-ios .cast-room .cast-thread {
-  padding: 0 16px;
-}
-html.platform-ios .cast-room .cast-room-note {
-  padding: 6px 16px 0;
-}
-html.platform-ios .cast-room .cast-composer {
-  padding: 8px 16px 12px;
-}
-html.platform-ios .cast-room .cast-mentions button {
-  height: 44px;
-}
-/* The message field is its buttons' 44px: one 22px line and 11px each side. */
-html.platform-ios .cast-room .cast-input textarea {
-  box-sizing: border-box;
-  height: 44px;
-  margin: 0;
-  padding: 11px 0;
-}
-html.platform-ios .cast-room .cast-input .dictate-btn,
-html.platform-ios .cast-room .cast-send {
-  width: 44px;
   height: 44px;
 }
 

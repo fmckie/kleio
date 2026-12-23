@@ -53,6 +53,8 @@ export interface ConnectionsOptions {
   readonly ggHome: string;
   /** Called when the mcp.json entry was added or changed. */
   readonly onToolsChanged?: () => Promise<void>;
+  /** The apps signed in, each time the list is read. */
+  readonly onListed?: (toolkits: ReadonlySet<string>) => void;
   readonly fetch?: typeof fetch;
   readonly log?: (msg: string) => void;
   readonly now?: () => Date;
@@ -82,6 +84,8 @@ export interface RouteFrom {
 export interface Connections {
   /** Create the session and the mcp.json entry if a key is present. Never throws. */
   ensure(): Promise<void>;
+  /** An app nobody has signed in to, by its id; null when someone has, or when Composio can't say. */
+  missing(toolkit: string): Promise<{ readonly name: string } | null>;
   /** A device-authenticated /kleio/connections request, or null. */
   route(
     method: string,
@@ -456,7 +460,11 @@ export function createConnections(options: ConnectionsOptions): Connections {
     return out;
   }
 
-  async function list(key: string, s: State): Promise<Reply> {
+  /** Every account linked, whatever its state. */
+  async function accounts(
+    key: string,
+    s: State,
+  ): Promise<{ id: string; toolkit: string; status: string; createdAt: string | null }[]> {
     const items: unknown[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 5; page++) {
@@ -476,6 +484,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
         status: str(o.status) ?? "UNKNOWN",
         createdAt: str(o.created_at) ?? null,
       }));
+    options.onListed?.(
+      new Set(rows.filter((r) => r.status === "ACTIVE").map((r) => r.toolkit.toLowerCase())),
+    );
+    return rows;
+  }
+
+  async function list(key: string, s: State): Promise<Reply> {
+    const rows = await accounts(key, s);
     const details = await toolkitsFor(key, [...new Set(rows.map((r) => r.toolkit))]);
     return {
       status: 200,
@@ -626,6 +642,23 @@ export function createConnections(options: ConnectionsOptions): Connections {
     },
 
     ensure,
+
+    async missing(toolkit) {
+      try {
+        const key = await apiKey();
+        const s = key ? await ensured() : null;
+        if (!key || !s) return null;
+        const linked = (await accounts(key, s)).some(
+          (r) => r.toolkit.toLowerCase() === toolkit && r.status === "ACTIVE",
+        );
+        if (linked) return null;
+        const details = (await toolkitsFor(key, [toolkit])).get(toolkit) as
+          { name?: string } | undefined;
+        return { name: details?.name ?? toolkit };
+      } catch {
+        return null;
+      }
+    },
 
     async route(method, path, query, body, from) {
       if (path !== "/kleio/connections" && !path.startsWith("/kleio/connections/")) return null;

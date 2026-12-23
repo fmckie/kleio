@@ -14,7 +14,21 @@ import {
 } from "../core/model-registry.js";
 import { log } from "../core/logger.js";
 import type { AuthStorage } from "../core/auth-storage.js";
-import type { Provider } from "@kleio/ai";
+import type { Provider, ThinkingLevel } from "@kleio/ai";
+
+/** What `POST /session` accepts as `thinking`. */
+export const THINKING_CHOICES: readonly (ThinkingLevel | "off")[] = [
+  "off",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+];
+export function isThinkingChoice(value: unknown): value is ThinkingLevel | "off" {
+  return THINKING_CHOICES.includes(value as ThinkingLevel | "off");
+}
 
 /** How long a new session waits to discover a project's pinned local model. */
 const LOCAL_PIN_DISCOVERY_TIMEOUT_MS = 10_000;

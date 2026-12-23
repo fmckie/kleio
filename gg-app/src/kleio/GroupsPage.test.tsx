@@ -10,6 +10,7 @@ import {
   listBlobs,
   listGroupMessages,
   listGroups,
+  listModels,
   newGroupSession,
   answerGroupAsk,
   type Blob,
@@ -30,6 +31,7 @@ vi.mock("./kleioApi", async (importOriginal) => {
     ...real,
     listBlobs: vi.fn(),
     listGroups: vi.fn(),
+    listModels: vi.fn(),
     listGroupMessages: vi.fn(),
     sendGroupMessage: vi.fn(),
     stopGroup: vi.fn(),
@@ -79,15 +81,18 @@ const DESK: Group = {
   },
 };
 
-async function renderPage(): Promise<void> {
+async function renderPage(
+  props: Partial<React.ComponentProps<typeof GroupsPage>> = {},
+): Promise<void> {
   await act(async () => {
-    render(<GroupsPage onClose={() => undefined} />);
+    render(<GroupsPage onClose={() => undefined} {...props} />);
   });
 }
 
 beforeEach(() => {
   vi.mocked(listBlobs).mockResolvedValue(AGENTS);
   vi.mocked(listGroups).mockResolvedValue([DESK]);
+  vi.mocked(listModels).mockResolvedValue({ models: [], defaultBlobModel: "" });
   vi.mocked(listGroupMessages).mockResolvedValue({
     messages: [
       {
@@ -128,66 +133,78 @@ function stubMatchMedia(): void {
   }));
 }
 
-/** Open Morning Desk's room from the shelf: the click puts it in the spotlight,
- *  and its profile's button opens it. */
+/** Open Morning Desk's room from the temple: the click chooses it, and its card's
+ *  button opens it. */
 function openDesk(): void {
   fireEvent.click(screen.getByRole("button", { name: /^Morning Desk\./ }));
   fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
 }
 
+/** Open what the name at the top of the room holds: a panel, or a sheet on the iPhone. */
+function titleMenu(): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: "Morning Desk" }));
+  return screen.getByRole("dialog", { name: "Morning Desk" });
+}
+/** What there is to know about the group, beside its room. */
+const about = (): HTMLElement => screen.getByRole("complementary", { name: "About Morning Desk" });
+/** Show one of its tabs. It opens on the one looked at last. */
+function showTab(tab: "Who’s in" | "Files" | "Setup", side: HTMLElement): void {
+  fireEvent.click(within(side).getByRole("button", { name: new RegExp(`^${tab}`) }));
+}
+
 describe("GroupsPage", () => {
-  it.each(DEVICES)("stands the groups on the Cast's shelf, on %s", async (_device, platform) => {
+  it.each(DEVICES)("stands the groups in the temple, on %s", async (_device, platform) => {
     if (platform) document.documentElement.classList.add(platform);
     await renderPage();
     const desk = screen.getByRole("button", { name: /^Morning Desk\./ });
-    expect(desk.matches(".cast-page .cast-actor.cast-troupe")).toBe(true);
-    // A click selects; nothing opens until the profile's button is pressed.
+    expect(desk.matches(".rf-temple .rf-band")).toBe(true);
+    // A click chooses; nothing opens until the card's button is pressed.
     fireEvent.click(desk);
     expect(desk.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("log")).toBeNull();
-    const profile = screen.getByRole("region", { name: "Morning Desk" });
-    expect(within(profile).getByText("Two emails need replies.")).toBeTruthy();
-    expect(document.querySelector(".picker-list, .picker-item, .kleio-row")).toBeNull();
-    fireEvent.click(within(profile).getByRole("button", { name: "Open chat" }));
+    const card = screen.getByRole("region", { name: "Morning Desk" });
+    expect(within(card).getByText(/Two emails need replies\./)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Open chat" }));
     await screen.findByRole("log", { name: "Morning Desk conversation" });
   });
 
-  it.each(DEVICES)("draws the Cast's form, on %s", async (_device, platform) => {
+  it.each(DEVICES)("makes a new group in the form, on %s", async (_device, platform) => {
     if (platform) document.documentElement.classList.add(platform);
     await renderPage();
     if (platform) {
-      // The phone's header is one row: New group is in its "⋯".
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "New group" }));
-    } else fireEvent.click(screen.getByRole("button", { name: "+ New group" }));
-    expect(document.querySelector(".cast-form.cast-gform .cast-mini")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "How it works" })).toBeTruthy();
-    expect(screen.queryByRole("radiogroup", { name: "Colour" })).toBeNull();
-    expect(document.querySelector(".kleio-form-page, .kleio-panel, .kleio-preview")).toBeNull();
+      // By the thumb, under the list.
+      const dock = document.querySelector<HTMLElement>(".rf-dock") as HTMLElement;
+      fireEvent.click(within(dock).getByRole("button", { name: "New group" }));
+    } else fireEvent.click(screen.getAllByRole("button", { name: "New group" })[0] as HTMLElement);
+    expect(screen.getByRole("form", { name: "New group" })).toBeTruthy();
+    // Ready to type on a Mac; on the iPhone the keyboard waits until it is asked for.
+    if (!platform) expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+    await act(async () => undefined);
   });
 
-  it("from the shelf, Edit opens the form and Cancel comes back to the shelf", async () => {
+  it("from the temple, Edit opens the form and Cancel comes back to it", async () => {
     await renderPage();
-    const profile = screen.getByRole("region", { name: "Morning Desk" });
-    fireEvent.click(within(profile).getByRole("button", { name: "Edit" }));
+    const card = screen.getByRole("region", { name: "Morning Desk" });
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
     expect(screen.getByRole("heading", { name: "Edit Morning Desk", level: 1 })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("heading", { name: "Groups", level: 1 })).toBeTruthy();
     // From the room, Cancel still goes back to the room.
     openDesk();
     await screen.findByRole("log", { name: "Morning Desk conversation" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(titleMenu()).getByRole("button", { name: /^Edit/ }));
+    expect(screen.getByRole("heading", { name: "Edit Morning Desk", level: 1 })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await screen.findByRole("log", { name: "Morning Desk conversation" });
   });
 
-  it("opens a group into its room, with replies formatted and the members on its stage", async () => {
+  it("opens a group into its room, with replies formatted and the members on its message box", async () => {
     await renderPage();
     openDesk();
     const log = await screen.findByRole("log", { name: "Morning Desk conversation" });
     await waitFor(() => expect(within(log).getByText("€40M").tagName).toBe("STRONG"));
     const members = screen.getByRole("group", { name: "Members" });
-    expect(members.querySelectorAll(".cast-member")).toHaveLength(2);
+    expect(within(members).getAllByRole("button")).toHaveLength(2);
   });
 
   it.each(DEVICES)("draws the Cast's room, on %s", async (_device, platform) => {
@@ -195,27 +212,60 @@ describe("GroupsPage", () => {
     await renderPage();
     openDesk();
     await screen.findByRole("log", { name: "Morning Desk conversation" });
-    expect(document.querySelector(".cast-room .cast-room-stage")).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Members" })).toBeTruthy();
+    const members = screen.getByRole("group", { name: "Members" });
+    expect(members.matches(".rf-crew .kleio-composer .rf-room-crew")).toBe(true);
     expect(document.querySelector(".kleio-split, .kleio-chat")).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Morning Desk details" })).toBeNull();
-    // The bar is the desktop's: the name beside Back, with no line stacked under it.
+    // The head is a specialist's chat's: the way back, then the name with what it holds.
     const heading = screen.getByRole("heading", { name: "Morning Desk", level: 1 });
-    expect(heading.parentElement?.classList.contains("kleio-head")).toBe(true);
-    expect(document.querySelector(".kleio-head-titles, .kleio-head-sub")).toBeNull();
+    expect(heading.matches(".rf-crew > .rf-top > .rf-top-title")).toBe(true);
+    expect(screen.getByRole("button", { name: "Back to groups" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    // How the group stands is beside the room, or in the iPhone's sheet.
+    let side: HTMLElement;
+    if (platform) {
+      expect(screen.queryByRole("complementary")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "About Morning Desk" }));
+      side = screen.getByRole("dialog", { name: "Morning Desk" });
+    } else {
+      expect(screen.queryByRole("button", { name: "About Morning Desk" })).toBeNull();
+      side = about();
+    }
+    expect(side.querySelector(".rf-about > h2 + p")?.textContent).toBe("2 members");
+    if (platform) {
+      fireEvent.keyDown(side, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    expect(
+      within(titleMenu())
+        .getAllByRole("button")
+        .map((row) => row.textContent),
+    ).toEqual([
+      expect.stringMatching(/^New conversation/),
+      expect.stringMatching(/^Edit/),
+      "Delete",
+    ]);
+  });
+
+  it("opens a member's own chat from who's in", async () => {
+    const onSpecialist = vi.fn();
+    await renderPage({ onSpecialist, open: { id: "g1", key: 1 } });
+    await screen.findByRole("log", { name: "Morning Desk conversation" });
+    showTab("Who’s in", about());
+    fireEvent.click(within(about()).getByRole("button", { name: "Open Agent 1’s own chat" }));
+    expect(onSpecialist).toHaveBeenCalledExactlyOnceWith("b1");
   });
 
   it("builds a new group from ticked agents, up to eight", async () => {
     vi.mocked(createGroup).mockResolvedValue({ ...DESK, id: "g2", name: "Crew", members: [] });
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "+ New group" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "New group" })[0] as HTMLElement);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Crew" } });
-    const picks = screen.getByRole("list", { name: "Members" });
+    const picks = screen.getByRole("region", { name: "Who’s in" });
     const rows = within(picks).getAllByRole("button");
     for (const row of rows.slice(0, 8)) fireEvent.click(row);
-    expect(screen.getByText("8 of 8 — the group is full")).toBeTruthy();
+    expect(screen.getByText("8 of 8. The group is full")).toBeTruthy();
     expect((rows[8] as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring them together" }));
     await waitFor(() =>
       expect(createGroup).toHaveBeenCalledWith(
         expect.objectContaining({ name: "Crew", members: AGENTS.slice(0, 8).map((a) => a.id) }),
@@ -223,26 +273,42 @@ describe("GroupsPage", () => {
     );
   });
 
-  it("asks before deleting a group", async () => {
+  it("asks once, in place, before deleting a group from its room", async () => {
     vi.mocked(deleteGroup).mockResolvedValue(undefined);
     await renderPage();
     openDesk();
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
-    fireEvent.click(screen.getByRole("button", { name: "Delete Morning Desk" }));
+    fireEvent.click(within(titleMenu()).getByRole("button", { name: "Delete" }));
+    // Asked where it is set up, not in a pop-up.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const question = within(about()).getByRole("group", { name: /^Delete Morning Desk/ });
+    expect(deleteGroup).not.toHaveBeenCalled();
+    vi.mocked(listGroups).mockResolvedValue([]);
+    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith("g1"));
+    // Gone, so it goes back to the list.
+    expect(await screen.findByRole("heading", { name: "No groups yet" })).toBeTruthy();
+  });
+
+  it("asks before deleting a group from its form", async () => {
+    vi.mocked(deleteGroup).mockResolvedValue(undefined);
+    await renderPage();
+    openDesk();
+    fireEvent.click(within(titleMenu()).getByRole("button", { name: /^Edit/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(deleteGroup).not.toHaveBeenCalled();
     const confirm = screen.getByRole("dialog", { name: "Delete Morning Desk?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith("g1"));
   });
 
-  it("starts a new conversation from the pen button, after asking, and clears the old one", async () => {
+  it("starts a new conversation from its name's menu, after asking, and clears the old one", async () => {
     vi.mocked(newGroupSession).mockResolvedValue({ ...DESK, clearedThrough: 1 });
     await renderPage();
     openDesk();
     const log = await screen.findByRole("log", { name: "Morning Desk conversation" });
     await waitFor(() => expect(within(log).getByText("€40M")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(within(titleMenu()).getByRole("button", { name: /^New conversation/ }));
     expect(newGroupSession).not.toHaveBeenCalled();
     const confirm = screen.getByRole("dialog", { name: "Start a new conversation?" });
     // A later poll still returns the old message: it stays cleared.
@@ -283,9 +349,10 @@ describe("GroupsPage", () => {
     openDesk();
     const log = await screen.findByRole("log", { name: "Morning Desk conversation" });
     await within(log).findByText("Which market?");
-    expect(within(log).getByText("Agent 2 asks")).toBeTruthy();
-    // While it waits on you, the question replaces "is replying".
-    expect(within(log).queryByText(/is replying/)).toBeNull();
+    const ask = within(log).getByRole("group", { name: "Agent 2 needs your answer" });
+    expect(ask.querySelector(".cast-msg-who")?.textContent).toBe("Agent 2 asks");
+    // While it waits on you, the question replaces "is answering".
+    expect(within(log).queryByText(/is answering/)).toBeNull();
 
     fireEvent.click(within(log).getByRole("button", { name: /Nairobi/ }));
     await waitFor(() =>
@@ -348,9 +415,9 @@ describe("GroupsPage", () => {
     await renderPage();
     expect(screen.getByRole("heading", { name: "No groups yet" })).toBeTruthy();
     expect(screen.getByText(/Create a specialist first/)).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "+ New group" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "New group" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });
 

@@ -2143,7 +2143,9 @@ html:root .app.app-session > .transcript-frame > .transcript .markdown .ken-prom
   background-color: transparent;
   font-size: 13.5px;
   font-weight: 500;
-  text-decoration: underline 1px var(--kleio-help-deep);
+  text-decoration-line: underline;
+  text-decoration-color: var(--kleio-help-deep);
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 html:not(.platform-ios)

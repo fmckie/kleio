@@ -1,10 +1,11 @@
 // Groups: a group chat with several specialists at once, from the Kleio host.
-// The list is the Cast's shelf (CastGroups.tsx), new and edit its form
+// The list is a temple they stand in (CastGroups.tsx), new and edit its form
 // (CastGroupForm.tsx) and a group's chat its room (CastRoom.tsx), on the desktop
-// and the iPhone alike. A group's picture is its members' blobs.
+// and the iPhone alike.
 
 import { useCallback, useEffect, useState } from "react";
 import { theme } from "../theme";
+import type { Opening } from "./BlobsPage";
 import { CastGroupForm } from "./CastGroupForm";
 import { CastGroups } from "./CastGroups";
 import { CastRoom } from "./CastRoom";
@@ -19,24 +20,40 @@ type View =
   // `from`: where Cancel goes back to. The list can open the form itself.
   | { kind: "form"; id: string | null; from?: "list" };
 
+const viewOf = (open: Opening | undefined): View =>
+  !open
+    ? { kind: "list" }
+    : open.id
+      ? { kind: "chat", id: open.id }
+      : { kind: "form", id: null, from: "list" };
+
 export function GroupsPage({
   onClose,
-  onListChange,
   onOpenApps,
-  openId,
+  onSpecialists,
+  onSpecialist,
+  open,
 }: {
   /** Leave Groups (Back on the list). */
   onClose: () => void;
-  /** Told whether the list is showing, so the screen can show its switcher. */
-  onListChange?: (atList: boolean) => void;
   /** Open the Apps page (a "Connect apps" button on the list). */
   onOpenApps?: () => void;
-  /** Open straight into this group's chat (a tapped notification). */
-  openId?: string;
+  /** Go to Specialists: puts the Specialists and Groups switch at the top of the list. */
+  onSpecialists?: () => void;
+  /** Open a specialist's own chat. */
+  onSpecialist?: (id: string) => void;
+  /** Open straight into this group's chat; null for the form for a new one. */
+  open?: Opening | undefined;
 }): React.ReactElement {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [blobs, setBlobs] = useState<Blob[]>([]);
-  const [view, setView] = useState<View>(openId ? { kind: "chat", id: openId } : { kind: "list" });
+  const [view, setView] = useState<View>(() => viewOf(open));
+  const [last, setLast] = useState<string>();
+  const [opened, setOpened] = useState(open?.key);
+  if (open && open.key !== opened) {
+    setOpened(open.key);
+    setView(viewOf(open));
+  }
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -55,10 +72,6 @@ export function GroupsPage({
     return () => window.clearInterval(id);
   }, [load]);
 
-  useEffect(() => {
-    onListChange?.(view.kind === "list");
-  }, [view.kind, onListChange]);
-
   const toList = (): void => {
     setView({ kind: "list" });
     void load();
@@ -71,6 +84,7 @@ export function GroupsPage({
       <CastGroupForm
         {...(group ? { group } : {})}
         blobs={blobs}
+        taken={(groups ?? []).map((g) => g.name)}
         onCancel={() =>
           setView(group && !fromList ? { kind: "chat", id: group.id } : { kind: "list" })
         }
@@ -88,10 +102,16 @@ export function GroupsPage({
     if (group) {
       return (
         <CastRoom
+          key={group.id}
           group={group}
           blobs={blobs}
-          onBack={toList}
+          onBack={() => {
+            setLast(group.id);
+            toList();
+          }}
           onEdit={() => setView({ kind: "form", id: group.id })}
+          onDeleted={toList}
+          {...(onSpecialist ? { onSpecialist } : {})}
         />
       );
     }
@@ -110,11 +130,12 @@ export function GroupsPage({
     groups,
     blobs,
     error,
+    first: last,
     onClose,
     onCreate: () => setView({ kind: "form", id: null }),
     onOpen: (id: string) => setView({ kind: "chat", id }),
     ...(onOpenApps ? { onOpenApps } : {}),
+    ...(onSpecialists ? { onSpecialists } : {}),
   };
-  // Each group stands on the shelf.
   return <CastGroups {...list} onEdit={(id) => setView({ kind: "form", id, from: "list" })} />;
 }

@@ -1,20 +1,17 @@
-// A file an agent linked in chat, shown as a card under its message: the
-// first page as a softly blurred preview (Quick Look on this Mac renders it),
-// the file's name, kind and size, and Open / Save. The blur lifts on hover or
-// focus; clicking the preview opens the file: in Kleio's file viewer when it
-// draws the kind (Markdown, text, CSV, PDFs, pictures), else in its usual app
-// (viewerContext.ts). A card only
-// fetches its file once it scrolls into view, so a long history of reports
-// doesn't download them all at once. While it comes, the card says how much
-// has, and about how long is left.
+// A file an agent linked in chat, as one row under its message: its first page in small,
+// its name, kind and size, and a press opens it: in Kleio's file viewer when it draws the
+// kind (Markdown, text, CSV, PDFs, pictures), else in its usual app (viewerContext.ts).
+// A picture is shown above its row. A row only fetches its file once it scrolls into view,
+// so a long history of reports doesn't download them all at once. While it comes, the row
+// says how much has, and about how long is left.
 //
-// A web page (.html/.htm) gets a site card instead: one Open site action that
-// asks the Mac mini for a short-lived link on its sandboxed preview origin and
-// opens it in the browser. The page is never downloaded or rendered here, and
-// there's no Save (a site is a folder, not one file).
+// A web page (.html/.htm) opens as a site: the Mac mini gives a short-lived link on its
+// sandboxed preview origin, and it opens in the browser. The page is never downloaded or
+// rendered here, and there's no Save (a site is a folder, not one file).
 
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowRightIcon,
   ArrowSquareOutIcon,
   CloudArrowDownIcon,
   DownloadSimpleIcon,
@@ -45,6 +42,7 @@ import {
   type FileInfo,
   type FileOwner,
 } from "./kleioFiles";
+import "./refined/file-row.css";
 
 /** True once the element has come near the visible area (and stays true). */
 function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -107,6 +105,8 @@ function useStableOwner(owner: FileOwner): FileOwner {
   return held;
 }
 
+const PICTURES: ReadonlySet<string> = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic"]);
+
 type Load =
   { state: "loading" } | { state: "ready"; info: FileInfo } | { state: "error"; text: string };
 
@@ -147,45 +147,22 @@ function SiteCard({ owner, path, label }: CardProps): React.ReactElement {
   }
 
   return (
-    <div className="kleio-file is-site">
-      <button
-        type="button"
-        className="kleio-file-peek"
-        aria-label={`Open site ${name}`}
+    <div className="kleio-file rf-file is-site">
+      <FileRow
+        label={`Open site ${name}`}
+        art={<GlobeIcon size={18} aria-hidden="true" />}
+        title={title}
+        name={name}
+        meta={busy ? "Opening…" : "Website · opens in your browser"}
         disabled={busy}
-        onClick={() => void open()}
-      >
-        <span className="kleio-file-glyph">
-          <GlobeIcon size={30} weight="duotone" aria-hidden="true" />
-        </span>
-      </button>
-      <div className="kleio-file-body">
-        <span className="kleio-file-title" title={title}>
-          {title}
-        </span>
-        {title !== name && (
-          <span className="kleio-file-name" title={name}>
-            {name}
-          </span>
-        )}
-        <span className="kleio-file-meta">Website · opens in your browser</span>
-        <span className="kleio-file-actions">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={busy}
-            onClick={() => void open()}
-          >
-            <ArrowSquareOutIcon size={13} weight="bold" aria-hidden="true" />
-            {busy ? "Opening…" : "Open site"}
-          </button>
-        </span>
-        {note && (
-          <span className="kleio-file-note" role="status">
-            {note}
-          </span>
-        )}
-      </div>
+        out
+        onOpen={() => void open()}
+      />
+      {note && (
+        <p className="rf-file-note" role="status">
+          {note}
+        </p>
+      )}
     </div>
   );
 }
@@ -241,100 +218,133 @@ function DocumentCard({ owner, path, label, named }: CardProps): React.ReactElem
   const title = label && label !== name ? label : name;
   const meta = [fileKind(name), info ? formatBytes(info.size) : null].filter(Boolean).join(" · ");
 
+  const picture = thumb !== null && PICTURES.has(fileExtension(name));
+  const words =
+    load.state === "error"
+      ? load.text
+      : load.state === "loading"
+        ? `Fetching from your host…${progress ? ` ${downloadText(progress)}` : ""}`
+        : busy === "open"
+          ? "Opening…"
+          : meta;
+
   return (
-    <div ref={cardRef} className={`kleio-file${missing ? " is-missing" : ""}`}>
-      <button
-        type="button"
-        className={`kleio-file-peek${thumb ? " has-thumb" : ""}`}
-        aria-label={`Open ${name}`}
-        disabled={missing || busy !== null}
-        onClick={() => void act("open")}
-      >
-        {thumb ? (
+    <div ref={cardRef} className={`kleio-file rf-file${missing ? " is-missing" : ""}`}>
+      {picture && (
+        <button
+          type="button"
+          className="rf-file-picture"
+          aria-hidden="true"
+          tabIndex={-1}
+          disabled={busy !== null}
+          onClick={() => void act("open")}
+        >
           <img src={thumb} alt="" className="kleio-file-thumb" draggable={false} />
-        ) : (
-          <span className={`kleio-file-glyph${load.state === "loading" ? " is-loading" : ""}`}>
-            <KindIcon name={name} size={30} />
-          </span>
-        )}
-        {thumb && (
-          <span className="kleio-file-peek-hint" aria-hidden="true">
-            <ArrowSquareOutIcon size={13} weight="bold" />
-            Open
-          </span>
-        )}
-      </button>
-      <div className="kleio-file-body">
-        <span className="kleio-file-title" title={title}>
-          {title}
-        </span>
-        {/* A card titled with the file's name (one the reply named, not linked) shows it once. */}
-        {title !== name && (
-          <span className="kleio-file-name" title={name}>
-            {name}
-          </span>
-        )}
-        <span className="kleio-file-meta">
-          {missing ? (
-            <>
-              <WarningCircleIcon size={13} weight="bold" aria-hidden="true" />
-              {load.text}
-            </>
-          ) : load.state === "loading" ? (
-            progress ? (
-              `Fetching from your host… ${downloadText(progress)}`
-            ) : (
-              "Fetching from your host…"
-            )
+        </button>
+      )}
+      <FileRow
+        label={`Open ${name}`}
+        art={
+          missing ? (
+            <WarningCircleIcon size={18} aria-hidden="true" />
+          ) : thumb && !picture ? (
+            <img src={thumb} alt="" className="kleio-file-thumb" draggable={false} />
           ) : (
-            meta
-          )}
-        </span>
+            <KindIcon name={name} size={18} />
+          )
+        }
+        title={title}
+        name={name}
+        meta={words}
+        waiting={load.state === "loading"}
+        disabled={missing || busy !== null}
+        onOpen={() => void act("open")}
+      >
+        {held && (
+          <button
+            type="button"
+            className="rf-quiet"
+            aria-label={`Download ${name}, ${formatBytes(held.size)}`}
+            disabled={busy !== null}
+            onClick={() => setPulls((n) => n + 1)}
+          >
+            <CloudArrowDownIcon size={15} aria-hidden="true" />
+            Download
+          </button>
+        )}
         {!missing && (
-          <span className="kleio-file-actions">
-            {held && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                aria-label={`Download ${name}, ${formatBytes(held.size)}`}
-                disabled={busy !== null}
-                onClick={() => setPulls((n) => n + 1)}
-              >
-                <CloudArrowDownIcon size={13} weight="bold" aria-hidden="true" />
-                Download
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={busy !== null}
-              onClick={() => void act("open")}
-            >
-              <ArrowSquareOutIcon size={13} weight="bold" aria-hidden="true" />
-              {busy === "open" ? "Opening…" : "Open"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={busy !== null}
-              onClick={() => void act("save")}
-            >
-              <DownloadSimpleIcon size={13} weight="bold" aria-hidden="true" />
-              {busy === "save" ? "Saving…" : "Save a copy"}
-            </button>
-          </span>
+          <button
+            type="button"
+            className="rf-icon-btn"
+            aria-label="Save a copy"
+            title={busy === "save" ? "Saving…" : `Save a copy of ${name}`}
+            disabled={busy !== null}
+            onClick={() => void act("save")}
+          >
+            <DownloadSimpleIcon size={16} aria-hidden="true" />
+          </button>
         )}
-        {note && (
-          <span className="kleio-file-note" role="status">
-            {note}
-          </span>
-        )}
-      </div>
+      </FileRow>
+      {note && (
+        <p className="rf-file-note" role="status">
+          {note}
+        </p>
+      )}
     </div>
   );
 }
 
-/** The cards for every agent-folder file a message links to or names. */
+/** The whole line opens the file; what else can be done with it is on top, at its end. */
+function FileRow({
+  label,
+  art,
+  title,
+  name,
+  meta,
+  waiting = false,
+  disabled,
+  out = false,
+  onOpen,
+  children,
+}: {
+  label: string;
+  art: React.ReactNode;
+  title: string;
+  name: string;
+  meta: string;
+  waiting?: boolean;
+  disabled: boolean;
+  /** It opens outside Kleio. */
+  out?: boolean;
+  onOpen: () => void;
+  children?: React.ReactNode;
+}): React.ReactElement {
+  const Arrow = out ? ArrowSquareOutIcon : ArrowRightIcon;
+  return (
+    <div className="rf-file-row">
+      <button
+        type="button"
+        className="rf-file-open"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onOpen}
+      />
+      <span className={`rf-file-art${waiting ? " is-waiting" : ""}`}>{art}</span>
+      <span className="rf-file-say">
+        <strong title={title}>{title}</strong>
+        <small>
+          {/* A row titled with the file's own name (one the reply named) says it once. */}
+          {title !== name && <span title={name}>{name}</span>}
+          <span>{meta}</span>
+        </small>
+      </span>
+      {children}
+      <Arrow className="rf-file-arrow" size={16} aria-hidden="true" />
+    </div>
+  );
+}
+
+/** The rows for every agent-folder file a message links to or names. */
 export function FileCards({
   owner,
   links,

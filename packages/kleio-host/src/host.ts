@@ -1109,7 +1109,12 @@ export function createHost(options: HostOptions): Host {
             const groupTurn = groups?.owns(sessionId) ?? false;
             // A chat started by voice and not yet opened is named in its nudge.
             const startedNudge = started.onRunEnd(sessionId, s.subs.size === 0);
-            if (!groupTurn && (blobNudge || s.subs.size === 0) && apns?.configured) {
+            if (
+              !groupTurn &&
+              blobNudge !== "quiet" &&
+              (blobNudge || s.subs.size === 0) &&
+              apns?.configured
+            ) {
               const runNudge: Nudge = {
                 sessionId,
                 kind: outcome?.kind ?? "finished",
@@ -1469,6 +1474,7 @@ export function createHost(options: HostOptions): Host {
         // Groups is created below; these run only on a request, after that.
         onDeleted: (blobId): Promise<void> => groups?.onBlobDeleted(blobId) ?? Promise.resolve(),
         onChanged: (blobId): Promise<void> => groups?.onBlobChanged(blobId) ?? Promise.resolve(),
+        missingApp: async (toolkit) => (await connections?.missing(toolkit)) ?? null,
         log,
         now,
       })
@@ -1539,6 +1545,7 @@ export function createHost(options: HostOptions): Host {
           await blobs?.retireIdle();
           await groups?.retireIdle();
         },
+        onListed: (toolkits) => void blobs?.appsConnected(toolkits),
         log,
         now,
       })

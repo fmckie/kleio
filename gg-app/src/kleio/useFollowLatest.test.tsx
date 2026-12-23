@@ -96,6 +96,33 @@ describe("useFollowLatest", () => {
     expect(el.scrollTop).toBe(1900);
   });
 
+  it("stays at the newest message when the list itself gets shorter", () => {
+    let resized = (): void => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          resized = changed;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    try {
+      const { el, hook, scrollTo, grow } = setup();
+      act(() => hook.current.catchUp());
+      grow(60);
+      act(() => resized());
+      expect(el.scrollTop).toBe(1660);
+      scrollTo(900);
+      grow(60);
+      act(() => resized());
+      expect(el.scrollTop).toBe(900);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("leaves the list alone when it's already at the newest message", () => {
     const { el, hook } = setup();
     act(() => hook.current.catchUp());

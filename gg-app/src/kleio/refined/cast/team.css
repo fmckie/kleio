@@ -1,0 +1,396 @@
+/* The Specialists page (TeamPage.tsx): the temple, the chosen one's card, and the rest. */
+
+.kleio-head.rf-team-head {
+  gap: 10px;
+}
+.rf-team-head > .rf-back {
+  position: static;
+  background: transparent;
+}
+html:not(.platform-ios) .rf-team-head > .rf-back:hover {
+  background: var(--rf-raised);
+}
+.rf-team-head > h1:not(.rf-sr) {
+  margin: 0;
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+  letter-spacing: 0;
+}
+.rf-team-head > .rf-gap {
+  flex: 1;
+  align-self: stretch;
+}
+.rf-team-head .rf-icon-btn {
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) .rf-team-head .rf-icon-btn:hover {
+  color: var(--rf-text);
+}
+.rf-team-head.is-form > h1 {
+  overflow: hidden;
+  margin-left: 6px;
+  padding-left: 16px;
+  border-left: 1px solid var(--rf-edge);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.platform-ios .kleio-head.rf-team-head:not(.is-form) {
+  gap: 2px;
+}
+html.platform-ios .rf-team-head:not(.is-form) > .rf-back {
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+html.platform-ios .rf-team-head:not(.is-form) > .rf-back > span {
+  display: none;
+}
+html.platform-ios .rf-team-switch {
+  flex: none;
+  border-bottom: 0;
+}
+html.platform-ios .rf-team-switch button {
+  padding: 0 8px;
+}
+.rf-team-count {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  white-space: nowrap;
+}
+.rf-team-needs {
+  color: var(--rf-accent);
+  box-shadow: inset 0 0 0 1px var(--rf-crimson);
+}
+html.platform-ios .rf-team-needs {
+  padding: 0 6px;
+  box-shadow: none;
+}
+
+.rf-team {
+  --rf-card: 236px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  container-type: size;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+/* A spacer: WebKit leaves a flex column's bottom padding out of what it scrolls. */
+.rf-team::after {
+  content: "";
+  flex: 0 0 24px;
+}
+.rf-team > * {
+  flex-shrink: 0;
+}
+.rf-team :where(h2, h3, p, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-team-error {
+  margin: 12px 20px;
+  padding: 9px 12px;
+}
+.rf-team-stage {
+  height: clamp(250px, calc(100cqh - var(--rf-card)), 520px);
+}
+
+.rf-team-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(880px, calc(100% - 40px));
+  margin: 20px auto 0;
+  padding: 20px 24px 14px;
+  border-radius: 10px;
+  background: var(--rf-surface);
+  box-shadow: inset 0 0 0 1px var(--rf-hair);
+}
+.rf-team-card:focus {
+  outline: none;
+}
+.rf-team-card:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-team-card > h2 {
+  overflow: hidden;
+  color: var(--rf-bone);
+  font:
+    400 30px/34px "Alagard",
+    var(--rf-didot);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-team-card .rf-team-job {
+  max-width: 560px;
+  margin-top: 6px;
+  color: var(--rf-soft);
+  font: 400 16px/24px var(--sans);
+}
+.rf-team-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rf-team-acts > .rf-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rf-team-card > :is(.kleio-error, .rf-team-started) {
+  margin-top: 10px;
+}
+.rf-team-started,
+.rf-team-tip {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-team-now {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+}
+.rf-team-now.is-you,
+.rf-team-when.is-you,
+.rf-team-run.is-you > svg {
+  color: var(--rf-accent);
+}
+.rf-team-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rf-accent);
+}
+.rf-team-last {
+  margin-top: 6px;
+  color: var(--rf-muted);
+}
+.rf-team-run {
+  display: flex;
+  gap: 8px;
+}
+.rf-team-run > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.rf-team-run > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-team-last .rf-team-run > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rf-team-more {
+  margin: 4px 0 0 -10px;
+}
+.rf-team-details {
+  display: grid;
+  gap: 6px;
+  padding: 4px 0 10px;
+  color: var(--rf-soft);
+}
+.rf-team-details h3 {
+  margin-top: 10px;
+  color: var(--rf-muted);
+  font: 600 13px/18px var(--sans);
+}
+.rf-team-details li {
+  padding: 4px 0;
+}
+.rf-team-details li > strong {
+  color: var(--rf-text);
+  font-weight: 500;
+}
+.rf-team-details li > strong ~ span:last-child {
+  display: block;
+  color: var(--rf-muted);
+}
+.rf-team-tag {
+  margin-left: 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-team-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--rf-muted);
+}
+.rf-team-next {
+  align-self: center;
+  margin-top: 12px;
+}
+.rf-team-card.is-first .rf-team-acts {
+  margin-top: 16px;
+}
+.rf-team-tip {
+  margin-top: 14px;
+}
+
+.rf-team-rest {
+  box-sizing: border-box;
+  width: min(880px, calc(100% - 40px));
+  margin: 20px auto 0;
+}
+.rf-team-find {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.rf-team-find > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--rf-tap);
+  padding: 0 12px;
+  border-radius: var(--rf-r-soft);
+  background: var(--rf-surface);
+  color: var(--rf-muted);
+}
+.rf-team-find > label:focus-within {
+  outline: 2px solid var(--rf-edge);
+}
+.rf-team-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  appearance: none;
+}
+.rf-team-none {
+  padding: 16px 0;
+  color: var(--rf-muted);
+}
+.rf-team-rest li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-team-rest li > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-team-rest li > button:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+html:not(.platform-ios) .rf-team-rest li > button:hover {
+  background: var(--rf-wash);
+}
+.rf-team-when {
+  flex: none;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+
+/* Beside the words where there is room for both. */
+@container (min-width: 760px) {
+  .rf-team-card:not(.is-first) > :is(h2, .rf-team-job) {
+    margin-right: 330px;
+  }
+  .rf-team-card:not(.is-first) > .rf-team-acts {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+  }
+}
+@container (max-width: 759px) {
+  .rf-team-acts {
+    margin-top: 14px;
+  }
+}
+
+html.platform-ios .rf-team {
+  --rf-card: 330px;
+}
+html.platform-ios .rf-team-stage {
+  height: clamp(272px, calc(100cqh - var(--rf-card)), 320px);
+}
+html.platform-ios .rf-team-card {
+  margin-top: 0;
+  padding: 18px 0 0;
+  background: transparent;
+  color: var(--rf-text);
+  box-shadow: none;
+}
+html.platform-ios .rf-team-card > h2 {
+  font: 400 30px/38px var(--rf-didot);
+}
+html.platform-ios .rf-team-acts > .rf-go {
+  flex: 1 0 140px;
+  min-height: 48px;
+  border-radius: 24px;
+}
+/* With three more beside it, the main one has its own row. */
+html.platform-ios .rf-team-acts:has(> :nth-child(4)) > .rf-go {
+  flex-basis: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rf-team-dot.is-live {
+    animation: rf-team-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes rf-team-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ── The iPhone: to the edges of the screen, with its foot by the thumb ── */
+html.platform-ios :is(.app, .kleio-overlay) > .kleio-screen:has(.rf-places, .rf-crew, .rf-job) {
+  flex: none;
+  height: calc(100% + var(--safe-top) + var(--safe-bottom));
+  margin: calc(-1 * var(--safe-top)) 0 calc(-1 * var(--safe-bottom));
+}
+html.platform-ios.bottom-covered
+  :is(.app, .kleio-overlay)
+  > .kleio-screen:has(.rf-places, .rf-crew, .rf-job) {
+  height: calc(100% + var(--safe-top));
+  margin-bottom: 0;
+}
+html.platform-ios .kleio-overlay > .kleio-screen:has(.rf-places, .rf-crew, .rf-job) {
+  width: 100%;
+}
+html.platform-ios .kleio-page:has(> :is(.rf-places, .rf-job)) {
+  padding-top: var(--safe-top);
+}
+html.platform-ios .rf-work > .rf-crew {
+  padding: var(--safe-top) 0 var(--safe-bottom);
+}
+html.platform-ios.bottom-covered .rf-work > .rf-crew {
+  padding-bottom: 6px;
+}
+.rf-dock-find.is-new {
+  justify-content: center;
+  border: 0;
+  color: var(--rf-text);
+  font: 600 16px/20px var(--sans);
+}

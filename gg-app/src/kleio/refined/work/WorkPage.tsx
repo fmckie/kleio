@@ -17,6 +17,7 @@ import { WorkHeader, type TitleMenu } from "./Header";
 import type { ProjectProps, ProjectView } from "./project/ProjectSide";
 import type { Aside } from "./side/aside";
 import { HostLine } from "./side/HostLine";
+import { LEFT_FITS, RIGHT_FITS, writing } from "./sides";
 import { useWorkTitle } from "./useTitle";
 import "./page.css";
 import "./work.css";
@@ -28,10 +29,6 @@ const ProjectSide = lazy(() =>
 const ProjectSheet = lazy(() =>
   import("./project/ProjectSide").then((m) => ({ default: m.ProjectSheet })),
 );
-
-/** The page has to be this wide before a side can sit beside it. */
-const LEFT_FITS = 880;
-const RIGHT_FITS = 1160;
 
 const HERE: Record<WorkspaceMode, WelcomeSection> = {
   code: "code",
@@ -65,13 +62,6 @@ export interface WorkPageProps extends Omit<React.HTMLAttributes<HTMLDivElement>
   project: Omit<ProjectProps, "view" | "onView"> | null;
   children: React.ReactNode;
 }
-
-/** Someone is writing in the side, so a passing pointer leaves it open. */
-const writing = (): boolean =>
-  Boolean(
-    document.activeElement?.closest(".rf-side") &&
-    document.activeElement.matches("input, textarea, [contenteditable]"),
-  );
 
 export function WorkPage({
   mode,

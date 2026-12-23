@@ -141,6 +141,8 @@ import {
   firstLocalChatModel,
   discoverLocalModelForPin,
   probeLocalModelBlocker,
+  isThinkingChoice,
+  THINKING_CHOICES,
 } from "./app-sidecar/start-model.js";
 import {
   loadProjectModelPrefs,
@@ -524,6 +526,7 @@ async function main(): Promise<void> {
           sessionPath?: unknown;
           persona?: unknown;
           model?: unknown;
+          thinking?: unknown;
         } = {};
         try {
           body = raw ? (JSON.parse(raw) as typeof body) : {};
@@ -550,6 +553,11 @@ async function main(): Promise<void> {
           return;
         }
         const requestedModel = body.model;
+        if (body.thinking !== undefined && !isThinkingChoice(body.thinking)) {
+          daemonJson(res, 400, { error: `thinking must be one of ${THINKING_CHOICES.join(", ")}` });
+          return;
+        }
+        const thinking = body.thinking;
         const sessionCwd =
           typeof body.cwd === "string" && body.cwd
             ? body.cwd
@@ -581,6 +589,7 @@ async function main(): Promise<void> {
               sessionPath,
               persona,
               model: requestedModel,
+              thinking,
             },
           );
           sessions.set(id, ctx);
@@ -791,6 +800,8 @@ async function createSession(
     persona?: ChatPersona;
     /** Start on this model (fail closed: throws ModelUnavailableError, never falls back). */
     model?: string;
+    /** Start thinking this hard, whatever was saved. A level the model lacks is fitted to it. */
+    thinking?: ThinkingLevel | "off";
   },
 ): Promise<SessionContext> {
   const {
@@ -883,11 +894,17 @@ async function createSession(
   // Kimi K3 on the OAuth coding endpoint starts at its declared default (high),
   // matching the official kimi-code CLI's plan-usage profile.
   const thinkEnabled = projectPrefs?.thinkingEnabled ?? saved.thinkingEnabled;
-  const requestedThinking: ThinkingLevel | undefined = thinkEnabled
+  const savedThinking: ThinkingLevel | undefined = thinkEnabled
     ? (projectPrefs?.thinkingLevel ??
       saved.thinkingLevel ??
       getDefaultThinkingLevel(model, { baseUrl: auth.getStoredBaseUrl(provider) }))
     : undefined;
+  const requestedThinking =
+    opts.thinking === undefined
+      ? savedThinking
+      : opts.thinking === "off"
+        ? undefined
+        : opts.thinking;
   const thinkingLevel = resolveThinkingLevel(
     provider,
     model,

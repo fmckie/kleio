@@ -12,8 +12,10 @@ import { McpElicitModal } from "../McpElicitModal";
 import { Toaster } from "../Toaster";
 import { toast } from "../toast";
 import { UpdateBanner } from "../UpdateBanner";
-import { Schedules } from "./BlobSchedules";
-import { CastSchedules } from "./CastSchedules";
+import { Modal } from "../Modal";
+import { ScheduleForm } from "./BlobSchedules";
+import { HostNotifications } from "./HostNotifications";
+import type { Schedule } from "./kleioApi";
 import { KleioHead, KleioPanel } from "./KleioChrome";
 import { ScorecardModal } from "../ScorecardModal";
 import { SettingsTabBar } from "../SettingsTabBar";
@@ -30,7 +32,8 @@ const elicitListeners = vi.hoisted(() => new Set<(e: SidecarEvent) => void>());
 
 vi.mock("./kleioApi", async (importOriginal) => ({
   ...(await importOriginal<typeof KleioApi>()),
-  listRuns: vi.fn(async () => []),
+  getHostInfo: vi.fn(async () => ({ kind: { laptop: false } })),
+  notificationSettings: vi.fn(async () => ({ quoteText: true })),
 }));
 vi.mock("./useKleioRemote", async (importOriginal) => ({
   ...(await importOriginal<typeof KleioRemote>()),
@@ -62,35 +65,41 @@ const GUIDE = "html:root .session-help";
 const SCORECARD = "html:root .scorecard-modal";
 const MODAL = "html:root .modal";
 const SWITCH = "html:root .cl-switch";
-const CAST_SWITCH = "html:root .cast-switch";
 const KLEIO = "html:root .kleio-screen";
 
-/** A specialist with one weekly schedule, as its page and its dialogs get it. */
-const scout = {
-  id: "b1",
-  name: "Scout",
-  emoji: "",
-  color: "sky" as const,
-  job: "Morning weather",
-  model: null,
-  createdAt: "",
-  updatedAt: "",
-  schedules: [
-    {
-      id: "s1",
-      label: "Morning check-in",
-      prompt: "Check the weather.",
-      kind: "weekly" as const,
-      time: "07:30",
-      days: [1, 3, 5],
-      timezone: "Europe/London",
-      enabled: true,
-      notify: true,
-      nextRunAt: null,
-    },
-  ],
-  running: false,
+/** A weekly schedule open in its dialog, as a specialist's Setup shows it. */
+const CHECK_IN: Schedule = {
+  id: "s1",
+  label: "Morning check-in",
+  prompt: "Check the weather.",
+  kind: "weekly",
+  time: "07:30",
+  days: [1, 3, 5],
+  timezone: "Europe/London",
+  enabled: true,
+  notify: true,
+  nextRunAt: null,
 };
+const scheduleDialog = (
+  <Modal title="Edit this time" onClose={() => undefined}>
+    <ScheduleForm schedule={CHECK_IN} onCancel={() => undefined} onSave={async () => undefined} />
+  </Modal>
+);
+
+/** A page with a switch of its own: the host's notifications. */
+const switchPage = (
+  <div className="picker kleio-screen">
+    <HostNotifications
+      active={{
+        base: "https://mac-mini-1.example.ts.net:8443",
+        host: "mac-mini-1.example.ts.net",
+        deviceId: "d1",
+        label: "Mac",
+        admin: true,
+      }}
+    />
+  </div>
+);
 
 /** A screen's top bar as the pickers build it: Back, then Radio and Windows.
  *  Awaited, so the radio's stations have arrived before anything is read. */
@@ -403,11 +412,8 @@ describe("every other dialog, flat", () => {
   });
 
   it("draws a schedule's dialog flat: bounded kinds, square day chips, a flat list and Settings' switch", async () => {
-    await act(async () => {
-      render(<Schedules blob={scout} onChanged={async () => undefined} />);
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const box = screen.getByRole("dialog", { name: "Edit schedule" });
+    render(scheduleDialog);
+    const box = screen.getByRole("dialog", { name: "Edit this time" });
     expect(box.className).toBe("modal");
 
     const kinds = within(box).getByRole("radiogroup", { name: "When" });
@@ -533,16 +539,16 @@ describe("every switch on the desktop, flat", () => {
   it("draws a page's switch as it draws a dialog's: one rule for both, no bead or halo", async () => {
     await act(async () => {
       render(
-        <div className="picker kleio-screen">
-          <Schedules blob={scout} onChanged={async () => undefined} />
-        </div>,
+        <>
+          {switchPage}
+          {scheduleDialog}
+        </>,
       );
     });
-    const onPage = screen.getByRole("checkbox", { name: "Morning check-in on" });
+    const onPage = screen.getByRole("checkbox", { name: "Quote what was said" });
     expect(onPage.closest(".modal")).toBeNull();
     expect(onPage.matches(`${SWITCH} > input`)).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const inDialog = within(screen.getByRole("dialog", { name: "Edit schedule" })).getByRole(
+    const inDialog = within(screen.getByRole("dialog", { name: "Edit this time" })).getByRole(
       "checkbox",
       { name: /Notify me/ },
     );
@@ -567,44 +573,18 @@ describe("every switch on the desktop, flat", () => {
     );
   });
 
-  it("draws a specialist's form's own switch the same, and both in system colours under high contrast", async () => {
-    let container: HTMLElement = document.body;
-    await act(async () => {
-      ({ container } = render(
-        <div className="picker kleio-screen">
-          <CastSchedules blob={scout} onChanged={async () => undefined} />
-        </div>,
-      ));
-    });
-    if (!container.querySelector(".cast-switch")) {
-      fireEvent.click(container.querySelector(".cast-mark") as HTMLElement);
-    }
-    const own = container.querySelectorAll(".cast-switch input");
-    expect(own.length).toBeGreaterThan(0);
-    for (const input of own) expect(input.matches(`${CAST_SWITCH} input`)).toBe(true);
-    const day = container.querySelector(".cast-days button");
-    expect(day?.matches(`${KLEIO} .cast-days button`)).toBe(true);
-
+  it("draws them in system colours under high contrast", () => {
     expect(chromeCss).toContain(
-      `${CAST_SWITCH} input + span {\n  box-sizing: border-box;\n  border: 1px solid var(--kleio-muted);\n  border-radius: 0;\n  background: none;\n  box-shadow: none;\n}`,
-    );
-    expect(chromeCss).toContain(
-      `${CAST_SWITCH} input + span::after {\n  top: 2px;\n  left: 2px;\n  width: 8px;\n  height: 8px;\n  border-radius: 0;\n  background: var(--kleio-text-2);\n  box-shadow: none;`,
-    );
-    expect(chromeCss).toContain(
-      `${KLEIO} .cast-days button {\n  border-color: var(--kleio-edge);\n  border-radius: 3px;`,
-    );
-    expect(chromeCss).toContain(
-      `@media (forced-colors: active) {\n  ${SWITCH} > input + span::before,\n  ${SWITCH} > input:checked + span::before,\n  ${CAST_SWITCH} input + span,\n  ${CAST_SWITCH} input:checked + span {\n    border-color: CanvasText;\n  }`,
+      `@media (forced-colors: active) {\n  ${SWITCH} > input + span::before,\n  ${SWITCH} > input:checked + span::before`,
     );
   });
 
   it("draws the iPhone's switches the same", async () => {
     document.documentElement.classList.replace("platform-macos", "platform-ios");
     await act(async () => {
-      render(<Schedules blob={scout} onChanged={async () => undefined} />);
+      render(switchPage);
     });
-    const onPage = screen.getByRole("checkbox", { name: "Morning check-in on" });
+    const onPage = screen.getByRole("checkbox", { name: "Quote what was said" });
     expect(onPage.matches(`${SWITCH} > input`)).toBe(true);
   });
 });
@@ -635,25 +615,12 @@ describe("Specialists and Groups, flat", () => {
     );
   });
 
-  it("has no pill, rim or blur left on its buttons, chips, message boxes or what you said", () => {
-    // A profile's actions, a first group's button and Delete: bounded, with one crimson.
-    expect(chromeCss).toContain(
-      `${KLEIO} .cast-p-actions .btn,\n${KLEIO} .cast-btn-lg,\n${KLEIO} .kleio-danger-btn {\n  --glass-hover-scale: 1;\n  --glass-press-scale: 1;\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;\n  background: transparent;\n  box-shadow: none;\n  -webkit-backdrop-filter: none;\n  backdrop-filter: none;`,
-    );
-    expect(chromeCss).toContain(
-      `${KLEIO} .cast-p-actions .btn-primary,\n${KLEIO} .btn-primary.cast-btn-lg {\n  border-color: transparent;\n  background: var(--kleio-crimson);\n  color: #fff;\n}`,
-    );
+  it("has no pill, rim or blur left on its buttons, message box or what you said", () => {
     expect(chromeCss).toContain(`${KLEIO} .metal-button > .action-metal {\n  display: none;\n}`);
-    // Both message boxes, their mic and Send, the @mention and try-this chips, a member's tick.
+    // The message box, its mic and Send, and what you said.
     for (const rule of [
       `${KLEIO} .kleio-composer .inputwrap {\n  border: 1px solid var(--kleio-rule-strong);\n  border-radius: 12px;\n  background: var(--kleio-surface);\n  box-shadow: none;\n  -webkit-backdrop-filter: none;\n  backdrop-filter: none;\n}`,
       `${KLEIO} .kleio-composer .icon-circle {\n  --glass-hover-scale: 1;\n  --glass-press-scale: 1;\n  border-radius: 3px;\n  box-shadow: none;\n  -webkit-backdrop-filter: none;\n  backdrop-filter: none;\n}`,
-      `${KLEIO} .cast-input {\n  border-color: var(--kleio-rule-strong);\n  border-radius: 12px;`,
-      `${KLEIO} .cast-send {\n  border-radius: 3px;\n}`,
-      `${KLEIO} .cast-mentions button {\n  border-color: var(--kleio-edge);\n  border-radius: 3px;`,
-      `${KLEIO} .kleio-example {\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;`,
-      `${KLEIO} .kleio-check {\n  border-radius: 3px;`,
-      `${KLEIO} .cast-shuffle {\n  border-color: var(--kleio-edge);\n  border-radius: 3px;`,
       `${KLEIO} .kleio-transcript .user-msg {\n  border-color: var(--kleio-rule);\n  border-radius: 14px 14px 4px 14px;\n  background: var(--kleio-raised);\n  box-shadow: none;`,
     ]) {
       expect(chromeCss).toContain(rule);

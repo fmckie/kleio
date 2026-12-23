@@ -1,36 +1,31 @@
 // Kleio's Specialists (Blobs in the code) and Groups, laid out like the Chats
 // and Code pickers: each page draws the shared picker header and a list; a
 // specialist or group opens into its chat with a sidebar of cards, and
-// new/edit are full-page forms. The capsule switcher between Specialists and
-// Groups shows on the two lists only; on the desktop Groups waits, dimmed,
+// new/edit are full-page forms. The switch between Specialists and Groups is at
+// the top of the two lists (refined/cast/TeamSwitch.tsx); Groups waits, dimmed,
 // until there is a first specialist to put in one.
 // "Connect apps" on either list opens the Apps page here, with Back returning
 // to the list. Everything comes from the Kleio host (the Mac mini), so the
 // phone and every Mac stay in sync.
 
-import { useState } from "react";
-import { ChatsCircleIcon, CirclesThreeIcon } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsHeaderProvider } from "../settings-header";
-import { SettingsTabBar, type SettingsTab } from "../SettingsTabBar";
-import { BlobsPage } from "./BlobsPage";
+import { withViewTransition } from "../view-transition";
+import { BlobsPage, type Opening } from "./BlobsPage";
 import { GroupsPage } from "./GroupsPage";
 import { KleioHead } from "./KleioChrome";
 import { AppsPage } from "./LazyAppsPage";
+import { CrewContext, type CrewWorld } from "./refined/cast/crew";
 
 export type KleioScreenTab = "blobs" | "groups";
 
-const PANEL_ID = "kleio-screen-panel";
-
-const TABS: SettingsTab<KleioScreenTab>[] = [
-  { id: "blobs", label: "Specialists", icon: CirclesThreeIcon },
-  { id: "groups", label: "Groups", icon: ChatsCircleIcon },
-];
-
 interface Props {
   initialTab?: KleioScreenTab;
-  /** Open straight into this specialist's or group's chat, on `initialTab`. The
-   *  screen remounts per tab, so switching tabs lands on the lists as usual. */
-  openId?: string;
+  /** Open straight into this specialist's or group's chat (null: the form for a new
+   *  one). A new `key` opens it again, wherever this screen was. */
+  open?: { readonly tab: KleioScreenTab; readonly id: string | null; readonly key: number } | null;
+  /** The rest of Kleio, for the sides of a chat and the iPhone's places. */
+  world?: CrewWorld;
   onClose: () => void;
 }
 
@@ -57,60 +52,81 @@ function KleioApps({ onBack }: { onBack: () => void }): React.ReactElement {
   );
 }
 
-export function KleioScreen({ initialTab = "blobs", openId, onClose }: Props): React.ReactElement {
-  const [tab, setTab] = useState<KleioScreenTab>(initialTab);
+export function KleioScreen({
+  initialTab = "blobs",
+  open = null,
+  world,
+  onClose,
+}: Props): React.ReactElement {
+  const [tab, setTab] = useState<KleioScreenTab>(open?.tab ?? initialTab);
   const [apps, setApps] = useState(false);
-  // A page reports when it's on its list, the only place the switcher shows.
-  const [atList, setAtList] = useState(!openId);
-  // Open straight into the item once. Pages remount per tab, so coming back
-  // to this tab later lands on its list like any other visit.
-  const [pending, setPending] = useState(openId);
-  // How many specialists the Specialists list holds; null until it has read them.
-  const [count, setCount] = useState<number | null>(null);
-  const open = pending ? { openId: pending } : {};
+  // Pages remount per tab, so coming back to a tab later lands on its list.
+  const [opening, setOpening] = useState<Opening | undefined>(open ?? undefined);
+  const [asked, setAsked] = useState(open?.key);
+  if (open && open.key !== asked) {
+    setAsked(open.key);
+    setApps(false);
+    setTab(open.tab);
+    setOpening(open);
+  }
+  const page = useRef<HTMLDivElement>(null);
+  const switched = useRef(false);
   const switchTab = (next: KleioScreenTab): void => {
-    setPending(undefined);
+    switched.current = true;
+    setOpening(undefined);
     setTab(next);
   };
-  const dock = atList && !apps;
-  const tabs =
-    tab === "blobs" && count === 0
-      ? TABS.map((t) => (t.id === "groups" ? { ...t, disabled: "Create a specialist first" } : t))
-      : TABS;
   const openApps = (): void => setApps(true);
 
+  // Each list draws its own switch, so the one pressed is gone: its twin takes the focus.
+  useEffect(() => {
+    if (!switched.current) return;
+    switched.current = false;
+    page.current
+      ?.querySelector<HTMLElement>('.rf-team-switch [aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+  }, [tab]);
+
   return (
-    <div className={`picker kleio-screen${dock ? " has-dock" : ""}`}>
-      <div
-        className="kleio-page"
-        id={PANEL_ID}
-        {...(dock ? { role: "tabpanel", "aria-labelledby": `settings-tab-${tab}` } : {})}
-        // Remount per tab (and on leaving Apps) so each page loads fresh and
-        // opens on its list.
-        key={apps ? "apps" : tab}
-      >
-        {apps ? (
-          <KleioApps
-            onBack={() => {
-              setPending(undefined);
-              setApps(false);
-            }}
-          />
-        ) : tab === "blobs" ? (
-          <BlobsPage
-            onClose={onClose}
-            onListChange={setAtList}
-            onCountChange={setCount}
-            onOpenApps={openApps}
-            {...open}
-          />
-        ) : (
-          <GroupsPage onClose={onClose} onListChange={setAtList} onOpenApps={openApps} {...open} />
-        )}
+    <CrewContext value={world ?? null}>
+      <div className="picker kleio-screen">
+        <div
+          ref={page}
+          className="kleio-page"
+          // Remount per tab (and on leaving Apps) so each page loads fresh and
+          // opens on its list.
+          key={apps ? "apps" : tab}
+        >
+          {apps ? (
+            <KleioApps
+              onBack={() => {
+                setOpening(undefined);
+                setApps(false);
+              }}
+            />
+          ) : tab === "blobs" ? (
+            <BlobsPage
+              onClose={onClose}
+              onOpenApps={openApps}
+              onGroups={() => switchTab("groups")}
+              open={opening}
+            />
+          ) : (
+            <GroupsPage
+              onClose={onClose}
+              onOpenApps={openApps}
+              onSpecialists={() => switchTab("blobs")}
+              onSpecialist={(id) =>
+                withViewTransition(() => {
+                  setOpening({ id, key: Date.now() });
+                  setTab("blobs");
+                })
+              }
+              open={opening}
+            />
+          )}
+        </div>
       </div>
-      {dock && (
-        <SettingsTabBar tabs={tabs} selected={tab} onSelect={switchTab} panelId={PANEL_ID} />
-      )}
-    </div>
+    </CrewContext>
   );
 }

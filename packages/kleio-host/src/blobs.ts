@@ -24,11 +24,17 @@
 // What it finds goes through the same validator as `POST …/schedules` and is
 // added with `source: "auto"`; a re-read replaces only the auto ones. The Blob
 // is saved first, so a failed extraction never loses it.
+//
+// Optional, and absent on older records: `thinking` (how hard it thinks),
+// `onlyWhenItMatters` (a scheduled run that answers "Nothing to report" is kept
+// but marked `quiet`, and nobody is notified) and `waiting` (what it needs from
+// its person before it can carry on).
 
 import { randomBytes } from "node:crypto";
 import { appendFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Nudge } from "./apns.js";
+import { parseAskFrame } from "./ask-push.js";
 import {
   EXTRACT_MAX_TOKENS,
   EXTRACT_TIMEOUT_MS,
@@ -87,6 +93,9 @@ export const BLOB_FACES = [
   "cheeky",
 ] as const;
 export type BlobFace = (typeof BLOB_FACES)[number];
+/** How hard a Blob thinks, as the engine names it. */
+export const BLOB_THINKING = ["off", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
+export type BlobThinking = (typeof BLOB_THINKING)[number];
 export const DEFAULT_BLOB_MODEL = "local/custom-127-0-0-1-3301/kimi-k3";
 export const MAX_BLOBS = 12;
 export const MAX_SCHEDULES = 10;
@@ -127,6 +136,16 @@ export interface Schedule {
 /** A validated schedule before the server sets id, source and timing state. */
 export type ScheduleInput = Omit<Schedule, "id" | "source" | "nextRunAt" | "lastRun">;
 
+/** What a Blob needs from its person: an answer, or an app signed in. */
+export type Waiting =
+  | { readonly kind: "question"; readonly text: string; readonly since: string }
+  | {
+      readonly kind: "app";
+      readonly toolkit: string;
+      readonly name: string;
+      readonly since: string;
+    };
+
 /** What reading a job for timing did, in POST/PATCH /kleio/blobs answers. */
 export interface AutoSchedules {
   readonly status: "ok" | "none" | "failed";
@@ -143,6 +162,11 @@ export interface Blob {
   readonly face: BlobFace;
   readonly job: string;
   readonly model: string | null;
+  /** Absent: as hard as the engine would by itself. */
+  readonly thinking?: BlobThinking;
+  readonly onlyWhenItMatters?: boolean;
+  /** An app its last run needed that isn't signed in. A question is held in memory. */
+  readonly waiting?: Waiting;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly sessionId?: string;
@@ -161,9 +185,16 @@ export interface Run {
   readonly outcome: "ok" | "error" | "skipped";
   readonly summary?: string;
   readonly error?: string;
+  /** It had nothing to report, so nobody was told. */
+  readonly quiet?: true;
 }
 
-export type BlobView = Omit<Blob, "sessionPath"> & { running: boolean; lastRun?: Run };
+export type BlobView = Omit<Blob, "sessionPath" | "thinking" | "onlyWhenItMatters"> & {
+  thinking: BlobThinking | null;
+  onlyWhenItMatters: boolean;
+  running: boolean;
+  lastRun?: Run;
+};
 
 /** A route's answer: status + JSON body. */
 export interface Reply {
@@ -186,6 +217,8 @@ export interface BlobsOptions {
   readonly onDeleted?: (blobId: string) => Promise<void>;
   /** A Blob's name, job or model changed (groups retire their sessions with it). */
   readonly onChanged?: (blobId: string) => Promise<void>;
+  /** An app that isn't signed in, by its id; null when it is, or when that can't be told. */
+  readonly missingApp?: (toolkit: string) => Promise<{ readonly name: string } | null>;
   readonly log?: (msg: string) => void;
   readonly now?: () => Date;
 }
@@ -197,9 +230,12 @@ export interface Blobs {
   route(method: string, path: string, body: () => Promise<unknown>): Promise<Reply | null>;
   /**
    * Every upstream frame of every tracked session. Returns the nudge to send
-   * when it closed a scheduled run whose schedule notifies, else null.
+   * when it closed a scheduled run whose schedule notifies, "quiet" when that
+   * run had nothing to report (nobody is told at all), else null.
    */
-  onFrame(sessionId: string, raw: string): Nudge | null;
+  onFrame(sessionId: string, raw: string): Nudge | "quiet" | null;
+  /** The apps signed in right now: a Blob waiting on one of them no longer is. */
+  appsConnected(toolkits: ReadonlySet<string>): Promise<void>;
   /** Fire at most one due schedule. */
   tick(): Promise<void>;
   /**
@@ -289,6 +325,13 @@ function model(v: unknown): string | null {
   return v.trim();
 }
 
+function thinking(v: unknown): BlobThinking | null {
+  if (v === null) return null;
+  if (!BLOB_THINKING.includes(v as BlobThinking))
+    throw new Invalid(`thinking must be null or one of ${BLOB_THINKING.join(", ")}`);
+  return v as BlobThinking;
+}
+
 function bool(v: unknown, name: string): boolean {
   if (typeof v !== "boolean") throw new Invalid(`${name} must be true or false`);
   return v;
@@ -356,10 +399,42 @@ function parseRun(line: string): Run | null {
   }
 }
 
+/** Added to a scheduled prompt while `onlyWhenItMatters` is on. The app leaves it out of the chat. */
+export const QUIET_RULE =
+  'If nothing here needs my attention, make the first line of your reply exactly "Nothing to report", then say why in one sentence.';
+/** Only a whole first line counts: "Nothing to report from Gmail, but…" is news. */
+const QUIET_LINE = /^[\s*_"“]*nothing to report[\s.!*_"”]*$/i;
+
+/** A reply that says it found nothing: what it said after that. Null for any other reply. */
+export function quietReply(reply: string): string | null {
+  const [first = "", ...rest] = reply.trim().split("\n");
+  return QUIET_LINE.test(first) ? rest.join("\n").trim() : null;
+}
+
+/** Composio's tool for starting a sign-in: called when the app a run needs isn't connected. */
+const SIGN_IN_TOOL = /COMPOSIO_MANAGE_CONNECTIONS$/;
+const TOOLKIT = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/** The app a call to it asks for; null when it names none. */
+function appWanted(args: unknown): string | null {
+  const list =
+    typeof args === "object" && args !== null
+      ? (args as { toolkits?: unknown }).toolkits
+      : undefined;
+  for (const item of Array.isArray(list) ? list : []) {
+    const name =
+      typeof item === "object" && item !== null ? (item as { name?: unknown }).name : item;
+    if (typeof name === "string" && TOOLKIT.test(name.toLowerCase())) return name.toLowerCase();
+  }
+  return null;
+}
+
 interface OpenRun {
   run: Run;
   sessionId: string;
   notify: boolean;
+  /** It may answer that there was nothing to report. */
+  mayBeQuiet: boolean;
   text: string;
   /** A tool call or turn end came after the text: the next text is a new message. */
   stale: boolean;
@@ -379,12 +454,19 @@ export function createBlobs(options: BlobsOptions): Blobs {
   const open = new Map<string, OpenRun>();
   /** Each Blob's tool calls in its current or last run, by Blob id. */
   const activity = new Map<string, ActivityEntry[]>();
+  /** Questions not answered yet, by Blob id, then by the question's id. */
+  const asked = new Map<string, Map<string, Waiting>>();
+  /** The app each Blob's current run asked to have signed in, by Blob id. */
+  const wanted = new Map<string, string>();
   let ticking = false;
+  /** blobs.json is there but can't be read: it is never written over. */
+  let unreadable = false;
 
   // ---------------------------------------------------------------- blobs.json
 
   let writes: Promise<void> = Promise.resolve();
   function save(): Promise<void> {
+    if (unreadable) return Promise.resolve();
     const p = writes
       .catch(() => {})
       .then(() => atomicWrite(options.statePath, `${JSON.stringify({ blobs }, null, 2)}\n`, 0o600));
@@ -393,10 +475,17 @@ export function createBlobs(options: BlobsOptions): Blobs {
   }
 
   function loaded(): Promise<void> {
+    const unread = (e: unknown): void => {
+      log(`[blobs] ${options.statePath} can't be read, so it is left alone: ${String(e)}`);
+      unreadable = true;
+      // Read again at the next request: it may have been put right.
+      loading = null;
+    };
     loading ??= readFile(options.statePath, "utf8").then(
       (raw) => {
         try {
           const parsed = JSON.parse(raw) as { blobs?: unknown };
+          unreadable = false;
           // Schedules from before auto-schedules read as manual.
           if (Array.isArray(parsed.blobs))
             blobs = (parsed.blobs as Blob[]).map((b) => ({
@@ -406,11 +495,13 @@ export function createBlobs(options: BlobsOptions): Blobs {
               schedules: (b.schedules ?? []).map((s) => ({ ...s, source: s.source ?? "manual" })),
             }));
         } catch (e) {
-          log(`[blobs] ignoring unreadable ${options.statePath}: ${String(e)}`);
+          unread(e);
         }
       },
-      () => {
-        /* first start */
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT")
+          unreadable = false; // first start
+        else unread(e);
       },
     );
     return loading;
@@ -521,7 +612,11 @@ export function createBlobs(options: BlobsOptions): Blobs {
       sessionFields: () => {
         const b = find(blobId);
         return b
-          ? { persona: { name: b.name, instructions: b.job }, model: effectiveModel(b) }
+          ? {
+              persona: { name: b.name, instructions: b.job },
+              model: effectiveModel(b),
+              ...(b.thinking ? { thinking: b.thinking } : {}),
+            }
           : {};
       },
       call: options.call,
@@ -539,9 +634,34 @@ export function createBlobs(options: BlobsOptions): Blobs {
   }
 
   async function view(b: Blob): Promise<BlobView> {
-    const { sessionPath: _p, ...rest } = b;
+    const { sessionPath: _p, waiting: app, ...rest } = b;
     const last = await lastRun(b.id);
-    return { ...rest, running: isBusy(b), ...(last ? { lastRun: last } : {}) };
+    const waiting = [...(asked.get(b.id)?.values() ?? [])][0] ?? app;
+    return {
+      ...rest,
+      // Always there, so an app knows this host has them.
+      thinking: b.thinking ?? null,
+      onlyWhenItMatters: b.onlyWhenItMatters ?? false,
+      running: isBusy(b),
+      ...(last ? { lastRun: last } : {}),
+      ...(waiting ? { waiting } : {}),
+    };
+  }
+
+  /** Note or clear the app a Blob waits on. */
+  function setWaiting(blobId: string, next: Waiting | null): void {
+    const b = find(blobId);
+    if (!b || (!next && !b.waiting)) return;
+    const { waiting: _old, ...rest } = b;
+    replace({ ...rest, ...(next ? { waiting: next } : {}) });
+    void save();
+  }
+
+  /** A run asked for a sign-in: it waits on that only if the app really isn't signed in. */
+  async function noteMissing(blobId: string, sessionId: string, toolkit: string): Promise<void> {
+    const app = await options.missingApp?.(toolkit).catch(() => null);
+    if (!app || running.has(sessionId)) return;
+    setWaiting(blobId, { kind: "app", toolkit, name: app.name, since: now().toISOString() });
   }
 
   // ---------------------------------------------------------------- scheduling
@@ -626,12 +746,15 @@ export function createBlobs(options: BlobsOptions): Blobs {
     if (open.has(blobId)) return skipped();
 
     const run: Run = { ...base, outcome: "ok" };
-    open.set(blobId, { run, sessionId, notify: s.notify, text: "", stale: false });
+    const mayBeQuiet = b.onlyWhenItMatters === true;
+    open.set(blobId, { run, sessionId, notify: s.notify, mayBeQuiet, text: "", stale: false });
     const done = finish(run, { at: startedAt, outcome: "ran", ...(late ? { late } : {}) });
     if (late) log(`[blobs] ${blobId} "${s.label}" ran late: it was due at ${late.dueAt}`);
     const r = await options.call("POST", "/prompt", {
       session: sessionId,
-      body: { text: `⏰ Scheduled task "${s.label}":\n${s.prompt}` },
+      body: {
+        text: `⏰ Scheduled task "${s.label}":\n${s.prompt}${mayBeQuiet ? `\n\n${QUIET_RULE}` : ""}`,
+      },
       timeoutMs: 30_000,
     });
     await done;
@@ -805,6 +928,9 @@ export function createBlobs(options: BlobsOptions): Blobs {
     const at = now().toISOString();
     const id = `b_${hex()}`;
     const look = defaultLook(id);
+    const think = o.thinking === undefined ? null : thinking(o.thinking);
+    const matters =
+      o.onlyWhenItMatters !== undefined && bool(o.onlyWhenItMatters, "onlyWhenItMatters");
     const blob: Blob = {
       id,
       name: text(o.name, "name", 40),
@@ -814,6 +940,8 @@ export function createBlobs(options: BlobsOptions): Blobs {
       face: o.face === undefined ? look.face : face(o.face),
       job: text(o.job, "job", 8000),
       model: o.model === undefined ? null : model(o.model),
+      ...(think ? { thinking: think } : {}),
+      ...(matters ? { onlyWhenItMatters: true } : {}),
       createdAt: at,
       updatedAt: at,
       schedules: [],
@@ -840,8 +968,11 @@ export function createBlobs(options: BlobsOptions): Blobs {
         ? zone(o.timezone)
         : (b.schedules.find((s) => s.source === "auto")?.timezone ?? "Europe/London");
     const auto = o.autoSchedule === undefined ? true : bool(o.autoSchedule, "autoSchedule");
+    const { thinking: _thinking, ...unthought } = b;
+    const think = o.thinking === undefined ? (b.thinking ?? null) : thinking(o.thinking);
     const next: Blob = {
-      ...b,
+      ...unthought,
+      ...(think ? { thinking: think } : {}),
       ...(o.name !== undefined ? { name: text(o.name, "name", 40) } : {}),
       ...(o.emoji !== undefined ? { emoji: emoji(o.emoji) } : {}),
       ...(o.color !== undefined ? { color: color(o.color) } : {}),
@@ -849,13 +980,21 @@ export function createBlobs(options: BlobsOptions): Blobs {
       ...(o.face !== undefined ? { face: face(o.face) } : {}),
       ...(o.job !== undefined ? { job: text(o.job, "job", 8000) } : {}),
       ...(o.model !== undefined ? { model: model(o.model) } : {}),
+      ...(o.onlyWhenItMatters !== undefined
+        ? { onlyWhenItMatters: bool(o.onlyWhenItMatters, "onlyWhenItMatters") }
+        : {}),
       updatedAt: now().toISOString(),
     };
     replace(next);
     await save();
-    // The engine takes persona and model at create only: retire the live
+    // The engine takes persona, model and thinking at create only: retire the live
     // session so the next open resumes the transcript with the new ones.
-    if (next.name !== b.name || next.job !== b.job || next.model !== b.model) {
+    if (
+      next.name !== b.name ||
+      next.job !== b.job ||
+      next.model !== b.model ||
+      next.thinking !== b.thinking
+    ) {
       await thread(b.id).retire();
       closeRun(b.id, { outcome: "error", error: "specialist changed during the run" });
       await options.onChanged?.(b.id);
@@ -872,6 +1011,8 @@ export function createBlobs(options: BlobsOptions): Blobs {
     await thread(b.id).retire();
     open.delete(b.id);
     activity.delete(b.id);
+    asked.delete(b.id);
+    wanted.delete(b.id);
     threads.delete(b.id);
     blobs = blobs.filter((x) => x.id !== b.id);
     await save();
@@ -943,7 +1084,13 @@ export function createBlobs(options: BlobsOptions): Blobs {
           status: 502,
           body: { error: "sidecar error", detail: `GET /models -> ${r.status}` },
         };
-      let list: { id?: unknown; name?: unknown; provider?: unknown }[] = [];
+      let list: {
+        id?: unknown;
+        name?: unknown;
+        provider?: unknown;
+        requiresThinking?: unknown;
+        thinkingLevels?: unknown;
+      }[] = [];
       try {
         const parsed = (JSON.parse(r.body) as { models?: unknown }).models;
         if (Array.isArray(parsed)) list = parsed as typeof list;
@@ -956,13 +1103,40 @@ export function createBlobs(options: BlobsOptions): Blobs {
           id: m.id as string,
           label: typeof m.name === "string" && m.name ? m.name : (m.id as string),
           private: m.provider === "local",
+          // Only an engine that says so can be told how hard to think.
+          ...(Array.isArray(m.thinkingLevels)
+            ? {
+                thinking: [
+                  ...(m.thinkingLevels.length && m.requiresThinking !== true ? ["off"] : []),
+                  ...m.thinkingLevels.filter((l) => BLOB_THINKING.includes(l as BlobThinking)),
+                ],
+              }
+            : {}),
         }))
         .sort((a, c) => Number(c.private) - Number(a.private));
-      return { status: 200, body: { models, defaultBlobModel: options.defaultModel } };
+      return {
+        status: 200,
+        // `onlyWhenItMatters`: a specialist can be asked to keep quiet about nothing.
+        // `groupAim`, `groupAnswers`: what a group can be given (groups.ts).
+        body: {
+          models,
+          defaultBlobModel: options.defaultModel,
+          onlyWhenItMatters: true,
+          groupAim: true,
+          groupAnswers: ["best", "everyone"],
+        },
+      };
     }
 
     if (path !== "/kleio/blobs" && !path.startsWith("/kleio/blobs/")) return null;
     await loaded();
+    if (unreadable)
+      return {
+        status: 500,
+        body: {
+          error: "Your host can't read its list of specialists, so nothing in it was changed.",
+        },
+      };
     if (path === "/kleio/blobs") {
       if (method === "GET")
         return { status: 200, body: { blobs: await Promise.all(blobs.map(view)) } };
@@ -1014,7 +1188,7 @@ export function createBlobs(options: BlobsOptions): Blobs {
 
   // ---------------------------------------------------------------- frames
 
-  function onFrame(sessionId: string, raw: string): Nudge | null {
+  function onFrame(sessionId: string, raw: string): Nudge | "quiet" | null {
     const b = blobs.find((x) => x.sessionId === sessionId);
     if (!b) return null;
     const o = open.get(b.id);
@@ -1034,6 +1208,8 @@ export function createBlobs(options: BlobsOptions): Blobs {
         running.add(sessionId);
         // A new run: its tool calls replace the last run's.
         activity.set(b.id, []);
+        wanted.delete(b.id);
+        setWaiting(b.id, null);
         if (mine) {
           mine.text = "";
           mine.stale = false;
@@ -1059,15 +1235,22 @@ export function createBlobs(options: BlobsOptions): Blobs {
         void thread(b.id)
           .onRunEnd(sessionId)
           .catch((e) => log(`[blobs] ${b.id} path: ${String(e)}`));
+        const toolkit = wanted.get(b.id);
+        wanted.delete(b.id);
+        if (toolkit) void noteMissing(b.id, sessionId, toolkit);
         if (!mine) return null;
         const failed = d.failed === true || d.cancelled === true;
-        const summary = [...mine.text.trim()].slice(0, SUMMARY_CHARS).join("");
+        const nothing = mine.mayBeQuiet && !failed ? quietReply(mine.text) : null;
+        const quiet = nothing !== null && !toolkit;
+        const summary = [...(quiet ? nothing : mine.text.trim())].slice(0, SUMMARY_CHARS).join("");
         const closed = closeRun(b.id, {
           outcome: failed ? "error" : "ok",
           ...(summary ? { summary } : {}),
+          ...(quiet ? { quiet } : {}),
           ...(failed ? { error: mine.error ?? (d.cancelled ? "cancelled" : "run failed") } : {}),
         });
         log(`[blobs] ${b.id} "${mine.run.label}" ended ${failed ? "with an error" : "ok"}`);
+        if (quiet) return "quiet";
         if (!closed?.notify) return null;
         if (d.cancelled === true) return { sessionId, kind: "stopped", name: b.name };
         if (failed) {
@@ -1086,11 +1269,29 @@ export function createBlobs(options: BlobsOptions): Blobs {
         const at = now().toISOString();
         let entries = activity.get(b.id);
         if (!entries) activity.set(b.id, (entries = []));
-        if (f.type === "tool_call_start") toolStarted(entries, d, at);
-        else if (f.type === "tool_call_end") toolEnded(entries, d, at);
+        if (f.type === "tool_call_start") {
+          toolStarted(entries, d, at);
+          const app =
+            typeof d.name === "string" && SIGN_IN_TOOL.test(d.name) ? appWanted(d.args) : null;
+          if (app) wanted.set(b.id, app);
+        } else if (f.type === "tool_call_end") toolEnded(entries, d, at);
         else serverToolCalled(entries, d, at);
         // A tool call came after the text: the next text is a new message.
         if (mine && f.type !== "server_tool_call") mine.stale = true;
+        return null;
+      }
+      case "ask_user":
+      case "ask_user_done":
+      case "ask_user_closed": {
+        const ask = parseAskFrame(raw);
+        const questions = asked.get(b.id) ?? new Map<string, Waiting>();
+        if (ask?.type === "ask") {
+          questions.set(ask.id, { kind: "question", text: ask.text, since: now().toISOString() });
+        } else {
+          const closed = Array.isArray(d.ids) ? d.ids : [ask?.id];
+          for (const id of closed) if (typeof id === "string") questions.delete(id);
+        }
+        asked.set(b.id, questions);
         return null;
       }
       default:
@@ -1135,6 +1336,11 @@ export function createBlobs(options: BlobsOptions): Blobs {
       }
     },
     onFrame,
+    async appsConnected(toolkits) {
+      await loaded();
+      for (const b of blobs)
+        if (b.waiting?.kind === "app" && toolkits.has(b.waiting.toolkit)) setWaiting(b.id, null);
+    },
     tick,
     async retireIdle() {
       await loaded();

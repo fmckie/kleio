@@ -1,0 +1,22 @@
+/* Signing in to an app a specialist waits for (AppSignIn.tsx). */
+.rf-signin {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.rf-signin > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  overflow-wrap: anywhere;
+}
+.rf-signin > p.is-you {
+  color: var(--rf-accent);
+}
+.rf-signin > button {
+  flex: none;
+}
