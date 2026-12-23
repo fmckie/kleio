@@ -179,6 +179,17 @@ describe("app sidecar: the Brain for voice Kleio", () => {
     expect(String((await request("GET", "/brain")).json.prompt)).toContain("Keep answers short.");
   });
 
+  it("tells voice what Kleio can do, and lets Brain show and forget what they use", async () => {
+    expect(String((await request("GET", "/brain")).json.guide)).toContain("- Motion:");
+    const session = await chatSession();
+    const habits = async (): Promise<unknown> =>
+      (await request("GET", "/memories", { session })).json.habits;
+    await expect.poll(habits).toEqual({ uses: ["voice"], passed: [] });
+    const forgotten = await request("DELETE", "/memories/habits", { session });
+    expect(forgotten.status).toBe(200);
+    expect(forgotten.json).toMatchObject({ memories: [], habits: { uses: [], passed: [] } });
+  });
+
   it("refuses anything but the Brain tools, bad arguments and strangers", async () => {
     expect(
       (await request("POST", "/brain/tool", { body: { name: "bash", args: {} } })).status,

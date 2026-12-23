@@ -70,6 +70,22 @@ afterEach(() => {
 });
 
 describe("ChatPicker", () => {
+  it("opens one new video, unsent, on a request from a reply", async () => {
+    readSettingsMock.mockResolvedValue({
+      ok: true,
+      settings: { projectsRoot: "/workspaces", configured: true },
+    });
+    waitForReadyMock.mockResolvedValue();
+    readSessionsMock.mockResolvedValue([]);
+    selectWorkspaceMock.mockResolvedValue();
+    const onChosen = vi.fn();
+    render(<ChatPicker mode="motion" nav={nav} onChosen={onChosen} asked="A launch video" />);
+    await waitFor(() =>
+      expect(onChosen).toHaveBeenCalledWith(expect.any(String), "A launch video"),
+    );
+    expect(selectWorkspaceMock).toHaveBeenCalledOnce();
+  });
+
   it("says a silent host in plain words, and reads again once the session is back", async () => {
     readSettingsMock.mockResolvedValue({
       ok: true,

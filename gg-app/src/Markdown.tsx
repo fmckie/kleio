@@ -18,6 +18,7 @@ import { collapsedCode, shouldCollapseCode, visibleBlockCount } from "./collapse
 import { marked } from "marked";
 import { rehypeAnimateWords } from "./rehype-animate-words";
 import { useAnimatedHeight } from "./animated-height";
+import { linkedPlace, type LinkPlace } from "./kleio/placeLinks";
 import "highlight.js/styles/github-dark.css";
 
 interface Props {
@@ -43,6 +44,10 @@ function isExternalHref(href: string): boolean {
 const LinkHandlerContext = createContext<((href: string) => boolean) | null>(null);
 export const LinkHandlerProvider = LinkHandlerContext.Provider;
 
+/** Opens a part of Kleio from a reply's button, with the request it offered. */
+const PlaceLinkContext = createContext<((place: LinkPlace, request: string) => void) | null>(null);
+export const PlaceLinkProvider = PlaceLinkContext.Provider;
+
 /**
  * Anchor that opens outside the webview. Browser links go to the OS browser;
  * file-ish links from the agent (`src/App.tsx`, `/abs/file.ts`, `file://…`) open
@@ -50,12 +55,27 @@ export const LinkHandlerProvider = LinkHandlerContext.Provider;
  */
 function ExternalLink({
   href,
+  title,
   children,
 }: {
   href?: string;
+  title?: string;
   children?: React.ReactNode;
 }): React.ReactElement {
   const handleLink = useContext(LinkHandlerContext);
+  const openPlace = useContext(PlaceLinkContext);
+  const place = linkedPlace(href);
+  if (place && openPlace)
+    return (
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        title={title}
+        onClick={() => openPlace(place, title ?? "")}
+      >
+        {children}
+      </button>
+    );
   return (
     <a
       href={href}

@@ -9,6 +9,7 @@ import type { GitHubCI } from "../utils/github-ci.js";
 import type { ProgressManager } from "./progress-manager.js";
 import type { MemoryStore } from "../chat-agents/memory.js";
 import type { JiwaStore } from "../chat-agents/jiwa.js";
+import type { HabitStore } from "../chat-agents/habits.js";
 import type {
   AppPaths,
   Dictation,
@@ -58,6 +59,7 @@ export interface SessionRouteContext {
   readonly progress: ProgressManager;
   readonly memoryStore: MemoryStore;
   readonly jiwaStore: JiwaStore;
+  readonly habits: HabitStore;
   clientSeq: number;
   readonly clients: Set<SseClient>;
   autopilotActive: boolean;
@@ -214,6 +216,7 @@ export interface DaemonRouteContext {
   readonly host: "127.0.0.1";
   readonly memoryStore: MemoryStore;
   readonly jiwaStore: JiwaStore;
+  readonly habits: HabitStore;
   readonly brainTools: AgentTool[];
   readonly dictation: Dictation;
   readonly routinesPayload: () => { routines: Routine[] };

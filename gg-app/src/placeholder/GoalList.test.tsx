@@ -77,6 +77,17 @@ afterEach(() => {
 });
 
 describe("GoalList", () => {
+  it("opens the form on a request from a reply, over any welcome", async () => {
+    localStorage.removeItem(WELCOMES_KEY);
+    vi.mocked(waitForReady).mockResolvedValue();
+    listGoalsMock.mockResolvedValue([]);
+    render(<GoalList onChosen={vi.fn()} nav={nav} asked="Open my shop by spring" />);
+    expect(await screen.findByDisplayValue("Open my shop by spring")).toBeDefined();
+    await screen.findByText(/^No goals yet/);
+    expect(screen.queryByText("Give me something big")).toBeNull();
+    expect(createGoalMock).not.toHaveBeenCalled();
+  });
+
   it("lists goals with their objective and context, and resumes the latest session", async () => {
     const { onChosen } = renderList([GOAL]);
 

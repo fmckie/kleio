@@ -103,3 +103,12 @@ Evidence labels describe the reviewed control, not a legal determination. Unveri
 [Publisher and address] provides Kleio for your own devices. Your Mac holds your chats, memory, device records, files and task history. Owner devices can act as you, including through GitHub. Disconnection does not undo work or erase copies. The relay sees network addresses and times, not encrypted chat content. Your selected AI receives prompts and relevant context, potentially including files and memories. Optional voice can send audio to OpenAI. Connected services process the information required for your actions. Review access in Devices. [Describe host removal, backup expiry and provider deletion.] [Identify vendors, legal reasons for each purpose, destinations, safeguards and retention periods.] Contact [verified support and privacy contact] for [access, correction, objection, export, deletion and complaint procedures]. [State intended ages and supported territories.]
 
 Next: verify publisher and vendor facts; finish independent upgrade and accessibility tests; obtain privacy, audience, AI and distribution-rights review before public distribution. Recheck date-sensitive US, EU and UK obligations with current primary sources. Earlier component register is not a clearance for the app.
+
+## Brain profile and feature habits · 23 December 2026
+
+Base `c37133f1` plus working-tree changes. Engineering guidance, not legal advice. Covers this change only; nothing above was re-checked.
+
+| ID | Severity | Concern | Evidence | Control / remaining limitation |
+| --- | --- | --- | --- | --- |
+| BR-1 | MEDIUM | Memories now reach the AI provider used in Code, Motion and Goals, not only in chat | CODE: `chat-agents/profile.ts` | Only identity, preference and project memories, at most 600 characters. Health, relationship and uncategorised ones are excluded, and an edit or deletion applies on the next message. Categories are chosen by the model, so a sensitive fact filed under identity would be sent. Settings → Kleio says this. No separate off switch. |
+| BR-2 | BACKLOG | A record of which features someone uses or ignores | CODE: `chat-agents/habits.ts` | Kept on the host in `kleio-habits.json`: feature names and a count up to 3, no content or times. Shown in Brain with a Forget button. It is part of the chat and voice prompts, so those providers see it. |
