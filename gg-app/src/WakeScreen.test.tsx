@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 // A canvas that records what the rain draws, in a 200 by 100 window in focus.
-function rain(vars: Record<string, string>) {
+function rain(vars: Record<string, string>, focused = true) {
   const ctx = {
     font: "",
     fillStyle: "",
@@ -25,7 +25,7 @@ function rain(vars: Record<string, string>) {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
-  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(focused);
   vi.spyOn(window, "getComputedStyle").mockReturnValue({
     getPropertyValue: (name: string) => vars[name] ?? "",
   } as never);
@@ -82,6 +82,13 @@ describe("the empty chat", () => {
     const ctx = rain({});
     expect(ctx.font).toBe("14px ui-monospace, SFMono-Regular, Menlo, monospace");
     expect(ctx.fillText).toHaveBeenCalledTimes(14);
+  });
+
+  it("moves on the iPhone before anything in the page has focus, not in an unused window", () => {
+    expect(rain({}, false).fillText).not.toHaveBeenCalled();
+    cleanup();
+    document.documentElement.classList.add("platform-ios");
+    expect(rain({}, false).fillText).toHaveBeenCalled();
   });
 
   it("gives the desktop and the iPhone the approved crimson rain and cursor", () => {

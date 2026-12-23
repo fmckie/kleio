@@ -1,5 +1,6 @@
 // What moves the gods on: about 30 pictures a second while on screen, or one still one.
 
+import { windowInUse } from "../../../useWindowFocused";
 import { STILL } from "./gods";
 
 const FRAME_MS = 31;
@@ -26,7 +27,7 @@ export function play(el: Element, paint: (t: number) => void, still: boolean): L
     if (passed < FRAME_MS) return;
     last = now;
     // As the welcome scenes: idle only in the window in use.
-    if (!document.hasFocus()) return;
+    if (!windowInUse()) return;
     t += Math.min(passed, 100) / 1000;
     paint(t);
   };

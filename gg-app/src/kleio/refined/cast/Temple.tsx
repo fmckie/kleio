@@ -1,6 +1,7 @@
 // The specialists side by side in their temple: one picture, with a button over each of them.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { windowInUse } from "../../../useWindowFocused";
 import { isPhone } from "../../../platform";
 import { outCubic, prog } from "../../welcome/art";
 import { STILL } from "./gods";
@@ -84,7 +85,7 @@ export function Temple({
       const { here: places, lit: at } = now.current;
       if (at !== last) [last, since] = [at, t];
       // Nothing would come along to finish opening it.
-      const whole = t === STILL || !document.hasFocus();
+      const whole = t === STILL || !windowInUse();
       built?.paint(t, places, at, whole ? 1 : outCubic(prog(t, since, since + OPENS)));
     };
     const fit = (): void => {

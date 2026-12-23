@@ -2,6 +2,7 @@
 // section's page it is already settled, and goes still after a moment.
 
 import { useEffect, useRef } from "react";
+import { windowInUse } from "../../useWindowFocused";
 import type { WelcomeSection } from "../welcomeSeen";
 import { SCENE_H, Stage } from "./art";
 import { SCENES, SETTLED } from "./scenes";
@@ -59,7 +60,7 @@ export function Scene({
       if (passed < FRAME_MS) return;
       last = now;
       // Its story plays out in any window; the idling after it only in the one in use.
-      if (!stage || (seconds > settled && !document.hasFocus())) return;
+      if (!stage || (seconds > settled && !windowInUse())) return;
       seconds += Math.min(passed, 100) / 1000;
       draw(stage, seconds);
     };

@@ -62,7 +62,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 2.4.0
-        CFBundleVersion: "57"
+        CFBundleVersion: "59"
         # The lock screen and Dynamic Island view of what an agent is doing
         # (KleioWidgets); the host starts and updates it by push.
         NSSupportsLiveActivities: true
@@ -134,7 +134,7 @@ targets:
         CFBundleDisplayName: Kleio
         # Must match the app's.
         CFBundleShortVersionString: 2.4.0
-        CFBundleVersion: "57"
+        CFBundleVersion: "59"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

@@ -1,9 +1,10 @@
 // Red smoke in art pixels: what moves behind Home. Few shades on purpose, so the
-// pixels show, and quiet behind the name and the plates.
+// pixels show, and quiet behind the name and the plates. smokeGl.ts draws the same on the
+// GPU; what is painted here is for devices without one.
 
 import { clamp01, smooth, WINE, type Stage } from "../welcome/art";
 
-const SHADES = WINE.slice(0, 6);
+export const SHADES = WINE.slice(0, 6);
 /** The smoke is soft, so it is worked out at every other pixel and filled in between. */
 const STEP = 2;
 
@@ -36,13 +37,20 @@ export function smokeAt(x: number, y: number, t: number): number {
   return 0.42 * body ** 2.2 + 0.32 * smooth(wisp) ** 2 * (0.25 + 0.75 * body);
 }
 
+/** The middle of what stays quiet, and how far the quiet reaches. */
+export function calmOf(calm: Calm, w: number): Record<"cx" | "cy" | "rx" | "ry", number> {
+  return {
+    cx: calm.x + calm.width / 2,
+    cy: calm.y + calm.height / 2,
+    rx: Math.min(w * 0.62, 175),
+    ry: Math.max(1, calm.height * 0.62),
+  };
+}
+
 /** Paints the smoke on `stage` at a time in seconds. One per size. */
 export function smokeOn(stage: Stage, calm: Calm): (t: number, glow: Glow) => void {
   const { w, h } = stage;
-  const cx = calm.x + calm.width / 2;
-  const cy = calm.y + calm.height / 2;
-  const rx = Math.min(w * 0.62, 175);
-  const ry = Math.max(1, calm.height * 0.62);
+  const { cx, cy, rx, ry } = calmOf(calm, w);
   const across = Math.ceil(w / STEP) + 1;
   const down = Math.ceil(h / STEP) + 1;
   const field = new Float32Array(across * down);

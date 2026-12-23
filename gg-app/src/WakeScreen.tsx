@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Fold } from "./kleio/refined/Fold";
 import { canHostHere } from "./kleio/thisMac";
+import { windowInUse } from "./useWindowFocused";
 
 // The ideas and their pictures load when someone asks for them.
 const Ideas = lazy(() => import("./kleio/refined/work/Ideas").then((m) => ({ default: m.Ideas })));
@@ -156,7 +157,10 @@ function MatrixRain(): React.ReactElement {
     }
     // A window restored at launch never receives a blur event, so an
     // unconditional start would loop forever in the background.
-    if (document.hasFocus()) startLoop();
+    if (windowInUse()) startLoop();
+    const onBlur = (): void => {
+      if (!windowInUse()) stopLoop();
+    };
 
     function onVisible(): void {
       if (document.visibilityState === "visible") {
@@ -168,14 +172,14 @@ function MatrixRain(): React.ReactElement {
     }
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", startLoop);
-    window.addEventListener("blur", stopLoop);
+    window.addEventListener("blur", onBlur);
 
     return () => {
       stopLoop();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", startLoop);
-      window.removeEventListener("blur", stopLoop);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
