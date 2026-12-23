@@ -373,6 +373,8 @@ async function openSession(state: AgentState): Promise<HTMLElement> {
   const { container } = render(<App />);
   await screen.findByRole("button", { name: "Back to this project's sessions" });
   await screen.findByRole("button", { name: /^Model and settings: ./ });
+  // It loads on its own, after the rest of the message bar.
+  await screen.findByRole("button", { name: "Dictate" }, { timeout: 10_000 });
   const root = container.querySelector<HTMLElement>(".app.app-session");
   if (!root) throw new Error("no session root");
   return root;
