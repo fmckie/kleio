@@ -10,10 +10,12 @@
 .rf-smoke {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
+  overflow: hidden;
   pointer-events: none;
+}
+.rf-smoke canvas {
+  display: block;
+  image-rendering: pixelated;
 }
 .rf-home-mid,
 .rf-home-low {

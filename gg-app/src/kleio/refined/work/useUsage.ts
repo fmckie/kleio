@@ -1,6 +1,7 @@
 // How much of the plan is used, for the makers that say. It stays quiet when they don't.
 
 import { useEffect, useState } from "react";
+import { windowInUse } from "../../../useWindowFocused";
 import {
   getSubscriptionUsage,
   type SubscriptionUsageProvider,
@@ -38,7 +39,7 @@ export function useUsage(provider: string): Usage | null {
     void refresh();
     // A window in the background skips its turn; coming back to it refreshes.
     const refreshTimer = window.setInterval(() => {
-      if (document.hasFocus()) void refresh();
+      if (windowInUse()) void refresh();
     }, 10_000);
     const clockTimer = window.setInterval(() => setNow(Date.now()), 30_000);
     window.addEventListener("focus", refresh);

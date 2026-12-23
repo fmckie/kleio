@@ -7,7 +7,10 @@ function Probe(): React.ReactElement {
   return <div data-testid="focused">{String(useWindowFocused())}</div>;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.documentElement.className = "";
+});
 
 describe("useWindowFocused", () => {
   it("starts unfocused when the document is not focused at mount", () => {
@@ -29,5 +32,14 @@ describe("useWindowFocused", () => {
     expect(screen.getByTestId("focused").textContent).toBe("true");
     act(() => window.dispatchEvent(new Event("blur")));
     expect(screen.getByTestId("focused").textContent).toBe("false");
+  });
+
+  it("is always the one in use on the iPhone, whatever its page says about focus", () => {
+    document.documentElement.className = "platform-ios";
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    render(<Probe />);
+    expect(screen.getByTestId("focused").textContent).toBe("true");
+    act(() => window.dispatchEvent(new Event("blur")));
+    expect(screen.getByTestId("focused").textContent).toBe("true");
   });
 });

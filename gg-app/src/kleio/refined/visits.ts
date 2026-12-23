@@ -2,6 +2,7 @@
 // since. Kept while someone is there, not when they arrive: what they saw isn't news.
 
 import { useEffect } from "react";
+import { windowInUse } from "../../useWindowFocused";
 import type { WelcomeSection } from "../welcomeSeen";
 import { keep, readKept } from "./kept";
 
@@ -27,7 +28,7 @@ export function useStay(section: VisitedSection | null): void {
     if (!section) return;
     // Not at once: the section still has to say what happened before now.
     const here = (): void => {
-      if (document.hasFocus()) markVisit(section);
+      if (windowInUse()) markVisit(section);
     };
     const left = (): void => {
       if (document.visibilityState === "hidden") markVisit(section);
