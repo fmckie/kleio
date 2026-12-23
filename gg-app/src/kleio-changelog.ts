@@ -17,6 +17,33 @@ export interface KleioRelease {
 
 export const KLEIO_RELEASES: readonly KleioRelease[] = [
   {
+    version: "2.4.1",
+    title: "Ask Kleio what it can do",
+    body: "Kleio knows its own features and picks what fits you. Pictures open wherever you are.",
+    changes: [
+      {
+        name: "Answers that fit you",
+        text: "Ask what Kleio can do. It starts with your work.",
+      },
+      {
+        name: "Suggestions with a button",
+        text: "One tap opens it, with your request written.",
+      },
+      {
+        name: "Pictures open on every device",
+        text: "Even ones saved outside the session's folder.",
+      },
+      {
+        name: "Tap a picture you attached",
+        text: "It opens in Kleio, before or after you send it.",
+      },
+      {
+        name: "Code, Motion and Goals know you",
+        text: "They start with a short profile from Brain.",
+      },
+    ],
+  },
+  {
     version: "2.4.0",
     title: "A new look for all of Kleio",
     body: "Every screen is redrawn. Everything you could do before is still here.",

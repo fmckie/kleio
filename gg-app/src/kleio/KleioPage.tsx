@@ -409,8 +409,9 @@ function Memories({
       <p className="kl-kept-note">
         Kleio can save memories and preferences on your host automatically. Your devices share them
         and your chat AI receives them. The AI you use in Code, Motion and Goals gets a short
-        version: who you are, your projects and preferences, never health or relationships. Open
-        Brain to review, edit or remove them.
+        version: who you are, your projects and preferences. Memories filed under health or
+        relationships are left out, but Kleio does the filing, so one filed wrongly could be sent.
+        Open Brain to review, edit or remove them.
       </p>
       {kept.kind === "error" ? (
         <div className="kl-voice-note">

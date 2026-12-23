@@ -112,9 +112,7 @@ packages/*/.bench-*.mjs
 /gg-app/mockups/
 /gg-app/dev/
 
-# Olympus god art is private: it lives in gg-app/private-art on the machines
-# that have it, and a checkout without it draws placeholders (src/olympus/art.ts).
-# The two old paths stay ignored so `git add -A` can never bring the art back.
-/gg-app/private-art/
+# The gods' pictures are tracked in gg-app/private-art. Some machines still have
+# copies in these two old folders, which `git add -A` must not bring in.
 /gg-app/src/olympus/cameos/
 /gg-app/src/olympus/poses/

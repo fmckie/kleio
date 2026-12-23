@@ -50,8 +50,9 @@ describe("release-notes trigger", () => {
   });
 
   it("opens Kleio's notes in the app once after an upgrade to their version", async () => {
-    localStorage.setItem(key, "2.1.3");
-    const latest = KLEIO_RELEASES[0]!;
+    // From the release before: from further back, a patch's notes follow its ".0" release's.
+    const [latest, previous] = [KLEIO_RELEASES[0]!, KLEIO_RELEASES[1]!];
+    localStorage.setItem(key, previous.version);
     vi.mocked(getVersion).mockResolvedValue(latest.version);
     const view = render(<WhatsNewModal />);
     expect(await screen.findByRole("dialog", { name: `What's new ${latest.title}` })).toBeTruthy();

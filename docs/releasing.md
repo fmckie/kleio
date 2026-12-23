@@ -96,14 +96,12 @@ Whatever goes wrong before the end, the release stays a draft:
 | The build was cancelled after 15 minutes, before its first step | GitHub had no Mac free. **Re-run failed jobs**, later if need be.                                                                       |
 | "CI has not passed on main"                                     | Re-run CI's failed jobs on that commit. When it is green, **Re-run failed jobs** on the release and approve again. The draft is reused. |
 | The build failed after making the draft, or a file changed      | Delete the draft (`gh release delete kleio-v<version> -R fmckie/kleio`), then run the workflow again.                                   |
-| "65 of the gods' pictures aren't in this checkout"              | Git doesn't carry them, so GitHub's Mac has none. Release from a Mac that has them, below.                                              |
+| "65 of the gods' pictures aren't in this checkout"              | Commit the missing ones to `gg-app/private-art` on main, then run the workflow again.                                                   |
 | GitHub can't do it today                                        | Release from the Mac, below. Delete the draft first if there is one.                                                                    |
 
 ### Backup: release from the Mac
 
-From that commit on main, with a clean tree, in a checkout that has the gods'
-pictures (`gg-app/private-art`, which Git doesn't carry; both commands stop
-without them):
+From that commit on main, with a clean tree:
 
 ```
 pnpm --filter gg-app run publish:update -- --dry-run   # build, sign, notarize, verify; publishes nothing

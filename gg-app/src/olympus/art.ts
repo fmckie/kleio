@@ -1,6 +1,5 @@
-// The gods' pictures are private: they are kept out of the repository, in
-// gg-app/private-art/olympus on a machine that has them. A checkout without
-// them draws a neutral placeholder in each one's place.
+// The gods' pictures are in gg-app/private-art/olympus. Without all of them,
+// a neutral placeholder is drawn in each one's place.
 
 /** The cameos the rows and the medallions show: one a god. */
 export const CAMEO_NAMES = [

@@ -26,8 +26,7 @@ export const ENTITLED_EXECUTABLES = ["Contents/MacOS/ggnode", "Contents/MacOS/gg
 const THIN_MAGIC = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]);
 const FAT_MAGIC = new Set([0xcafebabe, 0xcafebabf]);
 
-// The gods' pictures this Mac lacks. They're kept out of the repository, and
-// without all of them the app draws plain figures (src/olympus/art.ts), as 2.4.0 did.
+// The gods' pictures this checkout lacks. Without all of them the app draws plain figures (src/olympus/art.ts), as 2.4.0 did.
 export function missingArt(appRoot) {
   const source = readFileSync(join(appRoot, "src", "olympus", "art.ts"), "utf8");
   return [
