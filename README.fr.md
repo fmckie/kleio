@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="gg-app/src-tauri/icons/kleio/128x128@2x.png" alt="" width="112">
+</p>
+
 <h1 align="center">Kleio</h1>
 
 <p align="center">
