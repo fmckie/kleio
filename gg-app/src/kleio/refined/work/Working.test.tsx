@@ -104,6 +104,22 @@ describe("the running clock", () => {
 });
 
 describe("what a screen reader is told", () => {
+  it("is that the reply is ready, once a run seen here ends well", () => {
+    const { container, again } = show({ running: false });
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    again({ activity: at({ phase: "working", label: "Thinking…", startedAt: START }) });
+    expect(region.textContent).toBe("Thinking…");
+    const done = at({ phase: "done", label: "Response ready", startedAt: START, endedAt: START });
+    again({ running: false, activity: done });
+    expect(container.querySelector(".rf-working")).toBeNull();
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region.textContent).toBe("Reply ready");
+    // Another chat opens in its place.
+    again({ running: false });
+    expect(region.textContent).toBe("");
+  });
+
   it("is the state alone: the clock and the tokens never repeat it", async () => {
     const activity = at({ phase: "working", label: "Thinking…", startedAt: START });
     const { container, again } = show({ activity });
@@ -209,9 +225,11 @@ describe("how it ended", () => {
       running: false,
       activity: at({ phase: "done", label: "Response ready", startedAt: 6, endedAt: 1000 }),
     });
-    expect(container.innerHTML).toBe("");
+    expect(container.querySelector(".rf-working")).toBeNull();
+    expect(container.textContent).toBe("");
     again({ running: false });
-    expect(container.innerHTML).toBe("");
+    expect(container.querySelector(".rf-working")).toBeNull();
+    expect(container.textContent).toBe("");
   });
 
   it("keeps an earlier warning beside it, without relabelling the answer", () => {

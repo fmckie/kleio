@@ -16,6 +16,8 @@ function pick(kind: React.ComponentProps<typeof Ideas>["kind"], index: number) {
       <Ideas kind={kind} onPick={onPick} />
     </form>,
   );
+  const name = kind === "motion" ? "Video ideas to start from" : "Ideas to start from";
+  expect(screen.getByRole("list", { name })).toBeDefined();
   const buttons = screen.getAllByRole("button");
   expect(onPick).not.toHaveBeenCalled();
   fireEvent.click(buttons[index]!);

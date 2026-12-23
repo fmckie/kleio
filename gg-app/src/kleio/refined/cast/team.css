@@ -26,6 +26,16 @@ html:not(.platform-ios) .rf-team-head > .rf-back:hover {
 html:not(.platform-ios) .rf-team-head .rf-icon-btn:hover {
   color: var(--rf-text);
 }
+.rf-team-head.is-form > .rf-back {
+  flex: 0 1 auto;
+  min-width: 44px;
+  max-width: 40%;
+}
+.rf-team-head.is-form > .rf-back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rf-team-head.is-form > h1 {
   overflow: hidden;
   margin-left: 6px;
@@ -393,4 +403,10 @@ html.platform-ios.bottom-covered .rf-work > .rf-crew {
   border: 0;
   color: var(--rf-text);
   font: 600 16px/20px var(--sans);
+}
+.rf-dock-find.is-new:disabled {
+  color: var(--rf-muted);
+}
+.rf-team-card[hidden] {
+  display: none;
 }

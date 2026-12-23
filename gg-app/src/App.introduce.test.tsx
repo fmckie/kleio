@@ -210,7 +210,7 @@ describe("Start chatting from Setup", () => {
   it("selects the requested local model in the new workspace before prompting", async () => {
     const { selects, sends, switches } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Use local model" }));
-    await screen.findByText("A new conversation in this project.");
+    await screen.findByText("A new conversation.");
     expect(switches).toHaveBeenCalledExactlyOnceWith({
       model: "local/ollama/test",
       confirmPaid: false,
@@ -223,7 +223,7 @@ describe("Start chatting from Setup", () => {
     const button = await screen.findByRole("button", { name: "Start chatting" });
     fireEvent.click(button);
     fireEvent.click(button);
-    await screen.findByText("A new conversation in this project.");
+    await screen.findByText("A new conversation.");
     expect(screen.queryByRole("button", { name: "Help me plan my week" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Explain what I can do with Kleio" })).toBeNull();
     expect(selects).toHaveBeenCalledExactlyOnceWith({

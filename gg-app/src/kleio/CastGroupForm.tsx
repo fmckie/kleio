@@ -63,10 +63,15 @@ export function CastGroupForm({
   group: given,
   blobs,
   taken = NONE,
+  back = "Groups",
   onSaved,
   onCancel,
   onDeleted,
-}: Omit<GroupFormProps, "group"> & { group?: PurposeGroup }): React.ReactElement {
+}: Omit<GroupFormProps, "group"> & {
+  group?: PurposeGroup;
+  /** Where `onCancel` goes. */
+  back?: string;
+}): React.ReactElement {
   // As it was when the form opened: the list is read again every few seconds behind it.
   const [group] = useState(given);
   const [aim, setAim] = useState(group?.aim ?? "");
@@ -194,7 +199,7 @@ export function CastGroupForm({
 
   return (
     <div className="rf-job">
-      <FormHead to="Groups" onBack={leave} title={title} />
+      <FormHead to={back} onBack={leave} title={title} />
       <div className="rf-job-main">
         <div className="rf-job-hall rf-band-hall">
           <GroupHall

@@ -153,7 +153,7 @@ export function Working({
   onOpenChange,
   onGrow,
   onStop,
-}: WorkingProps): React.ReactElement | null {
+}: WorkingProps): React.ReactElement {
   const away = hostAway(useHostReachWords());
   const activity = withHostAway(told, away);
   const known = activity.phase !== "idle";
@@ -189,8 +189,10 @@ export function Working({
     !active &&
     (!known || (activity.phase === "done" && full !== "Done · checks passed")) &&
     !activity.workspaceWarning;
-  if (quiet) return null;
-
+  // Only a run seen here has a reply to call ready: not an old chat, nor one just opened.
+  const [ran, setRan] = useState(false);
+  if (active !== ran && (active || !known)) setRan(active);
+  const heard = quiet ? (ran && known ? "Reply ready" : "") : words;
   const took = starting || from === null ? since : (activity.endedAt ?? from + since) - from;
   const plan = active && planTotal > 0 && planDone < planTotal ? `${planDone} of ${planTotal}` : "";
   const line = (
@@ -220,15 +222,12 @@ export function Working({
   ].filter(Boolean);
   const opens = active && (steps.length > 0 || foot.length > 0);
 
-  const block = (
+  const block = !quiet && (
     <div
       ref={ref}
       className={`rf-working${active ? " is-live" : ""}${activity === told ? "" : " is-away"}`}
       data-phase={activity.phase}
     >
-      <span className="rf-sr" role="status">
-        {words}
-      </span>
       {opens ? (
         <Fold
           className="rf-line"
@@ -262,6 +261,12 @@ export function Working({
     <>
       {who && active && <ByLine who={who} note={note} />}
       {block}
+      {/* Outlives the block: a status that leaves with it is never read out. */}
+      <div className="rf-heard">
+        <span className="rf-sr" role="status">
+          {heard}
+        </span>
+      </div>
     </>
   );
 }

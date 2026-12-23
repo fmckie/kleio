@@ -11,6 +11,7 @@ import { toast } from "../toast";
 import { useDictation } from "../useDictation";
 import { collectAssets } from "./AssetsPanel";
 import { typedAnswer } from "./ChatAsk";
+import { useKeptDraft } from "./draft";
 import { isSitePath } from "./filePaths";
 import { fileErrorText, fileOwner, ownerFilePath, siteErrorText } from "./kleioFiles";
 import { startLiveActivity } from "./liveActivity";
@@ -74,6 +75,7 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
   const [asks, setAsks] = useState<Record<string, AskUserPrompt>>({});
   const [polledAt, setPolledAt] = useState(0);
   const [draft, setDraft] = useState("");
+  useKeptDraft(`group ${group.id}`, draft, setDraft);
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);

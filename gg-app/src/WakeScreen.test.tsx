@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import themeCss from "./kleio/kleio-theme.css?raw";
 import { WakeScreen } from "./WakeScreen";
 
-const SUBTITLE = "A new conversation in this project.";
+const SUBTITLE = "A new conversation.";
 
 afterEach(() => {
   cleanup();

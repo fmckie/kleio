@@ -3,7 +3,8 @@
 
 import { useState } from "react";
 import { ArrowLeftIcon, CaretDownIcon } from "@phosphor-icons/react";
-import type { ProgressSnapshot } from "../../../agent";
+import type { GitHubCI, ProgressSnapshot } from "../../../agent";
+import { CIIndicator } from "../../../CIIndicator";
 import { isPhone } from "../../../platform";
 import { RankBadge } from "../../../RankBadge";
 import { Popover } from "../Popover";
@@ -99,11 +100,14 @@ export function TopBar({
 export function WorkHeader({
   menu,
   end,
+  ci,
   chips,
   celebrate,
   ...bar
 }: Omit<React.ComponentProps<typeof TopBar>, "menu" | "beside"> & {
   menu: TitleMenu;
+  /** GitHub's checks: here, so a result is seen whatever else is open. */
+  ci: GitHubCI | null;
   /** "+20 XP", as it is earned. */
   chips: readonly { readonly id: string; readonly label: string }[];
   /** Set for a moment when the rank goes up: the badge shows, then leaves again. */
@@ -124,6 +128,7 @@ export function WorkHeader({
       }
       end={
         <>
+          <CIIndicator ci={ci} compact={isPhone()} />
           {celebrate && (
             <RankBadge snapshot={menu.progress} celebrateNonce={celebrate} onClick={menu.onRank} />
           )}
@@ -161,19 +166,22 @@ function Menu({
             </button>
           </li>
         )}
-        <li>
-          <button
-            type="button"
-            className="rf-menu-row"
-            disabled={!onSave || saving}
-            onClick={onSave ? then(onSave) : undefined}
-          >
-            <span>
-              {saving ? "Saving" : "Save as a document"}
-              <small>Markdown</small>
-            </span>
-          </button>
-        </li>
+        {/* It saves to a path, which the iPhone's picker doesn't give. */}
+        {!isPhone() && (
+          <li>
+            <button
+              type="button"
+              className="rf-menu-row"
+              disabled={!onSave || saving}
+              onClick={onSave ? then(onSave) : undefined}
+            >
+              <span>
+                {saving ? "Saving" : "Save as a document"}
+                <small>Markdown</small>
+              </span>
+            </button>
+          </li>
+        )}
         <li>
           <button
             type="button"

@@ -27,6 +27,7 @@ import {
   cancel,
   prewarmCache,
   newSession,
+  openSessionPath,
   listModels,
   switchModel,
   isSwitchModelError,
@@ -177,6 +178,7 @@ import type { ChecklistLoad, ChecklistNotice } from "./kleio/refined/work/projec
 import { useSessionSwitches } from "./kleio/refined/work/useSessionSwitches";
 import { useStory } from "./kleio/refined/work/useStory";
 import { modelWords } from "./kleio/refined/work/ModelPicker";
+import { keptDraft, useKeptDraft } from "./kleio/draft";
 import { useThinkingLevel } from "./kleio/refined/work/thinking";
 import { HelperWorking, HowItGotThere, Working } from "./kleio/refined/work/Working";
 import type { ComposerTools } from "./kleio/refined/work/Tools";
@@ -1958,7 +1960,7 @@ function App(): React.ReactElement {
       ...(queued ? { queued: true } : {}),
     });
     if (!opts?.keepInput) {
-      setInput("");
+      clearSent();
       setSlashIndex(0);
     }
     if (disposition !== "queue") endStreamingText();
@@ -2205,7 +2207,7 @@ function App(): React.ReactElement {
     const typed = typingAskRef.current;
     if (typed && trimmed) {
       typingAskRef.current = null;
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       answerAsk(typed.itemId, typed.promptId, { [typed.questionId]: trimmed });
       return;
@@ -2242,7 +2244,7 @@ function App(): React.ReactElement {
       });
       recordHistory(trimmed);
       stickToBottomRef.current = true;
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       return;
     }
@@ -2260,7 +2262,7 @@ function App(): React.ReactElement {
       recordHistory(trimmed);
       stickToBottomRef.current = true;
       pushItem({ kind: "user", id: nextId(), text: trimmed, ken: true });
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       setMention(null);
       setMentionedPaths([]);
@@ -2312,7 +2314,7 @@ function App(): React.ReactElement {
         enhancements: sentEnhancements,
         queued: showsQueuedBubble("queue", supersedesQuestion) ? true : undefined,
       });
-      setInput("");
+      clearSent();
       clearAttachments();
       setSlashIndex(0);
       setMention(null);
@@ -2346,7 +2348,7 @@ function App(): React.ReactElement {
         text: VIDEO_CAPABILITY_WARNING,
       });
     }
-    setInput("");
+    clearSent();
     clearAttachments();
     setSlashIndex(0);
     setMention(null);
@@ -2505,6 +2507,7 @@ function App(): React.ReactElement {
     setPlanTotal(0);
     setPlanDone(new Set());
     clearAttachments();
+    setInput("");
     setQueuedCount(0);
     setQueuedMessages([]);
     setHydrated(false);
@@ -2561,6 +2564,27 @@ function App(): React.ReactElement {
   // kleio: an example picked in a section's welcome, put in the composer once
   // its session has opened, after anything already typed there. Never sent.
   const [draftPending, setDraftPending] = useState<string | null>(null);
+  // kleio: which chat the words in the box are kept for (draft.ts). A chat nobody has written in
+  // yet isn't in any list, so its draft waits for the next new chat of its kind.
+  const draftFor =
+    !hydrated || needsProject || showPicker || !state
+      ? null
+      : items.length > 0
+        ? `open ${hydrateNonce}`
+        : `new ${state.mode} ${state.chatAgent ?? ""} ${state.cwd}`;
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (!draftFor?.startsWith("open ")) return;
+    let live = true;
+    void openSessionPath().then((path) => {
+      if (live) setOpenPath(path);
+    });
+    return () => {
+      live = false;
+      setOpenPath(null);
+    };
+  }, [draftFor]);
+  const draftKey = draftFor?.startsWith("open ") ? openPath : draftFor;
   useEffect(() => {
     if (draftPending === null) return;
     if (needsProject || showPicker) {
@@ -2569,9 +2593,14 @@ function App(): React.ReactElement {
     }
     if (!hydrated) return;
     setDraftPending(null);
-    const typed = inputRef.current?.value.trimEnd();
+    const typed = (inputRef.current?.value || keptDraft(draftKey)).trimEnd();
     fillComposer(typed ? `${typed}\n\n${draftPending}` : draftPending);
-  }, [draftPending, needsProject, showPicker, hydrated]);
+  }, [draftPending, needsProject, showPicker, hydrated, draftKey]);
+  const draftSent = useKeptDraft(draftKey, input, setInput);
+  const clearSent = (): void => {
+    draftSent();
+    setInput("");
+  };
 
   // kleio (iPhone): a tapped notification opens what it is about, from any
   // screen. An agent or group opens on its Kleio page; a chat or project is
@@ -2790,6 +2819,8 @@ function App(): React.ReactElement {
       }, "out"),
     go: (place) => {
       if (place !== "voice") return goTo(place);
+      // The Mac says first what a call costs and who hears it, as from Home.
+      if (canHostHere()) return void talkToKleio();
       void callKleio().then((called) => {
         if (called) return;
         openKleioSettings("kleio");
@@ -3066,7 +3097,7 @@ function App(): React.ReactElement {
             run: () => setConfirmNewSession(true),
             disabled: running,
           },
-          ...(state?.cwd && workspaceMode === "code" && !isPhone()
+          ...(state?.cwd && workspaceMode !== "chat" && !isPhone()
             ? { onFolder: () => void openProjectPath(state.cwd) }
             : {}),
           roots: state?.additionalRoots ?? [],
@@ -3210,6 +3241,7 @@ function App(): React.ReactElement {
                                 item={it}
                                 who={who}
                                 note={who && story.note(it.id, who)}
+                                more={who && story.more(it.id, who)}
                                 animateIn={it.id >= liveFromId}
                                 errorActive={it.id === currentErrorId}
                                 errorModelPicker={

@@ -1,11 +1,18 @@
 // What this window saw of each turn: who said what, how long it took, and the steps it took.
 
 import { useMemo, useState } from "react";
+import { formatTokenCount, shortActivity } from "../../../activity-words";
 import type { LiveToolEntry } from "../../../live-tools";
 import type { TaskActivity } from "../../../task-activity";
 import type { Item } from "../../../transcript-item";
 import { stepOf, type Step } from "./Working";
 import { tookWords, turnsOf, type Speaker, type Turns } from "./turns";
+
+interface Note {
+  words: string;
+  /** How it came out and what it wrote, for whoever points at it. */
+  more: string;
+}
 
 interface Kept {
   /** The steps of the run in hand. */
@@ -13,11 +20,32 @@ interface Kept {
   /** The end of the task last noted. */
   ended: number | null;
   /** By the row a name is above. */
-  notes: Readonly<Record<number, string>>;
+  notes: Readonly<Record<number, Note>>;
   /** By the row they came after. */
   steps: Readonly<Record<number, readonly Step[]>>;
 }
 const NOTHING: Kept = { run: [], ended: null, notes: {}, steps: {} };
+
+/** The outcomes worth a word beside the time. */
+const SAID: Record<string, string> = {
+  "Changes saved": "changes saved",
+  "Background work started": "background work started",
+};
+/** These say no more than that it is done. */
+const PLAIN = ["Done", "Response ready"];
+
+function noteOf(model: string, took: number, { phase, label, tokens }: TaskActivity): Note {
+  const done = phase === "done";
+  return {
+    words: [model, tookWords(took), done && SAID[label]].filter(Boolean).join(", "),
+    more: [
+      done && !PLAIN.includes(label) && shortActivity(label),
+      tokens > 0 && `${formatTokenCount(tokens)} tokens written`,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
 
 /** The last row of what was done, before anything still waiting its turn. */
 function lastRow(items: readonly Item[]): number | null {
@@ -31,6 +59,8 @@ function lastRow(items: readonly Item[]): number | null {
 export interface Story {
   turns: Turns;
   note: (id: number, who: Speaker) => string | undefined;
+  /** What the note leaves out. */
+  more: (id: number, who: Speaker) => string | undefined;
   steps: (id: number) => readonly Step[] | undefined;
 }
 
@@ -65,21 +95,24 @@ export function useStory({
   if (endedAt !== kept.ended) {
     next = { ...next, ended: endedAt };
     if (endedAt !== null && startedAt !== null && turns.kleio !== null) {
-      const took = [model, tookWords(endedAt - startedAt)].filter(Boolean).join(", ");
-      next.notes = { ...next.notes, [turns.kleio]: took };
+      const note = noteOf(model, endedAt - startedAt, activity);
+      next.notes = { ...next.notes, [turns.kleio]: note };
     }
   }
   if (next !== kept) setKept(next);
 
-  const reviewing = activity.phase === "reviewing";
+  const working = running && activity.phase !== "reviewing";
   return {
     turns,
     note: (id, who) => {
       if (who === "helper") return undefined;
-      if (running && !reviewing && id === turns.kleio)
-        return [model, "working"].filter(Boolean).join(", ");
-      return next.notes[id];
+      if (working && id === turns.kleio) return [model, "working"].filter(Boolean).join(", ");
+      return next.notes[id]?.words;
     },
+    more: (id, who) =>
+      who === "helper" || (working && id === turns.kleio)
+        ? undefined
+        : next.notes[id]?.more || undefined,
     steps: (id) => next.steps[id],
   };
 }

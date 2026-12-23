@@ -14,6 +14,7 @@ export function RoomBox({
   max,
   dictation,
   running,
+  waiting,
   stopping,
   onSend,
   onStop,
@@ -26,16 +27,18 @@ export function RoomBox({
   /** Null where this device can't dictate. */
   dictation: UseDictation | null;
   running: boolean;
+  /** One of them has asked you something: not shown as busy, but it can be stopped. */
+  waiting: boolean;
   stopping: boolean;
   onSend: () => void;
   onStop: () => void;
 }): React.ReactElement {
   const written = Boolean(draft.trim());
   // Something written while they answer can still be sent; with nothing written, the button stops them.
-  const stops = running && !written;
+  const stops = (running || waiting) && !written;
   return (
     <div
-      className={`rf-talk-box rf-room-box${running ? " is-busy" : ""}${written || running ? "" : " is-empty"}`}
+      className={`rf-talk-box rf-room-box${running ? " is-busy" : ""}${written || stops ? "" : " is-empty"}`}
     >
       <textarea
         ref={inputRef}

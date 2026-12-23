@@ -270,7 +270,7 @@ export function WakeScreen({
         <p className="wake-sub">
           {canHostHere()
             ? "Brain can save memories on the Mac running Kleio and share them with your chosen AI. Review them in Settings → Kleio."
-            : "A new conversation in this project."}
+            : "A new conversation."}
         </p>
       )}
       {onPick && (

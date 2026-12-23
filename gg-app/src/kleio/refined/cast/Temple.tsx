@@ -10,6 +10,8 @@ import "./cast.css";
 
 export interface TempleMember extends Place {
   name: string;
+  /** Said after its name and state, for who can't see its card. */
+  job?: string | undefined;
   /** What to say under it instead of its state: when it is next due, say. */
   line?: string | undefined;
 }
@@ -153,6 +155,7 @@ export function Temple({
               type="button"
               className={live ? "rf-temple-place is-live" : "rf-temple-place"}
               aria-label={`${m.name}, ${said}`}
+              aria-description={m.job}
               aria-pressed={i === lit}
               tabIndex={i === Math.max(0, lit) ? 0 : -1}
               onClick={() => onPick(m.id)}

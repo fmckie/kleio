@@ -35,6 +35,7 @@ import { withViewTransition } from "../view-transition";
 import { HomeNeeds } from "./refined/HomeNeeds";
 import { HomeStatus, type HostState } from "./refined/HomeStatus";
 import { useNeeds } from "./refined/needs";
+import { Optional } from "./refined/Optional";
 import { prefersStill } from "./refined/rise";
 import "./refined/refined.css";
 import "./refined/home.css";
@@ -315,9 +316,11 @@ export function KleioHome({
   return (
     <div className="home kleio-home" data-tauri-drag-region>
       {backgroundOn && (
-        <Suspense fallback={null}>
-          <HomeSmoke paused={covered || voiceWelcome} lit={lit} />
-        </Suspense>
+        <Optional>
+          <Suspense fallback={null}>
+            <HomeSmoke paused={covered || voiceWelcome} lit={lit} />
+          </Suspense>
+        </Optional>
       )}
       <div className="rf-home-mid" data-calm="" data-tauri-drag-region>
         <KleioMark />

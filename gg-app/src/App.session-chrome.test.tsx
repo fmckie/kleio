@@ -174,6 +174,34 @@ describe("the title's menu", () => {
     expect(row(await openMenu("Plan my week"), /^Save as a document/).disabled).toBe(false);
   });
 
+  it("doesn't offer to save on the iPhone, which has nowhere to save to", async () => {
+    document.documentElement.classList.add("platform-ios");
+    try {
+      open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
+        { role: "user", text: "Plan my week" },
+      ]);
+      const menu = await openMenu("Plan my week");
+      expect(row(menu, /^New chat/)).toBeDefined();
+      expect(within(menu).queryByRole("button", { name: /^Save as a document/ })).toBeNull();
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+    }
+  });
+
+  it.each([
+    ["code", "New session", true],
+    ["motion", "New video", true],
+    ["chat", "New chat", false],
+  ] as const)("opens the folder of what has one: %s", async (mode, title, has) => {
+    open({ mode, cwd: STATE.cwd, sessionPath: null }, [], { ...STATE, mode });
+    const menu = await openMenu(title);
+    await waitFor(() =>
+      expect(within(menu).queryAllByRole("button", { name: "Open its folder" })).toHaveLength(
+        has ? 1 : 0,
+      ),
+    );
+  });
+
   it("closes on Escape with the draft kept, and gives its button the focus back", async () => {
     const container = open({ mode: "code", cwd: STATE.cwd, sessionPath: null });
     await screen.findByRole("button", { name: "Show project" });
@@ -229,7 +257,7 @@ describe("an empty chat", () => {
     const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
     await waitFor(() =>
       expect(container.querySelector(".wake-screen > .wake-sub")?.textContent).toBe(
-        "A new conversation in this project.",
+        "A new conversation.",
       ),
     );
     cleanup();

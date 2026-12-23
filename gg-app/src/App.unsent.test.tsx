@@ -122,6 +122,21 @@ describe("composer attachments", () => {
     );
   });
 
+  it("keeps an unsent draft for a new chat, and drops it once it is sent", async () => {
+    const kept = (): string => localStorage.getItem("kleio.drafts") ?? "";
+    const { input, sends } = await setup();
+    fireEvent.change(input, { target: { value: "Half a thought" } });
+    await waitFor(() => expect(kept()).toContain("Half a thought"));
+    cleanup();
+    const again = await setup();
+    await waitFor(() => expect(again.input.value).toBe("Half a thought"));
+
+    fireEvent.click(screen.getByTitle("Send"));
+    await waitFor(() => expect(again.sends).toHaveBeenCalledOnce());
+    await waitFor(() => expect(kept()).toBe("{}"));
+    expect(sends).not.toHaveBeenCalled();
+  });
+
   it("says a message wasn't sent when the agent refuses it", async () => {
     const { input, sends } = await setup(() => Promise.reject("request body too large"));
     fireEvent.change(input, { target: { value: "Refactor the parser" } });

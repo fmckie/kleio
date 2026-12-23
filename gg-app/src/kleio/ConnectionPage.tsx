@@ -675,22 +675,14 @@ function linkRelay(link: LinkStatus): React.ReactNode {
 /** A part of a card that opens on request. */
 function Disclosure({
   summary,
-  onOpen,
   children,
 }: {
   summary: string;
-  onOpen?: () => void;
   children: React.ReactNode;
 }): React.ReactElement {
   return (
     <div className="rf-dev-more">
-      <Fold
-        className="rf-set-fold"
-        label={summary}
-        onOpenChange={(open) => {
-          if (open) onOpen?.();
-        }}
-      >
+      <Fold className="rf-set-fold" label={summary}>
         <div className="conn-disclosure-body">{children}</div>
       </Fold>
     </div>
@@ -1007,17 +999,8 @@ function SwitchCleanup({
 
 /** The link's numbers and recent path events, for a closer look. */
 function LinkDetails({ link }: { link: LinkStatus }): React.ReactElement {
-  const eventsRef = useRef<HTMLDivElement>(null);
-  const { catchUp, handlers: followHandlers } = useFollowLatest(eventsRef);
-  // Each refresh replaces the events: a reader at the newest is carried
-  // along, one scrolled up to read isn't.
-  useEffect(() => {
-    catchUp();
-  }, [link.events, catchUp]);
-  const events = link.events.slice(-LINK_EVENTS_SHOWN);
   return (
-    // Closed, the box has no height to scroll; opened, it starts at the newest.
-    <Disclosure summary="Link history and diagnostics" onOpen={catchUp}>
+    <Disclosure summary="Link history and diagnostics">
       <dl className="conn-facts">
         <Fact label="Connected">
           {link.connected && link.connectedSinceMs !== null
@@ -1034,33 +1017,48 @@ function LinkDetails({ link }: { link: LinkStatus }): React.ReactElement {
           </Fact>
         )}
       </dl>
-      <div>
-        <p className="conn-fix-title" id="conn-link-events">
-          Path events
-        </p>
-        <div
-          ref={eventsRef}
-          className="conn-link-events-box"
-          role="region"
-          aria-labelledby="conn-link-events"
-          tabIndex={0}
-          {...followHandlers}
-        >
-          {events.length === 0 ? (
-            <p className="settings-desc">None yet.</p>
-          ) : (
-            <ol className="conn-link-events" aria-labelledby="conn-link-events">
-              {events.map((event, i) => (
-                <li key={`${event.atMs}:${i}`}>
-                  <time dateTime={new Date(event.atMs).toISOString()}>{clock(event.atMs)}</time>
-                  <span>{event.text}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      </div>
+      <LinkEvents all={link.events} />
     </Disclosure>
+  );
+}
+
+/** Apart from the numbers so it can find its own box: a fold builds it only when opened. */
+function LinkEvents({ all }: { all: LinkStatus["events"] }): React.ReactElement {
+  const eventsRef = useRef<HTMLDivElement>(null);
+  const { catchUp, handlers: followHandlers } = useFollowLatest(eventsRef);
+  // It opens at the newest. Each refresh replaces the events: a reader at the newest is
+  // carried along, one scrolled up to read isn't.
+  useEffect(() => {
+    catchUp();
+  }, [all, catchUp]);
+  const events = all.slice(-LINK_EVENTS_SHOWN);
+  return (
+    <div>
+      <p className="conn-fix-title" id="conn-link-events">
+        Path events
+      </p>
+      <div
+        ref={eventsRef}
+        className="conn-link-events-box"
+        role="region"
+        aria-labelledby="conn-link-events"
+        tabIndex={0}
+        {...followHandlers}
+      >
+        {events.length === 0 ? (
+          <p className="settings-desc">None yet.</p>
+        ) : (
+          <ol className="conn-link-events" aria-labelledby="conn-link-events">
+            {events.map((event, i) => (
+              <li key={`${event.atMs}:${i}`}>
+                <time dateTime={new Date(event.atMs).toISOString()}>{clock(event.atMs)}</time>
+                <span>{event.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
   );
 }
 

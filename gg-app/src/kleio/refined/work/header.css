@@ -100,6 +100,23 @@ html:not(.platform-ios) .rf-title:hover {
   opacity: 0.6;
 }
 
+/* GitHub's checks, right beside the title. */
+.rf-top .chat-head-ci {
+  align-items: center;
+  margin-right: auto;
+  font: var(--rf-small);
+}
+.rf-top .chat-head-sep {
+  display: none;
+}
+/* As strong as the theme's rule for the title's links, which would grey them. */
+html:root .app.app-session .chat-head-ci[data-status="failed"] .chat-head-ci-link {
+  color: var(--error);
+}
+html:root .app.app-session .chat-head-ci[data-status="passed"] .chat-head-ci-link {
+  color: var(--success);
+}
+
 /* ── What can be done with it ── */
 .rf-menu {
   margin: 0 -8px;
@@ -181,6 +198,13 @@ html.platform-ios .rf-top-back {
   justify-content: center;
   width: 44px;
   padding: 0;
+}
+html.platform-ios .rf-top .chat-head-ci button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
 }
 html.platform-ios .rf-menu-row {
   min-height: 48px;

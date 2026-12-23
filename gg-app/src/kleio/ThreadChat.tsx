@@ -22,6 +22,7 @@ import { useAttachments } from "../useAttachments";
 import { useDictation } from "../useDictation";
 import { scheduledPrompt } from "./blobFormat";
 import { ChatAsk, typedAnswer } from "./ChatAsk";
+import { useKeptDraft } from "./draft";
 import { FileCards } from "./FileCard";
 import { isSitePath } from "./filePaths";
 import { useOpenFile } from "./viewerContext";
@@ -131,6 +132,7 @@ export function ThreadChat({
   const [ask, setAsk] = useState<AskUserPrompt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  useKeptDraft(owner?.kind === "blob" ? `specialist ${owner.blobId}` : null, draft, setDraft);
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);

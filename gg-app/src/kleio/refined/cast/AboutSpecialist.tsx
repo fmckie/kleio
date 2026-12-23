@@ -28,6 +28,7 @@ import { useKleioRemote } from "../../useKleioRemote";
 import { Ring } from "../work/bits";
 import { AddLine, Ask, OpenRow, Trouble, Two } from "../work/project/view";
 import { modelWords } from "./TalkModel";
+import { useTabError } from "./useTabError";
 import { TalkRan } from "./TalkRan";
 import "./about.css";
 
@@ -231,9 +232,11 @@ export function RunsView({
 
 function FileLine({
   asset,
+  onTry,
   onError,
 }: {
   asset: Asset;
+  onTry: () => void;
   onError: (words: string) => void;
 }): React.ReactElement {
   const { opening, open, site, name, kind } = useAssetOpen(asset, onError);
@@ -245,7 +248,10 @@ function FileLine({
         title={asset.path}
         aria-label={`Open ${asset.label}`}
         disabled={opening}
-        onClick={() => void open()}
+        onClick={() => {
+          onTry();
+          void open();
+        }}
       >
         {site ? <GlobeIcon size={18} aria-hidden="true" /> : <KindIcon name={name} size={18} />}
         <Two name={asset.label} under={opening ? "Opening…" : kind} />
@@ -263,14 +269,27 @@ export function SpecialistFiles({
   name: string;
   onError: (words: string) => void;
 }): React.ReactElement {
+  const { failed, clear, say } = useTabError(onError);
   if (!assets.length)
     return <p className="rf-none">{`Nothing yet. Anything ${name} makes is kept here.`}</p>;
   return (
-    <ul className="rf-items" aria-label="Files, newest first">
-      {assets.map((a) => (
-        <FileLine key={`${ownerKey(a.owner)}\u0000${a.path}`} asset={a} onError={onError} />
-      ))}
-    </ul>
+    <>
+      {failed && (
+        <p className="kleio-error" role="alert">
+          {failed}
+        </p>
+      )}
+      <ul className="rf-items" aria-label="Files, newest first">
+        {assets.map((a) => (
+          <FileLine
+            key={`${ownerKey(a.owner)}\u0000${a.path}`}
+            asset={a}
+            onTry={clear}
+            onError={say}
+          />
+        ))}
+      </ul>
+    </>
   );
 }
 

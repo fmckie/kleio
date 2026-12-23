@@ -1502,9 +1502,13 @@ describe("ConnectionPage — Kleio's link", () => {
       text: `6ef5181507 +${i}.0s path event ${i + 1}`,
     }));
     onTheLink({ events });
+    const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(900);
     const details = unfold(await card(), "Link history and diagnostics");
+    tall.mockRestore();
     const scroll = within(details).getByRole("region", { name: "Path events" });
     expect(scroll.getAttribute("tabindex")).toBe("0");
+    // Opened for the first time, it already stands at the newest.
+    expect(scroll.scrollTop).toBe(900);
     const shown = within(scroll)
       .getAllByRole("listitem")
       .map((li) => li.querySelector("span")?.textContent);

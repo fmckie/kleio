@@ -38,7 +38,10 @@ export function Ideas({
   onPick: (words: string) => void;
 }): React.ReactElement {
   return (
-    <ul className="rf-ideas">
+    <ul
+      className="rf-ideas"
+      aria-label={kind === "motion" ? "Video ideas to start from" : "Ideas to start from"}
+    >
       {ideasFor(kind).map((idea, i) => (
         <li key={idea.say}>
           <button type="button" className="rf-idea" onClick={() => onPick(idea.fill)}>

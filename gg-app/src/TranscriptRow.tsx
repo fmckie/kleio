@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense } from "react";
+import { lazy, memo, Suspense, type ComponentType } from "react";
 import { theme } from "./theme";
 import { openImageDataUrl, openProjectPath } from "./agent";
 import { HOOK_PRESENTATION } from "./useAgentEvents";
@@ -26,8 +26,13 @@ import { SecurityNotice } from "./placeholder/SecurityNotice";
 import { PlanDecisionNotice } from "./placeholder/PlanDecisionNotice";
 
 // The helpers and their cameos load when a turn first delegates.
-const Helpers = lazy(() =>
-  import("./kleio/refined/work/Helpers").then((m) => ({ default: m.Helpers })),
+// If they won't load, the plain feed stands in for good.
+type HelpersRow = ComponentType<{ item: Extract<Item, { kind: "subagent_group" }> }>;
+const Helpers = lazy((): Promise<{ default: HelpersRow }> =>
+  import("./kleio/refined/work/Helpers").then(
+    (m) => ({ default: m.Helpers }),
+    () => ({ default: ({ item }) => <SubAgentFeed agents={item.agents} aborted={item.aborted} /> }),
+  ),
 );
 
 const ALL_CLEAR_VARIATIONS = [
@@ -155,6 +160,7 @@ export const TranscriptRow = memo(function TranscriptRow({
   item,
   who,
   note,
+  more,
   animateIn = false,
   errorActive = false,
   errorModelPicker,
@@ -167,6 +173,8 @@ export const TranscriptRow = memo(function TranscriptRow({
   /** Whose name goes above this row: the first thing they say in a turn. */
   who?: Speaker;
   note?: string;
+  /** What the note leaves out, on pointing at it. */
+  more?: string;
   /** Arrived live (not restored from history): rise into place once. */
   animateIn?: boolean;
   /** This error row is the latest one, not yet retired by a new message. */
@@ -194,7 +202,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       onAskType={onAskType}
     />
   );
-  const name = who && <ByLine who={who} note={note} />;
+  const name = who && <ByLine who={who} note={note} more={more} />;
   if (!animateIn)
     return (
       <>

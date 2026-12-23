@@ -15,8 +15,8 @@ export function FormHead({
   title,
   onBack,
 }: {
-  /** Where Back goes. */
-  to: "Specialists" | "Groups";
+  /** Where Back goes: a list, or the one being edited. */
+  to: string;
   title: string;
   onBack: () => void;
 }): React.ReactElement {
@@ -41,6 +41,7 @@ export function TeamHead({
   onSwitch,
   noGroups,
   count,
+  doing,
   needs,
   onNeeds,
   onOpenApps,
@@ -51,8 +52,11 @@ export function TeamHead({
   /** To the other list. Without it the page only says its name. */
   onSwitch?: (() => void) | undefined;
   noGroups?: boolean;
-  /** "7 in all, 1 working". */
+  /** "7 in all". */
   count?: string;
+  /** "1 working", when any are. The iPhone has room for only this, and only while nobody
+   *  needs you. */
+  doing?: string;
   /** How many need you; pressing it goes to each in turn. */
   needs: number;
   onNeeds: () => void;
@@ -61,6 +65,7 @@ export function TeamHead({
   children?: React.ReactNode;
 }): React.ReactElement {
   const phone = isPhone();
+  const said = phone ? needs === 0 && doing : [count, doing].filter(Boolean).join(", ");
   return (
     <div className="picker-head kleio-head rf-team-head" data-tauri-drag-region>
       <BackButton onClick={onBack} />
@@ -68,7 +73,7 @@ export function TeamHead({
         {here === "groups" ? "Groups" : "Specialists"}
       </h1>
       {onSwitch && <TeamSwitch value={here} onSwitch={onSwitch} noGroups={noGroups ?? false} />}
-      {count && !phone && <span className="rf-team-count">{count}</span>}
+      {said && <span className="rf-team-count">{said}</span>}
       <span className="rf-gap" data-tauri-drag-region />
       {needs > 0 && (
         <button type="button" className="rf-quiet rf-team-needs" onClick={onNeeds}>

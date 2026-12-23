@@ -241,6 +241,14 @@ describe("editing a specialist", () => {
     });
   });
 
+  it("names where Back goes: the one being edited, or the list", async () => {
+    await draw(chef());
+    expect(screen.getByRole("button", { name: "Back to Chef" })).toBeTruthy();
+    cleanup();
+    await draw();
+    expect(screen.getByRole("button", { name: "Back to Specialists" })).toBeTruthy();
+  });
+
   it("asks before leaving with changes, and not without", async () => {
     await draw(chef());
     await press("Cancel");

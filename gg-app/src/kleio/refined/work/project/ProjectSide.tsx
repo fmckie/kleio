@@ -11,7 +11,6 @@ import {
   NotePencilIcon,
 } from "@phosphor-icons/react";
 import type { GitHubCI, ProjectTask } from "../../../../agent";
-import { CIIndicator } from "../../../../CIIndicator";
 import { isPhone } from "../../../../platform";
 import { Emblem } from "../../Emblem";
 import { Segmented, type Segment } from "../../Segmented";
@@ -65,6 +64,7 @@ export interface ProjectProps {
   dirty: number;
   issueCount: number | null;
   pullCount: number | null;
+  /** Shown in the page's head. */
   ci: GitHubCI | null;
   fill: (words: string) => void;
   open: (url: string) => void;
@@ -121,6 +121,7 @@ export function ProjectSheet({
               fill={then(props.fill)}
               onRunTask={then(props.onRunTask)}
               onRunAll={then(props.onRunAll)}
+              start={props.start && <div onClickCapture={close}>{props.start}</div>}
               checklist={{ ...props.checklist, onRun: then(props.checklist.onRun) }}
             />
           </div>
@@ -262,11 +263,6 @@ function Inside({
         aria-label={`${NAMES[view]}, scrollable`}
         tabIndex={0}
       >
-        {(view === "changes" || view === "pulls") && (
-          <div className="rf-ci">
-            <CIIndicator ci={p.ci} />
-          </div>
-        )}
         <Suspense fallback={<p className="rf-none">Loading</p>}>
           {view === "changes" ? (
             <ChangesView desk={desk} start={p.start} />

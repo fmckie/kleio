@@ -233,6 +233,34 @@ describe("the project beside a Code session", () => {
     expect(await screen.findByRole("dialog", { name: "Initialize Git" })).toBeDefined();
   });
 
+  it("closes the iPhone's sheet when Git is set up from it", async () => {
+    document.documentElement.classList.add("platform-ios");
+    await openWork({ ...STATE, isGitRepo: false, gitBranch: null }, { git: NO_GIT });
+    fireEvent.click(await screen.findByRole("button", { name: /^Project/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set up Git" }));
+    expect(await screen.findByRole("dialog", { name: "Initialize Git" })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "chrome" })).toBeNull());
+  });
+
+  it.each(["platform-macos", "platform-ios"])(
+    "says what GitHub's checks came to with the project shut: %s",
+    async (platform) => {
+      document.documentElement.classList.add(platform);
+      const ci = { key: "a", url: REPO, total: 6, completed: 4, failed: 0 };
+      const { container, emit } = await openWork(
+        { ...STATE, gitHubCI: { ...ci, active: true, conclusion: null } },
+        { git: GIT },
+      );
+      const top = within(container.querySelector<HTMLElement>(".rf-top")!);
+      expect(await top.findByRole("button", { name: /^CI running/ })).toBeDefined();
+      const failed = { ...ci, completed: 6, failed: 1, active: false, conclusion: "failure" };
+      act(() => emit({ type: "extras", data: { gitHubCI: failed } }));
+      expect(await top.findByRole("button", { name: /^CI failed/ })).toBeDefined();
+      expect(top.getByRole("button", { name: "Dismiss CI failure" })).toBeDefined();
+      document.documentElement.classList.remove(platform);
+    },
+  );
+
   it("reads the tasks again each time they are looked at", async () => {
     const { count } = await openWork(STATE, { git: GIT });
     const side = await openProject();

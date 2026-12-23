@@ -41,6 +41,16 @@ describe("CIIndicator", () => {
     expect(screen.queryByLabelText("Dismiss CI failure")).toBeNull();
   });
 
+  it("is a mark alone on the iPhone, with its words and its press kept", () => {
+    const { container, rerender } = render(<CIIndicator ci={running} compact />);
+    expect(container.textContent).not.toContain("CI");
+    rerender(<CIIndicator ci={{ ...running, active: false, failed: 1 }} compact />);
+    fireEvent.click(screen.getByRole("button", { name: /^CI failed: .* Open GitHub Actions$/ }));
+    expect(openUrl).toHaveBeenCalledWith(running.url);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss CI failure" }));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("shows queued CI before jobs are created", () => {
     render(<CIIndicator ci={{ ...running, total: 0, completed: 0 }} />);
     expect(screen.getByText("CI queued")).toBeDefined();

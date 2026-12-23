@@ -387,33 +387,6 @@ html:not(.platform-ios) .rf-project-on:hover:not(:disabled) {
 [aria-pressed="true"] > .rf-count {
   color: var(--rf-accent);
 }
-/* GitHub's own checks, while they run and when one fails. */
-.rf-ci:empty {
-  display: none;
-}
-.rf-ci {
-  padding: 12px 10px 0;
-}
-.rf-ci .chat-head-sep {
-  display: none;
-}
-.rf-ci .chat-head-ci {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.rf-ci button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--rf-soft);
-  font: var(--rf-small);
-}
-.rf-ci [data-status="failed"] button {
-  color: var(--rf-accent);
-}
-
 /* ── The iPhone's sheet ── */
 .rf-project-sheet {
   display: flex;

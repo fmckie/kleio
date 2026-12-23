@@ -298,6 +298,10 @@ img.rf-worker-head {
 [data-status="working"] .rf-worker-flame {
   fill: var(--rf-accent);
 }
+/* Waiting on you, as the courtyard's hearth shows it. */
+.rf-worker.is-waiting :is(.rf-worker-bowl, .rf-worker-flame) {
+  fill: var(--kleio-lapis);
+}
 .rf-worker-who {
   display: flex;
   flex: none;
@@ -598,6 +602,24 @@ html.platform-ios .rf-goal-ask {
 }
 html.platform-ios .rf-workers-scroll {
   padding-inline: 16px;
+}
+/* Its row doesn't open, so what it is doing is all here. */
+html.platform-ios .rf-worker.is-coordinator .rf-line {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding-block: 12px;
+}
+html.platform-ios .rf-worker.is-coordinator .rf-worker-who {
+  max-width: 100%;
+}
+html.platform-ios .rf-worker.is-coordinator .rf-worker-doing {
+  display: -webkit-box;
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 html.platform-ios .rf-goal-finish {
   margin-bottom: 16px;

@@ -51,6 +51,7 @@ import {
 } from "./voiceCall";
 import type { OrbMood } from "./VoiceOrb";
 import type { Shown } from "./voiceTools";
+import { Optional } from "./refined/Optional";
 import "./refined/refined.css";
 import "./refined/call.css";
 
@@ -237,19 +238,6 @@ function Captions({ caption }: { readonly caption: Caption }): React.ReactElemen
       </p>
     </div>
   );
-}
-
-/** A failed orb (lost GPU, no WebGL) leaves the screen working, just without it. */
-class OrbBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-
-  override render(): React.ReactNode {
-    return this.state.failed ? <div className="rf-call-still" /> : this.props.children;
-  }
 }
 
 // ── The glide when what she shows opens or closes ──────────────────────────
@@ -570,7 +558,7 @@ function VoiceScreen({ call }: { readonly call: CallState }): React.ReactElement
       </div>
 
       <div ref={stage} className="rf-call-stage">
-        <OrbBoundary>
+        <Optional instead={<div className="rf-call-still" />}>
           <Suspense fallback={<div className="rf-call-still" />}>
             <VoiceOrb
               className="rf-call-orb"
@@ -579,7 +567,7 @@ function VoiceScreen({ call }: { readonly call: CallState }): React.ReactElement
               reducedMotion={reducedMotion}
             />
           </Suspense>
-        </OrbBoundary>
+        </Optional>
       </div>
 
       <div ref={words} className="rf-call-words">

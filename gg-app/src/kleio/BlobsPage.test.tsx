@@ -24,6 +24,7 @@ import {
   runScheduleNow,
   updateSchedule,
   type Blob,
+  type BlobSaved,
   type Schedule,
 } from "./kleioApi";
 import { welcomeOwed, WELCOMES_KEY } from "./welcomeSeen";
@@ -52,15 +53,19 @@ vi.mock("./ThreadChat", async () => {
     },
   };
 });
+/** What the host answers when the form is saved. */
+const answer = vi.hoisted(() => ({ saved: null as BlobSaved | null }));
 vi.mock("./refined/cast/JobForm", () => ({
   JobForm: ({
     blob,
     onCancel,
+    onSaved,
     onChanged,
     startJob,
   }: {
     blob?: Blob;
     onCancel: () => void;
+    onSaved: (r: BlobSaved) => void;
     onChanged: () => Promise<void>;
     startJob?: string;
   }) => (
@@ -69,6 +74,9 @@ vi.mock("./refined/cast/JobForm", () => ({
       {startJob && <p>{`starting job: ${startJob}`}</p>}
       <button type="button" onClick={onCancel}>
         Cancel
+      </button>
+      <button type="button" onClick={() => answer.saved && onSaved(answer.saved)}>
+        save
       </button>
       <button type="button" onClick={() => void onChanged()}>
         schedule changed
@@ -887,6 +895,28 @@ describe("the temple and its card", () => {
     fireEvent.click(screen.getByRole("button", { name: "schedule changed" }));
     await settle();
     expect(listBlobs).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when a changed job took its schedule away, but not for a new specialist", async () => {
+    const gone = "The job has no time in it now, so its schedule was removed.";
+    vi.mocked(listBlobs).mockResolvedValue([blob({})]);
+    answer.saved = {
+      blob: blob({ job: "Latest AI news", schedules: [] }),
+      autoSchedules: { status: "none", count: 0 },
+    };
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await settle();
+    expect(screen.getByText(gone)).toBeTruthy();
+    cleanup();
+
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New specialist" }));
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await settle();
+    expect(screen.getByText("chat with Research")).toBeTruthy();
+    expect(screen.queryByText(gone)).toBeNull();
   });
 
   it("opens the form on the iPhone too, for a new specialist and for a change", async () => {

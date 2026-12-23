@@ -246,6 +246,14 @@ describe("GroupsPage", () => {
     ]);
   });
 
+  it("goes back from Edit to the group's own chat, and says so", async () => {
+    await renderPage({ open: { id: "g1", key: 1 } });
+    await screen.findByRole("log", { name: "Morning Desk conversation" });
+    fireEvent.click(within(titleMenu()).getByRole("button", { name: /^Edit/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Morning Desk" }));
+    expect(await screen.findByRole("log", { name: "Morning Desk conversation" })).toBeTruthy();
+  });
+
   it("opens a member's own chat from who's in", async () => {
     const onSpecialist = vi.fn();
     await renderPage({ onSpecialist, open: { id: "g1", key: 1 } });

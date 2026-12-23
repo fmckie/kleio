@@ -501,7 +501,7 @@ export function JobForm({
 
   return (
     <div className="rf-job">
-      <FormHead to="Specialists" onBack={() => leave(cancel)} title={title} />
+      <FormHead to={blob?.name ?? "Specialists"} onBack={() => leave(cancel)} title={title} />
       <div className="rf-job-main">
         <div className={`rf-job-hall${started ? "" : " is-stone"}`}>
           <GroupHall
@@ -687,7 +687,8 @@ export function JobForm({
                         (noModel
                           ? "Not available: choose one"
                           : models
-                            ? "The host's default"
+                            ? // The list couldn't be read: its own model is still known.
+                              model.slice(model.lastIndexOf("/") + 1) || "The host's default"
                             : "Loading models…")}
                       {level && <span className="rf-job-from">{THINKING[level]}</span>}
                     </>

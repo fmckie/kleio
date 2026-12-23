@@ -519,11 +519,15 @@ export function OverviewPage({
 
   const listed = rows.filter((r) => r.id !== next?.id);
   const cards = listed.filter((r) => ["fault", "signin", "unset"].includes(r.mark));
-  const working = listed.filter((r) => r.mark === "ok" || r.pending);
+  // A host that may sleep, or couldn't say, works but isn't folded away: chats stop with it.
+  const aside = listed.filter(
+    (r) => r.id === "host" && r.mark === "ok" && !here && stays.status !== "Connected",
+  );
+  const working = listed.filter((r) => (r.mark === "ok" || r.pending) && !aside.includes(r));
   const running = working.filter((r) => r.mark === "ok").length;
   const extras = listed.filter((r) => r.mark === "optional");
   // Waiting on the host, couldn't be checked, or on its way: neither working nor yours to fix.
-  const unsure = listed.filter((r) => ![...cards, ...working, ...extras].includes(r));
+  const unsure = listed.filter((r) => ![...cards, ...working, ...aside, ...extras].includes(r));
   const firstFix = needs?.id;
 
   let headline: string;
@@ -690,6 +694,11 @@ export function OverviewPage({
               </ul>
             </Fold>
           </div>
+        )}
+        {aside.length > 0 && (
+          <ul className="rf-set-list" aria-label="Worth knowing">
+            {aside.map(drawn)}
+          </ul>
         )}
         {unsure.length > 0 && (
           <ul className="rf-set-list" aria-label="Not known yet">

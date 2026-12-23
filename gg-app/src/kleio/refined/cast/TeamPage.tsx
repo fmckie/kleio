@@ -2,6 +2,7 @@
 // under it, and everyone else is in a plain list below that.
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -11,6 +12,7 @@ import {
   PlayIcon,
   PlusIcon,
   WarningCircleIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { isPhone } from "../../../platform";
 import { ListSkeleton } from "../../../Skeleton";
@@ -178,6 +180,8 @@ export function TeamPage({
   const listed = q
     ? all.filter((b) => b.name.toLowerCase().includes(q) || b.job.toLowerCase().includes(q))
     : all.filter((b) => !seated.includes(b));
+  // The iPhone has no room for both: what it finds takes the temple's place.
+  const finding = phone && q !== "";
   const canFind = some && (phone || searching || all.length > MOST);
 
   useEffect(() => {
@@ -202,8 +206,11 @@ export function TeamPage({
   const pick = (id: string): void => setLooked((was) => [id, ...was.filter((x) => x !== id)]);
   /** From the list: its row goes, so the card takes the focus and comes into view. */
   const pickFromList = (id: string): void => {
-    pick(id);
-    setQuery("");
+    // The card has to be back on the page before it can take the focus.
+    flushSync(() => {
+      pick(id);
+      setQuery("");
+    });
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     cardRef.current?.focus({ preventScroll: true });
   };
@@ -233,6 +240,16 @@ export function TeamPage({
           setSearching(false);
         }}
       />
+      {phone && query && (
+        <button
+          type="button"
+          className="rf-dock-clear"
+          aria-label="Clear search"
+          onClick={() => setQuery("")}
+        >
+          <XIcon size={14} aria-hidden="true" />
+        </button>
+      )}
     </label>
   );
 
@@ -243,7 +260,8 @@ export function TeamPage({
         onBack={onClose}
         onSwitch={onGroups}
         noGroups={blobs !== null && !some}
-        {...(some ? { count: `${all.length} in all${working ? `, ${working} working` : ""}` } : {})}
+        {...(some ? { count: `${all.length} in all` } : {})}
+        {...(working ? { doing: `${working} working` } : {})}
         needs={stuck.length}
         onNeeds={nextStuck}
         onOpenApps={onOpenApps}
@@ -277,24 +295,28 @@ export function TeamPage({
         {blobs !== null && !some && <FirstOne hostLabel={hostLabel} onCreate={onCreate} />}
         {chosen && (
           <>
-            <div className="rf-team-stage">
-              <Temple
-                crew={seated.map((b) => ({
-                  id: b.id,
-                  name: b.name,
-                  look: lookOf(b),
-                  waiting: needsYou(b),
-                  working: b.running,
-                  resting: castKind(b) === "paused",
-                  line: dueLine(b, clock),
-                }))}
-                chosen={chosen.id}
-                onPick={pick}
-                still={now !== undefined}
-              />
-            </div>
+            {!finding && (
+              <div className="rf-team-stage">
+                <Temple
+                  crew={seated.map((b) => ({
+                    id: b.id,
+                    name: b.name,
+                    job: b.job,
+                    look: lookOf(b),
+                    waiting: needsYou(b),
+                    working: b.running,
+                    resting: castKind(b) === "paused",
+                    line: dueLine(b, clock),
+                  }))}
+                  chosen={chosen.id}
+                  onPick={pick}
+                  still={now !== undefined}
+                />
+              </div>
+            )}
             <Card
               ref={cardRef}
+              hidden={finding}
               blob={chosen}
               refresh={blobs}
               models={models}
@@ -305,7 +327,7 @@ export function TeamPage({
               onChanged={onChanged}
               onOpenApps={onOpenApps}
             />
-            {all.length === 1 && (
+            {all.length === 1 && !finding && (
               <button type="button" className="rf-text rf-team-next" onClick={onCreate}>
                 <PlusIcon size={14} aria-hidden="true" />
                 Give another one a job
@@ -419,6 +441,8 @@ function RightNow({
 
 interface CardProps {
   ref: React.Ref<HTMLElement>;
+  /** Out of view, but still holding what was pressed on it. */
+  hidden: boolean;
   blob: Blob;
   /** Changes whenever the list was read again. */
   refresh: unknown;
@@ -433,6 +457,7 @@ interface CardProps {
 
 function Card({
   ref,
+  hidden,
   blob,
   refresh,
   models,
@@ -561,7 +586,13 @@ function Card({
   };
 
   return (
-    <section ref={ref} className="rf-team-card" aria-label={blob.name} tabIndex={-1}>
+    <section
+      ref={ref}
+      className="rf-team-card"
+      aria-label={blob.name}
+      tabIndex={-1}
+      hidden={hidden}
+    >
       <h2>{blob.name}</h2>
       <ClampText key={blob.id} className="rf-team-job">
         {blob.job}
@@ -594,6 +625,11 @@ function Card({
       {last && (
         <p className="rf-team-last">
           <RunLine run={last} clock={clock} named={kind !== "failed"} />
+        </p>
+      )}
+      {runs?.error && (
+        <p className="kleio-error" role="alert">
+          {`Past runs couldn’t be read. ${runs.error}`}
         </p>
       )}
       <Fold label="Schedule and past runs" className="rf-text rf-team-more">
@@ -634,7 +670,7 @@ function Card({
             <>
               <h3>Past runs</h3>
               {runs?.error ? (
-                <p>{runs.error}</p>
+                <p>They couldn’t be read.</p>
               ) : !runs ? (
                 <p>Loading…</p>
               ) : ended.length === 0 ? (

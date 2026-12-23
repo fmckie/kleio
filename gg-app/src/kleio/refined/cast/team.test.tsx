@@ -270,4 +270,30 @@ describe("the Specialists page", () => {
     await press(button("New specialist"));
     expect(props.onCreate).toHaveBeenCalled();
   });
+
+  it("on the iPhone puts what it finds in the temple's place, until the search is cleared", async () => {
+    document.documentElement.className = "platform-ios";
+    await show({ blobs: [blob("a", { running: true }), blob("b")] });
+    expect(screen.getByText("1 working")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    const find = screen.getByRole<HTMLInputElement>("searchbox");
+    fireEvent.change(find, { target: { value: "job of b" } });
+    expect(screen.queryByRole("group", { name: "Specialists" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "A" })).toBeNull();
+    await press(button("Clear search"));
+    expect(find.value).toBe("");
+    expect(card("A")).toBeTruthy();
+
+    fireEvent.change(find, { target: { value: "job of b" } });
+    await press(within(screen.getByRole("region", { name: "Found" })).getByRole("button"));
+    expect(document.activeElement).toBe(card("B"));
+  });
+
+  it("says on the card that past runs couldn't be read", async () => {
+    vi.mocked(listRuns).mockRejectedValue(new Error("The host is away."));
+    await show({ blobs: [blob("a", { schedules: [schedule()] })] });
+    expect(within(card("A")).getByRole("alert").textContent).toBe(
+      "Past runs couldn’t be read. The host is away.",
+    );
+  });
 });

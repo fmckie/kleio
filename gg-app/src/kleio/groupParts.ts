@@ -15,7 +15,7 @@ export const HOW_IT_WORKS = [
   "Send a message and the specialist best placed for it starts; others join in as needed.",
   "@mention specialists to choose who replies, in the order you mention them.",
   "Specialists can @mention each other to hand over.",
-  "The pen button starts a new conversation; the old one stays on your host.",
+  "To start a new conversation, open the menu under the group’s name. The old one stays on your host.",
 ];
 
 /** The short state at the right of a group's row, and under it on the shelf. */

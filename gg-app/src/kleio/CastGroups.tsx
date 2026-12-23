@@ -137,9 +137,8 @@ export function CastGroups({
         here="groups"
         onBack={onClose}
         onSwitch={onSpecialists}
-        {...(some
-          ? { count: `${all.length} in all${replying ? `, ${replying} replying` : ""}` }
-          : {})}
+        {...(some ? { count: `${all.length} in all` } : {})}
+        {...(replying ? { doing: `${replying} replying` } : {})}
         needs={stuck.length}
         onNeeds={nextStuck}
         onOpenApps={onOpenApps}
@@ -240,7 +239,13 @@ export function CastGroups({
       </div>
       <TeamFoot list={bodyRef}>
         {some && (
-          <button type="button" className="rf-dock-find is-new" onClick={onCreate}>
+          <button
+            type="button"
+            className="rf-dock-find is-new"
+            disabled={noAgents}
+            title={noAgents ? "Create a specialist first" : undefined}
+            onClick={onCreate}
+          >
             <PlusIcon size={18} aria-hidden="true" />
             New group
           </button>

@@ -87,7 +87,7 @@ export function CastRoom({
     [draft, members],
   );
   const asking = Object.keys(asks);
-  // The turn is on you: nobody is shown busy, and there is nothing to stop.
+  // The turn is on you: nobody is shown busy, though you can still stop them.
   const waiting = asking.length > 0;
   const hello = loaded && messages.length === 0 && !busy && !waiting;
   const gone = group.members.length - members.length;
@@ -285,6 +285,7 @@ export function CastRoom({
               max={MESSAGE_MAX}
               dictation={showDictation ? dictation : null}
               running={!waiting && (busy || sending)}
+              waiting={waiting}
               stopping={stopping}
               onSend={() => void send()}
               onStop={() => void stop()}

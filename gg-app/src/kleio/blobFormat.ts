@@ -143,17 +143,20 @@ export function nextRun(schedules: readonly Schedule[]): string | null {
   return best;
 }
 
-/** Auto-schedule outcome after a save, worded for a toast/hint; null = say nothing. */
+/** Auto-schedule outcome after a save, worded for a toast/hint; null = say nothing.
+ *  `hadTimes`: it had a schedule read from its job until this save. */
 export function describeAutoSchedules(
   auto: { status: "ok" | "none" | "failed"; count: number; error?: string } | undefined,
+  hadTimes = false,
 ): string | null {
   if (!auto) return null;
   if (auto.status === "ok")
     return auto.count === 1
       ? "Its time comes from the job. You can change it under Setup."
       : `Its ${auto.count} times come from the job. You can change them under Setup.`;
-  // The form already said it runs only when you ask.
-  if (auto.status === "none") return null;
+  // A new one's form already said it runs only when you ask.
+  if (auto.status === "none")
+    return hadTimes ? "The job has no time in it now, so its schedule was removed." : null;
   return "I couldn’t work out when to run from the job. You can add a time under Setup.";
 }
 

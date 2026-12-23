@@ -947,7 +947,8 @@ describe("OverviewPage's notes for Connection", () => {
       alwaysOn: { state: "may_sleep", reasons: ["sleeps_on_ac"] },
     });
     const onOpenTab = await renderPage();
-    openWorking();
+    // In view without opening "N things are working".
+    expect(document.querySelector('.rf-set-fold[aria-expanded="false"]')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep it on" }));
     expect(onOpenTab).toHaveBeenCalledWith("connection");
     expect(takeSettingsIntent()).toBe("connection-always-on");

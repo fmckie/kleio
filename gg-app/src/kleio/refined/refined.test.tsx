@@ -68,6 +68,46 @@ describe("Fold", () => {
 });
 
 describe("Segmented", () => {
+  it("moves between its choices with the arrow keys, Home and End, past any it can't take", () => {
+    const change = vi.fn();
+    function Four(): React.ReactElement {
+      const [value, setValue] = useState("a");
+      return (
+        <Segmented
+          label="Show"
+          options={[
+            { value: "a", label: "One" },
+            { value: "b", label: "Two", disabled: true },
+            { value: "c", label: "Three" },
+            { value: "d", label: "Four" },
+          ]}
+          value={value}
+          onChange={(next) => {
+            change(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    render(<Four />);
+    const go = (key: string): string | null | undefined => {
+      fireEvent.keyDown(document.activeElement as Element, { key });
+      const on = screen.getByRole("button", { pressed: true });
+      expect(document.activeElement).toBe(on);
+      return on.textContent;
+    };
+    screen.getByRole("button", { name: "One" }).focus();
+    expect(["ArrowRight", "End", "ArrowRight", "ArrowLeft", "Home", "ArrowLeft"].map(go)).toEqual([
+      "Three",
+      "Four",
+      "Four",
+      "Three",
+      "One",
+      "One",
+    ]);
+    expect(change.mock.calls.map(([next]) => next as string)).toEqual(["c", "d", "c", "a"]);
+  });
+
   it("says which choice is made, and reports only a new one", () => {
     const change = vi.fn();
     render(

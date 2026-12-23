@@ -158,6 +158,7 @@ export function WorkPage({
           menu={shownMenu}
           {...(phone ? {} : { left })}
           {...(phone || !project ? {} : { right })}
+          ci={(mode === "code" && project?.ci) || null}
           chips={chips}
           celebrate={celebrate}
           end={

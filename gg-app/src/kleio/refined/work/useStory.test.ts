@@ -43,6 +43,25 @@ describe("the note beside a name", () => {
     expect(result.current.note(2, "kleio")).toBe("Opus 5, 42 sec");
   });
 
+  it.each([
+    ["Changes saved", "Opus 5, 42 sec, changes saved", "Changes saved, 1.3k tokens written"],
+    [
+      "Background work started",
+      "Opus 5, 42 sec, background work started",
+      "Background work started, 1.3k tokens written",
+    ],
+    ["Findings ready", "Opus 5, 42 sec", "Findings ready, 1.3k tokens written"],
+    ["Response ready", "Opus 5, 42 sec", "1.3k tokens written"],
+  ])("keeps how it came out and what it wrote: %s", (label, words, more) => {
+    const { result } = tell({
+      running: false,
+      activity: at({ phase: "done", label, startedAt: 1000, endedAt: 43_000, tokens: 1300 }),
+    });
+    expect(result.current.note(2, "kleio")).toBe(words);
+    expect(result.current.more(2, "kleio")).toBe(more);
+    expect(result.current.more(2, "helper")).toBeUndefined();
+  });
+
   it("keeps an earlier turn's time while the next one runs", () => {
     const { result, rerender } = tell({
       running: false,

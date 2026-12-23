@@ -9,11 +9,13 @@ interface Props {
   who: Speaker;
   /** The model, and how long it took. */
   note?: string;
+  /** What the note leaves out, on pointing at it. */
+  more?: string;
 }
 
-export function ByLine({ who, note }: Props): React.ReactElement {
+export function ByLine({ who, note, more }: Props): React.ReactElement {
   return (
-    <p className={`rf-by is-${who}`}>
+    <p className={`rf-by is-${who}`} title={more}>
       {who === "kleio" ? (
         <img className="rf-by-mark" src={mark} alt="" draggable={false} />
       ) : (

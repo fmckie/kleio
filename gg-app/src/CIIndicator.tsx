@@ -1,9 +1,31 @@
 import { useEffect, useState } from "react";
+import {
+  CheckCircleIcon,
+  CircleNotchIcon,
+  MinusCircleIcon,
+  QuestionIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
 import { openUrl, type GitHubCI } from "./agent";
 import { ShimmerText } from "./ShimmerText";
 
+const MARKS = {
+  running: CircleNotchIcon,
+  passed: CheckCircleIcon,
+  failed: XCircleIcon,
+  stopped: MinusCircleIcon,
+  unavailable: QuestionIcon,
+} as const;
+
 /** Only runs observed in flight get a completion indicator; old history stays hidden. */
-export function CIIndicator({ ci }: { ci?: GitHubCI | null }): React.ReactElement | null {
+export function CIIndicator({
+  ci,
+  compact = false,
+}: {
+  ci?: GitHubCI | null;
+  /** The iPhone's: a mark alone, with its words for screen readers. */
+  compact?: boolean;
+}): React.ReactElement | null {
   const [trackedKey, setTrackedKey] = useState<string | null>(null);
   const [hiddenKey, setHiddenKey] = useState<string | null>(null);
   const key = ci?.key ?? null;
@@ -36,6 +58,7 @@ export function CIIndicator({ ci }: { ci?: GitHubCI | null }): React.ReactElemen
         : ci.conclusion === "success"
           ? "passed"
           : "stopped";
+  const Mark = MARKS[status];
   const count = ci.total > 0 ? `${ci.completed}/${ci.total}` : "queued";
   const label = stale ? "CI unavailable" : `CI ${count}${status === "running" ? "" : ` ${status}`}`;
   const description = stale
@@ -54,7 +77,9 @@ export function CIIndicator({ ci }: { ci?: GitHubCI | null }): React.ReactElemen
         aria-label={`${description} Open GitHub Actions`}
         onClick={() => void openUrl(ci.url)}
       >
-        {status === "running" ? (
+        {compact ? (
+          <Mark size={20} aria-hidden="true" />
+        ) : status === "running" ? (
           // In-flight runs shimmer (same sweep as "Hook engaged"); a red fail
           // stops the sweep and a full pass settles to static green.
           <ShimmerText base="var(--text-muted)" bright="#ffffff">

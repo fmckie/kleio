@@ -10,6 +10,7 @@ import { ownerKey } from "../../kleioFiles";
 import { AddLine, Ask, Two } from "../work/project/view";
 import { God } from "./God";
 import type { GroupAnswers, PurposeGroup } from "./GroupHall";
+import { useTabError } from "./useTabError";
 import "./about.css";
 import "./about-group.css";
 
@@ -105,9 +106,11 @@ export function WhosIn({
 function FileRow({
   asset,
   maker,
+  onTry,
   onError,
 }: {
   asset: Asset;
+  onTry: () => void;
   /** Who shared it, while it still exists. */
   maker: Blob | undefined;
   onError: (words: string) => void;
@@ -121,7 +124,10 @@ function FileRow({
         disabled={opening}
         title={asset.path}
         aria-label={`Open ${asset.label}, from ${asset.by}`}
-        onClick={() => void open()}
+        onClick={() => {
+          onTry();
+          void open();
+        }}
       >
         {site ? (
           <GlobeIcon size={18} weight="duotone" aria-hidden="true" />
@@ -148,19 +154,28 @@ export function GroupFiles({
   byId: ReadonlyMap<string, Blob>;
   onError: (words: string) => void;
 }): React.ReactElement {
+  const { failed, clear, say } = useTabError(onError);
   if (assets.length === 0)
     return <p className="rf-none">Nothing yet. What they make together is kept here.</p>;
   return (
-    <ul className="rf-items" aria-label="Files, newest first">
-      {assets.map((a) => (
-        <FileRow
-          key={`${ownerKey(a.owner)}\u0000${a.path}`}
-          asset={a}
-          maker={a.owner.kind === "group" ? byId.get(a.owner.blobId) : undefined}
-          onError={onError}
-        />
-      ))}
-    </ul>
+    <>
+      {failed && (
+        <p className="kleio-error" role="alert">
+          {failed}
+        </p>
+      )}
+      <ul className="rf-items" aria-label="Files, newest first">
+        {assets.map((a) => (
+          <FileRow
+            onTry={clear}
+            key={`${ownerKey(a.owner)}\u0000${a.path}`}
+            asset={a}
+            maker={a.owner.kind === "group" ? byId.get(a.owner.blobId) : undefined}
+            onError={say}
+          />
+        ))}
+      </ul>
+    </>
   );
 }
 

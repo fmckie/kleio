@@ -35,11 +35,22 @@
 
 /* ── What is being done, and how it got there ── */
 .rf-working {
-  position: relative; /* holds its words for screen readers inside the thread */
   margin-top: 20px;
   border-block: 1px solid var(--rf-hair);
   color: var(--rf-text);
   font: var(--rf-ui);
+}
+/* The Mac is out of reach: nothing here is moving. */
+.rf-working.is-away {
+  opacity: 0.6;
+}
+.rf-working.is-away .rf-shimmer {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+}
+.rf-heard {
+  position: relative; /* holds its words for screen readers inside the thread */
 }
 .rf-by + .rf-working {
   margin-top: 0;

@@ -76,7 +76,6 @@ export function createWreath(
   const motion = createMotion();
   let mood: OrbMood = "connecting";
   let reduced = false;
-  let focused = document.hasFocus();
   /** The still picture of this mood hasn't been taken yet. */
   let unsettled = true;
   let raf = 0;
@@ -168,7 +167,7 @@ export function createWreath(
     }
     if (pixelRatio() !== ratio) fit();
     if (!side) return;
-    if (reduced || !focused) {
+    if (reduced) {
       previous = undefined;
       if (unsettled) motion.settle(mood);
       unsettled = false;
@@ -191,19 +190,6 @@ export function createWreath(
     raf = requestAnimationFrame(frame);
   }
 
-  const onFocus = (): void => {
-    focused = true;
-    previous = undefined;
-    wake();
-  };
-  const onBlur = (): void => {
-    focused = false;
-    // Caught between two moods, it shows the one it was going to; otherwise it just stops.
-    unsettled = !motion.arrived(mood);
-    cancelAnimationFrame(raf);
-    raf = 0;
-    if (unsettled) wake();
-  };
   const onVisibility = (): void => {
     previous = undefined;
     if (!document.hidden) wake();
@@ -214,8 +200,6 @@ export function createWreath(
     wake();
   });
   watch.observe(host);
-  window.addEventListener("focus", onFocus);
-  window.addEventListener("blur", onBlur);
   document.addEventListener("visibilitychange", onVisibility);
 
   const dispose = (): void => {
@@ -225,8 +209,6 @@ export function createWreath(
     raf = 0;
     clearTimeout(restoreTimer);
     watch.disconnect();
-    window.removeEventListener("focus", onFocus);
-    window.removeEventListener("blur", onBlur);
     document.removeEventListener("visibilitychange", onVisibility);
     canvas.removeEventListener("webglcontextlost", onLost);
     canvas.removeEventListener("webglcontextrestored", onRestored);

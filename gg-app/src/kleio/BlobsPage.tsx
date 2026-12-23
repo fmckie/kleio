@@ -115,7 +115,9 @@ export function BlobsPage({
 
   function saved(r: BlobSaved): void {
     void load();
-    const note = describeAutoSchedules(r.autoSchedules);
+    const before = view.kind === "edit" ? byId(view.id) : undefined;
+    const hadTimes = before?.schedules.some((s) => s.source === "auto") ?? false;
+    const note = describeAutoSchedules(r.autoSchedules, hadTimes);
     setView({ kind: "detail", id: r.blob.id, ...(note ? { note } : {}) });
   }
 

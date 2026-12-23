@@ -21,6 +21,13 @@ interface Props<T extends string> {
   className?: string;
 }
 
+const STEPS: Record<string, (at: number, last: number) => number> = {
+  ArrowLeft: (at) => Math.max(0, at - 1),
+  ArrowRight: (at, last) => Math.min(last, at + 1),
+  Home: () => 0,
+  End: (_, last) => last,
+};
+
 export function Segmented<T extends string>({
   label,
   options,
@@ -63,12 +70,31 @@ export function Segmented<T extends string>({
     return () => watch.disconnect();
   }, [value, options]);
 
+  const choose = (next: T): void => {
+    if (next !== value) onChange(next);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const open = options.filter((option) => !option.disabled);
+    const buttons = Array.from(
+      e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    );
+    const at = buttons.findIndex((b) => b === e.target);
+    const to = at < 0 ? undefined : STEPS[e.key]?.(at, buttons.length - 1);
+    if (to === undefined) return;
+    e.preventDefault();
+    buttons[to]?.focus();
+    const next = open[to];
+    if (next) choose(next.value);
+  };
+
   return (
     <div
       ref={box}
       className={`rf-seg is-${look}${className ? ` ${className}` : ""}`}
       role="group"
       aria-label={label}
+      onKeyDown={onKeyDown}
     >
       <span ref={mark} className="rf-seg-mark" aria-hidden="true" />
       {options.map((option) => (
@@ -79,7 +105,7 @@ export function Segmented<T extends string>({
           aria-label={option.name}
           title={option.name}
           disabled={option.disabled}
-          onClick={() => option.value !== value && onChange(option.value)}
+          onClick={() => choose(option.value)}
         >
           {option.label}
         </button>

@@ -85,6 +85,7 @@ export function GroupsPage({
         {...(group ? { group } : {})}
         blobs={blobs}
         taken={(groups ?? []).map((g) => g.name)}
+        {...(group && !fromList ? { back: group.name } : {})}
         onCancel={() =>
           setView(group && !fromList ? { kind: "chat", id: group.id } : { kind: "list" })
         }

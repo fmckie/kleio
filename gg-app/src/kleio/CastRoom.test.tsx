@@ -525,18 +525,31 @@ describe("a question waiting on you", () => {
     asks: { quill },
   });
 
-  it("says who waits for you, with nobody dimmed, no busy ring and nothing to stop", async () => {
+  it("says who waits for you, with nobody dimmed and no busy ring", async () => {
     await draw(4, waiting(evening));
     expect(words()).toBe("Quill is waiting for you");
     expect(standing()).toBe("Waiting for you");
     expect(lit()).toEqual([]);
     expect(member("Quill").getAttribute("aria-label")).toBe("Mention Quill. Waiting for you");
     expect(box().className).not.toContain("is-busy");
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     // Nor does calling on someone dim the rest while it waits.
     fireEvent.click(member("Scout"));
     expect(lit()).toEqual([]);
+  });
+
+  it("can be stopped with nothing written, and keeps its answers to press", async () => {
+    vi.mocked(stopGroup).mockResolvedValue(undefined);
+    await draw(4, waiting(evening));
+    expect(box().className).not.toContain("is-empty");
+    expect(within(asks("Quill")).getByRole("button", { name: /Saturday/ })).toBeTruthy();
+    fireEvent.change(draft(), { target: { value: "Sunday" } });
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    fireEvent.change(draft(), { target: { value: "" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    });
+    expect(stopGroup).toHaveBeenCalledWith("lisbon");
   });
 
   it("says are, not is, with two questions open, and a number key answers only the first", async () => {

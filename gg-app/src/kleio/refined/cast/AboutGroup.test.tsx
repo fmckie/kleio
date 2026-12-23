@@ -160,6 +160,27 @@ describe("their files", () => {
     });
     expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String));
   });
+
+  it("on the iPhone says it above the list, until the next one is tried", async () => {
+    document.documentElement.classList.add("platform-ios");
+    try {
+      onError.mockClear();
+      openAt.mockRejectedValueOnce(new Error("no")).mockResolvedValueOnce(undefined);
+      render(<GroupFiles assets={[asset("a.txt", "Notes")]} byId={byId} onError={onError} />);
+      const open = async (): Promise<void> => {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /^Open Notes/ }));
+        });
+      };
+      await open();
+      expect(screen.getByRole("alert").textContent).toBeTruthy();
+      expect(onError).not.toHaveBeenCalled();
+      await open();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+    }
+  });
 });
 
 describe("its setup", () => {

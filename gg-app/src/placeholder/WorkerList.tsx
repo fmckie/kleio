@@ -199,7 +199,7 @@ export function WorkerList({
             return (
               <li
                 key={agent.key}
-                className={`rf-worker${hovered === agent.key ? " is-marked" : ""}`}
+                className={`rf-worker${agent.coordinator ? " is-coordinator" : ""}${toneOf(agent) === "warning" ? " is-waiting" : ""}${hovered === agent.key ? " is-marked" : ""}`}
                 data-key={agent.key}
                 data-status={agent.status}
                 onPointerEnter={() => setPointed(agent.key)}
