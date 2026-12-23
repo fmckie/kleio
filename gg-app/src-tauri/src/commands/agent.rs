@@ -386,8 +386,9 @@ pub(crate) const HISTORY_IMAGES_MAX: usize = 8;
 
 /// The sidecar's path for some of a chat's history images: 1 to
 /// [`HISTORY_IMAGES_MAX`] refs, each 64 lowercase hex characters, so nothing
-/// else reaches the path.
-pub(crate) fn history_images_path(refs: &[String]) -> Result<String, String> {
+/// else reaches the path. `full`: as opened full size, not as previews. An
+/// older host ignores that and sends the previews.
+pub(crate) fn history_images_path(refs: &[String], full: bool) -> Result<String, String> {
     if refs.is_empty() || refs.len() > HISTORY_IMAGES_MAX {
         return Err(format!(
             "Ask for 1 to {HISTORY_IMAGES_MAX} images at a time."
@@ -398,7 +399,8 @@ pub(crate) fn history_images_path(refs: &[String]) -> Result<String, String> {
     if !refs.iter().all(is_ref) {
         return Err("That isn't an image in this chat.".into());
     }
-    Ok(format!("/history-images?refs={}", refs.join(",")))
+    let size = if full { "&size=screen" } else { "" };
+    Ok(format!("/history-images?refs={}{size}", refs.join(",")))
 }
 
 /// Proxy: some of a resumed chat's tool images, as preview data URLs by ref,
@@ -408,8 +410,10 @@ pub(crate) async fn agent_history_images(
     webview: WebviewWindow,
     client: State<'_, reqwest::Client>,
     refs: Vec<String>,
+    full: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    sidecar_get_json(&webview, &client, &history_images_path(&refs)?).await
+    let path = history_images_path(&refs, full.unwrap_or(false))?;
+    sidecar_get_json(&webview, &client, &path).await
 }
 
 /// Proxy: export this window's session as Markdown.
@@ -1289,10 +1293,14 @@ mod tests {
     fn history_images_path_takes_1_to_8_image_refs_and_nothing_else() {
         let r = |c: char| c.to_string().repeat(64);
         assert_eq!(
-            super::history_images_path(&[r('a'), r('0')]),
+            super::history_images_path(&[r('a'), r('0')], false),
             Ok(format!("/history-images?refs={},{}", r('a'), r('0')))
         );
-        assert!(super::history_images_path(&vec![r('f'); 8]).is_ok());
+        assert_eq!(
+            super::history_images_path(&[r('a')], true),
+            Ok(format!("/history-images?refs={}&size=screen", r('a')))
+        );
+        assert!(super::history_images_path(&vec![r('f'); 8], false).is_ok());
         for refs in [
             vec![],
             vec![r('a'); 9],
@@ -1301,7 +1309,7 @@ mod tests {
             vec![format!("{}&x=1", "a".repeat(60))],
             vec![format!("{}../", "a".repeat(61))],
         ] {
-            assert!(super::history_images_path(&refs).is_err(), "{refs:?}");
+            assert!(super::history_images_path(&refs, true).is_err(), "{refs:?}");
         }
     }
 

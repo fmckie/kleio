@@ -4,7 +4,15 @@
 // Gatekeeper's verdict. The parsers are pure (tested on every OS); only
 // tool() and verifyNested()'s default codesign runner need a Mac.
 import { spawnSync } from "node:child_process";
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 
 // Without these a hardened-runtime Node crashes at launch (src-tauri/entitlements.plist).
@@ -17,6 +25,22 @@ export const ENTITLED_EXECUTABLES = ["Contents/MacOS/ggnode", "Contents/MacOS/gg
 
 const THIN_MAGIC = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]);
 const FAT_MAGIC = new Set([0xcafebabe, 0xcafebabf]);
+
+// The gods' pictures this Mac lacks. They're kept out of the repository, and
+// without all of them the app draws plain figures (src/olympus/art.ts), as 2.4.0 did.
+export function missingArt(appRoot) {
+  const source = readFileSync(join(appRoot, "src", "olympus", "art.ts"), "utf8");
+  return [
+    ["cameos", "CAMEO_NAMES"],
+    ["poses", "POSE_NAMES"],
+  ].flatMap(([folder, list]) => {
+    const names = source.match(new RegExp(`${list} = \\[([^\\]]*)\\]`))?.[1].match(/[a-z-]+/g);
+    if (!names) throw new Error(`no ${list} in src/olympus/art.ts`);
+    return names
+      .map((name) => `private-art/olympus/${folder}/${name}.webp`)
+      .filter((path) => !existsSync(join(appRoot, path)));
+  });
+}
 
 export function isMachO(buffer) {
   if (!buffer || buffer.length < 4) return false;

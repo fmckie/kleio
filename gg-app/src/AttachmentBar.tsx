@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FileTextIcon, FilmStripIcon, ImageBrokenIcon, XIcon } from "@phosphor-icons/react";
+import { useOpenPicture } from "./kleio/useOpenPicture";
 import type { PendingAttachment } from "./attachments";
 import "./kleio/refined/work/popups.css";
 
@@ -10,13 +11,11 @@ import "./kleio/refined/work/popups.css";
 export function AttachmentBar({
   attachments,
   onRemove,
-  onOpenImage,
 }: {
   attachments: PendingAttachment[];
   onRemove: (id: number) => void;
-  /** Open an image chip's preview (a data URL) in the default image viewer. */
-  onOpenImage: (previewUrl: string) => void;
 }): React.ReactElement | null {
+  const openPicture = useOpenPicture();
   if (attachments.length === 0) return null;
   return (
     <div className="rf-attachments">
@@ -27,7 +26,7 @@ export function AttachmentBar({
               type="button"
               className="rf-attach-open"
               aria-label={`Open ${a.name}`}
-              onClick={() => a.previewUrl && onOpenImage(a.previewUrl)}
+              onClick={() => a.previewUrl && openPicture(a.previewUrl, a.name)}
             >
               <Preview src={a.previewUrl} />
             </button>

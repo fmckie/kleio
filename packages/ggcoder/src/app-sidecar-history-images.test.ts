@@ -298,6 +298,18 @@ describe("a chat's images loaded as they're scrolled to", () => {
     expect(await webpOf(images[ref])).toEqual(["webp", 480]);
   }, 30_000);
 
+  it("sends an image opened full size at its own size, not as its preview", async () => {
+    const session = await reopenChat();
+    const ref = await listedRef(session);
+    const res = await request("GET", `/history-images?refs=${ref}&size=screen`, { session });
+    expect(res.status).toBe(200);
+    const src = (res.json.images as Record<string, string>)[ref] ?? "";
+    expect(src).toMatch(/^data:image\/(webp|png);base64,/);
+    const meta = await sharp(Buffer.from(src.slice(src.indexOf(",") + 1), "base64")).metadata();
+    // The 1400 × 900 screenshot as the chat keeps it (shrinkToFit).
+    expect([meta.width, meta.height]).toEqual([1381, 888]);
+  }, 30_000);
+
   it("finds an image by its ref without a listing first, as after a reopen", async () => {
     const session = await reopenChat();
     const ref = await listedRef(await reopenChat());

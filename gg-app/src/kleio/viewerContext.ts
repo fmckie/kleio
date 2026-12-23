@@ -19,9 +19,17 @@ export interface ViewFile {
   readonly path: string;
 }
 
+/** The chat's own copy of a picture: its preview, and the ref its full size loads by. */
+export interface ChatPicture {
+  readonly src?: string;
+  readonly ref?: string;
+}
+
 /**
  * What the viewer opens: a file, which it asks the host to show (`label` is
- * the link's text); or a show already up on a call, as it is, at `page`.
+ * the link's text); a show already up on a call, as it is, at `page`; or a
+ * picture the chat has itself: one attached to a message, or its own copy of
+ * one whose file the host doesn't serve.
  */
 export type ViewRequest =
   | {
@@ -36,7 +44,8 @@ export type ViewRequest =
       readonly page?: number;
       /** Where its file is, when the app can open it in its app or save it. */
       readonly file: ViewFile | null;
-    };
+    }
+  | { readonly kind: "picture"; readonly name: string; readonly picture: ChatPicture };
 
 export interface ViewerActions {
   /** Opens the viewer on `request`, in place of one already open. */
@@ -54,6 +63,11 @@ export interface FileViewerApi extends ViewerActions {
 // re-renders only what reads the open request.
 export const ActionsContext = createContext<ViewerActions | null>(null);
 export const RequestContext = createContext<ViewRequest | null>(null);
+
+/** Opens the viewer; null outside FileViewerProvider. */
+export function useViewerActions(): ViewerActions | null {
+  return useContext(ActionsContext);
+}
 
 /** The viewer, or null outside FileViewerProvider. */
 export function useFileViewer(): FileViewerApi | null {

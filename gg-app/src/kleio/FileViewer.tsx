@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowSquareOutIcon, DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { fullHistoryImage, openImageDataUrl } from "../agent";
 import { useDialogFocus } from "../dialog-focus";
 import { withViewTransition } from "../view-transition";
 import { CsvTable } from "./CsvTable";
@@ -25,7 +26,7 @@ import {
   type FileOwner,
 } from "./kleioFiles";
 import type { RenderTable, ShowKit } from "./ShowViews";
-import type { ViewFile, ViewRequest } from "./viewerContext";
+import type { ChatPicture, ViewFile, ViewRequest } from "./viewerContext";
 import type { ShowProblem, Shown } from "./voiceTools";
 
 const OUTDATED = "Update your host to view files here.";
@@ -108,6 +109,30 @@ function useShown(request: ViewRequest): Shown | null {
     };
   }, [request]);
   return request.kind === "shown" ? request.shown : opened;
+}
+
+/** The chat's own copy of a picture: its preview at once, then its full size.
+ *  `src` is null while there's nothing to show yet. */
+function useChatPicture(picture: ChatPicture | null): { src: string | null; failed: boolean } {
+  const [full, setFull] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const ref = picture?.ref;
+  useEffect(() => {
+    if (!ref) return;
+    let alive = true;
+    fullHistoryImage(ref).then(
+      (src) => {
+        if (alive) setFull(src);
+      },
+      () => {
+        if (alive) setFailed(true);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [ref]);
+  return { src: full ?? picture?.src ?? null, failed };
 }
 
 /** The page a show from the call opens at: the one tapped there, else the first. */
@@ -203,8 +228,16 @@ export function FileViewer({
   readonly kit: ShowKit;
   readonly onClose: () => void;
 }): React.ReactElement {
-  const { OpenInBrowser, openableLink, pageInView, ShowBody, showHeadline, troubleOf, Waiting } =
-    kit;
+  const {
+    OpenInBrowser,
+    openableLink,
+    pageInView,
+    ShowBody,
+    showHeadline,
+    Trouble,
+    troubleOf,
+    Waiting,
+  } = kit;
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -212,15 +245,25 @@ export function FileViewer({
   const [page, setPage] = useState(startPage);
   const [note, setNote] = useState("");
   const shown = useShown(request);
+  const picture = useChatPicture(request.kind === "picture" ? request.picture : null);
+  const pictureSrc = picture.src;
   const file: ViewFile | null =
-    request.kind === "file" ? { owner: request.owner, path: request.path } : request.file;
+    request.kind === "file"
+      ? { owner: request.owner, path: request.path }
+      : request.kind === "shown"
+        ? request.file
+        : null;
   // Its own dismissals glide out, as a modal's do (view-transition.ts).
   const dismiss = useCallback(() => withViewTransition(onClose), [onClose]);
   useDialogFocus(dialogRef);
   useEscape(dismiss);
 
   const opening =
-    request.kind === "file" ? request.label?.trim() || fileName(request.path) : request.shown.title;
+    request.kind === "file"
+      ? request.label?.trim() || fileName(request.path)
+      : request.kind === "shown"
+        ? request.shown.title
+        : request.name;
   const { title, whose } = shown ? showHeadline(shown) : { title: opening, whose: null };
   const trouble = shown ? troubleOf(shown) : null;
   const show = shown && trouble === null ? shown.show : null;
@@ -275,6 +318,17 @@ export function FileViewer({
           ) : (
             file && <FileActions file={file} onNote={setNote} />
           )}
+          {pictureSrc && (
+            <button
+              type="button"
+              className="rf-text file-viewer-action"
+              onClick={() => void openImageDataUrl(pictureSrc)}
+              title="Open in app"
+            >
+              <ArrowSquareOutIcon size={17} aria-hidden="true" />
+              <span className="file-viewer-action-label">Open in app</span>
+            </button>
+          )}
           <button
             type="button"
             className="rf-icon-btn voice-show-close"
@@ -298,6 +352,12 @@ export function FileViewer({
         >
           {shown ? (
             <ShowBody shown={shown} root={scroller} renderTable={asTable} />
+          ) : pictureSrc ? (
+            <div className="voice-show-picture">
+              <img src={pictureSrc} alt={title} draggable={false} />
+            </div>
+          ) : picture.failed ? (
+            <Trouble text="Kleio couldn't load this image from the chat." link={null} />
           ) : (
             <Waiting text="Opening…" />
           )}

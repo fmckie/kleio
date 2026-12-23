@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { openProjectPath } from "../agent";
+import { fullHistoryImage, openProjectPath } from "../agent";
 import { toast } from "../toast";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -15,7 +15,12 @@ vi.mock("@tauri-apps/api/core", () => ({
     }
   },
 }));
-vi.mock("../agent", () => ({ openProjectPath: vi.fn(), sendPrompt: vi.fn() }));
+vi.mock("../agent", () => ({
+  fullHistoryImage: vi.fn(),
+  openImageDataUrl: vi.fn(),
+  openProjectPath: vi.fn(),
+  sendPrompt: vi.fn(),
+}));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 
 const { Markdown } = await import("../Markdown");
@@ -172,13 +177,19 @@ describe("Chat/Code outputs when paired to a Mac mini", () => {
 
 /** A picture card wired as the transcript's (App.tsx): from the host when
  *  paired to one, else on this device. */
-function ImageCard({ path }: { path: string }): React.ReactElement {
+function ImageCard({
+  path,
+  picture,
+}: {
+  path: string;
+  picture?: { src?: string; ref?: string };
+}): React.ReactElement {
   const openFromHost = useOpenFromHost();
   return (
     <button
       type="button"
       onClick={() => {
-        if (!openFromHost(path)) void openProjectPath(path);
+        if (!openFromHost(path, picture)) void openProjectPath(path);
       }}
     >
       Open image
@@ -359,7 +370,41 @@ describe("a session's files in the app, beside its file viewer", () => {
     await expectViewed("out/logo.png");
   });
 
-  it("still says why a picture outside the session's folder can't open", async () => {
+  // Regression: on 23 Dec 2026 a picture Kleio had read from /tmp on the Mac
+  // mini showed in the chat, but a click only said it wasn't in the folder.
+  it.each(["/tmp/logs/buttons.png", `${CWD}/.gg/uploads/shot.png`])(
+    "opens the chat's own copy of a picture the host doesn't serve (%s)",
+    async (path) => {
+      let arrive = (_src: string): void => {};
+      vi.mocked(fullHistoryImage).mockReturnValue(new Promise((done) => (arrive = done)));
+      const src = "data:image/webp;base64,c21hbGw=";
+      await renderInApp(<ImageCard path={path} picture={{ src, ref: "a".repeat(64) }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open image" }));
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      expect(await screen.findByRole("dialog", { name })).toBeTruthy();
+      expect(screen.getByRole("img", { name }).getAttribute("src")).toBe(src);
+      await act(async () => arrive("data:image/webp;base64,YmlnZ2Vy"));
+      expect(screen.getByRole("img", { name }).getAttribute("src")).toContain("YmlnZ2Vy");
+      expect(fullHistoryImage).toHaveBeenCalledExactlyOnceWith("a".repeat(64));
+      expect(toast).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the preview when the full size can't be had, and says so with neither", async () => {
+    vi.mocked(fullHistoryImage).mockRejectedValue(new Error("gone"));
+    const src = "data:image/webp;base64,c21hbGw=";
+    const ref = "b".repeat(64);
+    await renderInApp(<ImageCard path="/tmp/a.png" picture={{ src, ref }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open image" }));
+    expect((await screen.findByRole("img", { name: "a.png" })).getAttribute("src")).toBe(src);
+    cleanup();
+    await renderInApp(<ImageCard path="/tmp/a.png" picture={{ ref }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open image" }));
+    expect(await screen.findByText(/couldn't load this image from the chat/)).toBeTruthy();
+  });
+
+  it("still says why a picture outside the session's folder can't open without a copy", async () => {
     await renderInApp(<ImageCard path="/Users/k/Desktop/logo.png" />);
     fireEvent.click(screen.getByRole("button", { name: "Open image" }));
     expect(toast).toHaveBeenCalledWith(

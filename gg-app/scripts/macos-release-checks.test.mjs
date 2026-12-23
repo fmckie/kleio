@@ -1,6 +1,6 @@
 // Unit tests for macos-release-checks.mjs on outputs captured from codesign and
 // spctl on macOS. verifyNested gets a stand-in codesign, so this runs on every OS.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   NODE_ENTITLEMENTS,
   isMachO,
+  missingArt,
   missingEntitlements,
   parseCodesignDetails,
   parseSpctl,
@@ -26,6 +27,27 @@ it("pins the Mac release floor and uses the visible setup choices", () => {
   for (const label of ["Get started on this Mac", "Connect to another Mac"]) {
     expect(setup).toContain(label);
     expect(script).toContain(label);
+  }
+});
+
+it("names each of the gods' pictures a release would be built without", () => {
+  const root = mkdtempSync(join(tmpdir(), "kleio-art-"));
+  try {
+    mkdirSync(join(root, "src", "olympus"), { recursive: true });
+    copyFileSync(
+      new URL("../src/olympus/art.ts", import.meta.url),
+      join(root, "src", "olympus", "art.ts"),
+    );
+    const all = missingArt(root);
+    expect(all).toHaveLength(65);
+    for (const folder of ["cameos", "poses"])
+      mkdirSync(join(root, "private-art", "olympus", folder), { recursive: true });
+    for (const path of all.slice(1)) writeFileSync(join(root, path), "");
+    expect(missingArt(root)).toEqual([all[0]]);
+    writeFileSync(join(root, all[0]), "");
+    expect(missingArt(root)).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

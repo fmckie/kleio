@@ -126,6 +126,21 @@ html:not(.platform-ios) :is(.rf-text, .rf-quiet):hover:not(:disabled),
   background: var(--rf-raised);
   color: var(--rf-text);
 }
+/* A reply's button to another part of Kleio (Markdown.tsx). */
+.md-place {
+  max-width: 100%;
+  margin: 4px 8px 4px 0;
+  padding: 7px 14px 7px 11px;
+  background: var(--rf-wash);
+  color: var(--rf-text);
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+}
+.md-place > svg {
+  flex: none;
+  color: var(--rf-accent);
+}
 .rf-icon-btn {
   display: grid;
   flex: none;

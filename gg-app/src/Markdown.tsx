@@ -19,6 +19,7 @@ import { marked } from "marked";
 import { rehypeAnimateWords } from "./rehype-animate-words";
 import { useAnimatedHeight } from "./animated-height";
 import { linkedPlace, type LinkPlace } from "./kleio/placeLinks";
+import { PLACE_ICONS } from "./kleio/placeIcons";
 import "highlight.js/styles/github-dark.css";
 
 interface Props {
@@ -65,17 +66,20 @@ function ExternalLink({
   const handleLink = useContext(LinkHandlerContext);
   const openPlace = useContext(PlaceLinkContext);
   const place = linkedPlace(href);
-  if (place && openPlace)
+  if (place && openPlace) {
+    const Glyph = PLACE_ICONS[place];
     return (
       <button
         type="button"
-        className="btn btn-sm btn-ghost"
+        className="rf-quiet md-place"
         title={title}
         onClick={() => openPlace(place, title ?? "")}
       >
-        {children}
+        <Glyph size={17} aria-hidden="true" />
+        <span>{children}</span>
       </button>
     );
+  }
   return (
     <a
       href={href}

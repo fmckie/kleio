@@ -8,6 +8,9 @@ import { TranscriptJump } from "../placeholder/TranscriptJump";
 import themeCss from "./kleio-theme.css?raw";
 import popupsCss from "./refined/work/popups.css?raw";
 
+// The attachment bar's imports reach agent.ts, which reads the current window at load.
+vi.mock("../agent", () => ({ openImageDataUrl: vi.fn() }));
+
 const SESSION = "html:root .app.app-session";
 const none = (): void => undefined;
 
@@ -54,7 +57,6 @@ function mountSession(): void {
             [{ id: 1, name: "notes.pdf", kind: "file", mimeType: "application/pdf" }] as never
           }
           onRemove={none}
-          onOpenImage={none}
         />
         <ReferencedFiles paths={["src/App.tsx"]} onRemove={none} />
       </div>

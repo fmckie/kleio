@@ -178,7 +178,7 @@ pub(crate) fn image_temp_path(dir: &Path, extension: &str, bytes: &[u8]) -> Path
 /// live only in memory (base64), so write a copy into the app's per-user cache
 /// folder (not the shared system temp dir) and open that.
 #[tauri::command]
-pub(crate) fn open_image_data(
+pub(crate) async fn open_image_data(
     webview: WebviewWindow,
     media_type: String,
     data: String,
@@ -206,13 +206,11 @@ pub(crate) fn open_image_data(
     {
         open_with_default(&file.to_string_lossy())
     }
-    // The iPhone can't spawn a launcher: the opener plugin hands it to iOS.
+    // The iPhone can't spawn a launcher, and the opener plugin ignores a local
+    // file there without an error: show it in iOS's own viewer.
     #[cfg(target_os = "ios")]
     {
-        webview
-            .opener()
-            .open_path(file.to_string_lossy().to_string(), None::<String>)
-            .map_err(|e| e.to_string())
+        crate::kleio::phone::preview_file(&webview, file).await
     }
 }
 

@@ -58,6 +58,8 @@ export interface ImagePreview {
   base64: string;
   mediaType: string;
   path?: string;
+  /** The chat's own copy, to open full size; an older host sends none. */
+  ref?: string;
 }
 
 /** How one run ended, for whoever keeps score across runs (the goal finish card). */
@@ -817,6 +819,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
               images: previews.map((p) => ({
                 src: `data:${p.mediaType};base64,${p.base64}`,
                 path: p.path,
+                ref: p.ref,
               })),
             });
           }

@@ -46,7 +46,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkBuildPaths, portableRustEnv } from "./macos-portability.mjs";
-import { parseSpctl, tool, verifyNested } from "./macos-release-checks.mjs";
+import { missingArt, parseSpctl, tool, verifyNested } from "./macos-release-checks.mjs";
 import { sha256, updaterRepo } from "./mac-release.mjs";
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -122,6 +122,11 @@ const tag = `kleio-v${version}`;
 
 // Every version field must agree, or the Mac and the iPhone drift apart again.
 run("pnpm", ["exec", "vitest", "run", "scripts/version-alignment.test.mjs"], { cwd: appRoot });
+
+// Git doesn't carry these, so a fresh clone or worktree has none of them.
+const noArt = missingArt(appRoot);
+if (noArt.length > 0)
+  fail(`${noArt.length} of the gods' pictures aren't in this checkout (first: ${noArt[0]})`);
 
 const head = output("git", ["rev-parse", "HEAD"], { cwd: repoRoot });
 if (!dryRun) {

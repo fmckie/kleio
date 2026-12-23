@@ -11,6 +11,7 @@ import {
   IMAGE_MEDIA_TYPES,
   convertImageFormat,
   downscaleForPreview,
+  historyImageRef,
   imageDimensions,
   shrinkToFit,
 } from "../utils/image.js";
@@ -346,11 +347,13 @@ export function createGenerateImageTool(
         const { buffer: shrunk, mediaType: detectedType } = await shrinkToFit(primary, mediaType);
         const previewBuffer = await downscaleForPreview(shrunk);
 
-        const imagePreviews = [
+        const data = shrunk.toString("base64");
+        const imagePreviews: { base64: string; mediaType: string; path: string; ref?: string }[] = [
           {
             base64: previewBuffer.toString("base64"),
             mediaType: detectedType,
             path: primaryPath,
+            ref: historyImageRef(data),
           },
         ];
 
@@ -383,7 +386,7 @@ export function createGenerateImageTool(
           {
             type: "image",
             mediaType: detectedType,
-            data: shrunk.toString("base64"),
+            data,
           },
         ];
 

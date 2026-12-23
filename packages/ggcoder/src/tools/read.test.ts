@@ -6,6 +6,7 @@ import { prettifyError } from "zod";
 import { createReadTool, BINARY_EXTENSIONS } from "./read.js";
 import { lineHash } from "../core/hashline.js";
 import type { ReadTracker } from "./read-tracker.js";
+import { historyImageRef } from "../utils/image.js";
 
 describe("createReadTool", () => {
   let tmpDir: string;
@@ -93,7 +94,9 @@ describe("createReadTool", () => {
       ],
       // Carries an inline terminal preview so the printer can render the image.
       details: {
-        imagePreviews: [{ base64: expect.any(String), mediaType: "image/png" }],
+        imagePreviews: [
+          { base64: expect.any(String), mediaType: "image/png", ref: historyImageRef(pngBase64) },
+        ],
       },
     });
   });

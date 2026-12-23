@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { PUBLISH_ENVIRONMENT, SECRETS, SIGNING_ENVIRONMENT } from "./mac-release.mjs";
+import { missingArt } from "./macos-release-checks.mjs";
 
 const COMMIT = "a".repeat(40);
 const REPO = "fmckie/kleio";
@@ -59,8 +60,16 @@ function release(world = {}) {
     join(app, "scripts"),
     join(app, "src-tauri", "sidecar"),
     join(app, "src-tauri", "host"),
+    join(app, "src", "olympus"),
+    join(app, "private-art", "olympus", "cameos"),
+    join(app, "private-art", "olympus", "poses"),
   ])
     mkdirSync(dir, { recursive: true });
+  copyFileSync(
+    new URL("../src/olympus/art.ts", import.meta.url),
+    join(app, "src", "olympus", "art.ts"),
+  );
+  for (const path of missingArt(app)) writeFileSync(join(app, path), "");
   for (const name of [
     "mac-release.mjs",
     "macos-portability.mjs",
@@ -161,6 +170,16 @@ describe("publish:update --draft", () => {
         draft.assets.map((asset) => [asset.name, asset.digest.replace("sha256:", "")]),
       ),
     );
+  });
+
+  it.each(["--draft", "--dry-run"])("builds nothing without the gods' pictures (%s)", (mode) => {
+    const mac = release();
+    rmSync(join(mac.root, "gg-app", "private-art"), { recursive: true });
+    const { code, text, calls } = mac.build(mode);
+    expect(code).toBe(1);
+    expect(text).toContain("65 of the gods' pictures aren't in this checkout");
+    expect(built(calls)).toBe(false);
+    expect(mac.world().release).toBeUndefined();
   });
 
   it("keeps secrets out of its output and away from the build tools", () => {

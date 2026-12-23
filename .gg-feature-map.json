@@ -26,11 +26,7 @@
         "gg-app/src/kleio/welcome/icons.ts",
         "gg-app/src/kleio/welcome/welcome.css"
       ],
-      "links": [
-        "devices",
-        "providers",
-        "chat"
-      ]
+      "links": ["devices", "providers", "chat"]
     },
     {
       "id": "devices",
@@ -56,10 +52,7 @@
         "packages/kleio-link/src/ticket.rs",
         "packages/kleio-link/src/host/pairing.rs"
       ],
-      "links": [
-        "setup",
-        "connection"
-      ]
+      "links": ["setup", "connection"]
     },
     {
       "id": "providers",
@@ -85,10 +78,7 @@
         "packages/gg-core/src/key-check.ts",
         "packages/ggcoder/src/app-sidecar/integration-routes.ts"
       ],
-      "links": [
-        "setup",
-        "models"
-      ]
+      "links": ["setup", "models"]
     },
     {
       "id": "connection",
@@ -125,10 +115,7 @@
         "gg-app/src/kleio/kleioApi.ts",
         "gg-app/src-tauri/src/kleio/commands.rs"
       ],
-      "links": [
-        "devices",
-        "setup"
-      ]
+      "links": ["devices", "setup"]
     },
     {
       "id": "notifications",
@@ -152,12 +139,7 @@
         "gg-app/src-tauri/gen/apple/Sources/gg-app/KleioLiveActivities.swift",
         "gg-app/src-tauri/gen/apple/Sources/gg-app/KleioAnswer.swift"
       ],
-      "links": [
-        "devices",
-        "connection",
-        "chat",
-        "groups"
-      ]
+      "links": ["devices", "connection", "chat", "groups"]
     },
     {
       "id": "settings",
@@ -189,11 +171,7 @@
         "gg-app/src-tauri/src/tray.rs",
         "gg-app/src/SessionHelp.tsx"
       ],
-      "links": [
-        "setup",
-        "devices",
-        "tools"
-      ]
+      "links": ["setup", "devices", "tools"]
     },
     {
       "id": "chat",
@@ -224,6 +202,7 @@
         "packages/ggcoder/src/chat-agents/general.ts",
         "packages/ggcoder/src/chat-agents/kleio-guide.ts",
         "gg-app/src/kleio/placeLinks.ts",
+        "gg-app/src/kleio/placeIcons.ts",
         "packages/ggcoder/src/chat-agents/therapist.ts",
         "packages/ggcoder/src/chat-agents/research.ts",
         "packages/ggcoder/src/chat-agents/shared.ts",
@@ -232,11 +211,7 @@
         "gg-app/src/useAgentEvents.ts",
         "packages/ggcoder/src/app-sidecar.ts"
       ],
-      "links": [
-        "prompts",
-        "models",
-        "files"
-      ]
+      "links": ["prompts", "models", "files"]
     },
     {
       "id": "prompts",
@@ -266,10 +241,7 @@
         "packages/kleio-host/src/dictation-setup.ts",
         "packages/gg-core/src/dictation.ts"
       ],
-      "links": [
-        "chat",
-        "files"
-      ]
+      "links": ["chat", "files"]
     },
     {
       "id": "models",
@@ -295,10 +267,7 @@
         "packages/ggcoder/src/core/context-limits.ts",
         "packages/ggcoder/src/core/session-compaction.ts"
       ],
-      "links": [
-        "providers",
-        "chat"
-      ]
+      "links": ["providers", "chat"]
     },
     {
       "id": "brain",
@@ -319,10 +288,7 @@
         "packages/ggcoder/src/chat-agents/jiwa.ts",
         "packages/ggcoder/src/chat-agents/brain-edit.ts"
       ],
-      "links": [
-        "chat",
-        "settings"
-      ]
+      "links": ["chat", "settings"]
     },
     {
       "id": "voice",
@@ -341,12 +307,7 @@
         "packages/kleio-host/src/voice.ts",
         "packages/kleio-host/src/show.ts"
       ],
-      "links": [
-        "chat",
-        "brain",
-        "files",
-        "projects"
-      ]
+      "links": ["chat", "brain", "files", "projects"]
     },
     {
       "id": "files",
@@ -371,11 +332,7 @@
         "packages/kleio-host/src/capture.ts",
         "packages/kleio-host/src/preview.ts"
       ],
-      "links": [
-        "chat",
-        "voice",
-        "projects"
-      ]
+      "links": ["chat", "voice", "projects"]
     },
     {
       "id": "specialists",
@@ -395,13 +352,7 @@
         "packages/kleio-host/src/pinned-thread.ts",
         "packages/ggcoder/src/chat-agents/persona.ts"
       ],
-      "links": [
-        "models",
-        "groups",
-        "schedules",
-        "apps",
-        "chat"
-      ]
+      "links": ["models", "groups", "schedules", "apps", "chat"]
     },
     {
       "id": "groups",
@@ -420,10 +371,7 @@
         "packages/kleio-host/src/group-router.ts",
         "packages/kleio-host/src/jev.ts"
       ],
-      "links": [
-        "specialists",
-        "files"
-      ]
+      "links": ["specialists", "files"]
     },
     {
       "id": "schedules",
@@ -444,11 +392,7 @@
         "packages/ggcoder/src/routines.ts",
         "packages/ggcoder/src/tools/routine-output.ts"
       ],
-      "links": [
-        "specialists",
-        "chat",
-        "notifications"
-      ]
+      "links": ["specialists", "chat", "notifications"]
     },
     {
       "id": "apps",
@@ -462,10 +406,7 @@
         "packages/kleio-host/src/connections.ts",
         "packages/kleio-host/src/setup-keys.ts"
       ],
-      "links": [
-        "specialists",
-        "tools"
-      ]
+      "links": ["specialists", "tools"]
     },
     {
       "id": "tools",
@@ -486,10 +427,7 @@
         "packages/ggcoder/src/core/mcp/elicitation-bridge.ts",
         "packages/ggcoder/src/tools/tool-search.ts"
       ],
-      "links": [
-        "apps",
-        "settings"
-      ]
+      "links": ["apps", "settings"]
     },
     {
       "id": "projects",
@@ -511,11 +449,7 @@
         "packages/ggcoder/src/core/project-discovery.ts",
         "packages/ggcoder/src/core/project-files.ts"
       ],
-      "links": [
-        "settings",
-        "code",
-        "git"
-      ]
+      "links": ["settings", "code", "git"]
     },
     {
       "id": "code",
@@ -558,12 +492,7 @@
         "gg-app/src-tauri/src/commands/agent.rs",
         "packages/ggcoder/src/tools/skill.ts"
       ],
-      "links": [
-        "prompts",
-        "models",
-        "tools",
-        "projects"
-      ]
+      "links": ["prompts", "models", "tools", "projects"]
     },
     {
       "id": "planning",
@@ -584,10 +513,7 @@
         "packages/ggcoder/src/tools/exit-plan.ts",
         "packages/ggcoder/src/tools/ask-user.ts"
       ],
-      "links": [
-        "code",
-        "notifications"
-      ]
+      "links": ["code", "notifications"]
     },
     {
       "id": "helper",
@@ -610,10 +536,7 @@
         "packages/ggcoder/src/core/autopilot-gate.ts",
         "packages/ggcoder/src/core/autopilot-verdict.ts"
       ],
-      "links": [
-        "code",
-        "planning"
-      ]
+      "links": ["code", "planning"]
     },
     {
       "id": "checklist",
@@ -638,11 +561,7 @@
         "packages/ggcoder/src/tools/tasks.ts",
         "packages/ggcoder/src/tools/checklist.ts"
       ],
-      "links": [
-        "projects",
-        "code",
-        "git"
-      ]
+      "links": ["projects", "code", "git"]
     },
     {
       "id": "git",
@@ -659,10 +578,7 @@
         "packages/ggcoder/src/core/checklist-git.ts",
         "packages/ggcoder/src/app-sidecar/git-target.ts"
       ],
-      "links": [
-        "projects",
-        "checklist"
-      ]
+      "links": ["projects", "checklist"]
     },
     {
       "id": "goals",
@@ -692,11 +608,7 @@
         "packages/ggcoder/src/core/subagent-manager.ts",
         "packages/ggcoder/src/core/subagent-receipt.ts"
       ],
-      "links": [
-        "planning",
-        "code",
-        "notifications"
-      ]
+      "links": ["planning", "code", "notifications"]
     },
     {
       "id": "motion",
@@ -714,11 +626,7 @@
         "packages/ggcoder/src/tools/generate-image.ts",
         "packages/ggcoder/assets/motion/skills/"
       ],
-      "links": [
-        "chat",
-        "files",
-        "projects"
-      ]
+      "links": ["chat", "files", "projects"]
     },
     {
       "id": "coder",
@@ -739,11 +647,7 @@
         "packages/gg-core/src/telegram.ts",
         "packages/gg-voice/src/bridges/ggcoder-rpc.ts"
       ],
-      "links": [
-        "code",
-        "models",
-        "planning"
-      ]
+      "links": ["code", "models", "planning"]
     },
     {
       "id": "editor",
@@ -766,9 +670,7 @@
         "packages/gg-editor-premiere-panel/panel-uxp/main.js",
         "packages/gg-editor-premiere-panel/panel/lib/server.js"
       ],
-      "links": [
-        "motion"
-      ]
+      "links": ["motion"]
     },
     {
       "id": "pixel",
@@ -798,10 +700,7 @@
         "packages/ggcoder/src/core/pixel-fix.ts",
         "packages/ggcoder/src/core/pixel-fix-agent.ts"
       ],
-      "links": [
-        "coder",
-        "code"
-      ]
+      "links": ["coder", "code"]
     },
     {
       "id": "eyes",
@@ -817,9 +716,7 @@
         "packages/ggcoder-eyes/probes/http/impl/",
         "packages/ggcoder-eyes/probes/capture_email/impl/"
       ],
-      "links": [
-        "coder"
-      ]
+      "links": ["coder"]
     }
   ],
   "hubs": [

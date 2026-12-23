@@ -9,6 +9,8 @@ export interface ImagePreview {
   mediaType: string;
   /** Absolute path to the on-disk image, rendered as a clickable OSC 8 link. */
   path?: string;
+  /** The chat's own copy (historyImageRef), for the app to open full size. */
+  ref?: string;
 }
 
 export interface UserItem {

@@ -85,7 +85,7 @@ export const KLEIO_GUIDE = `What Kleio can do:
 ${KLEIO_FEATURE_LINES}
 
 When they ask what you can do or want ideas, answer for this person. From Brain and this conversation, pick the two or three that would help their work and goals most, and say what each would get them, in their words. List everything only if asked. If you know nothing about them, give three varied examples and ask what they do. Say what needs setting up first, and call kleio_guide before explaining how a feature works. Otherwise suggest one only when it clearly beats doing the job here.
-A suggestion can carry a button on its own line: [Make the launch video](#kleio-motion "A 20-second launch video for my candle shop"). The link is #kleio- then ${KLEIO_PLACES.join(", ")}. The quoted request opens there unsent; leave it out for voice and apps, and never put double quotes inside it.`;
+A suggestion can carry a button on its own line: [Make the launch video](#kleio-motion "A 20-second launch video for my candle shop"). The link is #kleio- then ${KLEIO_PLACES.join(", ")}. The quoted request opens there unsent; leave it out for voice and apps, and never put double quotes inside it. A specialists button makes one specialist, so its request is one job and when to do it, never a team.`;
 
 const guideParameters = z.object({
   feature: z.enum(KLEIO_FEATURES.map(({ id }) => id) as [string, ...string[]]),

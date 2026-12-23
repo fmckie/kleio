@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import type { AgentTool, StructuredToolResult, ToolContext } from "@kleio/agent";
 import { resolvePath } from "./path-utils.js";
-import { downscaleForPreview, shrinkToFit } from "../utils/image.js";
+import { downscaleForPreview, historyImageRef, shrinkToFit } from "../utils/image.js";
 
 /**
  * Hint shown when Playwright (or its browser binary) is not installed. The tool
@@ -168,6 +168,7 @@ export function createScreenshotTool(cwd: string): AgentTool<typeof ScreenshotPa
         // the inline terminal preview.
         const { buffer, mediaType } = await shrinkToFit(raw, "image/png");
         const previewBuffer = await downscaleForPreview(buffer);
+        const data = buffer.toString("base64");
 
         return {
           content: [
@@ -175,11 +176,18 @@ export function createScreenshotTool(cwd: string): AgentTool<typeof ScreenshotPa
               type: "text",
               text: `Captured ${args.url} → ${outPath} [${mediaType}] (${viewport.width}×${viewport.height})`,
             },
-            { type: "image", mediaType, data: buffer.toString("base64") },
+            { type: "image", mediaType, data },
           ],
           details: {
             outPath,
-            imagePreviews: [{ base64: previewBuffer.toString("base64"), mediaType, path: outPath }],
+            imagePreviews: [
+              {
+                base64: previewBuffer.toString("base64"),
+                mediaType,
+                path: outPath,
+                ref: historyImageRef(data),
+              },
+            ],
           },
         };
       } catch (err) {
