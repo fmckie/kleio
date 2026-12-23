@@ -1,4 +1,19 @@
+<p align="center">
+  <img src="gg-app/src-tauri/icons/kleio/128x128@2x.png" alt="" width="112">
+</p>
+
 <h1 align="center">Kleio</h1>
+
+<p align="center">
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.pt-BR.md">Português</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.fr.md">Français</a>
+</p>
 
 <p align="center">
   <strong>Every AI. One app. You drive.</strong>
@@ -19,6 +34,7 @@
 </p>
 
 <p align="center">
+  <a href="#one-kleio-on-all-your-devices">Your devices</a> ·
   <a href="#specialists-a-team-that-works-while-you-dont">Specialists</a> ·
   <a href="#code-hand-over-the-work-watch-every-step">Code</a> ·
   <a href="#motion-and-goals">Motion and Goals</a> ·
@@ -51,6 +67,30 @@ and your usage runs out fast. **Kleio puts you back in the front seat.**
 - **Keep it on your Mac.** Your chats and memories are stored there. You choose which AI sees your
   messages.
 - **Own it.** Kleio is MIT licensed. Read it, change it, make it yours.
+
+## One Kleio, on all your devices
+
+Kleio is **self-hosted**: it runs on a Mac you own. There's no Kleio cloud and no Kleio account. That
+Mac does the work and keeps your chats, files and memories. Your other devices connect to it, so
+wherever you are, it's the same Kleio.
+
+| Device                                                               | What it's for                                                                                         |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **A Mac mini**, or any Mac that stays on                             | Kleio's home. It's always awake, so your specialists run on time and long jobs finish while you sleep |
+| **Your laptop**, if you need one                                     | The full app for when you travel. Start something, close the lid, and the Mac at home carries on      |
+| **Your iPhone** ([releasing soon](#kleio-for-iphone-releasing-soon)) | Kleio in your pocket. See what finished, answer a question or start something new                     |
+
+Why set it up this way?
+
+- **Work doesn't stop when you do.** A laptop sleeps when you close it. A Mac mini can stay on all day
+  and night.
+- **There's nothing to sync.** Start a chat on your laptop and carry on from your phone. It's the same
+  chat, with the same files, specialists and memory.
+- **It stays yours.** Everything is kept on your own Mac, and the connection to your other devices is
+  encrypted from end to end.
+
+**Only have one Mac?** That's all you need. Kleio runs on it by itself and works whenever it's awake.
+You can [connect a second Mac](#install) if you want work to carry on with the lid closed.
 
 ## Specialists: a team that works while you don't
 
@@ -201,7 +241,7 @@ To be straight about it:
 
 - This is GG Coder's result, not Kleio's. Kleio itself has not been raced.
 - Kleio's engine comes from an earlier GG Coder release, with selected later fixes and my own
-  changes. [UPSTREAM.md](UPSTREAM.md) has the details.
+  changes.
 - Ken Kai has run a newer race since. His
   [current README](https://github.com/KenKaiii/gg-framework#readme) has it.
 
@@ -287,6 +327,8 @@ connection. Let the laptop reconnect before trying to pair again.
 
 - [What's new](https://github.com/fmckie/kleio/releases)
 - [Report a bug](https://github.com/fmckie/kleio/issues)
+- [Report a security problem privately](SECURITY.md)
+- [Contribute to Kleio](CONTRIBUTING.md), and our [code of conduct](CODE_OF_CONDUCT.md)
 - [Host setup and pairing guide](packages/kleio-host/README.md)
 - [Kleio Coder, the same engine in your terminal](packages/ggcoder/README.md)
 - [How Kleio for Mac is signed and released](gg-app/DISTRIBUTION.md)
@@ -328,9 +370,10 @@ Kleio is built on [GG Framework](https://github.com/KenKaiii/gg-framework) by Ke
 design it from scratch. I took his engine and his app and reshaped them into Kleio, then added the
 host, the link between your devices, specialists, voice and the iPhone app.
 
-Where Kleio came from, what it took and where the line sits are in [UPSTREAM.md](UPSTREAM.md).
+Everything Kleio took from it was released under the MIT licence. Kleio is MIT licensed too, and
+[LICENSE](LICENSE) keeps Ken Kai's original copyright notice alongside Kleio's.
 
-Kleio is MIT licensed. [LICENSE](LICENSE) keeps Ken Kai's original copyright notice alongside
-Kleio's.
+Thanks also to **creativeprofit22**, who wrote the part of the internet radio that plays sound on
+Windows from inside WSL.
 
 <sub>Screenshots show Kleio 2.4.0's interface with made-up projects, people and conversations.</sub>

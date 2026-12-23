@@ -2,7 +2,7 @@
 "@kleio/core": patch
 ---
 
-Model, provider and error changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Model, provider and error changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - Auth providers live in `@kleio/core` (`auth-providers.ts`), shared by the CLI and the desktop app.
 - The model registry adds Claude Opus 5.5 fast, Codex GPT-6 fast and MiniMax M3.1 Flash, which becomes MiniMax's default. `getListedModels()` leaves out hidden providers.

@@ -2,7 +2,7 @@
 "@kleio/ai": patch
 ---
 
-Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - New `embed()` and `rerank()` resolve through the same provider registry as `stream()`. They support OpenAI, OpenRouter, Gemini (AI Studio key) and local OpenAI-compatible servers, and palsu gets deterministic fakes for tests. `embed()` keeps input order, splits batches at each provider's limit, checks every vector and can L2-normalize. `rerank()` returns results sorted by score. A provider without the capability throws a capability error, and `providerRegistry.supports()` checks first. Failures use `stream()`'s error model: `ProviderError` gains `source: "auth"` for 401 and 403, and error bodies are redacted and truncated.
 - New `providerOptions` passes provider-specific body fields (for example OpenRouter's `provider` routing object) to `stream()`, `embed()` and `rerank()`. It only fills fields the library left unset, never core fields such as model, messages or tools.

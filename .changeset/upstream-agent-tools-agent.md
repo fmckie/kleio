@@ -2,7 +2,7 @@
 "@kleio/agent": patch
 ---
 
-Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - Stream rules: new `AgentOptions.streamRules` matches regex rules against assistant text or tool-call arguments while they stream. On a match the attempt is aborted and discarded (nothing is persisted and no partial tool call runs), the rule's reminder is added as a hidden note, and the step is retried. Each rule fires once per run, and retries are capped (3 by default). A `stream_rule_triggered` event and a silent `retry` with reason `stream_rule` report each hit.
 - A tool result can set `endRun` to end the run after it is saved, with no further model call. A sequential tool also stops later calls in its batch, as a submitted plan does.

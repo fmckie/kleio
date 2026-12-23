@@ -2,7 +2,7 @@
 "@kleio/coder": patch
 ---
 
-Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2; `UPSTREAM.md` lists the upstream commits.
+Agent-tool and prompt changes imported selectively from upstream releases after 5.66.2. The engine base stays 5.66.2.
 
 - The system prompt and tool descriptions are shorter. The Talk and Work guidance becomes brief Replies and Work sections, and a skill description is capped at 240 bytes.
 - Rarely used tools are deferred, including `find`, `ls`, `web_fetch`, `web_search`, `spawn_agent`, `subagent`, `steroids` and the plan tools. A deferred tool the model calls by name loads and runs. A background `bash` loads `task_output`, `task_send` and `task_stop`, and a spawn loads `wait_agent`.

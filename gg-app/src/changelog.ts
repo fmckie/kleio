@@ -4,7 +4,7 @@
  * `WhatsNewModal.tsx`, rendered by `WhatsNewWindow.tsx`).
  *
  * MAINTENANCE: this list is rewritten by the `/release` flow — see
- * `.gg/commands/release.md` (Track B). Each item is one distinct user-facing
+ * `docs/releasing.md` (Track B). Each item is one distinct user-facing
  * feature, never one feature split into several bullets. Backticks wrap concrete
  * names, controls, models, and numbers that render as themed inline highlights.
  * Keep entries newest-first and the voice punchy — every line should make the

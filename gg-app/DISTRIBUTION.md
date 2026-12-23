@@ -154,7 +154,7 @@ top offset on Windows/Linux.
 
 `pnpm --filter gg-app run publish:update` builds, signs, notarizes and publishes
 a Kleio release from this Mac as the GitHub release `kleio-v<version>`
-(`.gg/commands/release.md` has the whole procedure). Nothing runs in CI.
+([docs/releasing.md](../docs/releasing.md) has the whole procedure). Nothing runs in CI.
 
 ### One-time setup: notarization credentials
 
