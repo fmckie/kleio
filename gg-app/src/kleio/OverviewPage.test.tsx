@@ -174,18 +174,23 @@ function firstRun(): void {
   vi.mocked(listMcpServers).mockResolvedValue([]);
 }
 
+/** What works is folded away, and built the first time it is opened. */
+const openWorking = (): void => {
+  const fold = document.querySelector('.rf-set-fold[aria-expanded="false"]');
+  if (fold) fireEvent.click(fold);
+};
 const row = (id: string): HTMLElement => {
-  const el = document.querySelector<HTMLElement>(`.ov-row[data-row="${id}"]`);
+  openWorking();
+  const el = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
   if (!el) throw new Error(`no ${id} row`);
   return el;
 };
-const benefit = (id: string): string => row(id).querySelector(".ov-benefit")?.textContent ?? "";
-const status = (id: string): string => row(id).querySelector(".ov-status")?.textContent ?? "";
-const mark = (id: string): string =>
-  [...(row(id).querySelector(".ov-dot")?.classList ?? [])].find((c) => c.startsWith("is-")) ?? "";
+const benefit = (id: string): string => row(id).querySelector(".rf-set-what")?.textContent ?? "";
+const status = (id: string): string => row(id).querySelector(".rf-set-state")?.textContent ?? "";
+const mark = (id: string): string => [...row(id).classList].find((c) => c.startsWith("is-")) ?? "";
 const headline = (): string => screen.getByRole("heading", { level: 2 }).textContent ?? "";
-const sub = (): string | null => document.querySelector(".ov-sub")?.textContent ?? null;
-const filled = (): Element[] => [...document.querySelectorAll(".btn-primary")];
+const sub = (): string | null => document.querySelector(".rf-set-lead")?.textContent ?? null;
+const filled = (): Element[] => [...document.querySelectorAll(".rf-go, .btn-primary")];
 
 describe("OverviewPage", () => {
   it("marks Setup as seen on this device", async () => {
@@ -198,10 +203,15 @@ describe("OverviewPage", () => {
     const onOpenTab = await renderPage();
     expect(headline()).toBe("Good evening.");
     expect(sub()).toBe("I'm on mac-mini, and everything's running.");
-    expect(screen.queryByRole("button")).toBeNull();
+    // One quiet fold and nothing else to press: no card, and no list of what could be added.
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Seven things are working",
+    ]);
+    expect(screen.queryByRole("list", { name: "Needs you" })).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
 
-    const rows = within(screen.getByRole("list", { name: "Areas" })).getAllByRole("listitem");
+    openWorking();
+    const rows = within(screen.getByRole("list", { name: "Working" })).getAllByRole("listitem");
     expect(rows.map((r) => r.getAttribute("data-row"))).toEqual([
       "host",
       "models",
@@ -275,7 +285,7 @@ describe("OverviewPage", () => {
       memories: [memory("h", "Takes a tablet each morning.", "2026-11-19T10:00:00.000Z", "health")],
     });
     await renderPage();
-    expect(document.querySelector(".ov-memory")).toBeNull();
+    expect(document.querySelector(".rf-set-memory")).toBeNull();
     expect(status("brain")).toBe("1 memory, shared by every device");
     expect(document.body.textContent).not.toContain("tablet");
   });
@@ -296,7 +306,7 @@ describe("OverviewPage", () => {
       server("linear", { ok: false, error: "exited" }),
     ]);
     await renderPage();
-    expect(headline()).toBe("2 of your tools need a look.");
+    expect(headline()).toBe("Kleio is ready");
     cleanup();
 
     firstRun();
@@ -320,7 +330,7 @@ describe("OverviewPage's first run", () => {
     });
     await renderPage();
     expect(authStatusWithError).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "Models needs a look." })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your models need a look." })).toBeNull();
 
     vi.mocked(authStatusWithError).mockResolvedValue({ providers: [provider(false)], error: null });
     await act(async () => ready());
@@ -333,7 +343,7 @@ describe("OverviewPage's first run", () => {
     vi.mocked(waitForReady).mockRejectedValue(new Error("The agent is taking too long to start."));
     vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: "not answering" });
     await renderPage();
-    expect(headline()).toBe("Models needs a look.");
+    expect(headline()).toBe("Your models need a look.");
   });
 
   it("counts the two needed steps, without the optional ones", async () => {
@@ -380,7 +390,7 @@ describe("OverviewPage's first run", () => {
     const routes = screen.getByRole("region", { name: "Chat setup" });
     expect(within(routes).getByText("On mac-mini")).toBeTruthy();
     expect(filled()).toEqual([within(routes).getByRole("button", { name: "Try a local model" })]);
-    expect(document.querySelector('.ov-row[data-row="models"]')).toBeNull();
+    expect(document.querySelector('[data-row="models"]')).toBeNull();
     fireEvent.click(within(routes).getByRole("button", { name: "What is a local model?" }));
     expect(screen.getByRole("dialog").textContent).toContain("can still send data out");
     fireEvent.click(screen.getByText("Got it"));
@@ -409,7 +419,7 @@ describe("OverviewPage's first run", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "More settings" }));
     const voiceSetUp = screen.getByRole("button", { name: "Set up Voice" });
-    expect(voiceSetUp.classList.contains("btn")).toBe(false);
+    expect(voiceSetUp.classList.contains("rf-text")).toBe(true);
     fireEvent.click(voiceSetUp);
     expect(onOpenTab).toHaveBeenLastCalledWith("kleio");
     fireEvent.click(screen.getByRole("button", { name: "Set up Apps" }));
@@ -428,7 +438,10 @@ describe("OverviewPage's first run", () => {
     await act(async () => {
       render(<OverviewPage onOpenTab={vi.fn()} onStartChat={start} />);
     });
-    expect(screen.getByRole("button", { name: "Fix Tools" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fix: Tools" })).toBeTruthy();
+    // What needs you holds the one filled button; chat stays a press away.
+    expect(filled()).toEqual([screen.getByRole("button", { name: "Fix: Tools" })]);
+    expect(screen.getByRole("button", { name: /working, checking one more$/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start chatting" }));
     expect(start).toHaveBeenCalledOnce();
     expect(status("voice")).toBe("Checking…");
@@ -537,7 +550,7 @@ describe("OverviewPage's host", () => {
     await renderPage();
     // Kleio doesn't speak until every answer is in.
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
-    expect(document.querySelector(".ov-row")).toBeNull();
+    expect(document.querySelector("[data-row]")).toBeNull();
   });
 
   it("shows the rows, still without a headline, once it has waited long enough", async () => {
@@ -597,9 +610,9 @@ describe("OverviewPage's host", () => {
       expect(document.body.textContent).not.toMatch(/\bhost\b/i);
       expect(filled()).toEqual([screen.getByRole("button", { name: "Try a local model" })]);
       fireEvent.click(screen.getByRole("button", { name: "More settings" }));
-      expect(benefit("iphone")).toBe("Connect the iPhone app");
+      expect(benefit("iphone")).toBe("Take Kleio with you");
       expect(mark("iphone")).toBe("is-optional");
-      expect(status("iphone")).toMatch(/^Optional/);
+      expect(status("iphone")).toBe("Pair the iPhone app with a QR code");
       fireEvent.click(within(row("iphone")).getByRole("button", { name: "Set up iPhone" }));
       expect(open).toHaveBeenCalledWith("connection");
       expect(takeSettingsIntent()).toBe("connection-pair");
@@ -645,10 +658,10 @@ describe("OverviewPage's host", () => {
       expect(mark(id)).toBe("is-waiting");
       expect(within(row(id)).queryByRole("button")).toBeNull();
     }
-    expect(document.querySelector(".ov-memory")).toBeNull();
+    expect(document.querySelector(".rf-set-memory")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
 
-    const fix = screen.getByRole("button", { name: "Fix Host" });
+    const fix = screen.getByRole("button", { name: "Fix: Host" });
     expect(screen.getAllByRole("button", { name: /^Fix/ })).toEqual([fix]);
     expect(filled()).toEqual([fix]);
     fireEvent.click(fix);
@@ -723,7 +736,7 @@ describe("OverviewPage's Always on line", () => {
     expect(filled()).toEqual([]);
 
     const keep = screen.getByRole("button", { name: "Keep it on" });
-    expect(keep.classList.contains("btn")).toBe(false);
+    expect(keep.classList.contains("rf-text")).toBe(true);
     fireEvent.click(keep);
     expect(onOpenTab).toHaveBeenCalledWith("connection");
   });
@@ -780,17 +793,18 @@ describe("OverviewPage when something needs a look", () => {
       server("linear", { ok: false, toolCount: 0, error: "spawn ENOENT" }),
     ]);
     const onOpenTab = await renderPage();
-    expect(headline()).toBe("One of your tools needs a look.");
-    expect(sub()).toBe("Use Fix to check Tools on mac-mini.");
+    expect(headline()).toBe("Kleio is ready");
+    expect(benefit("tools")).toBe("Kleio can't use it until this is fixed.");
     expect(document.body.textContent).not.toContain("everything's running");
     expect(status("tools")).toBe("linear isn't working");
     expect(mark("tools")).toBe("is-fault");
-    expect(document.querySelector(".ov-memory")).toBeNull();
+    expect(document.querySelector(".rf-set-memory")).toBeNull();
 
-    const fix = screen.getByRole("button", { name: "Fix Tools" });
+    const fix = screen.getByRole("button", { name: "Fix: Tools" });
     expect(screen.getAllByRole("button")).toEqual([
-      screen.getByRole("button", { name: "Set up iPhone" }),
       fix,
+      screen.getByRole("button", { name: "Six things are working" }),
+      screen.getByRole("button", { name: "Set up iPhone" }),
     ]);
     expect(filled()).toEqual([fix]);
     fireEvent.click(fix);
@@ -803,20 +817,20 @@ describe("OverviewPage when something needs a look", () => {
       server("linear", { ok: false, toolCount: 0, requiresAuth: true }),
     ]);
     await renderPage();
-    expect(headline()).toBe("One of your tools needs a look.");
+    expect(headline()).toBe("Kleio is ready");
     expect(status("tools")).toBe("linear needs signing in again");
     expect(mark("tools")).toBe("is-signin");
-    expect(screen.getByRole("button", { name: "Fix Tools" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in: Tools" })).toBeTruthy();
   });
 
-  it("names every tool the headline counts, broken or signed out", async () => {
+  it("names every tool that needs a look, broken or signed out", async () => {
     vi.mocked(listMcpServers).mockResolvedValue([
       server("github"),
       server("notion", { ok: false, toolCount: 0, requiresAuth: true }),
       server("airtable", { ok: false, toolCount: 0, error: "exited with code 1" }),
     ]);
     await renderPage();
-    expect(headline()).toBe("2 of your tools need a look.");
+    expect(headline()).toBe("Kleio is ready");
     expect(status("tools")).toBe("airtable isn't working · notion needs signing in again");
     // A fault outranks a sign-in for the mark.
     expect(mark("tools")).toBe("is-fault");
@@ -851,10 +865,11 @@ describe("OverviewPage when something needs a look", () => {
       connections: [app("Gmail", "EXPIRED"), app("Notion", "FAILED"), app("Slack")],
     });
     const onOpenTab = await renderPage();
-    expect(headline()).toBe("Apps needs a look.");
+    expect(headline()).toBe("Kleio is ready");
+    expect(screen.getByText("Chat works. One thing could use a minute.")).toBeTruthy();
     expect(status("apps")).toBe("Gmail and Notion need signing in again");
     expect(mark("apps")).toBe("is-signin");
-    fireEvent.click(screen.getByRole("button", { name: "Fix Apps" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in: Apps" }));
     expect(onOpenTab).toHaveBeenCalledWith("apps");
   });
 
@@ -880,11 +895,11 @@ describe("OverviewPage when something needs a look", () => {
     await renderPage();
     expect(status("models")).toBe("Couldn't read your AI providers");
     expect(status("dictation")).toBe("The download didn't finish");
-    const first = screen.getByRole("button", { name: "Fix Models" });
-    const second = screen.getByRole("button", { name: "Fix Dictation" });
+    const first = screen.getByRole("button", { name: "Fix: Models" });
+    const second = screen.getByRole("button", { name: "Fix: Dictation" });
     expect(filled()).toEqual([first]);
-    expect(second.classList.contains("btn-ghost")).toBe(true);
-    expect(headline()).toBe("Models needs a look.");
+    expect(second.classList.contains("rf-quiet")).toBe(true);
+    expect(headline()).toBe("Your models need a look.");
   });
 
   it("offers a needed step as a plain Set up while something else needs fixing", async () => {
@@ -892,8 +907,8 @@ describe("OverviewPage when something needs a look", () => {
     vi.mocked(listMcpServers).mockResolvedValue([server("linear", { ok: false })]);
     await renderPage();
     const setUp = screen.getByRole("button", { name: "Set up Voice" });
-    expect(setUp.classList.contains("ov-text-action")).toBe(true);
-    expect(filled()).toEqual([screen.getByRole("button", { name: "Fix Tools" })]);
+    expect(setUp.classList.contains("rf-text")).toBe(true);
+    expect(filled()).toEqual([screen.getByRole("button", { name: "Fix: Tools" })]);
     // The fault comes first: no hero and no progress bar.
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(document.querySelector(".ov-hero")).toBeNull();
@@ -920,7 +935,7 @@ describe("OverviewPage's notes for Connection", () => {
   it("Fix on the Host row asks Connection for its steps", async () => {
     vi.mocked(useHostReach).mockReturnValue("disconnected");
     const onOpenTab = await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Fix Host" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fix: Host" }));
     expect(onOpenTab).toHaveBeenCalledWith("connection");
     expect(takeSettingsIntent()).toBe("connection-fix");
   });
@@ -932,6 +947,7 @@ describe("OverviewPage's notes for Connection", () => {
       alwaysOn: { state: "may_sleep", reasons: ["sleeps_on_ac"] },
     });
     const onOpenTab = await renderPage();
+    openWorking();
     fireEvent.click(screen.getByRole("button", { name: "Keep it on" }));
     expect(onOpenTab).toHaveBeenCalledWith("connection");
     expect(takeSettingsIntent()).toBe("connection-always-on");
@@ -954,8 +970,8 @@ describe("OverviewPage's notes for Connection", () => {
     vi.mocked(getVoiceStatus).mockResolvedValue(voice(false));
     const onOpenTab = await renderPage();
     for (const [name, tab] of [
-      ["Fix Models", "providers"],
-      ["Fix Dictation", "kleio"],
+      ["Fix: Models", "providers"],
+      ["Fix: Dictation", "kleio"],
       ["Set up Voice", "kleio"],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name }));
@@ -979,7 +995,7 @@ describe("OverviewPage's notes for Apps and Tools", () => {
       connections: [app("Gmail", "EXPIRED"), app("Slack")],
     });
     const onOpenTab = await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Fix Apps" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in: Apps" }));
     expect(onOpenTab).toHaveBeenCalledWith("apps");
     expect(takeSettingsIntent()).toBe("apps-fix");
   });
@@ -989,7 +1005,7 @@ describe("OverviewPage's notes for Apps and Tools", () => {
       server("linear", { ok: false, toolCount: 0, error: "spawn ENOENT" }),
     ]);
     const onOpenTab = await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Fix Tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fix: Tools" }));
     expect(onOpenTab).toHaveBeenCalledWith("mcp");
     expect(takeSettingsIntent()).toBe("tools-fix");
   });
@@ -1055,10 +1071,11 @@ describe("OverviewPage when it can't read something", () => {
     vi.mocked(listConnections).mockRejectedValue(new KleioApiError(502, "composio is down"));
     vi.mocked(listMemories).mockRejectedValue(new Error("the engine isn't running"));
     await renderPage();
+    expect(sub()).toBe("I'm on mac-mini, but some things couldn't be checked.");
     expect(status("apps")).toBe("Couldn't check: composio is down");
     expect(status("brain")).toBe("Couldn't check: the engine isn't running");
     expect(screen.getByRole("button", { name: "Try again: Brain" })).toBeTruthy();
-    expect(document.querySelector(".ov-memory")).toBeNull();
+    expect(document.querySelector(".rf-set-memory")).toBeNull();
   });
 });
 

@@ -304,7 +304,7 @@ describe("ToolsPage's sign-in", () => {
     const signIn = within(row("notion")).getByRole<HTMLButtonElement>("button", {
       name: "Sign in",
     });
-    expect(signIn.className).not.toContain("btn-primary");
+    expect(signIn.className).not.toContain("rf-go");
     expect(signIn.title).toBe('Sign in to "notion"');
     await act(async () => {
       fireEvent.click(signIn);
@@ -567,8 +567,8 @@ describe("ToolsPage's Add", () => {
 
   it("is the page's one filled button only while there are no servers, and then points at the field", async () => {
     await renderPage([]);
-    expect(addButton().className).toContain("btn-primary");
-    expect(document.querySelectorAll(".tl-page .btn-primary")).toHaveLength(1);
+    expect(addButton().className).toContain("rf-go");
+    expect(document.querySelectorAll(".tl-page .rf-go")).toHaveLength(1);
     expect(addButton().disabled).toBe(false);
     fireEvent.click(addButton());
     expect(addMcpServer).not.toHaveBeenCalled();
@@ -576,8 +576,8 @@ describe("ToolsPage's Add", () => {
     cleanup();
 
     await renderPage([SEARCH, NOTION, AIRTABLE]);
-    expect(addButton().className).not.toContain("btn-primary");
-    expect(document.querySelectorAll(".tl-page .btn-primary")).toHaveLength(0);
+    expect(addButton().className).not.toContain("rf-go");
+    expect(document.querySelectorAll(".tl-page .rf-go")).toHaveLength(0);
   });
 });
 

@@ -42,6 +42,10 @@ import { RemoveGroup, RemoveItem } from "./RemoveGroup";
 import { keyError, OPENAI_KEYS_URL, VOICE_LABELS, voiceNotice } from "./VoiceCard";
 import { VoiceGuide } from "./VoiceGuide";
 import { setVoiceReady, talkToKleio } from "./VoiceMode";
+import markUrl from "./assets/kleio-mark.png";
+import { WreathPlain } from "./wreath/WreathPlain";
+import "./wreath/wreath.css";
+import "./refined/settings-more.css";
 
 /** What the host said, or why it didn't: status 0 is no reply at all. */
 type Load<T> =
@@ -121,7 +125,7 @@ export function KleioPage({
     setup.kind === "ready" && setup.value.admin && setup.value.keys.typesafe === "saved";
 
   return (
-    <div className="kl-page">
+    <div className="kl-page rf-more">
       <VoiceSection voice={voice} canEdit={canEdit} onVoice={tookVoice} onRetry={retry} />
       <Memories onIntroduce={onIntroduce} onOpenTab={onOpenTab} />
       <div className="kl-quiet-row">
@@ -201,7 +205,7 @@ function VoiceSection({
     <section className={`kl-voice${live ? " is-live" : ""}`} aria-labelledby={titleId}>
       <VoiceMark live={live} />
       <div className="kl-voice-body">
-        <h2 className="st-label" id={titleId}>
+        <h2 className="rf-more-name" id={titleId}>
           Voice
         </h2>
         <p className="kl-voice-line">
@@ -245,11 +249,7 @@ function VoiceSection({
                 </span>
               )}
               {/* Any paired device can talk; only the key and the voice are the admin's. */}
-              <button
-                type="button"
-                className="btn btn-primary kl-talk"
-                onClick={() => void talkToKleio()}
-              >
+              <button type="button" className="rf-go kl-talk" onClick={() => void talkToKleio()}>
                 <SpeakerHighIcon size={16} weight="bold" aria-hidden="true" />
                 Talk now
               </button>
@@ -301,58 +301,16 @@ function VoiceSection({
   );
 }
 
-/** Polar point on the mark, centred on (100, 100). */
-const at = (r: number, deg: number): string => {
-  const a = ((deg - 90) * Math.PI) / 180;
-  return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`;
-};
-const ticks = (from: number, to: number, every: number, skip = 0): string =>
-  Array.from({ length: 360 / every }, (_, i) => i * every)
-    .filter((d) => !skip || d % skip !== 0)
-    .map((d) => `M${at(from, d)}L${at(to, d)}`)
-    .join("");
-const BEZEL_MINOR = ticks(90, 93.5, 5, 30);
-const BEZEL_MAJOR = ticks(87, 94.5, 30);
-const INDICES = ticks(65.5, 70, 90);
-const RETICLE = ticks(29, 34, 90);
-
 /**
- * The voice orb's instrument, drawn flat in ink hairlines: bezel ticks,
- * segmented arcs, a dotted track and the primary ring with its indices. While
- * her voice is ready only the primary ring breathes; otherwise it is a still,
- * dim ghost. No glow and no red, which Settings keeps for faults.
+ * The call's own picture (VoiceMode.tsx), flat and still: bright once her voice is ready, a
+ * dim ghost until then. No red, which Settings keeps for faults.
  */
 function VoiceMark({ live }: { live: boolean }): React.ReactElement {
   return (
-    <svg className={`kl-orb${live ? " is-live" : ""}`} viewBox="0 0 200 200" aria-hidden="true">
-      <circle className="kl-i kl-i-faint" cx="100" cy="100" r="97" />
-      <path className="kl-i kl-i-bezel" d={BEZEL_MINOR} />
-      <path className="kl-i kl-i-major" d={BEZEL_MAJOR} />
-      <circle
-        className="kl-i kl-i-arcs"
-        cx="100"
-        cy="100"
-        r="82"
-        pathLength={360}
-        transform="rotate(-24 100 100)"
-      />
-      <circle
-        className="kl-i kl-i-arcs-fine"
-        cx="100"
-        cy="100"
-        r="82"
-        pathLength={360}
-        transform="rotate(31 100 100)"
-      />
-      <circle className="kl-i kl-i-dots" cx="100" cy="100" r="75" pathLength={360} />
-      <circle className="kl-i kl-i-dots-major" cx="100" cy="100" r="75" pathLength={360} />
-      <circle className="kl-i kl-i-ring kl-breath" cx="100" cy="100" r="64" />
-      <path className="kl-i kl-i-index" d={INDICES} />
-      <circle className="kl-i kl-i-faint" cx="100" cy="100" r="57" />
-      <circle className="kl-i kl-i-rim" cx="100" cy="100" r="41" />
-      <circle className="kl-i kl-i-faint" cx="100" cy="100" r="34" />
-      <path className="kl-i kl-i-reticle" d={RETICLE} />
-    </svg>
+    <div className={`kl-orb rf-wreath${live ? " is-live" : ""}`} aria-hidden="true">
+      <WreathPlain mood="listening" />
+      <img className="rf-wreath-mark" src={markUrl} width={381} height={360} alt="" />
+    </div>
   );
 }
 
@@ -440,7 +398,7 @@ function Memories({
   return (
     <section className="kl-kept" aria-labelledby={titleId}>
       <div className="kl-kept-head">
-        <h2 className="st-label" id={titleId}>
+        <h2 className="rf-more-name" id={titleId}>
           What Kleio kept
         </h2>
         {kept.kind === "ready" && total + kept.jiwa > 0 && (
@@ -487,7 +445,7 @@ function Memories({
           <div className="kl-kept-actions">
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="rf-quiet"
               disabled={starting}
               onClick={() => void introduce()}
             >
@@ -496,7 +454,7 @@ function Memories({
             <button
               ref={openButtonRef}
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="rf-quiet"
               onClick={() => setBrainOpen(true)}
             >
               Open Brain
@@ -537,7 +495,7 @@ function GroupChats({
   const admin = load.kind === "ready" && load.value.admin;
   return (
     <section className="kl-quiet" aria-labelledby={titleId}>
-      <h2 className="st-label" id={titleId}>
+      <h2 className="rf-more-name" id={titleId}>
         Group chats
       </h2>
       <p className="kl-quiet-line">Let AI choose which specialist replies and when to stop.</p>

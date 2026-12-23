@@ -33,7 +33,6 @@ import { providerLogo } from "../provider-logos";
 import { SettingsHeaderStatus } from "../settings-header";
 import { theme } from "../theme";
 import { shortHost } from "./host-name";
-import { KleioMark } from "./KleioMark";
 import {
   hasChatModel,
   usableEndpoint,
@@ -42,6 +41,7 @@ import {
 } from "./privateModels";
 import { useKleioRemote } from "./useKleioRemote";
 import { isSessionLost, reconnectingWords, useSessionRenewals } from "../session-renewal";
+import "./refined/settings-more.css";
 
 // Local-model setup and downloads are explicit actions, not startup work.
 const LocalModelsModal = lazy(() =>
@@ -217,42 +217,31 @@ export function ProvidersPage({
 
   // A refused key stays visible on the management page.
   const firstRun = known && connected.length === 0 && privateReady === 0;
-  // Either side of the ring, a connected provider takes a row: the ring spans them all.
   const ring = (
-    <div
-      className="pv-boundary"
-      style={{ "--pv-rows": Math.max(1, Math.ceil(connected.length / 2)) } as React.CSSProperties}
-    >
-      <div className="pv-ring-wrap">
-        <span className="pv-ring" aria-hidden="true" />
+    <div className="rf-pv-groups">
+      <div className="rf-pv-ring">
         {/* The list below carries the name for a screen reader. */}
-        <p className="st-label pv-ring-label" aria-hidden="true">
+        <p className="rf-more-name" aria-hidden="true">
           Private
         </p>
-        <div className="pv-core" aria-hidden="true">
-          <KleioMark small />
-        </div>
-        <ul
-          className={`pv-inside${inside.length === 2 ? " is-two" : ""}`}
-          aria-label="Private models"
-        >
+        <ul className="rf-more-rows" aria-label="Private models">
           {inside.map((node) => (
             <li key={node.key}>
               <button
                 type="button"
-                className="pv-node pv-in"
+                className="rf-pv-row"
                 title={node.title}
                 aria-label={`${node.name}: ${node.words}`}
                 onClick={node.open}
               >
-                <span className="pv-orb">
+                <span className="rf-pv-logo">
                   {node.logo}
                   {node.on !== null && (
                     <span className={`pv-dot${node.on ? " is-on" : ""}`} aria-hidden="true" />
                   )}
                 </span>
-                <span className="pv-name">{node.name}</span>
-                <span className="pv-status">{node.words}</span>
+                <span className="rf-pv-name">{node.name}</span>
+                <span className="rf-pv-how">{node.words}</span>
               </button>
             </li>
           ))}
@@ -260,7 +249,7 @@ export function ProvidersPage({
       </div>
 
       {connected.length > 0 && (
-        <ul className="pv-outside" aria-label="Connected cloud providers">
+        <ul className="rf-more-rows" aria-label="Connected cloud providers">
           {connected.map((p) => {
             const methods = p.connectedMethods ?? [];
             const refused = keyRefused(p);
@@ -269,7 +258,7 @@ export function ProvidersPage({
               <li key={p.value}>
                 <button
                   type="button"
-                  className="pv-node pv-out"
+                  className="rf-pv-row"
                   aria-label={
                     refused
                       ? `${p.label}: ${KEY_REFUSED.toLowerCase()}. Fix`
@@ -279,35 +268,33 @@ export function ProvidersPage({
                   }
                   onClick={() => setActive(p)}
                 >
-                  <span className="pv-orb">
+                  <span className="rf-pv-logo">
                     <Logo provider={p} />
                     <span
                       className={`pv-dot${refused ? " is-fault" : unsure ? "" : " is-on"}`}
                       aria-hidden="true"
                     />
                   </span>
-                  <span className="pv-node-text">
-                    <span className="pv-name">{p.label}</span>
-                    <span className="pv-how">
-                      {refused && KEY_REFUSED}
-                      {unsure && KEY_NOT_CHECKED}
-                      {!refused &&
-                        !unsure &&
-                        methods.map((m, i) => (
-                          <Fragment key={m}>
-                            {i > 0 && " · "}
-                            <span
-                              title={
-                                p.activeMethod === m
-                                  ? `${METHOD_LABEL[m]} — connected, in use`
-                                  : `${METHOD_LABEL[m]} — connected, standby`
-                              }
-                            >
-                              {METHOD_LABEL[m]}
-                            </span>
-                          </Fragment>
-                        ))}
-                    </span>
+                  <span className="rf-pv-name">{p.label}</span>
+                  <span className={`rf-pv-how${refused ? " is-fault" : ""}`}>
+                    {refused && KEY_REFUSED}
+                    {unsure && KEY_NOT_CHECKED}
+                    {!refused &&
+                      !unsure &&
+                      methods.map((m, i) => (
+                        <Fragment key={m}>
+                          {i > 0 && " · "}
+                          <span
+                            title={
+                              p.activeMethod === m
+                                ? `${METHOD_LABEL[m]} — connected, in use`
+                                : `${METHOD_LABEL[m]} — connected, standby`
+                            }
+                          >
+                            {METHOD_LABEL[m]}
+                          </span>
+                        </Fragment>
+                      ))}
                   </span>
                 </button>
               </li>
@@ -319,7 +306,7 @@ export function ProvidersPage({
   );
 
   const caption = (
-    <p className="pv-caption">
+    <p className="rf-more-note">
       {!known
         ? privateLine
         : connected.length > 0
@@ -329,8 +316,8 @@ export function ProvidersPage({
   );
 
   const add = (
-    <section className="pv-add" aria-labelledby={addId}>
-      <h2 className="st-label" id={addId}>
+    <section className="rf-more-group" aria-labelledby={addId}>
+      <h2 className="rf-more-name" id={addId}>
         Add a provider
       </h2>
       {error ? (
@@ -341,22 +328,22 @@ export function ProvidersPage({
       ) : toAdd.length === 0 ? (
         <p className="pv-add-line">Every cloud provider is connected.</p>
       ) : (
-        <ul className="pv-add-list">
+        <ul className="rf-more-rows">
           {toAdd.map((p) => {
             const how = p.methods.map((m) => METHOD_LABEL[m]).join(" or ");
             return (
               <li key={p.value}>
                 <button
                   type="button"
-                  className="pv-add-row"
+                  className="rf-pv-row"
                   aria-label={`Add ${p.label}, with ${how}`}
                   onClick={() => setActive(p)}
                 >
-                  <span className="pv-add-logo">
+                  <span className="rf-pv-logo">
                     <Logo provider={p} />
                   </span>
-                  <span className="pv-add-name">{p.label}</span>
-                  <span className="pv-add-how">{how}</span>
+                  <span className="rf-pv-name">{p.label}</span>
+                  <span className="rf-pv-how">{how}</span>
                 </button>
               </li>
             );
@@ -367,7 +354,7 @@ export function ProvidersPage({
   );
 
   return (
-    <div className="pv-page">
+    <div className={firstRun ? "pv-page" : "pv-page rf-more"}>
       <SettingsHeaderStatus>
         {!known ? null : (
           <Badge color={connectedCount > 0 ? theme.success : undefined}>
@@ -377,18 +364,18 @@ export function ProvidersPage({
       </SettingsHeaderStatus>
 
       {error && !isSessionLost(error) && (
-        <button type="button" className="st-text-btn" onClick={() => void refresh()}>
+        <button type="button" className="rf-quiet" onClick={() => void refresh()}>
           Try again
         </button>
       )}
       {known && !checking && onStartChat && hasChatModel(providers, local) && (
-        <div className="pv-ready">
+        <div className="rf-pv-ready">
           <p role="status">
             {connectedCount
               ? "You can start a chat now."
               : "Key saved, not checked yet. Send a message to try it."}
           </p>
-          <button type="button" className="btn btn-primary" onClick={() => onStartChat()}>
+          <button type="button" className="rf-go" onClick={() => onStartChat()}>
             Start chatting
           </button>
         </div>

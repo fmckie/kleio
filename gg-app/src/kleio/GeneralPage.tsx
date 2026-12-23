@@ -9,18 +9,64 @@ import {
   saveSettings,
   type PermissionsStatus,
 } from "../agent";
-import { HomeBackgroundButton } from "../HomeBackgroundButton";
+import { setHomeBackgroundEnabled, useHomeBackgroundEnabled } from "../home-background";
 import { isPhone } from "../platform";
-import { SoundButton } from "../SoundButton";
+import { isSoundEnabled, playSound, setSoundEnabled } from "../sounds";
 import { toast } from "../toast";
 import { isThisMac, shortHost } from "./host-name";
 import { HostNotifications } from "./HostNotifications";
 import { useKleioRemote } from "./useKleioRemote";
 import { showWelcomesAgain } from "./welcomeSeen";
+import { Fold } from "./refined/Fold";
+import "./refined/settings-pages.css";
 
 interface Props {
   /** Called with the saved folder, so the screen can say so. */
   onSaved?: (projectsRoot: string) => void;
+}
+
+/** One setting: what it is, a line on it if it needs one, and its choice at the end. */
+function Setting({
+  name,
+  line,
+  children,
+}: {
+  name: string;
+  line?: React.ReactNode;
+  children?: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <li className="rf-set-row">
+      <div className="rf-set-two">
+        <span>{name}</span>
+        {line}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function Switch({
+  name,
+  on,
+  onChange,
+}: {
+  name: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={name}
+      className="rf-set-switch"
+      onClick={() => onChange(!on)}
+    >
+      <span aria-hidden="true" />
+    </button>
+  );
 }
 
 export function GeneralPage({ onSaved }: Props): React.ReactElement {
@@ -44,6 +90,10 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
   const statusRef = useRef<HTMLParagraphElement>(null);
   // Grant had keyboard focus when access was granted: the status line takes it.
   const grantHadFocus = useRef(false);
+  const [sound, setSound] = useState(isSoundEnabled);
+  const background = useHomeBackgroundEnabled();
+  // Opens by itself while access is missing, and then stays as it is.
+  const [lessUsed, setLessUsed] = useState<boolean | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -74,6 +124,7 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
         const grant = grantRef.current;
         if (next.granted && grant && document.activeElement === grant) grantHadFocus.current = true;
         setPermissions(next);
+        if (next.applicable && !next.granted) setLessUsed((was) => was ?? true);
       });
     refresh();
     window.addEventListener("focus", refresh);
@@ -128,22 +179,25 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
   }
 
   return (
-    <div className="gn-page">
-      <section className="gn-lead" aria-labelledby={`${id}-folder`}>
-        <h2 className="st-label" id={`${id}-folder`}>
+    <div className="rf-set-page">
+      <section className="rf-set-stack" aria-labelledby={`${id}-folder`}>
+        <h2 className="rf-set-name" id={`${id}-folder`}>
           Project folder
         </h2>
         {!read || !status ? (
-          <p role="status">Checking the project folder…</p>
+          <p className="rf-set-sub" role="status">
+            Checking the project folder…
+          </p>
         ) : !read.ok ? (
-          <div className="st-row">
+          <div className="rf-set-wrong">
             <p role="alert">
               {read.reconnecting
                 ? `Reconnecting to ${destination}. Try again once connected.`
                 : `Couldn't read the project folder. ${read.error}`}
             </p>
             <button
-              className="btn btn-ghost"
+              type="button"
+              className="rf-quiet"
               onClick={() => {
                 setRead(null);
                 setAttempt((n) => n + 1);
@@ -154,13 +208,8 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
           </div>
         ) : (
           <>
-            <p className="kl-quiet-line" id={`${id}-destination`}>
-              New projects are created on {destination}.
-              {!local &&
-                ` Enter the full folder path on ${destination}, not on this ${isPhone() ? "iPhone" : "Mac"}.`}
-            </p>
             <form
-              className="tl-add-row"
+              className="rf-set-folder"
               onSubmit={(e) => {
                 e.preventDefault();
                 void save();
@@ -168,7 +217,7 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
             >
               <input
                 ref={fieldRef}
-                className="tl-input"
+                className="rf-set-input"
                 value={folder}
                 placeholder="/Users/you/gg-projects"
                 aria-label="Project folder"
@@ -187,7 +236,7 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
               {local && (
                 <button
                   type="button"
-                  className="modal-btn"
+                  className="rf-quiet"
                   disabled={busy || picking}
                   onClick={() => void browse()}
                 >
@@ -197,7 +246,7 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
               <button
                 type="submit"
                 // The page's filled button only while there is something to save.
-                className={`modal-btn gn-save${dirty && !busy ? " primary" : ""}`}
+                className={dirty && !busy ? "rf-go" : "rf-quiet"}
                 disabled={!dirty || picking}
                 // While it saves it keeps focus and ignores presses.
                 aria-disabled={busy || undefined}
@@ -206,8 +255,13 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
                 {busy ? "Saving…" : "Save"}
               </button>
             </form>
+            <p className="rf-set-sub" id={`${id}-destination`}>
+              New projects are created on {destination}.
+              {!local &&
+                ` Enter the full folder path on ${destination}, not on this ${isPhone() ? "iPhone" : "Mac"}.`}
+            </p>
             {error && (
-              <p role="alert" className="settings-desc is-error">
+              <p role="alert" className="rf-set-sub is-error">
                 {error}
               </p>
             )}
@@ -215,72 +269,96 @@ export function GeneralPage({ onSaved }: Props): React.ReactElement {
         )}
       </section>
 
-      <div className="kl-quiet-row">
-        {status?.active?.deviceId && (
+      <ul className="rf-set-list" aria-label="On this device">
+        <Setting name="Sounds">
+          <Switch
+            name="Sounds"
+            on={sound}
+            onChange={(next) => {
+              setSoundEnabled(next);
+              setSound(next);
+              if (next) playSound("click");
+            }}
+          />
+        </Setting>
+        <Setting name="Moving background on Home">
+          <Switch
+            name="Moving background on Home"
+            on={background}
+            onChange={setHomeBackgroundEnabled}
+          />
+        </Setting>
+      </ul>
+
+      {status?.active?.deviceId && (
+        <div className="rf-set-notices">
           <HostNotifications key={status.active.deviceId} active={status.active} />
-        )}
-        {permissions?.applicable && (
-          <section className="kl-quiet" aria-labelledby={`${id}-permissions`}>
-            <h2 className="st-label" id={`${id}-permissions`}>
-              Permissions
-            </h2>
-            <p className="kl-quiet-line">
-              Full Disk Access lets Kleio read protected files on this Mac, including files outside
-              your projects.
-            </p>
-            <div className="kl-quiet-body">
-              {permissions.granted ? (
-                <p className="settings-status is-good" role="status" tabIndex={-1} ref={statusRef}>
-                  <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />
-                  Full Disk Access is granted.
-                </p>
-              ) : (
-                <>
+        </div>
+      )}
+
+      <div>
+        <Fold
+          className="rf-text rf-set-less"
+          label="Less used"
+          open={lessUsed ?? false}
+          onOpenChange={setLessUsed}
+        >
+          <ul className="rf-set-list" aria-label="Less used">
+            <Setting
+              name="Section introductions"
+              line={<span className="rf-set-sub">See each one again on your next visit</span>}
+            >
+              <button
+                type="button"
+                className="rf-text"
+                aria-label="Show again: section introductions"
+                onClick={() =>
+                  showWelcomesAgain()
+                    ? toast("Each section will introduce itself the next time you open it.")
+                    : toast("Couldn't save that on this device.", "error")
+                }
+              >
+                Show again
+              </button>
+            </Setting>
+            {permissions?.applicable && (
+              <Setting
+                name="Full Disk Access"
+                line={
+                  <>
+                    <span className="rf-set-sub">
+                      Lets Kleio read protected files on this Mac, including files outside your
+                      projects.
+                    </span>
+                    {permissions.granted ? (
+                      <p className="rf-set-sub is-good" role="status" tabIndex={-1} ref={statusRef}>
+                        <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />
+                        Full Disk Access is granted.
+                      </p>
+                    ) : (
+                      <span className="rf-set-sub">
+                        System Settings opens: switch Kleio on there, then come back.
+                      </span>
+                    )}
+                  </>
+                }
+              >
+                {!permissions.granted && (
                   <button
                     ref={grantRef}
                     type="button"
                     // Save takes the fill while there is something to save.
-                    className={`modal-btn gn-grant${dirty ? "" : " primary"}`}
+                    className={dirty ? "rf-quiet" : "rf-go"}
+                    aria-label="Allow… Full Disk Access"
                     onClick={() => void openPermissionsSettings()}
                   >
-                    Grant Permissions…
+                    Allow…
                   </button>
-                  <p className="kl-quiet-note">
-                    System Settings opens: switch Kleio on there, then come back.
-                  </p>
-                </>
-              )}
-            </div>
-          </section>
-        )}
-        <section className="kl-quiet st-row" aria-labelledby={`${id}-sound`}>
-          <h2 className="st-label" id={`${id}-sound`}>
-            Sound
-          </h2>
-          <SoundButton variant="settings" />
-        </section>
-        <section className="kl-quiet st-row" aria-labelledby={`${id}-background`}>
-          <h2 className="st-label" id={`${id}-background`}>
-            Home background
-          </h2>
-          <HomeBackgroundButton />
-        </section>
-        <section className="kl-quiet st-row" aria-labelledby={`${id}-welcomes`}>
-          <h2 className="st-label" id={`${id}-welcomes`}>
-            Welcomes
-          </h2>
-          <button
-            type="button"
-            className="modal-btn"
-            onClick={() =>
-              showWelcomesAgain()
-                ? toast("Each section will introduce itself the next time you open it.")
-                : toast("Couldn't save that on this device.", "error")
-            }
-          >
-            Show welcomes again
-          </button>
-        </section>
+                )}
+              </Setting>
+            )}
+          </ul>
+        </Fold>
       </div>
     </div>
   );

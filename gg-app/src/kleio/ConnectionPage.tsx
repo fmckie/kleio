@@ -89,6 +89,9 @@ import {
   type PairOffer,
   type TailscaleStatus,
 } from "./useKleioRemote";
+import { Fold } from "./refined/Fold";
+import "./refined/settings-pages.css";
+import "./refined/settings-devices.css";
 
 export { formatLatency } from "./ConnectionPath";
 
@@ -291,7 +294,7 @@ export function ConnectionPage(): React.ReactElement {
         ? "You forgot Kleio's host on this Mac"
         : `You forgot ${hostLabel}`;
     return (
-      <div className="cx-page">
+      <div className="rf-set-page rf-dev cx-page">
         <section className="cx-status cx-restart" aria-label="Connection check">
           <ConnectionSignal />
           <h2 className="cx-verdict-line" ref={restartTitle} tabIndex={-1}>
@@ -308,13 +311,13 @@ export function ConnectionPage(): React.ReactElement {
   const showAdvanced = advanced || showSetup;
 
   return (
-    <div className="cx-page">
+    <div className="rf-set-page rf-dev cx-page">
       {!showSetup && (
         <SettingsHeaderAction>
           <button
             type="button"
             ref={more}
-            className="btn btn-ghost btn-icon cx-more"
+            className="rf-icon-btn cx-more"
             aria-label="Advanced connection settings"
             title="Advanced connection settings"
             aria-expanded={!!advanced}
@@ -374,14 +377,19 @@ export function ConnectionPage(): React.ReactElement {
         />
       )}
       {active && !refused && (sleepRisk || intent === "connection-always-on") && (
-        <details className="cx-sleep" open={intent === "connection-always-on"}>
-          <summary>Keep Kleio available on your other devices</summary>
-          <AlwaysOnSection
-            kind={hostAsked ? (hostInfo?.kind ?? null) : undefined}
-            name={hostLabel}
-            arrive={intent === "connection-always-on"}
-          />
-        </details>
+        <div className="rf-dev-more cx-sleep">
+          <Fold
+            className="rf-set-fold"
+            label="Keep Kleio available on your other devices"
+            defaultOpen={intent === "connection-always-on"}
+          >
+            <AlwaysOnSection
+              kind={hostAsked ? (hostInfo?.kind ?? null) : undefined}
+              name={hostLabel}
+              arrive={intent === "connection-always-on"}
+            />
+          </Fold>
+        </div>
       )}
       <div className="cx-advanced" id={advancedId} hidden={!showAdvanced}>
         {(advanced !== null || showSetup) && (
@@ -392,7 +400,7 @@ export function ConnectionPage(): React.ReactElement {
                   Advanced connection settings
                 </h2>
                 <button
-                  className="st-text-btn"
+                  className="rf-text"
                   type="button"
                   onClick={() => {
                     setAdvanced(false);
@@ -675,23 +683,17 @@ function Disclosure({
   children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <details
-      className="conn-disclosure"
-      onToggle={(e) => {
-        if (e.currentTarget.open) onOpen?.();
-      }}
-    >
-      <summary className="conn-disclosure-summary">
-        <CaretRightIcon
-          size={13}
-          weight="bold"
-          aria-hidden="true"
-          className="conn-disclosure-caret"
-        />
-        {summary}
-      </summary>
-      <div className="conn-disclosure-body">{children}</div>
-    </details>
+    <div className="rf-dev-more">
+      <Fold
+        className="rf-set-fold"
+        label={summary}
+        onOpenChange={(open) => {
+          if (open) onOpen?.();
+        }}
+      >
+        <div className="conn-disclosure-body">{children}</div>
+      </Fold>
+    </div>
   );
 }
 
@@ -838,7 +840,7 @@ function LinkCard({
               <div className="conn-row">
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="rf-quiet"
                   disabled={checking}
                   onClick={() => void switchHere()}
                 >
@@ -930,8 +932,8 @@ function switchParts(
   const how = admin
     ? `It pairs again with a code of its own, so this ${device} stays an admin.`
     : device === "iPhone"
-      ? "Scan a pairing QR code from an admin device's Settings → Connection."
-      : "Paste pairing text from an admin device's Settings → Connection.";
+      ? "Scan a pairing QR code from an admin device's Settings → Devices."
+      : "Paste pairing text from an admin device's Settings → Devices.";
   return {
     now: `This ${device} reaches ${hostLabel} over Tailscale.`,
     offer: `Switch to Kleio's link: no Tailscale needed. ${how} Your pairing over Tailscale stays until the link has reached ${hostLabel}.`,
@@ -994,12 +996,7 @@ function SwitchCleanup({
             revokes it.
           </p>
           <div className="conn-row">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={removing}
-              onClick={onRemove}
-            >
+            <button type="button" className="rf-quiet" disabled={removing} onClick={onRemove}>
               {removing ? "Removing…" : `Remove it from this ${device}`}
             </button>
           </div>
@@ -1177,11 +1174,7 @@ function OwnNetworkForm({
         </p>
       )}
       <div className="conn-row">
-        <button
-          type="submit"
-          className="btn btn-primary btn-sm"
-          disabled={busy || !baseUrl || !code}
-        >
+        <button type="submit" className="rf-quiet" disabled={busy || !baseUrl || !code}>
           {busy ? "Pairing…" : "Pair"}
         </button>
       </div>
@@ -1280,7 +1273,7 @@ function RelaysCard({
               : relays.message}
         </p>
         {relays.state === "error" && !relays.old && (
-          <button className="btn btn-ghost" onClick={() => void load()}>
+          <button className="rf-quiet" onClick={() => void load()}>
             Retry
           </button>
         )}
@@ -1428,7 +1421,7 @@ function RelaysCard({
                   <span className="conn-inline-confirm conn-relay-actions">
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="rf-quiet"
                       aria-label={`Move up: ${relayName(entry)}`}
                       disabled={busy || i === 0}
                       onClick={() => {
@@ -1441,7 +1434,7 @@ function RelaysCard({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="rf-quiet"
                       aria-label={`Remove: ${relayName(entry)}`}
                       disabled={busy || entries.length === 1}
                       onClick={() => edit(entries.filter((e) => e !== entry))}
@@ -1481,11 +1474,7 @@ function RelaysCard({
                   disabled={busy}
                   onChange={(e) => setAdding(e.target.value)}
                 />
-                <button
-                  type="submit"
-                  className="btn btn-ghost btn-sm"
-                  disabled={busy || adding.trim() === ""}
-                >
+                <button type="submit" className="rf-quiet" disabled={busy || adding.trim() === ""}>
                   Add
                 </button>
               </form>
@@ -1500,7 +1489,7 @@ function RelaysCard({
                 <>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="rf-quiet"
                     disabled={busy}
                     onClick={() => edit(list.relays.map((r) => r.entry))}
                   >
@@ -1508,7 +1497,7 @@ function RelaysCard({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="rf-quiet"
                     disabled={busy}
                     onClick={() => void save(unanswered.length > 0)}
                   >
@@ -1522,7 +1511,7 @@ function RelaysCard({
                   <span className="conn-inline-confirm">
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="rf-quiet"
                       disabled={busy}
                       onClick={() => setConfirmUse(false)}
                     >
@@ -1530,7 +1519,7 @@ function RelaysCard({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="rf-quiet"
                       disabled={busy}
                       onClick={() => void adoptNow()}
                     >
@@ -1540,7 +1529,7 @@ function RelaysCard({
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="rf-quiet"
                     disabled={busy}
                     onClick={() => setConfirmUse(true)}
                   >
@@ -1549,7 +1538,7 @@ function RelaysCard({
                 ))}
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="rf-quiet"
                 onClick={() => void openUrl(OWN_RELAY_DOCS)}
               >
                 Run your own relay
@@ -1656,7 +1645,7 @@ function PairDeviceCard({
           ? offer
             ? ""
             : pairingIntro
-          : "On an admin device, open Settings → Connection → Pair a device."
+          : "On an admin device, open Settings → Devices → Pair a device."
       }
     >
       {!admin ? (
@@ -1684,12 +1673,7 @@ function PairDeviceCard({
               Grant admin access to my own device for chat and remote coding
             </label>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy}
-            onClick={() => void mint()}
-          >
+          <button type="button" className="rf-go" disabled={busy} onClick={() => void mint()}>
             {busy ? confirmationPrompt() : "Show pairing code"}
           </button>
         </div>
@@ -1890,7 +1874,7 @@ function DevicesCard({
           {active.admin && devices && (
             <button
               type="button"
-              className="btn btn-icon btn-ghost cx-refresh"
+              className="rf-icon-btn cx-refresh"
               aria-label="Refresh devices"
               title="Refresh devices"
               aria-disabled={busy}
@@ -1902,7 +1886,7 @@ function DevicesCard({
             </button>
           )}
           <button
-            className={`btn ${pair || !active.admin ? "btn-ghost" : "btn-primary"} cx-add`}
+            className={`${pair || !active.admin ? "rf-quiet" : "rf-go"} cx-add`}
             type="button"
             aria-label="Pair a device"
             title="Pair a device"
@@ -2006,7 +1990,7 @@ function DevicesCard({
       {active.admin && devices === null && (
         <button
           type="button"
-          className="st-text-btn cx-unlock"
+          className="rf-text cx-unlock"
           title={
             isPhone()
               ? "Show other devices with Face ID or Touch ID"

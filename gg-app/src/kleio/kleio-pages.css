@@ -1222,6 +1222,10 @@ html.platform-ios .conn-disclosure-summary {
 .key-field .modal-row {
   margin-top: 4px;
 }
+.key-field .modal-row > .btn {
+  flex: none;
+  white-space: nowrap;
+}
 /* The browser's own placeholder grey (#757575) is too faint on the dark field
    (4.2:1), so the placeholder takes the theme's muted text colour. */
 .key-field .modal-input::placeholder {

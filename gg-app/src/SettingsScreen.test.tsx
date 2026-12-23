@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 // Each page is exercised by its own tests; here they are stand-ins, so this
 // file covers only the screen: the header, the tabs, and Back.
@@ -117,7 +117,7 @@ function heading(): string | null {
 }
 
 describe("SettingsScreen", () => {
-  it("titles the header after the open tab and follows the tab bar", async () => {
+  it("titles the header after the open tab and follows the places", async () => {
     await renderScreen();
 
     expect(heading()).toBe("General");
@@ -138,7 +138,7 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(heading()).toBe("Overview");
     fireEvent.click(screen.getByRole("button", { name: "overview page" }));
-    expect(heading()).toBe("Connection");
+    expect(heading()).toBe("Devices");
     expect(screen.getByText("connection page")).toBeTruthy();
   });
 
@@ -170,7 +170,7 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "window opened" }));
     expect(providersPageProps).toHaveBeenLastCalledWith(undefined);
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
-    fireEvent.click(screen.getByRole("tab", { name: "AI Providers" }));
+    fireEvent.click(screen.getByRole("tab", { name: "AI providers" }));
     expect(screen.getByText("providers page")).toBeTruthy();
     expect(providersPageProps).toHaveBeenLastCalledWith(undefined);
   });
@@ -179,17 +179,17 @@ describe("SettingsScreen", () => {
     await renderScreen();
     expect(screen.queryByText("3 connected")).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: "AI Providers" }));
+    fireEvent.click(screen.getByRole("tab", { name: "AI providers" }));
     expect(screen.getByText("3 connected")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.queryByText("3 connected")).toBeNull();
   });
 
-  it("has Connection in place of the Telegram Remote page", async () => {
+  it("has Devices in place of the Telegram Remote page", async () => {
     await renderScreen({ initialTab: "connection" });
 
-    expect(heading()).toBe("Connection");
+    expect(heading()).toBe("Devices");
     expect(screen.getByText("connection page")).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Remote" })).toBeNull();
     const header = document.querySelector(".picker-head");
@@ -207,8 +207,8 @@ describe("SettingsScreen", () => {
       "Overview",
       "Kleio",
       "General",
-      "AI Providers",
-      "Connection",
+      "AI providers",
+      "Devices",
       "Apps",
       "Tools",
       "Steroids",
@@ -233,22 +233,45 @@ describe("SettingsScreen", () => {
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
 
-  it("names the unselected tabs in tooltips on the desktop", async () => {
+  it("shows every place's name, in three groups", async () => {
     await renderScreen();
 
-    const titles = screen.getAllByRole("tab").map((t) => t.getAttribute("title"));
-    // General is open: it shows its label, so it needs no tooltip.
-    expect(titles).toEqual([
-      "Overview",
-      "Kleio",
-      null,
-      "AI Providers",
-      "Connection",
-      "Apps",
-      "Tools",
-      "Steroids",
-      "About",
+    const groups = [...document.querySelectorAll(".rf-set-group")].map((group) => [
+      group.querySelector("p")?.textContent,
+      ...within(group as HTMLElement)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
     ]);
+    expect(groups).toEqual([
+      ["You and Kleio", "Overview", "Kleio", "General"],
+      ["Connected", "AI providers", "Devices", "Apps", "Tools"],
+      ["Kleio itself", "Steroids", "About"],
+    ]);
+    const devices = screen.getByRole("tab", { name: "Devices", description: "Connected" });
+    expect(devices.id).toBe("settings-tab-connection");
+  });
+
+  it("moves between the places with the arrow keys, Home and End", async () => {
+    await renderScreen();
+    const press = (key: string): void => {
+      fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key });
+    };
+    const at = (): [string | null, string | undefined] => [heading(), document.activeElement?.id];
+
+    press("ArrowDown");
+    expect(at()).toEqual(["AI providers", "settings-tab-providers"]);
+    press("ArrowUp");
+    expect(at()).toEqual(["General", "settings-tab-general"]);
+    press("End");
+    expect(at()).toEqual(["About", "settings-tab-about"]);
+    press("ArrowDown");
+    expect(at()).toEqual(["Overview", "settings-tab-setup"]);
+    press("ArrowUp");
+    expect(at()).toEqual(["About", "settings-tab-about"]);
+    press("Home");
+    expect(at()).toEqual(["Overview", "settings-tab-setup"]);
+    // One stop for the Tab key: the open place.
+    expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toHaveLength(1);
   });
 
   it("gives the tabs no tooltips on the phone, which has no hover", async () => {
@@ -261,9 +284,47 @@ describe("SettingsScreen", () => {
   it("goes back with the Back button", async () => {
     const { onClose } = await renderScreen();
 
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
 
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opens on the list of places on the iPhone, and comes back to it from a page", async () => {
+    document.documentElement.classList.add("platform-ios");
+    const { onClose } = await renderScreen();
+
+    expect(heading()).toBe("Settings");
+    expect(screen.getAllByRole("tab")).toHaveLength(9);
+    expect(screen.queryByRole("tab", { selected: true })).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Devices" }));
+    expect(heading()).toBe("Devices");
+    expect(screen.getByRole("tabpanel").textContent).toContain("connection page");
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(heading()).toBe("Settings");
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.queryByText("Connected", { selector: "span" })).toBeNull();
+    expect(document.activeElement?.id).toBe("settings-tab-connection");
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opens an asked-for page directly on the iPhone, over the list", async () => {
+    document.documentElement.classList.add("platform-ios");
+    const { onClose } = await renderScreen({ initialTab: "providers" });
+
+    expect(heading()).toBe("AI providers");
+    expect(screen.getByText("providers page")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(9);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -276,8 +337,18 @@ describe.each([
     if (platform) document.documentElement.classList.add(platform);
   });
 
-  const steroidsDot = (): Element | null =>
-    screen.getByRole("tab", { name: "Steroids" }).querySelector(".settings-tab-alert");
+  // The iPhone's places are a page of their own, one Back from the open one.
+  const toPlaces = (): void => {
+    if (platform) fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+  };
+
+  /** The dot, which the place's name must say in words too. */
+  const steroidsDot = (): Element | null => {
+    const place = screen.getByRole("tab", { name: /^Steroids/ });
+    const dot = place.querySelector(".rf-set-alert");
+    expect(place.getAttribute("aria-label")).toBe(dot ? "Steroids, needs attention" : "Steroids");
+    return dot;
+  };
 
   async function withSteroids(status: SteroidsStatus): Promise<void> {
     vi.mocked(getSteroidsStatus).mockResolvedValue(status);
@@ -292,8 +363,8 @@ describe.each([
       "Overview",
       "Kleio",
       "General",
-      "AI Providers",
-      "Connection",
+      "AI providers",
+      "Devices",
       "Apps",
       "Tools",
       "Steroids",
@@ -306,6 +377,7 @@ describe.each([
 
     expect(heading()).toBe("Overview");
     expect(screen.getByRole("button", { name: "overview page" })).toBeTruthy();
+    toPlaces();
     expect(screen.getByRole("tab", { name: "Overview" }).id).toBe("settings-tab-setup");
     expect(screen.getByRole("tab", { name: "Tools" }).id).toBe("settings-tab-mcp");
   });
@@ -318,15 +390,16 @@ describe.each([
     fireEvent.click(screen.getByRole("button", { name: "introduce yourself" }));
     expect(onIntroduce).toHaveBeenCalledOnce();
 
+    toPlaces();
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     fireEvent.click(screen.getByRole("button", { name: "overview page" }));
-    expect(heading()).toBe("Connection");
+    expect(heading()).toBe("Devices");
   });
 
   it("opens the ring for AI Providers, with its count in the header", async () => {
     await renderScreen({ initialTab: "providers" });
 
-    expect(heading()).toBe("AI Providers");
+    expect(heading()).toBe("AI providers");
     expect(screen.getByText("providers page")).toBeTruthy();
     expect(screen.getByText("3 connected")).toBeTruthy();
   });
@@ -358,7 +431,7 @@ describe.each([
     });
 
     expect(steroidsDot()).not.toBeNull();
-    expect(document.querySelectorAll(".settings-tab-alert")).toHaveLength(1);
+    expect(document.querySelectorAll(".rf-set-alert")).toHaveLength(1);
   });
 
   it("shows no Steroids dot while it works", async () => {
@@ -395,13 +468,14 @@ describe.each([
 
   it("puts the dot on the Steroids tab when its page reports a fault", async () => {
     await renderScreen({ initialTab: "steroids" });
-    expect(steroidsDot()).toBeNull();
+    expect(document.querySelector(".rf-set-alert")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "steroids page (connected)" }));
 
     expect(screen.getByRole("button", { name: "steroids page (not connected)" })).toBeTruthy();
+    toPlaces();
     expect(steroidsDot()).not.toBeNull();
-    expect(document.querySelectorAll(".settings-tab-alert")).toHaveLength(1);
+    expect(document.querySelectorAll(".rf-set-alert")).toHaveLength(1);
   });
 
   it("opens About", async () => {

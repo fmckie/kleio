@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -401,7 +401,7 @@ async function enterConnection(key: string) {
   }
   await click("Go to Home");
   await click("Settings");
-  fireEvent.click(await screen.findByRole("tab", { name: "Connection" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
   await screen.findByRole("button", { name: "Pair a device" });
   expect(await sim("agent_models")).toEqual({ models: [] });
   return (code: string) => current.control(code, restart);
@@ -519,6 +519,7 @@ it("draws the demo QR, isolates Copy, compares a contested request, registers a 
 
 it("withdraws an unapproved offer on close and preserves it with a warning if Done fails", async () => {
   const press = await enterConnection("KeyB");
+  await click("Keep Kleio available on your other devices");
   expect(await screen.findByText(/works while this Mac is open and awake/)).toBeTruthy();
   await click("Pair a device");
   await click("Show pairing code");
@@ -540,7 +541,8 @@ it("withdraws an unapproved offer on close and preserves it with a warning if Do
 it("uses the existing Devices pane to mint an admin offer and withdraws it before explicit lock", async () => {
   await enterConnection("Digit7");
   fireEvent.keyDown(window, { key: "K", code: "KeyK", shiftKey: true, metaKey: true });
-  fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Devices" }));
   await screen.findByText(/Admin unlocked until/);
   await click("Pair another device");
   fireEvent.click(
@@ -571,7 +573,8 @@ it("retains a committed setup across Back and reuses a connected Mac", async () 
 it("reviews a new admin, keeps the notice on cancelled revoke, and clears it on retry before closing Review devices", async () => {
   const press = await enterConnection("Digit7");
   fireEvent.keyDown(window, { key: "K", code: "KeyK", shiftKey: true, metaKey: true });
-  fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Devices" }));
   await screen.findByText(/Admin unlocked until/);
   await click("Pair another device");
   await click("Show pairing code");
@@ -596,7 +599,7 @@ it("reviews a new admin, keeps the notice on cancelled revoke, and clears it on 
   expect(list.textContent).toContain("Online");
   expect(list.textContent).toContain("New");
   fireEvent.keyDown(document, { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("tab", { name: "Devices" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
   try {
     fireEvent.focus(window);

@@ -510,7 +510,7 @@ function App(): React.ReactElement {
   const [restoreChecked, setRestoreChecked] = useState(false);
   // Every window starts from the mode-neutral home screen before choosing Code or Chat.
   const [entryView, setEntryView] = useState<EntryView>(initialEntryView(isSecondaryWindow));
-  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("general");
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>();
   // The provider whose window AI Providers opens on (a chat's "Fix in AI Providers").
   const [settingsProvider, setSettingsProvider] = useState<string | null>(null);
   // Stable: it is handed to memoized transcript rows.
@@ -2771,7 +2771,7 @@ function App(): React.ReactElement {
       setNeedsProject(true);
       setEntryView(PLACE_VIEWS[place]);
     }, way);
-  const openKleioSettings = (tab: SettingsTabId): void =>
+  const openKleioSettings = (tab?: SettingsTabId): void =>
     withViewTransition(() => {
       setShowPicker(false);
       setShowKleioOverlay(false);
@@ -2796,7 +2796,7 @@ function App(): React.ReactElement {
         toast("Voice agent needs an OpenAI key. Add it here.", "warning");
       });
     },
-    settings: () => openKleioSettings("general"),
+    settings: () => openKleioSettings(),
     crew: (kind, id) => openCrew(kind === "group" ? "groups" : "blobs", id),
   };
 
@@ -2827,7 +2827,7 @@ function App(): React.ReactElement {
             onGoals={() => goTo("goals", "in")}
             onBlobs={() => goTo("specialists", "in")}
             onSpecialist={(agentId) => openTapped({ kind: "agent", agentId })}
-            onSettings={(tab) => openKleioSettings(tab ?? "general")}
+            onSettings={openKleioSettings}
             refreshSignal={homeRefreshSignal}
           />
         ) : entryView === "kleio" ? (

@@ -95,7 +95,7 @@ const installButton = (): HTMLButtonElement => screen.getByRole("button", { name
 const filled = (): (string | null)[] =>
   screen
     .queryAllByRole("button")
-    .filter((b) => b.classList.contains("primary"))
+    .filter((b) => b.classList.contains("rf-go"))
     .map((b) => b.textContent);
 
 describe("SteroidsPage: reading the status", () => {

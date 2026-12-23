@@ -1,6 +1,6 @@
 // Pairing by the host's address: its https URL and a pair code from
 // `kleio-host pair` (Rust: `kleio_pair`). The pairing pane shows these fields
-// to a device that isn't paired; Settings → Connection keeps them under
+// to a device that isn't paired; Settings → Devices keeps them under
 // "Advanced: connect over your own network", for a host this device reaches
 // over Tailscale, another VPN or its own network, at any https address
 // (`typed_base_in` in kleio/commands.rs). A pairing takes effect on

@@ -258,7 +258,7 @@ describe("KleioPage's voice", () => {
     expect(talkToKleio).toHaveBeenCalledOnce();
     // The Typesafe fold's Save keeps KeyForm's class; the stylesheet draws it as a
     // secondary there, which the capture harness measures.
-    const filled = [...document.querySelectorAll(".btn-primary")].filter(
+    const filled = [...document.querySelectorAll(".rf-go, .btn-primary")].filter(
       (b) => !b.closest(".kl-disclose"),
     );
     expect(filled).toEqual([talk]);

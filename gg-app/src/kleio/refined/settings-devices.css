@@ -1,0 +1,306 @@
+/* ── Settings: Devices ── */
+html:root .settings-screen .rf-dev.cx-page {
+  --st-control: var(--rf-tap);
+  --st-field-size: 14px;
+}
+html:root .settings-screen .rf-dev.cx-page,
+html:root .settings-screen .rf-dev .cx-advanced:not([hidden]) {
+  gap: 28px;
+}
+html:root .settings-screen .rf-dev .cx-heading {
+  min-height: var(--rf-tap);
+}
+html:root .settings-screen .rf-dev.cx-page :is(.st-label, .settings-section-title) {
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+html:root .settings-screen .rf-dev.cx-page :is(.settings-desc, .modal-hint, .cx-verdict-detail) {
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-dev.cx-page .settings-desc {
+  margin: 0;
+}
+
+/* ── Which host, and how it is ── */
+html:root .settings-screen .rf-dev .cx-status {
+  column-gap: 16px;
+  padding-block: 0;
+  color: var(--rf-text);
+}
+html:root .settings-screen .rf-dev .cx-signal {
+  width: 38px;
+  margin-block: 4px;
+}
+html:root .settings-screen .rf-dev .cx-status .cx-verdict-line {
+  color: var(--rf-text);
+  font:
+    400 32px/40px "Alagard",
+    var(--rf-didot);
+  letter-spacing: 0;
+  -webkit-font-smoothing: none;
+}
+html:root .settings-screen .rf-dev .cx-connected {
+  margin: 0;
+  color: var(--rf-done);
+  font: var(--rf-small);
+  -webkit-font-smoothing: auto;
+}
+html:root .settings-screen .rf-dev .cx-verdict-detail {
+  margin-top: 4px;
+}
+html:root .settings-screen .rf-dev .cx-verdict-actions {
+  gap: 8px;
+  margin-top: 12px;
+}
+html:root .settings-screen .rf-dev.cx-page .cx-speed {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-dev .cx-time {
+  margin-right: 0;
+  padding-right: 8px;
+  border: 0;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+}
+html:root .settings-screen .rf-dev .cx-fix-steps {
+  margin: 16px 0 0;
+  padding-top: 16px;
+  border-color: var(--rf-hair);
+}
+html:root .settings-screen .rf-dev .conn-steps {
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-dev .conn-command {
+  border-color: var(--rf-rule);
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+}
+
+/* ── Buttons, the shared parts' own included ── */
+html:root .settings-screen .rf-dev.cx-page :is(.btn, .modal-btn) {
+  border: 0;
+  border-radius: var(--rf-r);
+  font: var(--rf-ui);
+  letter-spacing: 0;
+}
+html:root .settings-screen .rf-dev.cx-page :is(.btn-ghost, .modal-btn:not(.primary)) {
+  padding: 0 12px;
+  background: transparent;
+  color: var(--rf-soft);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+}
+html:root .settings-screen .rf-dev.cx-page .btn-ghost[aria-expanded="true"] {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+html:root
+  .settings-screen
+  .rf-dev.cx-page.cx-page
+  :is(.btn-primary, .modal-btn.primary):not(:disabled):not(.conn-row *) {
+  padding: 0 16px;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  font-weight: 600;
+  box-shadow: 0 3px 0 var(--rf-under);
+}
+html:root .settings-screen .rf-dev.cx-page .conn-row .btn-primary {
+  padding: 0 12px;
+  background: transparent;
+  color: var(--rf-text);
+  box-shadow: inset 0 0 0 1px var(--rf-edge);
+}
+html:root .settings-screen .rf-dev.cx-page .cx-add {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+}
+html:root .settings-screen .rf-dev.cx-page .cx-refresh {
+  width: var(--st-control);
+  color: var(--rf-soft);
+}
+/* While a removal waits for its answer, that answer has the page's one fill. */
+html:root .settings-screen .rf-dev.cx-page:has(.btn-destructive.is-confirm) .cx-add {
+  background: transparent;
+  color: var(--rf-soft);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+}
+html:root .settings-screen .rf-dev.cx-page .btn-destructive:not(.is-confirm) {
+  background: transparent;
+  color: var(--rf-accent);
+  box-shadow: none;
+}
+html:root .settings-screen .rf-dev.cx-page .btn-destructive.is-confirm:not(:disabled) {
+  padding: 0 16px;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  font-weight: 600;
+  box-shadow: 0 3px 0 var(--rf-under);
+}
+html:root .settings-screen .rf-dev.cx-page :is(input:not([type="checkbox"]), textarea) {
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+
+/* ── Devices ── */
+html:root .settings-screen .rf-dev .cx-device-list {
+  margin-top: 4px;
+}
+html:root .settings-screen .rf-dev .cx-device-list > li {
+  border-color: var(--rf-hair);
+}
+html:root .settings-screen .rf-dev .cx-device-list > li:first-child {
+  border-top: 0;
+}
+html:root .settings-screen .rf-dev.cx-page .cx-device-line {
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-radius: var(--rf-r);
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-dev.cx-page .cx-device-line > span:first-of-type {
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-dev .cx-device-line > svg:first-child {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--rf-muted);
+}
+html:root .settings-screen .rf-dev .cx-seen {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-dev .cx-device-toggle > span:first-of-type {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+html:root .settings-screen .rf-dev .cx-device-toggle .cx-seen {
+  flex: none;
+  margin: 0 0 0 auto;
+}
+html:root .settings-screen .rf-dev .cx-online {
+  color: var(--rf-done);
+}
+html:not(.platform-ios) .settings-screen .rf-dev.cx-page button.cx-device-toggle:hover {
+  background: var(--rf-wash);
+}
+html:root .settings-screen .rf-dev.cx-page .cx-revoke {
+  padding: 0 0 12px 36px;
+}
+html:root .settings-screen .rf-dev.cx-page .cx-revoke .btn-destructive:not(.is-confirm) {
+  padding: 0;
+}
+html:root .settings-screen .rf-dev .conn-access {
+  color: var(--rf-soft);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-dev .conn-access > strong {
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+html:root .settings-screen .rf-dev.cx-page .cx-unlock {
+  margin: 4px 0 0 -10px;
+  color: var(--rf-soft);
+}
+
+/* ── Pairing ── */
+html:root .settings-screen .rf-dev .cx-devices .settings-card {
+  margin: 8px 0 12px;
+  padding: 16px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r-big);
+  background: var(--rf-surface);
+}
+html:root .settings-screen .rf-dev.cx-page .conn-pair-start {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 12px;
+}
+html:root .settings-screen .rf-dev .conn-pair-start > button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* ── The rest, folded ── */
+html:root .settings-screen .rf-dev .cx-advanced .settings-card {
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+html:root .settings-screen .rf-dev .rf-dev-more {
+  border-top: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-dev .settings-card > .rf-dev-more:last-child,
+html:root .settings-screen .rf-dev .cx-sleep {
+  border-bottom: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-dev .settings-card > .rf-dev-more + .rf-dev-more {
+  margin-top: -8px;
+}
+html:root .settings-screen .rf-dev.cx-page .rf-set-fold {
+  min-height: 48px;
+  padding: 0;
+  border-radius: var(--rf-r);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-dev .conn-disclosure-body {
+  padding: 4px 0 16px;
+}
+html:root .settings-screen .rf-dev .cx-sleep .settings-card {
+  padding: 4px 0 16px;
+  border: 0;
+}
+html:root .settings-screen .rf-dev .conn-fact {
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-dev .conn-fact dt {
+  color: var(--rf-muted);
+}
+html:root .settings-screen .rf-dev .conn-fact dd {
+  color: var(--rf-text);
+}
+html:root .settings-screen .rf-dev .conn-health {
+  padding-left: 18px;
+  color: var(--rf-warn);
+  font: var(--rf-ui);
+  list-style: disc;
+}
+html:root .settings-screen .rf-dev .conn-bad {
+  color: var(--rf-accent);
+}
+html:root .settings-screen .rf-dev.cx-page > .st-danger {
+  padding-top: 0;
+}
+
+html.platform-ios .settings-screen .rf-dev.cx-page {
+  --st-control: 44px;
+  --st-field-size: 16px;
+}
+html.platform-ios .settings-screen .rf-dev .cx-device-toggle > span:first-of-type {
+  display: block;
+}
+html.platform-ios .settings-screen .rf-dev .cx-device-toggle .cx-seen {
+  margin: 2px 0 0;
+}
+html.platform-ios .settings-screen .rf-dev.cx-page :is(.rf-go, .rf-quiet, .rf-text, .rf-icon-btn) {
+  min-height: 44px;
+}
+html.platform-ios .settings-screen .rf-dev.cx-page .cx-device-line {
+  min-height: 60px;
+}
+html.platform-ios .settings-screen .rf-dev.cx-page .cx-device-line > span:first-of-type {
+  font-size: 16px;
+  line-height: 22px;
+}

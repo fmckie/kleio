@@ -1,0 +1,395 @@
+/* ── The insides of Settings: AI providers, Tools, Steroids, Kleio and About ──
+   The doubled class outranks the older page rules in kleio-settings.css. */
+html:root .settings-screen .rf-more.rf-more {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 600px;
+  margin: 0;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-more :is(h2, h3, p, ul) {
+  margin: 0;
+}
+html:root .settings-screen .rf-more.rf-more .rf-more-name {
+  margin: 0;
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.rf-more .rf-more-note {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-more .rf-more-rows {
+  padding: 0;
+  list-style: none;
+}
+.rf-more-rows > li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-more.rf-more :is(.rf-go, .rf-text, .rf-quiet) {
+  flex: none;
+  min-height: var(--rf-tap);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+html:root .settings-screen .rf-more.rf-more p + :is(.key-field, .kl-voice-key) {
+  margin-top: 16px;
+}
+
+/* ── AI providers ── */
+.pv-page.rf-more,
+.rf-pv-groups {
+  display: grid;
+  gap: 24px;
+}
+.rf-pv-groups {
+  gap: 12px;
+}
+.rf-pv-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+/* The ring: what is inside it stays on the server you set up. */
+.rf-pv-ring {
+  padding: 12px 12px 0;
+  border: 1px solid var(--rf-edge);
+  border-radius: var(--rf-r-big);
+}
+.rf-pv-ring + .rf-more-rows {
+  padding: 0 13px;
+}
+.rf-more-group {
+  display: grid;
+  gap: 4px;
+}
+.rf-pv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-pv-row:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+html:not(.platform-ios) .rf-pv-row:hover {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+.rf-pv-logo {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--rf-soft);
+}
+html:root .settings-screen .rf-pv-logo > .pv-dot {
+  right: -3px;
+  bottom: -3px;
+}
+.rf-pv-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-pv-how {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-align: right;
+}
+.rf-pv-how.is-fault {
+  color: var(--rf-accent);
+}
+
+/* ── Apps ── */
+/* On its own, from Specialists, it has no list of places beside it. */
+html:root .settings-scroll.settings-screen .ap-page.rf-more.rf-more {
+  margin-inline: auto;
+}
+html:root
+  .settings-screen
+  .rf-more.rf-more
+  :is(.st-label:not(.ab-page *), .key-field-label, .app-key-note-label) {
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+html:root .settings-screen .ap-page.rf-more .ap-shelf-wrap {
+  padding-top: 0;
+}
+html:root .settings-screen .ap-page.rf-more .ap-shelf-line {
+  font: var(--rf-ui);
+}
+html:root .settings-screen .ap-page.rf-more .ap-caption {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .ap-page.rf-more .ap-item {
+  border-color: var(--rf-hair);
+}
+
+/* ── Tools ── */
+html:root .settings-screen .rf-more.rf-more .tl-lede {
+  margin: 0 0 16px;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+.tl-page .rf-seg button[aria-pressed="true"] {
+  background: var(--rf-edge);
+}
+html:root .settings-screen .rf-more.rf-more .rf-seg button {
+  min-height: 30px;
+}
+html:root .settings-screen .rf-more.rf-more .tl-rows {
+  margin: 12px 0 0;
+}
+html:root .settings-screen .rf-more.rf-more .tl-row {
+  padding: 8px 0;
+  border-top: 0;
+}
+html:root .settings-screen .rf-more.rf-more .tl-row + .tl-row {
+  border-top: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-more.rf-more .tl-row > .st-row {
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-height: 44px;
+}
+html:root .settings-screen .rf-more.rf-more .tl-row > .st-row > :first-child {
+  flex: 1;
+}
+.rf-more .tl-row strong {
+  font-weight: 400;
+}
+html:root .settings-screen .rf-more.rf-more :is(.tl-where, .tl-count, .tl-note, .tl-caption) {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-more.rf-more .tl-count {
+  flex: none;
+}
+html:root .settings-screen .rf-more.rf-more .tl-row.is-auth .tl-count {
+  color: var(--rf-warn);
+}
+html:root
+  .settings-screen
+  .rf-more.rf-more
+  :is(.tl-row:is(.is-failed, .is-held) .tl-count, .tl-why) {
+  color: var(--rf-accent);
+}
+html:root .settings-screen .rf-more.rf-more :is(.tl-held, .tl-notes) {
+  margin: 0 0 4px;
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-more.rf-more .tl-fix {
+  margin: 8px 0 4px;
+  padding: 0;
+  border: 0;
+}
+html:root .settings-screen .rf-more.rf-more .tl-steps {
+  gap: 4px;
+  margin: 4px 0 0;
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-more.rf-more .tl-steps .rf-text {
+  margin-left: -10px;
+}
+html:root .settings-screen .rf-more.rf-more .tl-add {
+  display: grid;
+  gap: 8px;
+  margin-top: 28px;
+  padding: 0;
+  border: 0;
+}
+html:root .settings-screen .rf-more.rf-more :is(.tl-add .tl-note, .tl-add-row) {
+  margin: 0;
+}
+html:root .settings-screen .rf-more.rf-more .tl-add-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+html:root .settings-screen .rf-more.rf-more .tl-input {
+  flex: 1;
+  height: 40px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+html:root .settings-screen .rf-more.rf-more .tl-input:focus-visible {
+  border-color: var(--rf-text);
+  outline: none;
+}
+
+/* Remove, at the foot of the page. */
+html:root .settings-screen .rf-more.rf-more .st-danger {
+  margin-top: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+}
+html:root .settings-screen .rf-more.rf-more:is(.kl-page, .tl-page) .st-label {
+  color: var(--rf-text);
+  font: 600 14px/20px var(--sans);
+}
+html:root .settings-screen .rf-more.rf-more .st-danger-item:not(:has(.is-confirm)) {
+  flex-wrap: nowrap;
+}
+html:root
+  .settings-screen
+  .rf-more.rf-more
+  .st-danger-item:not(:has(.is-confirm))
+  > .st-danger-what {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Steroids ── */
+html:root .settings-screen .rf-more.rf-more .ab-link {
+  margin: 0;
+  padding-inline: 0;
+}
+html:root .settings-screen .rf-more.rf-more .sr-lead {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+html:root .settings-screen .rf-more.rf-more .sr-lead > * {
+  margin: 0;
+}
+html:root .settings-screen .rf-more.rf-more .kl-voice-line {
+  max-width: none;
+  margin-bottom: 12px;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-more.rf-more :is(.kl-caption, .kl-quiet-note) {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+
+/* ── Kleio ── */
+html:root .settings-screen .rf-more.rf-more :is(.kl-kept, .kl-quiet) {
+  margin-top: 24px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-more.rf-more .kl-voice {
+  margin: 0;
+  padding: 0;
+}
+html:root .settings-screen .rf-more.rf-more .kl-quiet-row {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html:root .settings-screen .rf-more.rf-more .kl-quotes {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+html:root .settings-screen .rf-more.rf-more .kl-quotes > li {
+  margin: 0;
+  padding: 10px 0;
+}
+html:root .settings-screen .rf-more.rf-more .kl-quotes > li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+html:root .settings-screen .rf-more.rf-more .kl-quote-text {
+  -webkit-line-clamp: 3;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+html:root
+  .settings-screen
+  .rf-more.rf-more
+  :is(.kl-kept-count, .kl-kept-note, .kl-quote-when, .kl-quote-rest, .kl-voice-note) {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-more.rf-more :is(.kl-quiet-line, .kl-quiet-status) {
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-more.rf-more .kl-voice .kl-caption {
+  margin-bottom: 12px;
+}
+html:root .settings-screen .rf-more.rf-more .kl-talk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+html:root .settings-screen .rf-more.rf-more .kl-select {
+  border-color: var(--rf-rule);
+  border-radius: var(--rf-r);
+  background-color: var(--rf-surface);
+  color: var(--rf-text);
+}
+
+/* ── About ── */
+html:root .settings-screen .rf-more.rf-more .rf-more-fold {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rf-hair);
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  text-align: left;
+}
+html:root .settings-screen .rf-more.rf-more .ab-page + .rf-more-fold {
+  margin-top: 28px;
+}
+.rf-more .rf-more-fold > summary {
+  display: list-item;
+  padding: 14px 0;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-more .rf-more-fold > :not(summary) {
+  margin: 0 0 12px;
+}
+
+html.platform-ios .rf-more :is(.rf-pv-row, .tl-row strong) {
+  font-size: 16px;
+  line-height: 22px;
+}
+html.platform-ios .settings-screen .rf-more.rf-more :is(.tl-add-row, .tl-project) {
+  flex-wrap: wrap;
+}
+html.platform-ios .settings-screen .rf-more.rf-more .tl-input {
+  flex: 1 0 100%;
+  height: 44px;
+  font-size: 16px;
+}
+html.platform-ios .settings-screen .rf-more.rf-more .tl-add-row > button {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+html.platform-ios .settings-screen .rf-more.rf-more .rf-seg button {
+  min-height: 44px;
+}

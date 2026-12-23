@@ -1,4 +1,4 @@
-// Settings → Connection in plain English. Two checks run on this device (does
+// Settings → Devices in plain English. Two checks run on this device (does
 // the Mac mini answer? what does Tailscale here say?) and this turns them into
 // one verdict, a short checklist, and numbered steps to fix whatever is wrong.
 // Over Kleio's link, `diagnoseLink` does the same from what the link says
@@ -558,7 +558,7 @@ function linkChecks({ link, health, hostLabel, device }: LinkDiagnosisInput): Ch
 function pairAgain(hostLabel: string, device: string): FixStep[] {
   return [
     {
-      text: `Show a new pairing QR code: on your admin device in Settings → Connection, or on ${hostLabel} with:`,
+      text: `Show a new pairing QR code: on your admin device in Settings → Devices, or on ${hostLabel} with:`,
       command: "kleio-host pair",
     },
     { text: `Pair this ${device} again with it.` },

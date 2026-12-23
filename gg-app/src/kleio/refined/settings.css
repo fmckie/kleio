@@ -1,0 +1,187 @@
+/* ── The frame of Settings (SettingsScreen.tsx) ──
+   The places down the left with the page beside them; on the iPhone, one at a time. The
+   pages' insides are kleio-settings.css's, whose rules start html:root, so these do too. */
+html:root .settings-screen.rf-set {
+  --bg: var(--rf-desk);
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 224px minmax(0, 1fr);
+  background: var(--rf-desk);
+  color: var(--rf-text);
+}
+
+/* ── The bar ── */
+html:root .settings-screen.rf-set > .rf-set-bar {
+  grid-column: 1 / -1;
+  gap: 12px;
+  border-bottom: 0;
+  padding-left: 14px;
+}
+.rf-set-way {
+  display: flex;
+  flex: none;
+  align-items: center;
+  /* The page's name starts where the page does. */
+  width: 218px;
+}
+.rf-set-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--rf-tap);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  font: 500 14px/20px var(--sans);
+  cursor: pointer;
+}
+.rf-set-back > svg {
+  flex: none;
+  color: var(--rf-accent);
+}
+html:not(.platform-ios) .rf-set-back:hover {
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+:is(.rf-set-back, .rf-set-place):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+.rf-set-here {
+  margin: 0 0 0 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--rf-rule);
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+.rf-set-bar > .picker-title:focus {
+  outline: none;
+}
+
+/* ── The places ── */
+.rf-set-places {
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 0 14px 20px;
+}
+.rf-set-places[hidden] {
+  display: none;
+}
+.rf-set-group-name {
+  margin: 18px 10px 4px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-set-group:first-child > .rf-set-group-name {
+  margin-top: 4px;
+}
+.rf-set-place {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-set-place > svg {
+  flex: none;
+}
+html:not(.platform-ios) .rf-set-place:hover {
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+html:root .rf-set-place[aria-selected="true"] {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+.rf-set-place-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-set-alert {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--rf-accent);
+}
+
+/* A narrow window keeps the names and gives the page what it can. */
+@media (max-width: 720px) {
+  html:root .settings-screen.rf-set {
+    grid-template-columns: 164px minmax(0, 1fr);
+  }
+  .rf-set-way {
+    width: 158px;
+  }
+  .rf-set-places {
+    padding-inline: 8px;
+  }
+  .rf-set-here {
+    display: none;
+  }
+}
+
+/* ── The iPhone: Back and the page's buttons, then its name ── */
+html:root.platform-ios .settings-screen.rf-set {
+  display: flex;
+}
+html:root.platform-ios .settings-screen.rf-set > .rf-set-bar {
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 0 20px 8px;
+}
+html.platform-ios .rf-set-way {
+  width: auto;
+}
+html.platform-ios .rf-set-back {
+  margin-left: -10px;
+  font-size: 16px;
+}
+html.platform-ios .rf-set-bar > .settings-head-actions {
+  order: 1;
+  margin-left: auto;
+}
+html.platform-ios .rf-set-bar::before {
+  content: "";
+  order: 2;
+  flex: 0 0 100%;
+}
+html.platform-ios .rf-set-bar > .picker-title {
+  order: 3;
+}
+html.platform-ios .rf-set-bar > .settings-head-status {
+  order: 4;
+}
+html.platform-ios .rf-set-places {
+  flex: 1;
+  padding: 0 10px calc(env(safe-area-inset-bottom) + 40px);
+}
+html.platform-ios .rf-set-place {
+  min-height: 48px;
+  font-size: 16px;
+}
+html.platform-ios .rf-set-place:active {
+  background: var(--rf-raised);
+  color: var(--rf-text);
+}
+
+/* The page's own colour behind the clock and the home bar. !important as in
+   kleio-phone.css: App.tsx sets the background inline. */
+html:root.platform-ios .app:has(> .rf-set) {
+  background: var(--rf-desk) !important;
+}

@@ -14,6 +14,7 @@ import {
   type SteroidsStatus,
 } from "../agent";
 import { toast } from "../toast";
+import "./refined/settings-more.css";
 
 interface Props {
   /** Held by the screen, which draws the tab's dot from it. */
@@ -171,12 +172,12 @@ export function SteroidsPage({ onStatus }: Props): React.ReactElement {
   const corpus = status ? corpusOf(status) : "";
 
   return (
-    <div className="sr-page">
+    <div className="sr-page rf-more">
       <section className="sr-lead" aria-labelledby={`${id}-status`}>
         <p className="kl-voice-line">
           Optional. Kleio can look up examples from real code projects before it writes code.
         </p>
-        <h2 className="st-label" id={`${id}-status`}>
+        <h2 className="rf-more-name" id={`${id}-status`}>
           Example library
         </h2>
         {/* One line for every state, so a change of state is read out. */}
@@ -203,7 +204,7 @@ export function SteroidsPage({ onStatus }: Props): React.ReactElement {
               again.
             </p>
             <button
-              className="btn btn-ghost sr-install"
+              className="rf-quiet"
               onClick={() => {
                 installHadFocus.current = true;
                 setStatus(null);
@@ -223,7 +224,7 @@ export function SteroidsPage({ onStatus }: Props): React.ReactElement {
           <button
             ref={installRef}
             type="button"
-            className={`modal-btn sr-install${installing ? "" : " primary"}`}
+            className={installing ? "rf-quiet" : "rf-go"}
             // While it installs it keeps focus and ignores presses.
             aria-disabled={installing || undefined}
             onClick={() => void install()}

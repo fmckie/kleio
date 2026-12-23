@@ -235,7 +235,7 @@ export function KleioHome({
       words && !up
         ? diagnosisText(words)
         : state === "is-down"
-          ? "Can't reach your host. Open Connection to see why."
+          ? "Can't reach your host. Open Devices to see why."
           : "Connection to your host",
   };
   const needs = useNeeds(phone && connected, refreshSignal);

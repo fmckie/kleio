@@ -197,7 +197,7 @@ or remove locks to retry setup. A verified upgrade and recovery path is still re
 **Want work to continue when you close your laptop?** On a Mac you can leave awake, follow the
 same setup. Update the host first; changing just the client cannot restrict an older host.
 Pair only your own devices. Standard access on a 2.4 host allows status and disconnect only.
-For chat and remote coding, in **Settings → Connection → Pair a device**, select **Grant admin
+For chat and remote coding, in **Settings → Devices → Pair a device**, select **Grant admin
 access to my own device for chat and remote coding**, then **Show pairing code** and
 **Copy pairing text**. Keep it private. On the new laptop, choose **Connect to another Mac**, paste the
 text and confirm the host. Approve the laptop on the other Mac only if the device codes match.

@@ -41,7 +41,7 @@ export function HomeStatus({
       </button>
       {up && open && (
         <button type="button" className="rf-text" onClick={onConnection}>
-          Connection
+          Devices
         </button>
       )}
     </div>

@@ -263,7 +263,6 @@ describe("ProvidersPage", () => {
       "Ollama: No key needed",
       "Hugging Face: Download models",
     ]);
-    expect(privateList().classList.contains("is-two")).toBe(true);
     // The tiles' two section titles and the Recommended badge are gone: the ring says it.
     expect(screen.queryByText("Recommended")).toBeNull();
     expect(screen.queryByText("Cloud providers")).toBeNull();

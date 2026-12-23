@@ -403,17 +403,17 @@ describe("KleioHome", () => {
     await waitFor(() => expect(getLocalModels).toHaveBeenCalled());
   });
 
-  it("names the Mac mini quietly, says the rest when pressed, and leads to Connection", async () => {
+  it("names the Mac mini quietly, says the rest when pressed, and leads to Devices", async () => {
     const p = renderHome();
     const pill = screen.getByRole("button", { name: "Connected to mac-mini-1" });
     expect(pill.textContent).toBe("mac-mini-1");
     expect(pill.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: "Connection" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Devices" })).toBeNull();
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-expanded")).toBe("true");
     expect(pill.textContent).toContain("Connected to mac-mini-1.");
     expect(p.onSettings).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Connection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
     expect(p.onSettings).toHaveBeenCalledWith("connection");
     await waitFor(() => expect(getLocalModels).toHaveBeenCalled());
   });
