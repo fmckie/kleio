@@ -52,10 +52,16 @@ type View =
 export interface Opening {
   readonly id: string | null;
   readonly key: number;
+  /** What a new one is for, already filled in. */
+  readonly job?: string;
 }
 
 const viewOf = (open: Opening | undefined): View =>
-  !open ? { kind: "list" } : open.id ? { kind: "detail", id: open.id } : { kind: "create" };
+  !open
+    ? { kind: "list" }
+    : open.id
+      ? { kind: "detail", id: open.id }
+      : { kind: "create", ...(open.job ? { job: open.job } : {}) };
 
 export function BlobsPage({
   onClose,

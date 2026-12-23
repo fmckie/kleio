@@ -41,6 +41,8 @@ interface Props {
   mode?: "chat" | "motion";
   /** A session is open behind the browser: the desktop marks its row. */
   markCurrent?: boolean;
+  /** Open a new session at once, with this in its composer. */
+  asked?: string | undefined;
 }
 
 const COPY = {
@@ -71,6 +73,7 @@ export function ChatPicker({
   initialAgent = "general",
   mode = "chat",
   markCurrent = false,
+  asked,
 }: Props): React.ReactElement {
   const copy = COPY[mode];
   // Beside the work: read again, quietly, when something there has changed.
@@ -168,10 +171,15 @@ export function ChatPicker({
   // Setup opens a first chat itself, so one chat doesn't mean Chats is known.
   const known = sessions.length > (mode === "chat" ? 1 : 0);
   const listed = !loading && !error && !reconnecting;
-  const [welcome, closeWelcome, showWelcome] = useWelcome(mode, listed && !aside ? known : null);
+  const [welcome, closeWelcome, showWelcome] = useWelcome(
+    mode,
+    listed && !aside && !asked ? known : null,
+  );
   const [news, closeNews] = useNews(
     mode,
-    listed && !welcome && !aside ? (since) => sessionNews(mode, sessions, since, choose) : null,
+    listed && !welcome && !aside && !asked
+      ? (since) => sessionNews(mode, sessions, since, choose)
+      : null,
   );
 
   function choose(session?: RecentSession, draft?: string): void {
@@ -190,6 +198,13 @@ export function ChatPicker({
         setProblem(why || "That could not be opened.");
       });
   }
+
+  const startedAsked = useRef(false);
+  useEffect(() => {
+    if (!asked || !listed || !projectsRoot || startedAsked.current) return;
+    startedAsked.current = true;
+    choose(undefined, asked);
+  });
 
   function removeChat(session: RecentSession): void {
     if (deletingPath) return;
@@ -285,7 +300,7 @@ export function ChatPicker({
         onQuery={setQuery}
         make={{
           label: copy.newLabel,
-          run: () => choose(),
+          run: () => choose(undefined, asked),
           disabled: busy || loading || !projectsRoot,
         }}
         problem={problem}

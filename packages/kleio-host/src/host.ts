@@ -3155,6 +3155,7 @@ export function createHost(options: HostOptions): Host {
       const instructions = voiceInstructions({
         now,
         brain: brain?.prompt ?? null,
+        guide: brain?.guide,
       });
       // Devices still say which microphone they have (?mic=); GPT-Live handles
       // the room itself, so it isn't needed.

@@ -153,7 +153,8 @@ import { formatWorkspaceTitle } from "./workspace-title";
 import { useProgress } from "./useProgress";
 import { SettingsScreen } from "./LazySettingsScreen";
 import type { SettingsTabId } from "./SettingsScreen";
-import { PromptSendProvider } from "./Markdown";
+import { PlaceLinkProvider, PromptSendProvider } from "./Markdown";
+import { REQUEST_MAX, type LinkPlace } from "./kleio/placeLinks";
 import { TranscriptSkeleton } from "./Skeleton";
 import { UpdateBanner } from "./UpdateBanner";
 import { recoverPromptLabel } from "./prompt-labels";
@@ -302,6 +303,7 @@ interface KleioOpen {
   tab: KleioScreenTab;
   id: string | null;
   key: number;
+  job?: string;
 }
 
 function App(): React.ReactElement {
@@ -2508,6 +2510,7 @@ function App(): React.ReactElement {
     });
   }
   function resetForChosenProject(): void {
+    setAsked(undefined);
     checklistFetchRef.current++;
     checklistRunRef.current = null;
     setChecklistRunId(null);
@@ -2628,16 +2631,23 @@ function App(): React.ReactElement {
   // screen. An agent or group opens on its Kleio page; a chat or project is
   // reopened exactly as picking it from the chat list would. The ref keeps the
   // listener stable while it always runs this render's handlers.
-  const openCrew = (tab: KleioScreenTab, id: string | null): void =>
+  const openCrew = (tab: KleioScreenTab, id: string | null, job?: string): void =>
     // In the same update that shows the screen, so it never shows without it.
     withViewTransition(() => {
-      setKleioOpen({ tab, id, key: Date.now() });
+      setKleioOpen({ tab, id, key: Date.now(), ...(job ? { job } : {}) });
       setShowPicker(false);
       // Over the open session, which stays as it is underneath.
       if (!needsProject && kleioRemote.status?.active) return setShowKleioOverlay(true);
       setNeedsProject(true);
       setEntryView("kleio");
     });
+  // A reply's button: the request it offered waits, unsent, in the place it opens.
+  const [asked, setAsked] = useState<string>();
+  const openPlaceRef = useRef<(place: LinkPlace, words: string) => void>(() => {});
+  const openPlace = useCallback(
+    (place: LinkPlace, words: string) => openPlaceRef.current(place, words),
+    [],
+  );
   const openTappedRef = useRef<(where: TapDestination) => void>(() => {});
   openTappedRef.current = (where: TapDestination): void => {
     if (where.kind === "none") return;
@@ -2813,8 +2823,9 @@ function App(): React.ReactElement {
   });
 
   // To one of Home's places, from Home or from another of them.
-  const goTo = (place: Place, way?: "in"): void => {
+  const goTo = (place: Place, way?: "in", request?: string): void => {
     const show = (): void => {
+      setAsked(request);
       const mode = PLACE_MODES[place];
       if (mode) setWorkspaceMode(mode);
       setShowPicker(false);
@@ -2855,6 +2866,14 @@ function App(): React.ReactElement {
     },
     settings: () => openKleioSettings(),
     crew: (kind, id) => openCrew(kind === "group" ? "groups" : "blobs", id),
+  };
+
+  openPlaceRef.current = (place, words) => {
+    const request = words.trim().slice(0, REQUEST_MAX) || undefined;
+    if (place === "voice") return roomNav.go(place);
+    if (place === "apps") return openKleioSettings(place);
+    if (place === "specialists") return openCrew("blobs", null, request);
+    goTo(place, "in", request);
   };
 
   // Show explicit recovery feedback while Rust resolves this window's durable
@@ -2907,7 +2926,7 @@ function App(): React.ReactElement {
           />
         ) : entryView === "goals" ? (
           <Suspense fallback={null}>
-            <GoalList onChosen={onProjectChosen} nav={roomNav} />
+            <GoalList onChosen={onProjectChosen} nav={roomNav} asked={asked} />
           </Suspense>
         ) : entryView === "chats" ? (
           <Suspense fallback={null}>
@@ -2915,11 +2934,17 @@ function App(): React.ReactElement {
           </Suspense>
         ) : entryView === "motion" ? (
           <Suspense fallback={null}>
-            <ChatPicker key="motion" mode="motion" onChosen={onProjectChosen} nav={roomNav} />
+            <ChatPicker
+              key="motion"
+              mode="motion"
+              onChosen={onProjectChosen}
+              nav={roomNav}
+              asked={asked}
+            />
           </Suspense>
         ) : (
           <Suspense fallback={null}>
-            <ProjectPicker onChosen={onProjectChosen} nav={roomNav} />
+            <ProjectPicker onChosen={onProjectChosen} nav={roomNav} asked={asked} />
           </Suspense>
         )}
         {/* At the bottom of home and Kleio's pages too, not only in a chat. */}
@@ -3241,71 +3266,73 @@ function App(): React.ReactElement {
                         cwd={kleioRemote.status?.active ? (state?.cwd ?? null) : null}
                       >
                         <LiveTextContext.Provider value={liveText}>
-                          {visibleItems.flatMap((it) => {
-                            const who = story.turns.names.get(it.id);
-                            const steps = story.steps(it.id);
-                            const row = (
-                              <TranscriptRow
-                                key={it.id}
-                                item={it}
-                                who={who}
-                                note={who && story.note(it.id, who)}
-                                more={who && story.more(it.id, who)}
-                                animateIn={it.id >= liveFromId}
-                                errorActive={it.id === currentErrorId}
-                                errorModelPicker={
-                                  it.kind === "error" && it.id === currentErrorId ? (
-                                    <ModelSelect
-                                      models={models}
-                                      currentModel={
-                                        it.scope === "ken_error" || it.scope === "autopilot_error"
-                                          ? (state?.kenModel ?? state?.model ?? "")
-                                          : (state?.model ?? "")
-                                      }
-                                      onSelect={
-                                        it.scope === "ken_error" || it.scope === "autopilot_error"
-                                          ? onSelectKenModel
-                                          : onSelectModel
-                                      }
-                                      // The Helper never runs on a paid model; the main chat asks first.
-                                      offerPaid={
-                                        it.scope !== "ken_error" && it.scope !== "autopilot_error"
-                                      }
-                                      disabled={running || kenRunning || autopilotReviewing}
-                                      title={
-                                        it.scope === "ken_error" || it.scope === "autopilot_error"
-                                          ? "Switch Helper's model"
-                                          : "Switch model"
-                                      }
-                                      label={
-                                        it.reason === "usage_limit"
-                                          ? "Switch provider"
-                                          : "Choose model"
-                                      }
-                                    />
-                                  ) : undefined
-                                }
-                                onFixProvider={fixInProviders}
-                                onContentGrow={maybeScrollToBottom}
-                                onAskAnswer={answerAsk}
-                                onAskType={typeAskInstead}
-                              />
-                            );
-                            // Zero-height landing spot for "You have new chats". A flat
-                            // keyed list, so rows never remount when it comes and goes.
-                            return [
-                              it.id === firstNewId && (
-                                <div
-                                  key="new-marker"
-                                  ref={newMarkerRef}
-                                  className="transcript-new-marker"
-                                  aria-hidden="true"
+                          <PlaceLinkProvider value={openPlace}>
+                            {visibleItems.flatMap((it) => {
+                              const who = story.turns.names.get(it.id);
+                              const steps = story.steps(it.id);
+                              const row = (
+                                <TranscriptRow
+                                  key={it.id}
+                                  item={it}
+                                  who={who}
+                                  note={who && story.note(it.id, who)}
+                                  more={who && story.more(it.id, who)}
+                                  animateIn={it.id >= liveFromId}
+                                  errorActive={it.id === currentErrorId}
+                                  errorModelPicker={
+                                    it.kind === "error" && it.id === currentErrorId ? (
+                                      <ModelSelect
+                                        models={models}
+                                        currentModel={
+                                          it.scope === "ken_error" || it.scope === "autopilot_error"
+                                            ? (state?.kenModel ?? state?.model ?? "")
+                                            : (state?.model ?? "")
+                                        }
+                                        onSelect={
+                                          it.scope === "ken_error" || it.scope === "autopilot_error"
+                                            ? onSelectKenModel
+                                            : onSelectModel
+                                        }
+                                        // The Helper never runs on a paid model; the main chat asks first.
+                                        offerPaid={
+                                          it.scope !== "ken_error" && it.scope !== "autopilot_error"
+                                        }
+                                        disabled={running || kenRunning || autopilotReviewing}
+                                        title={
+                                          it.scope === "ken_error" || it.scope === "autopilot_error"
+                                            ? "Switch Helper's model"
+                                            : "Switch model"
+                                        }
+                                        label={
+                                          it.reason === "usage_limit"
+                                            ? "Switch provider"
+                                            : "Choose model"
+                                        }
+                                      />
+                                    ) : undefined
+                                  }
+                                  onFixProvider={fixInProviders}
+                                  onContentGrow={maybeScrollToBottom}
+                                  onAskAnswer={answerAsk}
+                                  onAskType={typeAskInstead}
                                 />
-                              ),
-                              row,
-                              steps && <HowItGotThere key={`how-${it.id}`} steps={steps} />,
-                            ];
-                          })}
+                              );
+                              // Zero-height landing spot for "You have new chats". A flat
+                              // keyed list, so rows never remount when it comes and goes.
+                              return [
+                                it.id === firstNewId && (
+                                  <div
+                                    key="new-marker"
+                                    ref={newMarkerRef}
+                                    className="transcript-new-marker"
+                                    aria-hidden="true"
+                                  />
+                                ),
+                                row,
+                                steps && <HowItGotThere key={`how-${it.id}`} steps={steps} />,
+                              ];
+                            })}
+                          </PlaceLinkProvider>
                         </LiveTextContext.Provider>
                       </WorkspaceFilesProvider>
                     </HistoryImagesProvider>

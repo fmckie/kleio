@@ -19,5 +19,6 @@ export const INTRODUCE_PROMPT = [
   "(how long and how formal your answers should be, and anything you should always or never do).",
   "As I answer, save what's worth keeping: facts about me with remember, and how I want you to",
   "act with set_jiwa. If I skip a question, move on. At the end, tell me in a sentence or two",
-  "what you saved, and that I can change it in Brain.",
+  "what you saved, and that I can change it in Brain. Then suggest the one or two things in",
+  "Kleio that would help me most, given what I told you.",
 ].join(" ");

@@ -1,5 +1,7 @@
 import { daemonJson, daemonReadBody } from "./http.js";
 import { resolveToolSchema } from "@kleio/ai";
+import { KLEIO_FEATURE_LINES } from "../chat-agents/kleio-guide.js";
+import { log } from "../core/logger.js";
 import type { DaemonRouteContext } from "./route-context.js";
 import type http from "node:http";
 
@@ -11,12 +13,23 @@ export function handleBrainRoutes(
   method: string,
 ): boolean {
   // ── The Brain, for voice Kleio (daemon-level: a call has no window) ──
-  // GET: the block text chat's system prompt gets, and the tools' JSON
-  // schemas. POST /brain/tool { name, args }: runs one of those tools; its
+  // GET: the block text chat's system prompt gets, what Kleio can do, and the
+  // tools' JSON schemas. POST /brain/tool { name, args }: runs one of those tools; its
   // own failure (a limit, a bad id) comes back as { error } for the model.
   if (method === "GET" && url === "/brain") {
+    // Only a voice call that is starting asks for this.
+    void daemon.habits.note(["voice"]).catch((error: unknown) => {
+      log("WARN", "app-sidecar", "couldn't note the voice call", { error: String(error) });
+    });
     daemonJson(res, 200, {
-      prompt: `${daemon.memoryStore.renderForPrompt()}\n\n${daemon.jiwaStore.renderForPrompt()}`,
+      prompt: [
+        daemon.memoryStore.renderForPrompt(),
+        daemon.jiwaStore.renderForPrompt(),
+        daemon.habits.renderForPrompt(),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      guide: KLEIO_FEATURE_LINES,
       tools: daemon.brainTools.map((t) => ({
         name: t.name,
         description: t.description,

@@ -24,7 +24,7 @@ interface Props {
   initialTab?: KleioScreenTab;
   /** Open straight into this specialist's or group's chat (null: the form for a new
    *  one). A new `key` opens it again, wherever this screen was. */
-  open?: { readonly tab: KleioScreenTab; readonly id: string | null; readonly key: number } | null;
+  open?: (Opening & { readonly tab: KleioScreenTab }) | null;
   /** The rest of Kleio, for the sides of a chat and the iPhone's places. */
   world?: CrewWorld;
   onClose: () => void;

@@ -108,6 +108,21 @@ afterEach(() => {
 });
 
 describe("MemoryModal", () => {
+  it("shows which parts of Kleio they use, and forgets them on request", async () => {
+    listMemoriesMock.mockResolvedValue({
+      ...populatedMemories,
+      habits: { uses: ["motion"], passed: ["voice"] },
+    });
+    deleteMemoryMock.mockResolvedValue({ ...populatedMemories, habits: { uses: [], passed: [] } });
+    render(<MemoryModal onClose={vi.fn()} />);
+    expect(await screen.findByText(/You use Motion\./)).toBeDefined();
+    expect(screen.getByText(/stopped suggesting Voice agent\./)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Forget which features I use" }));
+    await waitFor(() => expect(screen.queryByText(/You use Motion/)).toBeNull());
+    expect(deleteMemoryMock).toHaveBeenCalledWith("habits");
+    expect(screen.getByText(KEN_MEMORY)).toBeDefined();
+  });
+
   it("presents memories and Jiwa as accessible Brain tabs", async () => {
     render(<MemoryModal onClose={vi.fn()} />);
 
