@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { CourtProps } from "../olympus/OlympusCourt";
 import { GODS } from "../olympus/gods";
 import type { GoalFinish } from "./goal-finish";
-import themeCss from "../kleio/kleio-theme.css?raw";
+import goalCss from "../kleio/refined/work/goal.css?raw";
 
 // The courtyard's mount, as what it is given each time it is drawn.
 const court = vi.hoisted(() => ({ props: [] as unknown[] }));
@@ -99,21 +99,13 @@ describe("WorkerList", () => {
       "done",
       "error",
     ]);
-    expect(rows.every((row) => row.matches(`${view} .placeholder-row`))).toBe(true);
-
-    expect(themeCss).toContain(
-      `${view} .placeholder-row {\n  gap: 16px;\n  padding: 11px 0;\n  border-top: 1px solid var(--kleio-rule);\n}`,
-    );
-    // Hollow until it works; lapis at work; verdigris once done.
-    expect(themeCss).toContain(
-      " .placeholder-dot {\n  box-sizing: border-box;\n  width: 9px;\n  height: 9px;\n  border: 1.5px solid var(--kleio-muted);\n  background: none;\n}",
-    );
-    expect(themeCss).toContain(
-      ' .placeholder-dot[data-tone="active"] {\n  border-color: var(--kleio-lapis);\n  background: var(--kleio-lapis);\n}',
-    );
-    expect(themeCss).toContain(
-      '  :is([data-tone="done"], [data-status="done"])\n  .placeholder-dot {\n  border-color: var(--kleio-done);\n  background: var(--kleio-done);\n}',
-    );
+    expect(rows.every((row) => row.matches(`${view} .rf-worker`))).toBe(true);
+    // Hollow until it works, turning at work, ticked once done, red when stopped.
+    expect(
+      rows.map((row) => within(row).getByRole("img", { hidden: true }).getAttribute("data-tone")),
+    ).toEqual(["neutral", "active", "done", "error"]);
+    expect(goalCss).toContain(".rf-worker {\n  border-bottom: 1px solid var(--rf-hair);\n}");
+    expect(goalCss).toContain('.rf-goal-mark[data-tone="done"] {\n  color: var(--rf-done);\n}');
 
     // The iPhone draws the same rows: the session's look is shared.
     cleanup();
@@ -212,27 +204,23 @@ describe("the courtyard over the rows", () => {
       "2:t4",
     ]);
     expect(
-      rows.slice(1).map((row) => row.querySelector("img.goal-worker-cameo")?.getAttribute("src")),
+      rows.slice(1).map((row) => row.querySelector("img.rf-worker-head")?.getAttribute("src")),
     ).toEqual(
       (["herodotus", "hephaestus", "nike", "athena", "hermes"] as const).map(
         (id) => GODS[id].cameo,
       ),
     );
     // Decoration: the row's words are the record.
-    expect(rows[1]!.querySelector("img.goal-worker-cameo")?.getAttribute("alt")).toBe("");
-    expect(rows[0]!.querySelector("svg.goal-worker-hearth")?.getAttribute("aria-hidden")).toBe(
+    expect(rows[1]!.querySelector("img.rf-worker-head")?.getAttribute("alt")).toBe("");
+    expect(rows[0]!.querySelector("svg.rf-worker-hearth")?.getAttribute("aria-hidden")).toBe(
       "true",
     );
     expect(rows[0]!.querySelector("img")).toBeNull();
-    expect(rows[1]!.querySelector(".goal-worker-hearth")).toBeNull();
-    const view = "html:root .app.app-session > .goal-workers";
-    expect(themeCss).toContain(`${view} .oly-court {\n  margin-bottom: 18px;\n}`);
-    expect(themeCss).toContain(
-      `${view} .goal-worker-cameo {\n  flex: none;\n  align-self: center;\n  width: 24px;\n  height: 32px;\n  margin: -6px 2px -6px 0;\n}`,
+    expect(rows[1]!.querySelector(".rf-worker-hearth")).toBeNull();
+    expect(goalCss).toContain(
+      ".rf-worker-head {\n  flex: none;\n  width: 24px;\n  height: 32px;\n}",
     );
-    expect(themeCss).toContain(
-      `${view} .placeholder-row.is-marked strong {\n  color: var(--kleio-lapis);\n}`,
-    );
+    expect(goalCss).toContain(".rf-worker.is-marked strong {\n  color: var(--rf-accent);\n}");
   });
 
   it("a row pointed at marks its god's name; a god pointed at marks its row", () => {
@@ -250,11 +238,27 @@ describe("the courtyard over the rows", () => {
     expect(marks()).toEqual([false, false, false, false, false, false]);
   });
 
+  it("a worker's line opens to what it did last and what it took; the coordinator's has no more", () => {
+    render(draw(true, false));
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]!).queryByRole("button")).toBeNull();
+    const line = within(rows[1]!).getByRole("button");
+    expect(line.getAttribute("aria-expanded")).toBe("false");
+    expect(rows[1]!.querySelector("dl")).toBeNull();
+    fireEvent.click(line);
+    expect(line.getAttribute("aria-expanded")).toBe("true");
+    expect([...rows[1]!.querySelectorAll("dl > div")].map((fact) => fact.textContent)).toEqual([
+      "GodHerodotus",
+      "Last stepSearching web for vitest",
+      "Tools used2",
+    ]);
+  });
+
   it("the iPhone keeps the plain rows: no cameo and no hearth", () => {
     document.documentElement.classList.add("platform-ios");
     render(draw(true, false));
     expect(screen.getAllByRole("listitem")).toHaveLength(6);
-    expect(document.querySelector(".goal-worker-cameo, .goal-worker-hearth")).toBeNull();
+    expect(document.querySelector(".rf-worker-head, .rf-worker-hearth")).toBeNull();
   });
 });
 
@@ -321,7 +325,7 @@ describe("the finale: a finished stretch on the stage and its stele", () => {
     const scroll = screen.getByRole("region", { name: "Workers" }).firstElementChild!;
     expect([...scroll.children].map((el) => el.tagName)).toEqual(["DIV", "SECTION", "UL"]);
     const stele = screen.getByRole("region", { name: "Job done: each worker's account" });
-    expect(stele.matches("html:root .app.app-session > .goal-workers .goal-stele")).toBe(true);
+    expect(stele.matches("html:root .app.app-session > .goal-workers .rf-stele")).toBe(true);
     // Not the worker from before the stretch, however much it did.
     const lines = within(stele).getAllByRole("row").slice(1);
     expect(lines.map((line) => line.getAttribute("data-key"))).toEqual(["12:a", "12:b", "12:c"]);
@@ -340,30 +344,26 @@ describe("the finale: a finished stretch on the stage and its stele", () => {
     expect(said).toEqual(
       lines.map(
         (line) =>
-          rowOf(line.getAttribute("data-key")).querySelector(
-            ":scope > span:first-child > .placeholder-muted",
-          )?.textContent,
+          rowOf(line.getAttribute("data-key")).querySelector(".rf-worker-state")?.textContent,
       ),
     );
     expect(lines.map((line) => line.getAttribute("data-status"))).toEqual(
       lines.map((line) => rowOf(line.getAttribute("data-key")).dataset.status),
     );
 
-    // A bounded panel of the session; its cap the stylobate's marble, in flat bands.
     const view = "html:root .app.app-session > .goal-workers";
-    expect(themeCss).toContain(
-      `${view} .goal-stele {\n  margin-bottom: 18px;\n  overflow: hidden;\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;\n  background: var(--kleio-surface);\n  font-variant-numeric: tabular-nums;\n}`,
+    // A marble cap over an open table: no panel round it.
+    expect(goalCss).toContain(
+      ".rf-stele {\n  margin-bottom: 20px;\n  font-variant-numeric: tabular-nums;\n}",
     );
-    expect(themeCss).toContain(
-      `${view} .goal-stele-cap {\n  padding: 13px 14px 9px;\n  background: #c3b9af;\n  box-shadow:\n    inset 0 1px 0 #e9e2da,\n    inset 0 3px 0 #d2c9bf,\n    inset 0 4px 0 #aca298,\n    inset 0 -1px 0 #8f857c;\n}`,
+    expect(goalCss).toContain(
+      ".rf-stele-cap {\n  padding: 9px 14px 7px;\n  background: #c3b9af;\n  box-shadow:\n    inset 0 1px 0 #e9e2da,\n    inset 0 3px 0 #d2c9bf,\n    inset 0 4px 0 #aca298,\n    inset 0 -1px 0 #8f857c;\n}",
     );
-    expect(themeCss).toContain(
-      `${view} .goal-stele-mark {\n  flex: none;\n  fill: var(--kleio-done);\n}`,
-    );
+    expect(goalCss).toContain(".rf-stele-mark {\n  flex: none;\n  fill: var(--rf-done);\n}");
     // The rows' own rule dims the cameo of a stopped worker's line.
     expect(
       lines.map((line) =>
-        line.querySelector("img")!.matches(`${view} [data-status="error"] img.goal-worker-cameo`),
+        line.querySelector("img")!.matches(`${view} [data-status="error"] img.rf-worker-head`),
       ),
     ).toEqual([false, false, true]);
   });
@@ -389,7 +389,7 @@ describe("the finale: a finished stretch on the stage and its stele", () => {
     expect(given().hearth).toBe("idle");
     expect(given().laurel).toBeNull();
     const stele = screen.getByRole("region", { name: "Couldn't finish: each worker's account" });
-    expect(stele.querySelector(".goal-stele-mark, .goal-stele-laurel")).toBeNull();
+    expect(stele.querySelector(".rf-stele-mark, .rf-stele-laurel")).toBeNull();
     expect(within(stele).getAllByRole("row")).toHaveLength(4);
   });
 
@@ -397,13 +397,13 @@ describe("the finale: a finished stretch on the stage and its stele", () => {
     render(draw({ finish: undefined }));
     expect(given().hearth).toBe("idle");
     expect(given().laurel).toBeNull();
-    expect(document.querySelector(".goal-stele")).toBeNull();
+    expect(document.querySelector(".rf-stele")).toBeNull();
   });
 
   it("the iPhone keeps the plain list: no stele", () => {
     document.documentElement.classList.add("platform-ios");
     render(draw());
-    expect(document.querySelector(".goal-stele")).toBeNull();
+    expect(document.querySelector(".rf-stele")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
   });
 
@@ -416,7 +416,7 @@ describe("the finale: a finished stretch on the stage and its stele", () => {
     document.documentElement.classList.add("platform-ios");
     render(draw({ onShowChat }));
     const card = screen.getByRole("status", { name: "Job done" });
-    expect(card.parentElement?.className).toBe("placeholder-scroll");
+    expect(card.parentElement?.className).toBe("rf-workers-scroll");
     expect(card.parentElement?.firstElementChild).toBe(card);
     fireEvent.click(within(card).getByRole("button", { name: "Read summary in Chat" }));
     expect(onShowChat).toHaveBeenCalledTimes(1);

@@ -87,8 +87,9 @@ it("puts a picked example in the new chat's composer and never sends it", async 
   fireEvent.click(await screen.findByRole("button", { name: "Chat" }));
   const example = "Turn my whiteboard photos into tidy meeting notes";
   fireEvent.click(await screen.findByRole("button", { name: example }));
+  fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
 
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(screen.getByDisplayValue(example).tagName).toBe("TEXTAREA"));
-  expect(screen.queryByRole("dialog")).toBeNull();
   expect(sends).not.toHaveBeenCalled();
 });

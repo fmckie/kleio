@@ -1,33 +1,20 @@
 // Specialists (Blobs in the code): Kleio's helpers, each with one job. The list
-// is a cast on a shelf (CastList.tsx). A specialist opens into its chat with a
-// sidebar of cards on the left (job, schedules, recent activity) that collapses
-// from the header. New and edit are the Cast's full-page form (CastForm.tsx).
+// is their temple (refined/cast/TeamPage.tsx). A specialist opens into its chat, between
+// the other work and what there is to know about it (refined/cast/CrewPage.tsx). New and
+// edit are a full-page form (refined/cast/JobForm.tsx).
 // Every change goes to the Mac mini, so every device sees it.
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
-import { Badge } from "../Badge";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmModal } from "../ConfirmModal";
 import { theme } from "../theme";
 import { agentRowState } from "./AgentRow";
-import { AgentAvatar } from "./BlobAvatar";
-import { Schedules } from "./BlobSchedules";
 import { describeAutoSchedules } from "./blobFormat";
-import { CastForm } from "./CastForm";
-import { CastList } from "./CastList";
-import { ClampText } from "./ClampText";
 import { shortHost } from "./host-name";
-import {
-  KleioHead,
-  KleioPanel,
-  KleioSplit,
-  NewChatButton,
-  SideToggle,
-  useSidebar,
-} from "./KleioChrome";
+import { KleioHead } from "./KleioChrome";
 import type { HistoryEntry } from "../agent";
-import { AssetsPanel, collectAssets, type Asset } from "./AssetsPanel";
+import { collectAssets, type Asset } from "./AssetsPanel";
 import { fileOwner } from "./kleioFiles";
+import { useMadeFiles } from "./refined/cast/madeFiles";
 import {
   deleteBlob,
   errorText,
@@ -42,6 +29,16 @@ import { ThreadChat } from "./ThreadChat";
 import { useKleioRemote } from "./useKleioRemote";
 import { Welcome } from "./welcome/LazyWelcome";
 import { useWelcome } from "./welcomeSeen";
+import {
+  RunsView,
+  SpecialistFiles,
+  SpecialistSetup,
+  useRuns,
+} from "./refined/cast/AboutSpecialist";
+import { CrewPage } from "./refined/cast/CrewPage";
+import { JobForm } from "./refined/cast/JobForm";
+import { TeamPage, type TeamPageProps } from "./refined/cast/TeamPage";
+import { specialistNews, useNews } from "./refined/news";
 
 const REFRESH_MS = 10_000;
 
@@ -51,29 +48,40 @@ type View =
   | { kind: "edit"; id: string }
   | { kind: "detail"; id: string; note?: string };
 
+/** What the page opens on, instead of its list. */
+export interface Opening {
+  readonly id: string | null;
+  readonly key: number;
+}
+
+const viewOf = (open: Opening | undefined): View =>
+  !open ? { kind: "list" } : open.id ? { kind: "detail", id: open.id } : { kind: "create" };
+
 export function BlobsPage({
   onClose,
-  onListChange,
-  onCountChange,
   onOpenApps,
-  openId,
+  onGroups,
+  open,
 }: {
   /** Leave Specialists (Back on the list). */
   onClose: () => void;
-  /** Told whether the list is showing, so the screen can show its switcher. */
-  onListChange?: (atList: boolean) => void;
-  /** Told how many specialists there are (null until read): none yet means no groups yet. */
-  onCountChange?: (count: number | null) => void;
   /** Open the Apps page (a "Connect apps" button on the list). */
   onOpenApps?: () => void;
-  /** Open straight into this agent's chat (a tapped notification). */
-  openId?: string;
+  /** Go to Groups: puts the Specialists and Groups switch at the top of the list. */
+  onGroups?: () => void;
+  /** Open straight into this one's chat; null for the form for a new one. `key` is new
+   *  each time, so asking for the same one again opens it again. */
+  open?: Opening | undefined;
 }): React.ReactElement {
   const [blobs, setBlobs] = useState<Blob[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>(
-    openId ? { kind: "detail", id: openId } : { kind: "list" },
-  );
+  const [view, setView] = useState<View>(() => viewOf(open));
+  const [last, setLast] = useState<string>();
+  const [opened, setOpened] = useState(open?.key);
+  if (open && open.key !== opened) {
+    setOpened(open.key);
+    setView(viewOf(open));
+  }
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -90,27 +98,35 @@ export function BlobsPage({
     return () => window.clearInterval(id);
   }, [load]);
 
-  useEffect(() => {
-    onListChange?.(view.kind === "list");
-  }, [view.kind, onListChange]);
-
   const count = blobs?.length ?? null;
   const [welcome, closeWelcome] = useWelcome(
     "specialists",
     view.kind === "list" && count !== null ? count > 0 : null,
   );
-  useEffect(() => {
-    onCountChange?.(count);
-  }, [count, onCountChange]);
+  const [news, closeNews] = useNews(
+    "specialists",
+    view.kind === "list" && blobs && !welcome
+      ? (since) =>
+          specialistNews(blobs, since, (blob) => {
+            setView({ kind: "detail", id: blob.id });
+          })
+      : null,
+  );
 
   function saved(r: BlobSaved): void {
     void load();
-    const note = describeAutoSchedules(r.autoSchedules);
+    const before = view.kind === "edit" ? byId(view.id) : undefined;
+    const hadTimes = before?.schedules.some((s) => s.source === "auto") ?? false;
+    const note = describeAutoSchedules(r.autoSchedules, hadTimes);
     setView({ kind: "detail", id: r.blob.id, ...(note ? { note } : {}) });
   }
 
   const byId = (id: string): Blob | undefined => blobs?.find((b) => b.id === id);
   const toList = (): void => setView({ kind: "list" });
+  const back = (id: string): void => {
+    setLast(id);
+    toList();
+  };
 
   if (view.kind === "create" || view.kind === "edit") {
     const blob = view.kind === "edit" ? byId(view.id) : undefined;
@@ -121,7 +137,9 @@ export function BlobsPage({
       onCancel: () => setView(blob ? { kind: "detail", id: blob.id } : { kind: "list" }),
     };
     const startJob = view.kind === "create" ? view.job : undefined;
-    return <CastForm {...form} {...(startJob ? { startJob } : {})} onChanged={load} />;
+    return (
+      <JobForm {...form} {...(startJob ? { startJob } : {})} onChanged={load} onDeleted={toList} />
+    );
   }
 
   if (view.kind === "detail") {
@@ -147,9 +165,10 @@ export function BlobsPage({
     }
     return (
       <AgentDetail
+        key={blob.id}
         blob={blob}
         {...(view.note ? { note: view.note } : {})}
-        onBack={toList}
+        onBack={() => back(blob.id)}
         onEdit={() => setView({ kind: "edit", id: blob.id })}
         onChanged={load}
         onDeleted={() => {
@@ -162,15 +181,17 @@ export function BlobsPage({
 
   return (
     <>
-      <CastShelf
+      <Team
         blobs={blobs}
         error={error}
+        first={last}
         onClose={onClose}
         onCreate={() => setView({ kind: "create" })}
         onChanged={load}
         onOpen={(id) => setView({ kind: "detail", id })}
         onEdit={(id) => setView({ kind: "edit", id })}
         {...(onOpenApps ? { onOpenApps } : {})}
+        {...(onGroups ? { onGroups } : {})}
       />
       {welcome && (
         <Welcome
@@ -179,36 +200,35 @@ export function BlobsPage({
             closeWelcome();
             setView({ kind: "create" });
           }}
-          onPick={({ say }) => {
+          onPick={(job) => {
             closeWelcome();
-            setView({ kind: "create", job: say });
+            setView({ kind: "create", job });
           }}
           onClose={closeWelcome}
+        />
+      )}
+      {news && (
+        <Welcome
+          section="specialists"
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
         />
       )}
     </>
   );
 }
 
-interface ListProps {
-  blobs: Blob[] | null;
-  error: string | null;
-  onClose: () => void;
-  onCreate: () => void;
-  /** The profile changed something on the host: read the list again. */
-  onChanged: () => Promise<void>;
-  onOpen: (id: string) => void;
-  onEdit: (id: string) => void;
-  onOpenApps?: () => void;
-}
-
-/** The cast, told which host the specialists work on. */
-function CastShelf(props: ListProps): React.ReactElement {
+/** The list, told which host the specialists work on. */
+function Team(props: Omit<TeamPageProps, "hostLabel">): React.ReactElement {
   const host = useKleioRemote().status?.active?.host;
-  return <CastList {...props} hostLabel={host ? shortHost(host) : "your host"} />;
+  return <TeamPage {...props} hostLabel={host ? shortHost(host) : "your host"} />;
 }
 
 // ─── one agent ────────────────────────────────────────────────────────────
+
+/** The tab looked at last: another specialist opens on the same one. */
+let lastTab = "runs";
 
 function AgentDetail({
   blob,
@@ -225,43 +245,43 @@ function AgentDetail({
   onChanged: () => Promise<void>;
   onDeleted: () => void;
 }): React.ReactElement {
-  const sidebar = useSidebar();
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState(lastTab);
+  const [asking, setAsking] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
   const [starting, setStarting] = useState(false);
   // Bumped after a fresh conversation: the chat remounts onto the new pin.
   const [chatKey, setChatKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const sideId = useId();
   const resolve = useCallback(() => getBlobSession(blob.id), [blob.id]);
   const activity = useCallback(() => getBlobActivity(blob.id), [blob.id]);
   const owner = useMemo(() => fileOwner(blob.id), [blob.id]);
-  const state = agentRowState(blob);
+  const runs = useRuns(blob.id);
   // The files this specialist linked in the conversation, newest first.
-  const [assets, setAssets] = useState<readonly Asset[]>([]);
+  const [linked, setAssets] = useState<readonly Asset[]>([]);
+  const [said, setSaid] = useState(0);
+  const assets = useMadeFiles("specialist", blob.id, linked, `${said} ${blob.running}`);
   const onHistory = useCallback(
-    (history: readonly HistoryEntry[]) =>
+    (history: readonly HistoryEntry[]) => {
+      setSaid(history.length);
       setAssets(
         collectAssets(
           history,
           (m) => (m.role === "assistant" ? owner : null),
           () => blob.name,
         ),
-      ),
+      );
+    },
     [owner, blob.name],
   );
 
-  async function remove(): Promise<void> {
-    setDeleting(true);
+  async function remove(): Promise<string | null> {
     try {
       await deleteBlob(blob.id);
-      onDeleted();
     } catch (e) {
-      setError(errorText(e));
-      setDeleting(false);
-      setConfirmDelete(false);
+      return errorText(e);
     }
+    onDeleted();
+    return null;
   }
 
   async function startFresh(): Promise<void> {
@@ -279,109 +299,77 @@ function AgentDetail({
     }
   }
 
-  const side = (
-    <>
-      <KleioPanel
-        title="Job"
-        action={
-          <button type="button" className="kleio-text-btn" onClick={onEdit}>
-            <PencilSimpleIcon size={12} weight="bold" aria-hidden="true" />
-            Edit
-          </button>
-        }
-      >
-        <ClampText key={blob.id} className="kleio-job-text">
-          {blob.job}
-        </ClampText>
-      </KleioPanel>
-      <AssetsPanel assets={assets} onError={setError} />
-      <Schedules blob={blob} onChanged={onChanged} />
-      <KleioPanel
-        title="Delete specialist"
-        description="Removes it with its schedules and run history."
-      >
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm kleio-danger-btn"
-          onClick={() => setConfirmDelete(true)}
-          aria-label={`Delete ${blob.name}`}
-        >
-          <TrashIcon size={14} weight="bold" aria-hidden="true" />
-          Delete
-        </button>
-      </KleioPanel>
-    </>
-  );
-
   return (
     <>
-      <KleioHead
-        onBack={onBack}
-        tools={
-          <>
-            <SideToggle sidebar={sidebar} controls={sideId} />
-            <NewChatButton onClick={() => setConfirmNew(true)} disabled={starting} />
-          </>
-        }
-        leading={<AgentAvatar agent={blob} size={28} live={blob.running} />}
-        title={blob.name}
-        subtitle={<Badge className={`kleio-state is-${state.tone}`}>{state.text}</Badge>}
-        phoneMenu={[
-          { label: sidebar.open ? "Hide sidebar" : "Show sidebar", onSelect: sidebar.toggle },
-          { label: "New conversation", onSelect: () => setConfirmNew(true), disabled: starting },
-          { label: "Edit", onSelect: onEdit },
+      <CrewPage
+        kind="specialist"
+        id={blob.id}
+        name={blob.name}
+        under={agentRowState(blob).text}
+        back={{ name: "Specialists", run: onBack }}
+        live={blob.waiting ? "you" : blob.running ? "working" : null}
+        acts={[
+          {
+            label: "New conversation",
+            under: "This one stays on your host",
+            disabled: starting,
+            run: () => setConfirmNew(true),
+          },
+          { label: "Edit", under: "Its job, looks and times", run: onEdit },
+          { label: "Delete", tab: "setup", run: () => setAsking(true) },
         ]}
-        actions={
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>
-            <PencilSimpleIcon size={14} weight="bold" aria-hidden="true" />
-            Edit
-          </button>
-        }
-      />
-      {note && <p className="kleio-note kleio-page-note">{note}</p>}
-      {error && (
-        <p className="kleio-error kleio-page-error" role="alert">
-          {error}
-        </p>
-      )}
-      <KleioSplit
-        main={
-          <ThreadChat
-            key={chatKey}
-            label={blob.name}
-            resolve={resolve}
-            owner={owner}
-            onHistory={onHistory}
-            activity={activity}
-            intro={
-              <div className="kleio-chat-intro">
-                <AgentAvatar agent={blob} size={72} animated />
-                <p className="kleio-chat-intro-name">{blob.name}</p>
-                <ClampText key={blob.id} className="kleio-chat-intro-job">
-                  {blob.job}
-                </ClampText>
-                <p className="kleio-chat-hint">
-                  Ask it anything about its job. This chat is shared with your phone.
-                </p>
-              </div>
-            }
-          />
-        }
-        side={side}
-        sideId={sideId}
-        sideLabel={`${blob.name} details`}
-        sidebar={sidebar}
-      />
-      {confirmDelete && (
-        <ConfirmModal
-          title={`Delete ${blob.name}?`}
-          message="Its schedules and run history go too. This can't be undone."
-          confirmLabel="Delete"
-          busy={deleting}
-          onConfirm={() => void remove()}
-          onClose={() => setConfirmDelete(false)}
+        tab={tab}
+        onTab={(next) => {
+          lastTab = next;
+          setTab(next);
+          setAsking(false);
+        }}
+        tabs={[
+          {
+            id: "runs",
+            name: "Runs",
+            count: runs.runs?.length ?? 0,
+            body: () => <RunsView blob={blob} {...runs} onChanged={onChanged} />,
+          },
+          {
+            id: "files",
+            name: "Files",
+            count: assets.length,
+            body: () => <SpecialistFiles assets={assets} name={blob.name} onError={setError} />,
+          },
+          {
+            id: "setup",
+            name: "Setup",
+            body: () => (
+              <SpecialistSetup
+                blob={blob}
+                onChanged={onChanged}
+                reload={runs.reload}
+                onEdit={onEdit}
+                onDelete={remove}
+                asking={asking}
+                onAsking={setAsking}
+              />
+            ),
+          },
+        ]}
+      >
+        {note && <p className="rf-talk-note kleio-page-note">{note}</p>}
+        {error && (
+          <p className="kleio-error kleio-page-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ThreadChat
+          key={chatKey}
+          label={blob.name}
+          resolve={resolve}
+          owner={owner}
+          onHistory={onHistory}
+          activity={activity}
+          onEdit={onEdit}
         />
-      )}
+      </CrewPage>
       {confirmNew && (
         <ConfirmModal
           title="Start a new conversation?"

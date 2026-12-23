@@ -1,52 +1,46 @@
-// A group's chat, in the Cast's look: who is in the room on one
-// shelf (the one replying in the spotlight, the turn arcing over to it), the
-// conversation underneath, and the files they shared in a panel on the right.
-// It reads and sends what the chat always did (useGroupChat).
+// A group's chat: the same page as one specialist's (refined/cast/CrewPage.tsx), with
+// everyone in it standing on the message box. It reads and sends through useGroupChat.
 
-import { useEffect, useId, useMemo } from "react";
-import {
-  ArrowUpIcon,
-  GlobeIcon,
-  PencilSimpleIcon,
-  SidebarSimpleIcon,
-  SquareIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
 import { canHostHere } from "./thisMac";
 import { ConfirmModal } from "../ConfirmModal";
-import { DictateButton, DictationStatus } from "../DictateButton";
 import { LinkHandlerProvider, Markdown } from "../Markdown";
-import { useAssetOpen, type Asset } from "./AssetsPanel";
-import { AgentAvatar, GroupAvatar } from "./BlobAvatar";
-import { formatClock } from "./blobFormat";
-import { roomOf, type Room, type RoomMember } from "./castLayout";
-import { ChatAsk } from "./ChatAsk";
-import { FileCards, KindIcon } from "./FileCard";
-import { KleioHead, NewChatButton, useSidebar } from "./KleioChrome";
-import { fileLinks, fileOwner, ownerKey } from "./kleioFiles";
-import type { Blob, Group } from "./kleioApi";
-import { LIVE_TOOL_ROWS, ToolCallRow } from "./LiveToolFeed";
+import { roomOf } from "./castLayout";
+import { FileCards } from "./FileCard";
+import { fileLinks, fileOwner } from "./kleioFiles";
+import { useMadeFiles } from "./refined/cast/madeFiles";
+import { deleteGroup, errorText, type Blob } from "./kleioApi";
+import { GroupFiles, GroupSetup, WhosIn } from "./refined/cast/AboutGroup";
+import { CrewPage } from "./refined/cast/CrewPage";
+import type { PurposeGroup } from "./refined/cast/GroupHall";
+import { RoomAsk } from "./refined/cast/RoomAsk";
+import { RoomBox } from "./refined/cast/RoomBox";
+import { callsIn, letGo, RoomHello, RoomPerch } from "./refined/cast/RoomCrew";
+import { boldCalls, RoomBy, RoomEndings, RoomYours } from "./refined/cast/RoomTalk";
+import { TalkSteps } from "./refined/cast/TalkSteps";
 import { MESSAGE_MAX, plural, useGroupChat } from "./useGroupChat";
-import "./kleio-cast.css";
+import "./refined/cast/team.css";
+import "./refined/cast/talk.css";
+import "./refined/cast/room.css";
 
-const vars = (v: Record<string, string | number>): React.CSSProperties => v as React.CSSProperties;
-
-/** The file kinds whose tile is drawn as a sheet of cells. */
-const SHEETS: readonly string[] = ["XLSX", "XLS", "CSV", "TSV", "NUMBERS", "ODS"];
-
-const ARC = "M10 56 C 60 -10, 160 -10, 210 56";
-const LONG_ARC = "M0 58 C 46 -14, 174 -14, 220 58";
+/** The tab looked at last: another group opens on the same one. */
+let lastTab = "who";
 
 export function CastRoom({
   group,
   blobs,
   onBack,
   onEdit,
+  onDeleted,
+  onSpecialist,
 }: {
-  group: Group;
+  group: PurposeGroup;
   blobs: Blob[];
   onBack: () => void;
   onEdit: () => void;
+  onDeleted: () => void;
+  /** Opens a member's own chat. */
+  onSpecialist?: (id: string) => void;
 }): React.ReactElement {
   const {
     messages,
@@ -58,7 +52,7 @@ export function CastRoom({
     busy,
     draft,
     error,
-    assets,
+    assets: linked,
     activity,
     answerAsk,
     confirmNew,
@@ -81,125 +75,153 @@ export function CastRoom({
     stop,
     stopping,
   } = useGroupChat(group, blobs);
-  const sidebar = useSidebar();
-  const sideId = useId();
+  const assets = useMadeFiles("group", group.id, linked, `${messages.length} ${typing.length}`);
+  const [tab, setTab] = useState(lastTab);
+  const [sure, setSure] = useState(false);
   const room = useMemo(
     () => roomOf(members, { typing, outcomes, messages }),
     [members, typing, outcomes, messages],
   );
+  const called = useMemo(
+    () => [...new Set(callsIn(draft, members).map((call) => call.blob))],
+    [draft, members],
+  );
+  const asking = Object.keys(asks);
+  // The turn is on you: nobody is shown busy, though you can still stop them.
+  const waiting = asking.length > 0;
+  const hello = loaded && messages.length === 0 && !busy && !waiting;
   const gone = group.members.length - members.length;
-  const drawer = sidebar.narrow && sidebar.open;
-  const closeDrawer = sidebar.close;
+  // Tapping someone writes their name for you, or takes it out again.
+  function call(member: Blob): void {
+    if (!called.includes(member)) return mention(member.name);
+    setDraft((d) => letGo(d, member, members));
+    inputRef.current?.focus();
+  }
 
-  // In a narrow window the panel lies over the room: Escape puts it away.
-  useEffect(() => {
-    if (!drawer) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") closeDrawer();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawer, closeDrawer]);
+  async function remove(): Promise<string | null> {
+    try {
+      await deleteGroup(group.id);
+    } catch (e) {
+      return errorText(e);
+    }
+    onDeleted();
+    return null;
+  }
 
   return (
-    <div className="cast-room">
-      <KleioHead
-        onBack={onBack}
-        leading={<GroupAvatar members={members} color={group.color} size={24} />}
-        title={group.name}
-        subtitle={
-          busy ? (
-            <span className="cast-pill is-live">
-              <span className="cast-dot" aria-hidden="true" />
-              Replying…
-            </span>
-          ) : (
-            <span className="cast-pill">{plural(group.members.length, "member")}</span>
-          )
+    <>
+      <CrewPage
+        kind="group"
+        id={group.id}
+        name={group.name}
+        under={
+          waiting ? "Waiting for you" : busy ? "Answering" : plural(group.members.length, "member")
         }
-        phoneMenu={[
-          { label: "New conversation", onSelect: () => setConfirmNew(true), disabled: starting },
-          { label: sidebar.open ? "Hide assets" : "Assets", onSelect: sidebar.toggle },
-          { label: "Edit", onSelect: onEdit },
+        back={{ name: "Groups", run: onBack }}
+        live={waiting ? "you" : busy ? "working" : null}
+        acts={[
+          {
+            label: "New conversation",
+            under: "This one stays on your host",
+            disabled: starting,
+            run: () => setConfirmNew(true),
+          },
+          { label: "Edit", under: "Who is in it, and what it is for", run: onEdit },
+          { label: "Delete", tab: "setup", run: () => setSure(true) },
         ]}
-        actions={
-          <>
-            <NewChatButton onClick={() => setConfirmNew(true)} disabled={starting} />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm btn-nav-icon kleio-icon-btn cast-side-btn"
-              title="Assets"
-              aria-label="Assets"
-              aria-pressed={sidebar.open}
-              aria-controls={sideId}
-              onClick={sidebar.toggle}
-            >
-              <SidebarSimpleIcon size={16} weight="bold" aria-hidden="true" />
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>
-              <PencilSimpleIcon size={14} weight="bold" aria-hidden="true" />
-              Edit
-            </button>
-          </>
-        }
-      />
-      <div
-        className={`cast-room-body${sidebar.open ? " has-side" : ""}${sidebar.narrow ? " is-narrow" : ""}`}
+        tab={tab}
+        onTab={(next) => {
+          lastTab = next;
+          setTab(next);
+          setSure(false);
+        }}
+        tabs={[
+          {
+            id: "who",
+            name: "Who’s in",
+            count: members.length,
+            body: (away) => (
+              <WhosIn
+                group={group}
+                room={room}
+                asking={asking}
+                gone={gone}
+                onCall={(member) => {
+                  away();
+                  call(member);
+                }}
+                {...(onSpecialist ? { onOpen: onSpecialist } : {})}
+                onEdit={onEdit}
+              />
+            ),
+          },
+          {
+            id: "files",
+            name: "Files",
+            count: assets.length,
+            body: () => <GroupFiles assets={assets} byId={byId} onError={setError} />,
+          },
+          {
+            id: "setup",
+            name: "Setup",
+            body: () => (
+              <GroupSetup
+                group={group}
+                onEdit={onEdit}
+                onDelete={remove}
+                asking={sure}
+                onAsking={setSure}
+              />
+            ),
+          },
+        ]}
       >
-        <div className="cast-room-main">
-          <Stage room={room} onMention={mention} />
+        <div className="cast-room-main rf-talk">
           {gone > 0 && (
-            <p className="cast-room-note">
-              {plural(gone, "deleted specialist")} — edit the group to remove.
+            <p className="rf-room-note">
+              {plural(gone, "deleted specialist")}. Edit the group to remove{" "}
+              {gone === 1 ? "it" : "them"}.
             </p>
           )}
-
           <div
             ref={logRef}
-            className="cast-thread"
+            className="kleio-transcript cast-thread"
             role="log"
             aria-live="polite"
             aria-label={`${group.name} conversation`}
             tabIndex={0}
             {...followHandlers}
           >
-            <div className="cast-thread-inner">
-              {!loaded && !error && <p className="kleio-chat-hint">Opening…</p>}
-              {loaded && messages.length === 0 && (
-                <div className="kleio-chat-intro">
-                  <GroupAvatar members={members} color={group.color} size={80} />
-                  <p className="kleio-chat-hint">
-                    {canHostHere()
+            <div className="rf-talk-column">
+              {!loaded && !error && <p className="rf-talk-hint">Opening…</p>}
+              {hello && (
+                <RoomHello
+                  name={group.name}
+                  aim={group.aim}
+                  room={room}
+                  called={called}
+                  note={
+                    canHostHere()
                       ? "@mention who you want, or let everyone take turns. If AI turn-taking is on, Typesafe Jev receives specialist details and recent messages to choose who replies. Check Group chats in Settings → Kleio."
-                      : "Say hello. The best-placed specialist starts, or @mention who you want, in order."}
-                  </p>
-                </div>
+                      : "Say hello. The best-placed specialist starts, or @mention who you want, in order."
+                  }
+                  busy={sending}
+                  onCall={call}
+                  onSay={(words) => void send(words)}
+                  onEdit={onEdit}
+                />
               )}
               {messages.map((m) => {
                 if (m.author === "you")
-                  return (
-                    <div key={m.id} className="cast-msg is-you">
-                      <p className="cast-bub">{m.text}</p>
-                      <time dateTime={m.at}>{formatClock(m.at)}</time>
-                    </div>
-                  );
-                const b = byId.get(m.author);
+                  return <RoomYours key={m.id} message={m} members={members} />;
                 const owner = fileOwner(m.author, group.id);
                 return (
                   <div key={m.id} className="cast-msg">
-                    {b ? (
-                      <AgentAvatar agent={b} size={30} />
-                    ) : (
-                      <span className="kleio-member-gone" aria-hidden="true" />
-                    )}
-                    <div className="cast-msg-body">
-                      <p className="cast-msg-who">
-                        {m.authorName}
-                        <time dateTime={m.at}>{formatClock(m.at)}</time>
-                      </p>
-                      <div className="cast-bub assistant-text">
+                    <RoomBy blob={byId.get(m.author)} name={m.authorName} at={m.at} />
+                    <div className="assistant-text">
+                      <div className="cast-bub">
                         <LinkHandlerProvider value={linkHandler(m.author)}>
-                          <Markdown>{m.text}</Markdown>
+                          <Markdown>{boldCalls(m.text, members)}</Markdown>
                         </LinkHandlerProvider>
                       </div>
                       <FileCards owner={owner} links={fileLinks(m.text, owner)} />
@@ -207,14 +229,17 @@ export function CastRoom({
                   </div>
                 );
               })}
-              {Object.entries(asks).map(([bid, prompt]) => (
-                <ChatAsk
+              <RoomEndings members={members} outcomes={outcomes} />
+              {Object.entries(asks).map(([bid, prompt], i) => (
+                <RoomAsk
                   key={prompt.id}
+                  blob={byId.get(bid)}
+                  name={byId.get(bid)?.name ?? "A specialist"}
                   prompt={prompt}
-                  who={byId.get(bid)?.name ?? "A specialist"}
+                  typed={i === 0}
                   onSend={(answers) => answerAsk(bid, prompt, answers)}
                   onTypeInstead={(seed) => {
-                    if (seed) setDraft((d) => d + seed);
+                    setDraft((d) => d + seed);
                     inputRef.current?.focus();
                   }}
                 />
@@ -223,31 +248,16 @@ export function CastRoom({
               {typing
                 .filter((id) => !asks[id])
                 .map((id) => {
-                  const b = byId.get(id);
-                  const name = b?.name ?? "Someone";
-                  const calls = (activity[id] ?? []).slice(-LIVE_TOOL_ROWS);
+                  const name = byId.get(id)?.name ?? "Someone";
                   return (
-                    <div key={id} className="cast-msg is-replying" role="status">
-                      {b ? (
-                        <AgentAvatar agent={b} size={30} live />
-                      ) : (
-                        <span className="kleio-member-gone" aria-hidden="true" />
-                      )}
-                      <div className="cast-msg-body">
-                        <p className="cast-msg-who">
-                          {name} <span className="cast-live-word">is replying</span>
-                        </p>
-                        {calls.length > 0 && (
-                          <ol
-                            className="cast-tools cast-steps"
-                            aria-label={`What ${name} is doing`}
-                          >
-                            {calls.map((e) => (
-                              <ToolCallRow key={e.id} as="li" entry={e} nowMs={polledAt} />
-                            ))}
-                          </ol>
-                        )}
-                      </div>
+                    <div key={id} className="cast-msg" role="status">
+                      <RoomBy blob={byId.get(id)} name={name} word="is answering" />
+                      <TalkSteps
+                        entries={activity[id] ?? []}
+                        nowMs={polledAt}
+                        live
+                        label={`What ${name} is doing`}
+                      />
                     </div>
                   );
                 })}
@@ -255,112 +265,34 @@ export function CastRoom({
           </div>
 
           <form
-            className="cast-composer"
+            className="kleio-composer cast-composer"
             onSubmit={(e) => {
               e.preventDefault();
               void send();
             }}
           >
             {error && (
-              <p className="kleio-error" role="alert">
+              <p className="rf-talk-error" role="alert">
                 {error}
               </p>
             )}
-            {members.length > 1 && (
-              <div
-                className={`cast-mentions${room.crowd ? " is-crowd" : ""}`}
-                role="group"
-                aria-label="Mention a member"
-              >
-                {members.map((m) => (
-                  <button key={m.id} type="button" onClick={() => mention(m.name)}>
-                    <AgentAvatar agent={m} size={18} />@{m.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="cast-input">
-              <textarea
-                ref={inputRef}
-                rows={1}
-                value={draft}
-                maxLength={MESSAGE_MAX}
-                placeholder={`Message ${group.name}`}
-                aria-label={`Message ${group.name}`}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-              />
-              {showDictation && <DictateButton dictation={dictation} />}
-              {busy || sending ? (
-                <button
-                  type="button"
-                  className="cast-send"
-                  title="Stop"
-                  aria-label="Stop"
-                  disabled={stopping}
-                  onClick={() => void stop()}
-                >
-                  <SquareIcon size={12} weight="fill" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="cast-send"
-                  title="Send"
-                  aria-label="Send"
-                  disabled={!draft.trim()}
-                >
-                  <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
-                </button>
-              )}
-              {showDictation && <DictationStatus dictation={dictation} />}
-            </div>
+            <RoomPerch room={room} called={called} asking={asking} hello={hello} onCall={call} />
+            <RoomBox
+              label={group.name}
+              inputRef={inputRef}
+              draft={draft}
+              onDraft={setDraft}
+              max={MESSAGE_MAX}
+              dictation={showDictation ? dictation : null}
+              running={!waiting && (busy || sending)}
+              waiting={waiting}
+              stopping={stopping}
+              onSend={() => void send()}
+              onStop={() => void stop()}
+            />
           </form>
         </div>
-
-        {drawer && (
-          <button
-            type="button"
-            className="cast-room-scrim"
-            aria-label="Hide assets"
-            tabIndex={-1}
-            onClick={closeDrawer}
-          />
-        )}
-        <aside
-          id={sideId}
-          className="cast-room-side"
-          aria-label={`${group.name} assets`}
-          hidden={!sidebar.open}
-        >
-          <div className="cast-side-head">
-            <h2 className="cast-label">
-              Assets
-              {assets.length > 0 && <span className="cast-count">{assets.length}</span>}
-            </h2>
-            {assets.length > 0 && <span className="cast-hint">Newest first</span>}
-          </div>
-          {assets.length === 0 ? (
-            <p className="cast-p-note">Files your specialists share will appear here.</p>
-          ) : (
-            <ul className="cast-tiles" aria-label="Files shared in this conversation, newest first">
-              {assets.map((a) => (
-                <Tile
-                  key={`${ownerKey(a.owner)}\u0000${a.path}`}
-                  asset={a}
-                  maker={a.owner.kind === "group" ? byId.get(a.owner.blobId) : undefined}
-                  onError={setError}
-                />
-              ))}
-            </ul>
-          )}
-        </aside>
-      </div>
+      </CrewPage>
       {confirmNew && (
         <ConfirmModal
           title="Start a new conversation?"
@@ -371,163 +303,6 @@ export function CastRoom({
           onClose={() => setConfirmNew(false)}
         />
       )}
-    </div>
-  );
-}
-
-// ─── who is in the room ───────────────────────────────────────────────────
-
-function Stage({
-  room,
-  onMention,
-}: {
-  room: Room;
-  onMention: (name: string) => void;
-}): React.ReactElement {
-  return (
-    <div
-      className={`cast-room-stage${room.crowd ? " is-crowd" : ""}`}
-      role="group"
-      aria-label="Members"
-      style={vars({ "--n": Math.max(1, room.members.length) })}
-    >
-      <div className="cast-shelf" aria-hidden="true" />
-      <div className="cast-room-members">
-        {room.handoff && <Baton {...room.handoff} long={room.crowd} />}
-        {room.members.map((m) => (
-          <Member key={m.blob.id} member={m} onMention={onMention} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The turn passing from one member to the next: an arc between their places,
- *  with a light travelling the way it went. */
-function Baton({
-  from,
-  to,
-  long,
-}: {
-  from: number;
-  to: number;
-  long: boolean;
-}): React.ReactElement {
-  const gradient = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const place = {
-    style: vars({ "--b-lo": Math.min(from, to), "--b-span": Math.abs(to - from) }),
-    // Drawn left to right; a turn handed back along the shelf is mirrored.
-    ...(to < from ? { "data-back": "" } : {}),
-    "aria-hidden": true,
-  };
-  if (!long)
-    return (
-      <svg className="cast-baton" viewBox="0 0 220 60" preserveAspectRatio="none" {...place}>
-        <path className="cast-baton-arc" d={ARC} />
-        <path className="cast-baton-spark" d={ARC} />
-      </svg>
-    );
-  return (
-    <div className="cast-baton is-long" {...place}>
-      <svg viewBox="0 0 220 60" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={gradient} x1="0" x2="1" y1="0" y2="0">
-            <stop offset="0" stopColor="#fff" stopOpacity={0.22} />
-            <stop offset="0.6" stopColor="#fff" stopOpacity={0.28} />
-            <stop offset="1" style={{ stopColor: "var(--primary-hi)" }} stopOpacity={0.9} />
-          </linearGradient>
-        </defs>
-        <path className="cast-baton-track" d={LONG_ARC} stroke={`url(#${gradient})`} />
-      </svg>
-      <svg className="cast-baton-sweep" viewBox="0 0 220 60" preserveAspectRatio="none">
-        <path className="cast-baton-glow" d={LONG_ARC} />
-      </svg>
-    </div>
-  );
-}
-
-function Member({
-  member,
-  onMention,
-}: {
-  member: RoomMember;
-  onMention: (name: string) => void;
-}): React.ReactElement {
-  const { blob, tone, state, reason } = member;
-  const said = reason ? `${state}: ${reason}` : state;
-  return (
-    <button
-      type="button"
-      className={`cast-actor cast-member is-${tone}${member.from ? " is-from" : ""}`}
-      aria-label={[`Mention ${blob.name}`, said].filter(Boolean).join(". ")}
-      title={`Mention ${blob.name}`}
-      onClick={() => onMention(blob.name)}
-      style={vars({ "--foot": `${member.foot}%` })}
-      {...(member.clock ? { "data-clock": member.clock } : {})}
-    >
-      {tone === "live" && (
-        <span className="cast-bubble is-typing" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      )}
-      {tone === "failed" && reason && (
-        <span className="cast-bubble" title={reason}>
-          <WarningCircleIcon size={13} weight="bold" aria-hidden="true" />
-          <span className="cast-btxt">{reason}</span>
-        </span>
-      )}
-      <span className="cast-figure">
-        <AgentAvatar
-          agent={blob}
-          size={48}
-          live={tone === "live"}
-          animated={Boolean(member.clock)}
-        />
-      </span>
-      <span className="cast-name">{blob.name}</span>
-      <span className="cast-state">{state}</span>
-    </button>
-  );
-}
-
-// ─── what they shared ─────────────────────────────────────────────────────
-
-function Tile({
-  asset,
-  maker,
-  onError,
-}: {
-  asset: Asset;
-  /** Who shared it, for its face beside the name. */
-  maker: Blob | undefined;
-  onError: (message: string) => void;
-}): React.ReactElement {
-  const { opening, open, site, name, kind } = useAssetOpen(asset, onError);
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => void open()}
-        disabled={opening}
-        title={asset.path}
-        aria-label={`Open ${asset.label}, shared by ${asset.by}`}
-      >
-        <span className={`cast-t-kind${SHEETS.includes(kind) ? " is-sheet" : ""}`}>
-          {site ? (
-            <GlobeIcon size={26} weight="light" aria-hidden="true" />
-          ) : (
-            <KindIcon name={name} size={26} />
-          )}
-          <em>{kind}</em>
-        </span>
-        <span className="cast-t-name">{asset.label}</span>
-        <span className="cast-t-by">
-          {maker && <AgentAvatar agent={maker} size={14} />}
-          {opening ? "Opening…" : asset.by}
-        </span>
-      </button>
-    </li>
+    </>
   );
 }

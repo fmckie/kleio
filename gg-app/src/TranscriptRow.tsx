@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense } from "react";
+import { lazy, memo, Suspense, type ComponentType } from "react";
 import { theme } from "./theme";
 import { openImageDataUrl, openProjectPath } from "./agent";
 import { HOOK_PRESENTATION } from "./useAgentEvents";
@@ -19,13 +19,20 @@ import { EnhancedSegments } from "./PromptEnhancement";
 import { basename } from "./tool-format";
 import { helperTokenParts } from "./helper-mention";
 import type { Item } from "./transcript-item";
+import { ByLine } from "./kleio/refined/work/ByLine";
+import type { Speaker } from "./kleio/refined/work/turns";
 import { ErrorNotice } from "./placeholder/ErrorNotice";
 import { SecurityNotice } from "./placeholder/SecurityNotice";
 import { PlanDecisionNotice } from "./placeholder/PlanDecisionNotice";
 
-// The subagent rows and their cameos load when a turn first delegates.
-const OlympusRows = lazy(() =>
-  import("./olympus/OlympusRows").then((m) => ({ default: m.OlympusRows })),
+// The helpers and their cameos load when a turn first delegates.
+// If they won't load, the plain feed stands in for good.
+type HelpersRow = ComponentType<{ item: Extract<Item, { kind: "subagent_group" }> }>;
+const Helpers = lazy((): Promise<{ default: HelpersRow }> =>
+  import("./kleio/refined/work/Helpers").then(
+    (m) => ({ default: m.Helpers }),
+    () => ({ default: ({ item }) => <SubAgentFeed agents={item.agents} aborted={item.aborted} /> }),
+  ),
 );
 
 const ALL_CLEAR_VARIATIONS = [
@@ -94,9 +101,6 @@ function AssistantReply({
           </div>
         ) : (
           <div key={i} className="assistant-msg">
-            <span className="assistant-dot" style={{ color: theme.primary }}>
-              {DOT}
-            </span>
             <div className="assistant-text">
               <StreamingMarkdown text={seg.text} streaming={streaming} onGrow={onGrow} />
               {i === cardsAt && <WorkspaceFileCards text={text} />}
@@ -109,9 +113,7 @@ function AssistantReply({
 }
 
 /**
- * Ken Kai's reply: the whole bubble is tinted in Ken's color (dot + all text),
- * which is the ONLY differentiator from a normal reply. No badge, no byline.
- * The Markdown component special-cases ```prompt fences into a "Send to Kleio
+ * The Helper's reply, under its own name. The Markdown component special-cases ```prompt fences into a "Send to Kleio
  * Coder" button. Streams through the live-text store like `AssistantReply`.
  */
 function KenReply({
@@ -126,9 +128,6 @@ function KenReply({
   const { text, streaming } = useLiveText(id, stored);
   return (
     <div className="assistant-msg ken-msg">
-      <span className="assistant-dot" style={{ color: theme.ken }}>
-        {DOT}
-      </span>
       <div className="assistant-text">
         <StreamingMarkdown text={text} streaming={streaming} onGrow={onGrow} />
       </div>
@@ -159,6 +158,9 @@ function HelperQuestion({ text }: { text: string }): React.ReactNode {
 // `item` actually changed and the rest bail out.
 export const TranscriptRow = memo(function TranscriptRow({
   item,
+  who,
+  note,
+  more,
   animateIn = false,
   errorActive = false,
   errorModelPicker,
@@ -168,6 +170,11 @@ export const TranscriptRow = memo(function TranscriptRow({
   onAskType,
 }: {
   item: Item;
+  /** Whose name goes above this row: the first thing they say in a turn. */
+  who?: Speaker;
+  note?: string;
+  /** What the note leaves out, on pointing at it. */
+  more?: string;
   /** Arrived live (not restored from history): rise into place once. */
   animateIn?: boolean;
   /** This error row is the latest one, not yet retired by a new message. */
@@ -195,14 +202,24 @@ export const TranscriptRow = memo(function TranscriptRow({
       onAskType={onAskType}
     />
   );
-  if (!animateIn) return row;
+  const name = who && <ByLine who={who} note={note} more={more} />;
+  if (!animateIn)
+    return (
+      <>
+        {name}
+        {row}
+      </>
+    );
   // One wrapper per live row carries the entrance so none of the ~20 row
   // shapes below needs to know about it. `data-kind` picks the direction:
   // your own message rises from the composer, everything else settles in.
   return (
-    <div className="row-enter" data-kind={item.kind}>
-      {row}
-    </div>
+    <>
+      {name}
+      <div className="row-enter" data-kind={item.kind}>
+        {row}
+      </div>
+    </>
   );
 });
 
@@ -269,7 +286,7 @@ function TranscriptRowBody({
               remaining frames are decoration. */}
           {(item.queued || item.promoted) && (
             <span className="queued-pill" aria-hidden={item.promoted}>
-              queued
+              Queued
             </span>
           )}
           {item.images && item.images.length > 0 && (
@@ -337,9 +354,6 @@ function TranscriptRowBody({
       };
       return (
         <div className="assistant-msg ken-msg">
-          <span className="assistant-dot" style={{ color: theme.ken }}>
-            {DOT}
-          </span>
           <div className="assistant-text">
             <Markdown>{copy[item.phase]}</Markdown>
           </div>
@@ -464,7 +478,7 @@ function TranscriptRowBody({
       const feed = <SubAgentFeed agents={item.agents} aborted={item.aborted} />;
       return (
         <Suspense fallback={feed}>
-          <OlympusRows agents={item.agents} aborted={item.aborted} />
+          <Helpers item={item} />
         </Suspense>
       );
     }

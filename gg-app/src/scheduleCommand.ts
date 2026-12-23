@@ -57,6 +57,14 @@ export interface ParsedSchedule {
   runCount: number | null;
 }
 
+/** A schedule that is running on the host. */
+export interface ActiveSchedule extends ParsedSchedule {
+  id: string;
+  /** Epoch ms of the next planned run. */
+  nextRunAt: number;
+  runsCompleted: number;
+}
+
 export type ScheduleErrorCode =
   | "empty"
   | "missing-interval"

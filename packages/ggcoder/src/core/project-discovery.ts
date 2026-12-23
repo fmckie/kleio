@@ -825,6 +825,14 @@ export interface RecentSession {
   preview: string;
   /** Relative "3h ago" string from last activity. */
   lastActiveDisplay: string;
+  /** When it was last active; absent when its file doesn't say. */
+  lastActiveMs?: number;
+  /** Whose message is its newest, when that is the person's or the assistant's. */
+  lastFrom?: "user" | "assistant";
+  /** The same through every checkpoint of a conversation, where `id` and `path` change. */
+  conversationId?: string;
+  /** The person named it themselves (session-names.ts); `preview` is that name. */
+  named?: true;
   messageCount: number;
   /**
    * Which store this row came from. Absent means `ggcoder` — a session that is
@@ -843,6 +851,7 @@ export async function listRecentSessions(
   cwd: string,
   limit = 5,
   sessionsDir = getAppPaths().sessionsDir,
+  names?: ReadonlyMap<string, string>,
 ): Promise<RecentSession[]> {
   const dir = path.join(sessionsDir, encodeCwd(cwd));
   const files = await collectGgcoderSessionFiles(dir, 1);
@@ -857,8 +866,8 @@ export async function listRecentSessions(
     if (!parsed || parsed.messageCount === 0) continue;
     if (seenConversationIds.has(parsed.conversationId)) continue;
     seenConversationIds.add(parsed.conversationId);
-    const { conversationId: _conversationId, ...session } = parsed;
-    out.push(session);
+    const name = names?.get(parsed.conversationId);
+    out.push(name ? { ...parsed, preview: name, named: true } : parsed);
   }
   return out;
 }
@@ -886,11 +895,10 @@ export async function listForeignSessions(
   ]);
   return [...claude, ...codex]
     .sort((left, right) => right.lastActiveMs - left.lastActiveMs)
-    .slice(0, limit)
-    .map(({ lastActiveMs: _lastActiveMs, ...session }) => session);
+    .slice(0, limit);
 }
 
-/** A foreign row plus the raw mtime the caller sorts on before discarding it. */
+/** A foreign row, always dated: its caller sorts on it. */
 type DatedForeignSession = RecentSession & { lastActiveMs: number };
 
 async function listClaudeSessions(
@@ -997,6 +1005,7 @@ async function readSessionSummary(file: string): Promise<ParsedRecentSession | n
     let conversationId = "";
     let messageCount = 0;
     let lastActivity = "";
+    let lastRole: string | undefined;
     let headerPreview = "";
     let preview = "";
     let label = "";
@@ -1030,6 +1039,7 @@ async function readSessionSummary(file: string): Promise<ParsedRecentSession | n
             label = entry.label.replace(/\s+/g, " ").trim().slice(0, 80);
           } else if (entry.type === "message") {
             messageCount += 1;
+            lastRole = entry.message?.role;
             if (entry.timestamp) lastActivity = entry.timestamp;
             if (!preview && entry.message?.role === "user") {
               const text = getUserSessionPrompt(entry.message.content);
@@ -1045,21 +1055,20 @@ async function readSessionSummary(file: string): Promise<ParsedRecentSession | n
       rl.close();
       close();
     }
+    const lastActiveMs = Date.parse(lastActivity) || 0;
     return valid
       ? {
           id,
           conversationId: conversationId || id,
           path: resolvedPath,
           preview: label || headerPreview || preview,
-          lastActiveDisplay: rel(lastActivity),
+          lastActiveDisplay: formatRelativeTime(lastActiveMs),
+          ...(lastActiveMs ? { lastActiveMs } : {}),
+          ...(lastRole === "user" || lastRole === "assistant" ? { lastFrom: lastRole } : {}),
           messageCount,
         }
       : null;
   } catch {
     return null;
   }
-}
-
-function rel(timestamp: string): string {
-  return formatRelativeTime(Date.parse(timestamp) || 0);
 }

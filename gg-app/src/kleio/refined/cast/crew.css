@@ -1,0 +1,13 @@
+/* ── A specialist's or a group's chat, between the two sides ── */
+.rf-crew {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.rf-crew > .rf-talk {
+  flex: 1;
+  min-height: 0;
+}
+.rf-crew > :is(.kleio-page-note, .kleio-page-error) {
+  flex: none;
+}

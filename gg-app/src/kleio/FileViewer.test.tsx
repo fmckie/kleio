@@ -204,7 +204,7 @@ describe("FileViewer, a dialog", () => {
     const dialog = await openViewer(SESSION, "out/notes.md");
     const backdrop = dialog.parentElement;
     if (!backdrop) throw new Error("no backdrop");
-    expect(getComputedStyle(dialog).borderRadius).toBe("18px");
+    expect(getComputedStyle(dialog).borderRadius).toBe("var(--rf-r-big)");
     expect(getComputedStyle(backdrop).paddingTop).toBe("32px");
     document.documentElement.classList.add("platform-ios");
     expect(getComputedStyle(dialog).borderRadius).toBe("0px");

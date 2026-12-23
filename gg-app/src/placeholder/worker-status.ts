@@ -6,7 +6,7 @@
 // Ported from upstream's goal-world-agents.ts, CritterFloor.tsx's
 // collectFloorAgents/floorStatus and critter-tool-kind.ts, without the farm.
 
-import type { LiveToolEntry } from "../LiveToolPanel";
+import type { LiveToolEntry } from "../live-tools";
 import { formatSubAgentTokens, type SubAgentLine } from "../SubAgentFeed";
 
 // ── Tool kinds (upstream critter-tool-kind.ts) ──

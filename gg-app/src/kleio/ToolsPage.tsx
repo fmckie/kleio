@@ -17,6 +17,7 @@ import { toast } from "../toast";
 import { FixStepText } from "./FixSteps";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
 import { takeSettingsIntent } from "./settingsIntent";
+import "./refined/settings-more.css";
 
 type Scope = "global" | "project";
 
@@ -95,7 +96,7 @@ function CheckSource({ server }: { server: McpServerRow }): React.ReactElement {
       <div>
         <button
           type="button"
-          className="st-text-btn"
+          className="rf-text"
           aria-expanded={show}
           onClick={() => setShow(!show)}
         >
@@ -321,17 +322,16 @@ export function ToolsPage(): React.ReactElement {
   }, [landing, visible.length, fixing]);
 
   return (
-    <div className="tl-page">
+    <div className="tl-page rf-more">
       <p className="tl-lede">
         Tool servers give Kleio extra actions. To connect an account like Gmail, use Apps.
       </p>
       <div className="tl-head">
-        <span className="tl-scope" role="group" aria-label="Scope">
+        <span className="rf-seg is-pill" role="group" aria-label="Scope">
           {(["global", "project"] as const).map((sc) => (
             <button
               key={sc}
               type="button"
-              className={`tl-scope-btn${scope === sc ? " is-selected" : ""}`}
               aria-pressed={scope === sc}
               disabled={locked}
               onClick={() => {
@@ -344,7 +344,7 @@ export function ToolsPage(): React.ReactElement {
         </span>
         <button
           type="button"
-          className="st-text-btn"
+          className="rf-text"
           disabled={loading || locked}
           onClick={() => void refresh(folder)}
         >
@@ -383,13 +383,13 @@ export function ToolsPage(): React.ReactElement {
                 </option>
               ))}
             </datalist>
-            <button className="btn btn-ghost" disabled={locked || !projectPath.trim()}>
+            <button className="rf-quiet" disabled={locked || !projectPath.trim()}>
               Use folder
             </button>
             {folder && (
               <button
                 type="button"
-                className="st-text-btn"
+                className="rf-text"
                 disabled={locked}
                 onClick={() => selectScope("project")}
               >
@@ -432,7 +432,7 @@ export function ToolsPage(): React.ReactElement {
                     {state === "auth" ? (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="rf-quiet"
                         disabled={locked || loading}
                         title={`Sign in to "${s.name}"`}
                         data-land
@@ -443,7 +443,7 @@ export function ToolsPage(): React.ReactElement {
                     ) : state === "failed" ? (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="rf-quiet"
                         data-land
                         disabled={loading}
                         aria-expanded={open}
@@ -488,7 +488,7 @@ export function ToolsPage(): React.ReactElement {
                     <div className="tl-fix" id={fixId} hidden={!open}>
                       {open && (
                         <>
-                          <h3 className="st-label">How to fix it</h3>
+                          <h3 className="rf-more-name">How to fix it</h3>
                           <ol className="tl-steps">
                             <li>
                               <CheckSource server={s} />
@@ -517,7 +517,7 @@ export function ToolsPage(): React.ReactElement {
       {feedback && <p role="status">{feedback}</p>}
       {list && (
         <section className="tl-add" aria-labelledby={`${id}-add`}>
-          <h2 className="st-label" id={`${id}-add`}>
+          <h2 className="rf-more-name" id={`${id}-add`}>
             Add a server
           </h2>
           <p className="tl-note">
@@ -551,7 +551,7 @@ export function ToolsPage(): React.ReactElement {
             />
             <button
               type="submit"
-              className={`btn ${empty ? "btn-primary" : "btn-ghost"} tl-add-btn`}
+              className={empty ? "rf-go" : "rf-quiet"}
               disabled={locked || loading || (!empty && !line.trim())}
             >
               {busy === "add" ? "Adding…" : "Add"}

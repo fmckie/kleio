@@ -7,6 +7,7 @@ import bungee from "./assets/fonts/Bungee-OFL.txt?raw";
 import mukta from "./assets/fonts/MuktaMalar-OFL.txt?raw";
 import alagard from "./assets/fonts/Alagard-CREDIT.txt?raw";
 import { AboutColophon } from "./AboutColophon";
+import "./refined/settings-more.css";
 
 export function AboutPage(): React.ReactElement {
   const [version, setVersion] = useState<string | null>(null);
@@ -28,9 +29,9 @@ export function AboutPage(): React.ReactElement {
   }, []);
 
   return (
-    <>
+    <div className="rf-more">
       <AboutColophon version={version} />
-      <details className="ab-notices">
+      <details className="ab-notices rf-more-fold">
         <summary>Personal devices and privacy</summary>
         <p>
           Your host Mac keeps chats, projects, settings and device records. Only pair devices you
@@ -50,7 +51,7 @@ export function AboutPage(): React.ReactElement {
           history. Removing the app does not remove the host or its data.
         </p>
       </details>
-      <details className="ab-notices">
+      <details className="ab-notices rf-more-fold">
         <summary>Font and QR code licences</summary>
         <div>{alagard}</div>
         <div>{bungee}</div>
@@ -76,6 +77,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`}</div>
       </details>
-    </>
+    </div>
   );
 }

@@ -230,9 +230,31 @@ afterEach(() => {
   takeSettingsIntent();
 });
 
+/** Opens a closed fold by its button, and hands back what it opened. */
+function unfold(scope: HTMLElement, name: string | RegExp): HTMLElement {
+  const button = within(scope).getByRole("button", { name });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
+  if (!panel) throw new Error(`${String(name)} opens nothing`);
+  return panel;
+}
+
+/** Opens every fold still closed, so nothing on the page goes unread. */
+function unfoldAll(): void {
+  for (const b of document.querySelectorAll('.rf-set-fold[aria-expanded="false"]'))
+    fireEvent.click(b);
+}
+
 async function verdict(): Promise<{ box: HTMLElement; checks: string[] }> {
   const box = screen.getByRole("region", { name: "Connection check" });
   await waitFor(() => expect(box.classList.contains("is-checking")).toBe(false));
+  const facts = screen.queryByRole("button", {
+    name: "Host details and reply time",
+    expanded: false,
+  });
+  if (facts) fireEvent.click(facts);
   const list = screen.queryByLabelText("What was checked");
   const checks = list ? [...list.querySelectorAll("li")].map((li) => li.textContent ?? "") : [];
   return { box, checks };
@@ -311,6 +333,7 @@ describe("ConnectionPage", () => {
     expect(within(mini).getByText("https://mac-mini-1.tail0000.ts.net:8443")).toBeTruthy();
     expect(within(mini).getByText("38 ms")).toBeTruthy();
     const ts = screen.getByRole("region", { name: "Tailscale" });
+    unfold(ts, "Tailscale account and addresses");
     expect(within(ts).getByText("me@example.com")).toBeTruthy();
     expect(within(ts).getByText("100.64.0.9")).toBeTruthy();
     expect(within(ts).getByText("1.90.1")).toBeTruthy();
@@ -1133,6 +1156,7 @@ describe("ConnectionPage — Kleio's link", () => {
         ),
       ).toBeTruthy();
       expect(within(removeGroup()).getByText("This Mac's pairing with its own host")).toBeTruthy();
+      unfoldAll();
       expect(document.body.textContent).not.toContain("kleio-0742");
     });
 
@@ -1152,6 +1176,7 @@ describe("ConnectionPage — Kleio's link", () => {
       remote.status = { ...remote.status, thisMacHost: null } as RemoteStatus;
       await card();
       expect(fact(screen.getByRole("region", { name: "Host" }), "Name")).toBe("Your host");
+      unfoldAll();
       expect(document.body.textContent).not.toContain("kleio-0742");
     });
 
@@ -1220,25 +1245,19 @@ describe("ConnectionPage — Kleio's link", () => {
 
   /** A fact's value, by its label. */
   function fact(box: HTMLElement, label: string): string {
+    const shut = within(box).queryByRole("button", {
+      name: /^(Host details and reply time|Link addresses and round trip)$/,
+      expanded: false,
+    });
+    if (shut) fireEvent.click(shut);
     const dt = within(box).getByText(label, { selector: "dt" });
     return dt.nextElementSibling?.textContent ?? "";
   }
 
   function switchSaid(box: HTMLElement): string {
     const notice = within(box).getByText(/^This Mac reaches mac-mini-1 over Tailscale/);
-    expect(notice.closest("details")).toBeNull();
+    expect(notice.closest(".rf-fold")).toBeNull();
     return notice.textContent ?? "";
-  }
-
-  /** Opens one of the card's disclosures, as a click on its summary does. */
-  function open(box: HTMLElement, summary: string): HTMLElement {
-    const row = within(box).getByText(summary, { selector: "summary" });
-    const details = row.closest("details");
-    if (!details) throw new Error(`${summary} isn't a disclosure`);
-    expect(details.open).toBe(false);
-    fireEvent.click(row);
-    expect(details.open).toBe(true);
-    return details;
   }
 
   it("keeps relay and direct details off the main page", async () => {
@@ -1297,19 +1316,17 @@ describe("ConnectionPage — Kleio's link", () => {
       "Your chats travel end-to-end encrypted between this Mac and mac-mini-1. Relays pass them on but can't read them.",
       "iPhone notifications and Live Activities aren't end-to-end encrypted: Apple delivers them, with the start of a reply, question or error.",
     ])
-      expect(within(box).getByText(text).closest("details")).toBeNull();
-    const fold = within(box).getByText(N0_RELAY_LINE).closest("details");
-    expect(fold?.open).toBe(false);
-    expect(fold?.querySelector("summary")?.textContent).toBe("Public relay limits");
+      expect(within(box).getByText(text).closest(".rf-fold")).toBeNull();
+    const fold = unfold(box, "Public relay limits");
+    expect(within(fold).getByText(N0_RELAY_LINE)).toBeTruthy();
   });
 
   it("on the iPhone, folds n0's figures under Public relay limits", async () => {
     document.documentElement.classList.add("platform-ios");
     onTheLink();
     const box = await card();
-    const fold = within(box).getByText(N0_RELAY_LINE).closest("details");
-    expect(fold?.open).toBe(false);
-    expect(fold?.querySelector("summary")?.textContent).toBe("Public relay limits");
+    const fold = unfold(box, "Public relay limits");
+    expect(within(fold).getByText(N0_RELAY_LINE)).toBeTruthy();
   });
 
   it("isn't there in a build without the link", async () => {
@@ -1394,7 +1411,7 @@ describe("ConnectionPage — Kleio's link", () => {
         "iPhone notifications and Live Activities aren't end-to-end encrypted: Apple delivers them, with the start of a reply, question or error.",
       ),
     ).toBeTruthy();
-    expect(within(box).getByText(N0_RELAY_LINE)).toBeTruthy();
+    expect(within(unfold(box, "Public relay limits")).getByText(N0_RELAY_LINE)).toBeTruthy();
     // What was measured: Phase 2's EE 4G connections all went through the relay, too.
     expect(N0_RELAY_LINE).toMatch(/on EE 4G no connection went direct\.$/);
     expect(fact(box, "Path")).toBe("Through n0's public relay");
@@ -1428,6 +1445,7 @@ describe("ConnectionPage — Kleio's link", () => {
         "Notifications and Live Activities aren't end-to-end encrypted: Apple delivers them, with the start of a reply, question or error.",
       ),
     ).toBeTruthy();
+    unfoldAll();
     expect(within(box).queryByText(N0_RELAY_LINE)).toBeNull();
     expect(fact(box, "Path")).toBe("Through your relay (relay.example.com)");
     expect(fact(box, "Relay")).toBe("relay.example.com");
@@ -1461,7 +1479,7 @@ describe("ConnectionPage — Kleio's link", () => {
     expect(fact(box, "Path")).toBe("Direct 192.168.4.68:52617");
     expect(fact(box, "Round trip")).toBe("2 ms");
     expect(fact(box, "Relay")).toBe("n0's public relay euc1-1.relay.n0.iroh.link");
-    const details = open(box, "Link history and diagnostics");
+    const details = unfold(box, "Link history and diagnostics");
     expect(fact(details, "Connected")).toMatch(/^Since /);
     expect(fact(details, "Redials")).toBe("3");
     expect(fact(details, "Last resume")).toBe("340 ms");
@@ -1484,9 +1502,13 @@ describe("ConnectionPage — Kleio's link", () => {
       text: `6ef5181507 +${i}.0s path event ${i + 1}`,
     }));
     onTheLink({ events });
-    const details = open(await card(), "Link history and diagnostics");
+    const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(900);
+    const details = unfold(await card(), "Link history and diagnostics");
+    tall.mockRestore();
     const scroll = within(details).getByRole("region", { name: "Path events" });
     expect(scroll.getAttribute("tabindex")).toBe("0");
+    // Opened for the first time, it already stands at the newest.
+    expect(scroll.scrollTop).toBe(900);
     const shown = within(scroll)
       .getAllByRole("listitem")
       .map((li) => li.querySelector("span")?.textContent);
@@ -1495,7 +1517,7 @@ describe("ConnectionPage — Kleio's link", () => {
 
   it("has the events box before the first event, so it moves nothing", async () => {
     onTheLink({ events: [] });
-    const details = open(await card(), "Link history and diagnostics");
+    const details = unfold(await card(), "Link history and diagnostics");
     const scroll = within(details).getByRole("region", { name: "Path events" });
     expect(within(scroll).getByText("None yet.")).toBeTruthy();
   });
@@ -1512,7 +1534,7 @@ describe("ConnectionPage — Kleio's link", () => {
     expect(within(box).getByText("Direct", { selector: ".badge" })).toBeTruthy();
     expect(within(box).queryByRole("alert")).toBeNull();
     expect(
-      within(open(box, "Link history and diagnostics")).getByText(text).closest("li")?.className,
+      within(unfold(box, "Link history and diagnostics")).getByText(text).closest("li")?.className,
     ).toBe("");
   });
 
@@ -1600,7 +1622,7 @@ describe("ConnectionPage — Kleio's link", () => {
     // jsdom, unlike a browser, doesn't hide).
     const confirm = within(box)
       .getAllByRole("button", { name: "Pair" })
-      .find((button) => !button.closest("details"));
+      .find((button) => !button.closest("details, .rf-fold"));
     if (!confirm) throw new Error("no Pair button in the confirm step");
     fireEvent.click(confirm);
     await within(box).findByText(/Restart Kleio to use it/);
@@ -1662,7 +1684,7 @@ describe("ConnectionPage — Kleio's link", () => {
       expect(within(box).getByText("ADM-123")).toBeTruthy();
       const confirm = within(box)
         .getAllByRole("button", { name: "Pair" })
-        .find((button) => !button.closest("details"));
+        .find((button) => !button.closest("details, .rf-fold"));
       if (!confirm) throw new Error("no Pair button in the confirm step");
       fireEvent.click(confirm);
       expect(
@@ -1708,12 +1730,12 @@ describe("ConnectionPage — Kleio's link", () => {
       });
       const box = await card();
       expect(switchSaid(box)).toBe(
-        "This Mac reaches mac-mini-1 over Tailscale. Switch to Kleio's link: no Tailscale needed. Paste pairing text from an admin device's Settings → Connection. Your pairing over Tailscale stays until the link has reached mac-mini-1.",
+        "This Mac reaches mac-mini-1 over Tailscale. Switch to Kleio's link: no Tailscale needed. Paste pairing text from an admin device's Settings → Devices. Your pairing over Tailscale stays until the link has reached mac-mini-1.",
       );
       expect(within(box).queryByRole("button", { name: "Switch to Kleio's link" })).toBeNull();
       expect(within(box).getByLabelText("Paste pairing text")).toBeTruthy();
       expect(switchWords("iPhone", "mac-mini-1", false)).toMatch(
-        /Scan a pairing QR code from an admin device's Settings → Connection\./,
+        /Scan a pairing QR code from an admin device's Settings → Devices\./,
       );
     });
 
@@ -1791,7 +1813,7 @@ describe("ConnectionPage — Kleio's link", () => {
 
   /** Pairs by address under Advanced, and hands back the form's box. */
   async function pairByAddress(): Promise<HTMLElement> {
-    const advanced = open(await card(), "Advanced: connect over your own network");
+    const advanced = unfold(await card(), "Advanced: connect over your own network");
     fireEvent.change(within(advanced).getByLabelText("Host URL"), {
       target: { value: "https://mac-mini-1.tail0000.ts.net:8443" },
     });
@@ -1808,7 +1830,7 @@ describe("ConnectionPage — Kleio's link", () => {
     vi.mocked(kleio.pair).mockResolvedValue(pairedByAddress({ onHost: "removed" }));
     vi.mocked(kleio.activatePairing).mockResolvedValue("restart");
     onTheLink();
-    const advanced = open(await card(), "Advanced: connect over your own network");
+    const advanced = unfold(await card(), "Advanced: connect over your own network");
     expect(
       within(advanced).getByText(
         "Pairing here replaces this Mac's link pairing from the next launch, and asks mac-mini-1 to remove it. If it can't be reached, mac-mini-1 lists the link pairing until an admin revokes it.",
@@ -1873,7 +1895,7 @@ describe("ConnectionPage — Kleio's link", () => {
     vi.mocked(kleio.pair).mockResolvedValue(pairedByAddress(null));
     vi.mocked(kleio.activatePairing).mockResolvedValue("restart");
     linkRoutes({ kleio_link_status: () => link({ paired: false, active: false }) });
-    const advanced = open(await card(), "Advanced: connect over your own network");
+    const advanced = unfold(await card(), "Advanced: connect over your own network");
     expect(
       within(advanced).getByText(
         "Pairing here replaces this Mac's pairing from the next launch. mac-mini-1 still lists the old one until an admin revokes it.",
@@ -1889,7 +1911,7 @@ describe("ConnectionPage — Kleio's link", () => {
       new Error("Code not recognised, or it expired. Mint a fresh one on the host."),
     );
     onTheLink();
-    const advanced = open(await card(), "Advanced: connect over your own network");
+    const advanced = unfold(await card(), "Advanced: connect over your own network");
     fireEvent.change(within(advanced).getByLabelText("Host URL"), {
       target: { value: "https://mac-mini-1.tail0000.ts.net:8443" },
     });
@@ -1924,9 +1946,8 @@ describe("ConnectionPage — relays", () => {
   async function relaysCard(): Promise<HTMLElement> {
     await renderAdvanced();
     const card = screen.getByRole("region", { name: "Relays" });
-    const edit = await within(card).findByText(/^View( and edit)? relays$/);
-    expect(edit.closest("details")?.open).toBe(false);
-    fireEvent.click(edit);
+    await within(card).findByRole("button", { name: /^View( and edit)? relays$/ });
+    unfold(card, /^View( and edit)? relays$/);
     await within(card).findByRole("list", { name: "Relays, in order" });
     return card;
   }
@@ -2123,9 +2144,7 @@ describe("ConnectionPage — Always on", () => {
   it("gives the steps for the host's OS when it may fall asleep", async () => {
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
-    const summary = screen.getByText("Keep Kleio available on your other devices");
-    expect(summary.closest("details")?.open).toBe(false);
-    fireEvent.click(summary);
+    unfold(document.body, "Keep Kleio available on your other devices");
     expect(
       await within(alwaysOn()).findByText(
         "mac-mini-1 may fall asleep. Check these settings on mac-mini-1:",
@@ -2171,9 +2190,7 @@ describe("ConnectionPage — Always on", () => {
     document.documentElement.classList.add("platform-ios");
     vi.mocked(getHostInfo).mockResolvedValue(SLEEPS);
     await renderPage();
-    const summary = screen.getByText("Keep Kleio available on your other devices");
-    expect(summary.closest("details")?.open).toBe(false);
-    fireEvent.click(summary);
+    unfold(document.body, "Keep Kleio available on your other devices");
     expect(await within(alwaysOn()).findByRole("img", { name: "May sleep" })).toBeTruthy();
   });
 
@@ -2675,19 +2692,19 @@ describe("ConnectionPage — what it folds", () => {
     await renderAdvanced();
     await verdict();
     const ts = screen.getByRole("region", { name: "Tailscale" });
-    const details = within(ts)
-      .getByText("Tailscale account and addresses", { selector: "summary" })
-      .closest("details");
-    expect(details?.open).toBe(false);
-    expect(details?.contains(within(ts).getByText("me@example.com"))).toBe(true);
-    expect(within(ts).getByText("Key expires in 5 days.").closest("details")).toBeNull();
+    expect(within(ts).queryByText("me@example.com")).toBeNull();
+    const details = unfold(ts, "Tailscale account and addresses");
+    expect(within(details).getByText("me@example.com")).toBeTruthy();
+    expect(within(ts).getByText("Key expires in 5 days.").closest(".rf-fold")).toBeNull();
   });
 
   it("also keeps host addresses folded on iPhone", async () => {
     document.documentElement.classList.add("platform-ios");
     await renderAdvanced();
+    expect(screen.queryByText("Address", { selector: "dt" })).toBeNull();
+    const details = unfold(document.body, "Host details and reply time");
+    expect(within(details).getByText("Address", { selector: "dt" })).toBeTruthy();
     await verdict();
-    expect(screen.getByText("Address", { selector: "dt" }).closest("details")?.open).toBe(false);
     expect(screen.queryByText(/scan the QR code. For a Mac/)).toBeNull();
   });
 });

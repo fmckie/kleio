@@ -1,41 +1,12 @@
-// A specialist's schedules and recent runs, as two cards in its sidebar, plus the
-// dialog for adding or editing one schedule.
+// One schedule being written: what it holds and sends (useScheduleDraft), the words
+// and choices its fields share, and the form that adds or edits one in a dialog.
 
-import { useCallback, useEffect, useState } from "react";
-import {
-  ArrowRightIcon,
-  CheckCircleIcon,
-  CircleNotchIcon,
-  PencilSimpleIcon,
-  PlayIcon,
-  PlusIcon,
-  TrashIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
-import { ConfirmModal } from "../ConfirmModal";
+import { useState } from "react";
 import { Dropdown } from "../Dropdown";
-import { Modal } from "../Modal";
 import { theme } from "../theme";
-import { describeSchedule, formatWhen, plainSummary, ranLate, systemTimezone } from "./blobFormat";
-import { shortHost } from "./host-name";
-import { KleioPanel } from "./KleioChrome";
-import {
-  addSchedule,
-  deleteSchedule,
-  errorText,
-  listRuns,
-  runScheduleNow,
-  updateSchedule,
-  type Blob,
-  type Run,
-  type Schedule,
-  type ScheduleInput,
-  type ScheduleKind,
-} from "./kleioApi";
-import { useKleioRemote } from "./useKleioRemote";
+import { systemTimezone } from "./blobFormat";
+import { errorText, type Schedule, type ScheduleInput, type ScheduleKind } from "./kleioApi";
 
-const RUNS_SHOWN = 12;
-const RUNS_REFRESH_MS = 8_000;
 export const FLASH_MS = 2500;
 
 function ErrorLine({ error }: { error: string | null }): React.ReactElement | null {
@@ -64,215 +35,6 @@ export const KINDS: readonly (readonly [ScheduleKind, string])[] = [
   ["interval", "Repeat"],
   ["once", "Once"],
 ];
-
-function RunIcon({ run }: { run: Run }): React.ReactElement {
-  if (!run.endedAt)
-    return <CircleNotchIcon className="kleio-spin" size={16} weight="bold" aria-label="Running" />;
-  if (run.outcome === "ok")
-    return <CheckCircleIcon size={16} weight="fill" color={theme.success} aria-label="Done" />;
-  if (run.outcome === "error")
-    return <WarningCircleIcon size={16} weight="fill" color={theme.error} aria-label="Failed" />;
-  return <ArrowRightIcon size={16} weight="bold" aria-label="Skipped" />;
-}
-
-/** The line under a schedule whose last run fired late, because the host was asleep. */
-function RanLate({
-  schedule,
-  hostLabel,
-}: {
-  schedule: Schedule;
-  hostLabel: string;
-}): React.ReactElement | null {
-  const line = ranLate(schedule.lastRun, schedule.timezone, hostLabel);
-  return line ? <span className="kleio-sched-when">{line}</span> : null;
-}
-
-export function Schedules({
-  blob,
-  onChanged,
-}: {
-  blob: Blob;
-  onChanged: () => Promise<void>;
-}): React.ReactElement {
-  const [runs, setRuns] = useState<Run[] | null>(null);
-  const [editing, setEditing] = useState<Schedule | "new" | null>(null);
-  const [deleting, setDeleting] = useState<Schedule | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
-  const host = useKleioRemote().status?.active?.host;
-  const hostLabel = host ? shortHost(host) : "your host";
-
-  const loadRuns = useCallback(async () => {
-    try {
-      setRuns(await listRuns(blob.id));
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, [blob.id]);
-  useEffect(() => {
-    void loadRuns();
-    const id = window.setInterval(() => void loadRuns(), RUNS_REFRESH_MS);
-    return () => window.clearInterval(id);
-  }, [loadRuns]);
-
-  async function act(work: () => Promise<unknown>, done?: string): Promise<void> {
-    setError(null);
-    try {
-      await work();
-      await onChanged();
-      await loadRuns();
-      if (done) {
-        setFlash(done);
-        window.setTimeout(() => setFlash(null), FLASH_MS);
-      }
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  return (
-    <>
-      <KleioPanel
-        title="Schedules"
-        count={blob.schedules.length}
-        action={
-          <button type="button" className="kleio-text-btn" onClick={() => setEditing("new")}>
-            <PlusIcon size={12} weight="bold" aria-hidden="true" />
-            Add
-          </button>
-        }
-      >
-        <ErrorLine error={error} />
-        {flash && <p className="kleio-note">{flash}</p>}
-        {blob.schedules.length === 0 ? (
-          <p className="kleio-empty">
-            No schedules. Mention timing in the job (“every weekday at 7:30”) or add one.
-          </p>
-        ) : (
-          <ul className="kleio-sched-list">
-            {blob.schedules.map((s) => (
-              <li key={s.id} className={`kleio-sched${s.enabled ? "" : " is-off"}`}>
-                <div className="kleio-sched-top">
-                  <span className="kleio-sched-name">{s.label}</span>
-                  {s.source === "auto" && (
-                    <span className="kleio-tag" title="Read from the job">
-                      Auto
-                    </span>
-                  )}
-                  <label className="cl-switch kleio-switch">
-                    <input
-                      type="checkbox"
-                      checked={s.enabled}
-                      onChange={(e) =>
-                        void act(() => updateSchedule(blob.id, s.id, { enabled: e.target.checked }))
-                      }
-                      aria-label={`${s.label} on`}
-                    />
-                    <span />
-                  </label>
-                </div>
-                <span className="kleio-sched-when">
-                  {describeSchedule(s)}
-                  {s.enabled ? (s.nextRunAt ? ` · next ${formatWhen(s.nextRunAt)}` : "") : " · off"}
-                </span>
-                <RanLate schedule={s} hostLabel={hostLabel} />
-                <div className="kleio-sched-actions">
-                  <button
-                    type="button"
-                    className="kleio-text-btn"
-                    onClick={() =>
-                      void act(
-                        () => runScheduleNow(blob.id, s.id),
-                        "Started — the result will show in Recent activity.",
-                      )
-                    }
-                  >
-                    <PlayIcon size={12} weight="fill" aria-hidden="true" />
-                    Run now
-                  </button>
-                  <button type="button" className="kleio-text-btn" onClick={() => setEditing(s)}>
-                    <PencilSimpleIcon size={12} weight="bold" aria-hidden="true" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="kleio-text-btn is-danger"
-                    aria-label={`Delete ${s.label}`}
-                    title={`Delete ${s.label}`}
-                    onClick={() => setDeleting(s)}
-                  >
-                    <TrashIcon size={12} weight="bold" aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </KleioPanel>
-
-      <KleioPanel title="Recent activity">
-        {runs === null ? (
-          <p className="kleio-empty">Loading…</p>
-        ) : runs.length === 0 ? (
-          <p className="kleio-empty">Nothing has run yet.</p>
-        ) : (
-          <ul className="kleio-runs">
-            {runs.slice(0, RUNS_SHOWN).map((r) => (
-              <li key={r.id} className={`kleio-run is-${r.endedAt ? r.outcome : "running"}`}>
-                <span className="kleio-run-icon">
-                  <RunIcon run={r} />
-                </span>
-                <span className="kleio-run-text">
-                  <span className="kleio-run-top">
-                    <span className="kleio-run-name">{r.label}</span>
-                    <span className="kleio-run-when">{formatWhen(r.startedAt)}</span>
-                  </span>
-                  {(r.summary || r.error) && (
-                    <span className="kleio-run-sub">
-                      {r.summary ? plainSummary(r.summary) : r.error}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </KleioPanel>
-
-      {editing && (
-        <Modal
-          title={editing === "new" ? "New schedule" : "Edit schedule"}
-          onClose={() => setEditing(null)}
-        >
-          <ScheduleForm
-            {...(editing === "new" ? {} : { schedule: editing })}
-            onCancel={() => setEditing(null)}
-            onSave={async (input) => {
-              await (editing === "new"
-                ? addSchedule(blob.id, input)
-                : updateSchedule(blob.id, editing.id, input));
-              setEditing(null);
-              await onChanged();
-            }}
-          />
-        </Modal>
-      )}
-      {deleting && (
-        <ConfirmModal
-          title={`Delete “${deleting.label}”?`}
-          message="The specialist stops running on this schedule. You can add it again later."
-          confirmLabel="Delete"
-          onConfirm={() => {
-            const s = deleting;
-            setDeleting(null);
-            void act(() => deleteSchedule(blob.id, s.id));
-          }}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </>
-  );
-}
 
 /** One schedule being written: its fields, whether they can be saved, and what to send. */
 export interface ScheduleDraft {
@@ -343,7 +105,7 @@ export function useScheduleDraft(schedule?: Schedule): ScheduleDraft {
   };
 }
 
-function ScheduleForm({
+export function ScheduleForm({
   schedule,
   onSave,
   onCancel,

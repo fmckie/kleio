@@ -229,28 +229,6 @@
   background: linear-gradient(90deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.4));
   box-shadow: 1px 0 0 rgb(255 255 255 / 0.5);
 }
-
-/* ── List rows (projects, sessions, chats) ──
-   Hover lights a row as a pane of clear glass with the soft rim, instead of a
-   flat grey fill; pressed, it deepens a touch. */
-.picker-item:hover {
-  background: var(--glass-clear);
-  border-color: transparent;
-  box-shadow: var(--liquid-rim-soft-small);
-}
-.picker-item:active {
-  background: var(--glass-clear-hover);
-}
-/* Hide-from-list ×: a small glass bead, like the other round controls. */
-.picker-hide {
-  border-radius: 50%;
-  -webkit-backdrop-filter: var(--glass-backdrop);
-  backdrop-filter: var(--glass-backdrop);
-}
-.picker-hide:hover {
-  background: var(--glass-clear-hover);
-  box-shadow: var(--liquid-rim-small);
-}
 /* Menu rows (slash commands, @-mentions, dropdowns, MCP servers): the same
    clear-glass highlight. */
 .slash-item.active,

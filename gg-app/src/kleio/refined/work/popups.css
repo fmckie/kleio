@@ -1,0 +1,331 @@
+/* ── In and above the message box: the typed menus, the schedule line, and what waits to be sent ──
+   The menus share the panels' rows (work.css) and look (.rf-panel in refined.css). */
+
+/* ── The typed / and @ menus ── */
+.rf-typed {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: var(--z-popover);
+  box-sizing: border-box;
+  max-height: min(340px, 44vh);
+  padding: 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: var(--rf-raised);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  box-shadow:
+    0 0 0 1px var(--rf-hair),
+    0 2px 6px var(--rf-shade),
+    0 24px 64px var(--rf-shade);
+  scrollbar-width: none;
+  transform-origin: 0 100%;
+}
+.rf-typed-title {
+  padding: 4px 8px 6px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-typed-title::first-letter {
+  text-transform: uppercase;
+}
+.rf-typed > .rf-panel-row {
+  scroll-margin: 8px;
+}
+.rf-typed > .rf-panel-row.is-on,
+html:not(.platform-ios) .rf-typed > .rf-panel-row.is-on:hover {
+  background: var(--rf-wash-on);
+  color: var(--rf-text);
+}
+
+/* ── The schedule line ──
+   It comes first in the box's markup and reads under the words. */
+.rf-box:has(> .rf-schedule) {
+  display: flex;
+  flex-direction: column;
+}
+.rf-box > .rf-schedule {
+  order: 1;
+}
+.rf-box:has(> .rf-schedule) > .rf-box-foot {
+  order: 2;
+}
+.rf-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 0 18px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-schedule-sig {
+  white-space: nowrap;
+}
+.rf-schedule-sig > span + span {
+  margin-left: 5px;
+}
+.rf-schedule-bar {
+  margin-right: 5px;
+}
+.rf-schedule-slot.is-on {
+  color: var(--rf-text);
+}
+/* What it comes to, or what is wrong, needs the whole width, so it goes under the rest. */
+.rf-schedule-status {
+  display: contents;
+}
+.rf-schedule-msg {
+  flex: 1 0 100%;
+  order: 1;
+  color: var(--rf-soft);
+}
+.is-wrong > .rf-schedule-msg {
+  color: var(--rf-warn);
+}
+/* The typed words with the wrong part underlined stand where the pattern was. */
+.rf-schedule:has(.rf-schedule-bad) > .rf-schedule-sig {
+  display: none;
+}
+.rf-schedule-echo {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  white-space: pre;
+}
+.rf-schedule-echo > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-schedule-echo > .rf-schedule-bad {
+  flex: none;
+  max-width: 60%;
+  color: var(--rf-warn);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rf-schedule-picks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 0 -6px 0 auto;
+}
+.rf-schedule-picks > span::first-letter {
+  text-transform: uppercase;
+}
+
+/* ── Small buttons on these lines ── */
+.rf-schedule-pick,
+.rf-queued-toggle,
+.rf-drop {
+  flex: none;
+  min-width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  cursor: pointer;
+}
+.rf-schedule-pick {
+  padding: 0 6px;
+}
+.rf-drop {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--rf-muted);
+}
+.rf-queued-toggle {
+  display: inline-block;
+}
+.rf-queued-toggle::first-letter {
+  text-transform: uppercase;
+}
+html:not(.platform-ios) :is(.rf-schedule-pick, .rf-queued-toggle, .rf-drop):hover {
+  background: var(--rf-wash-on);
+  color: var(--rf-text);
+}
+:is(.rf-schedule-pick, .rf-queued-toggle, .rf-drop, .rf-attach-open):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 1px;
+}
+
+/* ── Attachments and mentioned files ── */
+.rf-attachments,
+.rf-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 132px;
+  padding: 12px 12px 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.rf-attachments + .rf-refs {
+  padding-top: 6px;
+}
+.rf-attach,
+.rf-ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(240px, 100%);
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--rf-wash);
+  color: var(--rf-soft);
+  font: var(--rf-small);
+}
+.rf-ref {
+  gap: 6px;
+  max-width: min(320px, 100%);
+  padding: 2px 2px 2px 8px;
+}
+.rf-ref > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-attach > span:not(.rf-attach-icon),
+.rf-ref > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-attach-open {
+  display: block;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.rf-attach-open > img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.rf-attach-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--rf-muted);
+}
+
+/* ── Messages waiting for the next turn ── */
+.rf-queued {
+  max-height: 220px;
+  padding: 10px 10px 0 18px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  scrollbar-width: none;
+}
+.rf-queued.is-leaving {
+  pointer-events: none;
+}
+.rf-queued-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rf-queued-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--rf-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-queued-when,
+.rf-queued-index {
+  flex: none;
+}
+.rf-queued-index {
+  min-width: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── iPhone ── */
+/* 230px is the box at its tallest; --app-height stops at the keyboard. */
+html.platform-ios .rf-typed {
+  max-height: min(340px, calc(var(--app-height, 100dvh) - var(--safe-top) - 230px));
+  border-radius: 22px;
+}
+html.platform-ios .rf-typed > .rf-panel-row {
+  min-height: 44px;
+  font-size: 16px;
+}
+html.platform-ios :is(.rf-schedule-pick, .rf-queued-toggle, .rf-drop) {
+  min-width: 44px;
+  height: 44px;
+  font-size: 15px;
+}
+html.platform-ios .rf-schedule-picks {
+  flex: 1 0 100%;
+  order: 2;
+}
+html.platform-ios .rf-schedule-echo {
+  flex-basis: 100%;
+}
+html.platform-ios :is(.rf-attach, .rf-ref) {
+  padding-block: 0;
+  padding-right: 0;
+}
+html.platform-ios .rf-attach-open {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -4px;
+}
+html.platform-ios .rf-attach-open > img {
+  width: 36px;
+  height: 36px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-typed {
+    animation: rf-pop 220ms var(--rf-ease);
+  }
+  .rf-queued {
+    animation: rf-queued-in 260ms var(--rf-ease);
+  }
+  .rf-queued.is-leaving {
+    animation: rf-queued-out 220ms ease-in forwards;
+  }
+}
+@keyframes rf-queued-in {
+  from {
+    max-height: 0;
+    padding-top: 0;
+    opacity: 0;
+  }
+}
+@keyframes rf-queued-out {
+  to {
+    max-height: 0;
+    padding-top: 0;
+    opacity: 0;
+  }
+}

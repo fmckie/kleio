@@ -20,6 +20,7 @@ import {
   GREETING,
   isWebSearch,
   resetCall,
+  setMuted,
   startCall,
 } from "./voiceCall";
 
@@ -127,6 +128,81 @@ describe("startCall", () => {
     expect(callState().phase).toBe("idle");
     expect(track.stop).toHaveBeenCalled();
     expect(pcs[0]?.close).toHaveBeenCalled();
+  });
+
+  describe("muting while it connects", () => {
+    /** A start held at the microphone, then at the host's answer. */
+    function heldStart(): {
+      track: { stop: ReturnType<typeof vi.fn>; enabled: boolean };
+      allow: () => void;
+      answer: () => void;
+    } {
+      const track = { stop: vi.fn(), enabled: true };
+      const mic = { getAudioTracks: () => [track], getTracks: () => [track] };
+      class FakePC {
+        ontrack: unknown = null;
+        close = vi.fn();
+        addTrack(): void {}
+        addEventListener(): void {}
+        createDataChannel(): unknown {
+          return { addEventListener: () => {}, close: () => {}, readyState: "connecting" };
+        }
+        async createOffer(): Promise<{ type: string; sdp: string }> {
+          return { type: "offer", sdp: "v=0\r\n" };
+        }
+        async setLocalDescription(): Promise<void> {}
+        async setRemoteDescription(): Promise<void> {}
+      }
+      let allow: () => void = () => {};
+      let answer: () => void = () => {};
+      const asked = new Promise((r) => (allow = () => r(mic)));
+      vi.stubGlobal("RTCPeerConnection", FakePC);
+      vi.stubGlobal("Audio", class {});
+      vi.stubGlobal("MediaStream", class {});
+      vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: () => asked } });
+      vi.mocked(startVoiceCall).mockReturnValue(new Promise((r) => (answer = () => r("v=0\r\n"))));
+      return { track, allow: () => allow(), answer: () => answer() };
+    }
+
+    it("holds when the microphone opens after it", async () => {
+      const { track, allow, answer } = heldStart();
+      const starting = startCall();
+      setMuted(true);
+      allow();
+      await vi.waitFor(() => expect(startVoiceCall).toHaveBeenCalled());
+      expect(track.enabled).toBe(false);
+      answer();
+      await starting;
+      expect(callState()).toMatchObject({ phase: "listening", muted: true });
+      expect(track.enabled).toBe(false);
+      setMuted(false);
+      expect(track.enabled).toBe(true);
+    });
+
+    it("reaches a microphone that is already open", async () => {
+      const { track, allow, answer } = heldStart();
+      const starting = startCall();
+      allow();
+      await vi.waitFor(() => expect(startVoiceCall).toHaveBeenCalled());
+      expect(track.enabled).toBe(true);
+      setMuted(true);
+      expect(track.enabled).toBe(false);
+      answer();
+      await starting;
+      expect(callState().muted).toBe(true);
+      expect(track.enabled).toBe(false);
+    });
+
+    it("lets the microphone go at once when the call was closed while it was asked for", async () => {
+      const { track, allow } = heldStart();
+      const starting = startCall();
+      resetCall();
+      allow();
+      await starting;
+      expect(track.stop).toHaveBeenCalled();
+      expect(startVoiceCall).not.toHaveBeenCalled();
+      expect(callState().phase).toBe("idle");
+    });
   });
 
   it("opens with a warm welcome, not a report of what isn't happening", async () => {

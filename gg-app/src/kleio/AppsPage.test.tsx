@@ -339,7 +339,7 @@ describe("AppsPage's Composio key", () => {
     expect(within(group).getByText("Composio key, saved on your host")).toBeTruthy();
     // Last on the page: the page is one wrapper, and the group ends it.
     const page = document.body.lastElementChild?.lastElementChild;
-    expect(page?.className).toBe("ap-page");
+    expect(page?.classList.contains("ap-page")).toBe(true);
     expect(page?.lastElementChild).toBe(group);
 
     fireEvent.click(ask());

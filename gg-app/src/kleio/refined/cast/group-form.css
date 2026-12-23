@@ -1,0 +1,237 @@
+/* Groups: the temple they stand in (GroupHall.tsx), their rows (GroupRow.tsx) and the form
+   (CastGroupForm.tsx). The form's own frame is job-form.css, the page's is team.css. */
+
+/* ── A group on its plinth ── */
+.rf-temple-place.rf-band {
+  isolation: isolate;
+}
+.rf-band-crowd {
+  position: relative;
+  width: 100%;
+  height: calc(38 * var(--rf-dot));
+}
+.rf-band-crowd > span {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(-2 * var(--rf-dot));
+  left: 50%;
+  translate: -50% 0;
+}
+.rf-band-crowd > .is-far {
+  z-index: 1;
+  bottom: calc(17 * var(--rf-dot));
+}
+.rf-temple-place.rf-band > strong {
+  z-index: 3;
+  width: var(--rf-plinth);
+  max-width: calc(100% - 8px);
+  padding-inline: 8px;
+  border-top: calc(3 * var(--rf-dot)) solid var(--rf-edge);
+  padding-top: 0;
+  background: var(--rf-rule);
+  text-align: center;
+}
+.rf-temple-place.rf-band.is-on > strong {
+  background: var(--rf-crimson);
+}
+.rf-temple-place.rf-band.is-on::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  bottom: calc(10 * var(--rf-dot));
+  left: 50%;
+  width: calc(72 * var(--rf-dot));
+  height: calc(72 * var(--rf-dot));
+  border: var(--rf-dot) solid color-mix(in srgb, var(--rf-warn) 65%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--rf-ember), transparent 72%);
+  clip-path: inset(0 0 calc(16 * var(--rf-dot)) 0);
+  translate: -50% 0;
+}
+.rf-temple-place.rf-band.is-on.is-live::before {
+  border-color: var(--rf-crimson);
+}
+.rf-band.is-free > svg {
+  margin-bottom: calc(18 * var(--rf-dot));
+}
+
+/* ── The chosen group's card ── */
+.rf-team-card .rf-band-who {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-band-last {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ── A group's row ── */
+.rf-band-heads {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 84px;
+}
+.rf-band-heads > .rf-god + .rf-god {
+  margin-left: -40px;
+}
+.rf-band-gone {
+  width: 30px;
+  height: 30px;
+  margin: 4px 0;
+  border: 1px dashed var(--rf-muted);
+  border-radius: 50%;
+}
+
+/* ── The form ── */
+.rf-band-ask {
+  margin: 0 0 24px;
+}
+.rf-band-count {
+  margin: -16px 0 20px;
+}
+.rf-band-tries {
+  margin: -12px 0 16px -10px;
+}
+.rf-band-in {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+}
+.rf-band-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.rf-band-head h3 {
+  margin: 0;
+  font: 600 14px/20px var(--sans);
+}
+.rf-band-head > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--rf-tap);
+  color: var(--rf-muted);
+}
+.rf-band-head input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  appearance: none;
+}
+.rf-band-head > label:focus-within {
+  box-shadow: 0 1px 0 var(--rf-bone);
+}
+.rf-band-head > .rf-job-from {
+  margin-left: auto;
+}
+.rf-band-say {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-band-say > strong {
+  color: var(--rf-text);
+  font-weight: 500;
+}
+.rf-band-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-band-picks button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 68px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+}
+.rf-band-picks button > :first-child {
+  opacity: 0.55;
+}
+.rf-band-picks button > :last-child {
+  max-width: 100%;
+  padding: 0 2px 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-band-picks button[aria-pressed="true"] {
+  color: var(--rf-text);
+}
+.rf-band-picks button[aria-pressed="true"] > :first-child {
+  opacity: 1;
+}
+.rf-band-picks button[aria-pressed="true"] > :last-child {
+  box-shadow: inset 0 -1.5px 0 var(--rf-accent);
+}
+.rf-band-picks button:disabled {
+  opacity: 0.45;
+}
+html:not(.platform-ios) .rf-band-picks button:hover:not(:disabled) {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+.rf-band-answers {
+  display: flex;
+  flex-direction: column;
+}
+.rf-band-answers button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+}
+.rf-band-answers .rf-two > * {
+  white-space: normal;
+}
+.rf-band-answers button[aria-pressed="true"] {
+  background: var(--rf-wash-on);
+}
+.rf-band-answers svg {
+  flex: none;
+  color: var(--rf-accent);
+}
+html:not(.platform-ios) .rf-band-answers button:hover:not([aria-pressed="true"]) {
+  background: var(--rf-wash);
+}
+.rf-band-how {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+}
+.rf-band-jev {
+  padding-top: 14px;
+}
+html.platform-ios .rf-band-head input {
+  font-size: 16px;
+}

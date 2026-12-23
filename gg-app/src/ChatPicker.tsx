@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { XIcon } from "@phosphor-icons/react";
-import { theme } from "./theme";
+import { PlayIcon } from "@phosphor-icons/react";
 import {
   deleteChat,
+  openSessionPath,
   readSessions,
   readSettings,
-  restoreTarget,
   selectWorkspace,
   waitForReady,
   type ChatAgentId,
@@ -13,14 +12,19 @@ import {
 } from "./agent";
 import { resolveMotionWorkspace } from "./motion-workspace";
 import { readableSessionTitle } from "./session-title";
-import { BackButton } from "./BackButton";
-import { ListSkeleton } from "./Skeleton";
-import { RadioButton } from "./RadioButton";
-import { WindowLayoutButton } from "./WindowLayoutButton";
-import { MetalButton } from "./MetalButton";
-import { useWindowFocused } from "./useWindowFocused";
+import { hostWasSilent } from "./transcript-status";
 import { Welcome } from "./kleio/welcome/LazyWelcome";
 import { useWelcome } from "./kleio/welcomeSeen";
+import { sessionNews, useNews } from "./kleio/refined/news";
+import {
+  peekSession,
+  renameSession,
+  SESSION_NAME_MAX,
+  useHostRenames,
+} from "./kleio/refined/roomApi";
+import { RoomPage, type RoomNav, type RoomState } from "./kleio/refined/RoomPage";
+import type { RoomRow } from "./kleio/refined/rows";
+import { useAside } from "./kleio/refined/work/side/aside";
 import {
   isSessionLost,
   reconnectingWords,
@@ -31,7 +35,7 @@ import {
 interface Props {
   /** `draft` goes in the new session's composer, unsent. */
   onChosen: (cwd: string, draft?: string) => void;
-  onClose?: () => void;
+  nav: RoomNav;
   initialAgent?: ChatAgentId;
   /** Which non-coding workspace this picker opens. Defaults to chat. */
   mode?: "chat" | "motion";
@@ -39,13 +43,10 @@ interface Props {
   markCurrent?: boolean;
 }
 
-/** How long the inline "Delete" confirm waits before reverting to the X. */
-const CONFIRM_TIMEOUT_MS = 4000;
-
 const COPY = {
   chat: {
-    title: "Chats",
-    newLabel: "+ New chat",
+    title: "Chat",
+    newLabel: "New chat",
     empty: "No previous chats yet.",
     noRoot: "Choose a projects folder in Settings before starting a chat.",
     loadError: "Chats could not be loaded.",
@@ -54,61 +55,55 @@ const COPY = {
   },
   motion: {
     title: "Motion",
-    newLabel: "+ New video",
-    empty: "No motion sessions yet.",
+    newLabel: "New video",
+    empty: "No videos yet.",
     noRoot: "Choose a projects folder in Settings before starting a video.",
-    loadError: "Motion sessions could not be loaded.",
-    searchLabel: "Search sessions",
-    noMatch: "No sessions match that search.",
+    loadError: "Videos could not be loaded.",
+    searchLabel: "Search videos",
+    noMatch: "No videos match that search.",
   },
 } as const;
 
 /** Session chooser for Chat or Motion, rooted at the configured projects folder. */
 export function ChatPicker({
   onChosen,
-  onClose,
+  nav,
   initialAgent = "general",
   mode = "chat",
   markCurrent = false,
 }: Props): React.ReactElement {
   const copy = COPY[mode];
-  const windowFocused = useWindowFocused();
+  // Beside the work: read again, quietly, when something there has changed.
+  const aside = useAside();
+  const stamp = aside?.stamp ?? 0;
   const [projectsRoot, setProjectsRoot] = useState("");
   const [sessions, setSessions] = useState<RecentSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Two-step delete (chat mode only): which row shows "Delete", which is mid-delete.
-  const [confirmPath, setConfirmPath] = useState<string | null>(null);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const confirmRef = useRef<HTMLButtonElement | null>(null);
-  const canDelete = mode === "chat";
+  // Why a chat couldn't be deleted or opened.
+  const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   // Re-read once the host's restarted engine has this window's session again.
   const renewals = useSessionRenewals();
   const hostLabel = useHostLabel();
+  const canRename = useHostRenames(renewals);
+  const [again, setAgain] = useState(0);
   // The host restarted: the folder isn't known until the session is back.
   const [reconnecting, setReconnecting] = useState(false);
 
   useEffect(() => {
     if (!markCurrent) return;
     let cancelled = false;
-    void restoreTarget().then((target) => {
-      if (!cancelled) setCurrentPath(target?.sessionPath ?? null);
+    void openSessionPath().then((path) => {
+      if (!cancelled) setCurrentPath(path);
     });
     return () => {
       cancelled = true;
     };
-  }, [markCurrent]);
-
-  useEffect(() => {
-    if (!confirmPath) return;
-    confirmRef.current?.focus();
-    const timer = window.setTimeout(() => setConfirmPath(null), CONFIRM_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
-  }, [confirmPath]);
+  }, [markCurrent, stamp]);
 
   // The window shortcuts (cycle, arrange) work here through App's listener;
   // handling them here as well made one press act twice.
@@ -143,7 +138,8 @@ export function ChatPicker({
           setProjectsRoot("");
           setReconnecting(true);
         } else {
-          setError(reason instanceof Error ? reason.message : copy.loadError);
+          const said = reason instanceof Error ? reason.message : "";
+          setError(said && !hostWasSilent(said) ? said : copy.loadError);
         }
       })
       .finally(() => {
@@ -152,190 +148,153 @@ export function ChatPicker({
     return () => {
       cancelled = true;
     };
-  }, [copy, mode, renewals]);
+  }, [copy, mode, renewals, again]);
+
+  const seen = useRef(stamp);
+  useEffect(() => {
+    if (seen.current === stamp || !projectsRoot) return;
+    seen.current = stamp;
+    let cancelled = false;
+    void readSessions(projectsRoot, mode === "motion" ? "motion" : "all")
+      .then((recent) => {
+        if (!cancelled) setSessions(recent);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, projectsRoot, stamp]);
 
   // Setup opens a first chat itself, so one chat doesn't mean Chats is known.
   const known = sessions.length > (mode === "chat" ? 1 : 0);
-  const [welcome, closeWelcome] = useWelcome(mode, loading || error || reconnecting ? null : known);
+  const listed = !loading && !error && !reconnecting;
+  const [welcome, closeWelcome, showWelcome] = useWelcome(mode, listed && !aside ? known : null);
+  const [news, closeNews] = useNews(
+    mode,
+    listed && !welcome && !aside ? (since) => sessionNews(mode, sessions, since, choose) : null,
+  );
 
   function choose(session?: RecentSession, draft?: string): void {
     if (busy || !projectsRoot) return;
     setBusy(true);
+    setProblem(null);
     void selectWorkspace(mode, projectsRoot, session?.path, session?.chatAgent ?? initialAgent)
-      .then(() => (draft ? onChosen(projectsRoot, draft) : onChosen(projectsRoot)))
-      .catch(() => setBusy(false));
+      .then(() => {
+        if (draft) onChosen(projectsRoot, draft);
+        else onChosen(projectsRoot);
+        setBusy(false);
+      })
+      .catch((reason: unknown) => {
+        setBusy(false);
+        const why = reason instanceof Error ? reason.message : String(reason);
+        setProblem(why || "That could not be opened.");
+      });
   }
 
   function removeChat(session: RecentSession): void {
     if (deletingPath) return;
-    setConfirmPath(null);
     setDeletingPath(session.path);
-    setDeleteError(null);
+    setProblem(null);
     void deleteChat(session.path).then((result) => {
       setDeletingPath(null);
       if (result.ok) {
         setSessions((current) => current.filter((item) => item.path !== session.path));
       } else {
-        setDeleteError(result.error);
+        setProblem(result.error);
       }
     });
   }
 
-  const shownError = reconnecting ? reconnectingWords(hostLabel) : error;
-  const rows = sessions.map((session) => ({
-    session,
-    title: readableSessionTitle(session.preview) || "(no preview)",
-  }));
-  const needle = query.trim().toLowerCase();
-  const shown = needle ? rows.filter((row) => row.title.toLowerCase().includes(needle)) : rows;
-  const wrapClass = canDelete ? "picker-item-wrap picker-item-deletable" : "picker-item-wrap";
-
-  function deleteControls(session: RecentSession, preview: string): React.ReactNode {
-    if (!canDelete) return null;
-    if (confirmPath === session.path) {
-      return (
-        <button
-          ref={confirmRef}
-          className="picker-hide picker-delete-confirm"
-          aria-label={`Delete chat permanently: ${preview}`}
-          title="Delete permanently"
-          // WebKit (the iPhone and Mac apps) never focuses a pressed
-          // button: it clears focus on mousedown, which would blur this
-          // one and cancel the delete before the click lands.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => removeChat(session)}
-          onBlur={() => setConfirmPath(null)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              setConfirmPath(null);
-            }
-          }}
-        >
-          Delete
-        </button>
+  async function rename(session: RecentSession, name: string): Promise<string | null> {
+    const refused = await renameSession(session.path, name);
+    if (refused !== null) return refused;
+    // Its own title comes back from the host; a new one is known here.
+    if (!name) setAgain((n) => n + 1);
+    else
+      setSessions((all) =>
+        all.map((one) =>
+          one.path === session.path ? { ...one, preview: name, named: true } : one,
+        ),
       );
-    }
-    return (
-      <button
-        className="picker-hide picker-delete"
-        aria-label={`Remove chat: ${preview}`}
-        title="Remove chat"
-        disabled={busy || deletingPath === session.path}
-        onClick={() => {
-          setDeleteError(null);
-          setConfirmPath(session.path);
-        }}
-      >
-        <XIcon size={12} weight="bold" aria-hidden="true" />
-      </button>
-    );
+    return null;
   }
 
-  return (
-    <div className="picker chat-picker chat-browser">
-      <div className="picker-head" data-tauri-drag-region>
-        {onClose ? <BackButton label="Back" onClick={onClose} /> : null}
-        <span className="picker-head-actions">
-          <RadioButton />
-          <WindowLayoutButton />
-        </span>
-      </div>
-      <div className="chat-browser-heading">
-        <h1 className="chat-browser-title">
-          {copy.title}{" "}
-          {!loading && !shownError && <span className="chat-browser-count">{sessions.length}</span>}
-        </h1>
-        <div className="chat-browser-controls">
-          <label className="chat-browser-search">
-            {copy.searchLabel}
-            <input
-              type="search"
-              placeholder="Search by title"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="chat-browser-new"
-            disabled={busy || loading || !projectsRoot}
-            onClick={() => choose()}
-          >
-            {copy.newLabel}
-          </button>
-        </div>
-      </div>
+  const rows = sessions.map((session): RoomRow => {
+    const title = readableSessionTitle(session.preview) || "(no preview)";
+    const facts = `${session.messageCount} ${session.messageCount === 1 ? "message" : "messages"}`;
+    return {
+      key: session.conversationId ?? session.id,
+      title,
+      ...(session.lastActiveMs ? { at: session.lastActiveMs } : {}),
+      ago: session.lastActiveDisplay,
+      current: currentPath !== null && session.path === currentPath,
+      leaving: deletingPath === session.path,
+      facts,
+      open: () => choose(session),
+      ...(mode === "motion" ? { sub: facts, art: <PlayIcon size={17} /> } : {}),
+      ...(canRename
+        ? {
+            last: () => peekSession(session.path),
+            rename: {
+              value: title,
+              max: SESSION_NAME_MAX,
+              own: session.named ? "Its own title" : title,
+              save: (name) => rename(session, name),
+            },
+          }
+        : {}),
+      ...(mode === "chat"
+        ? {
+            remove: {
+              act: "Delete",
+              name: `Delete chat: ${title}`,
+              ask: { words: "Delete this chat for good?", yes: "Delete it", no: "Keep it" },
+              run: () => removeChat(session),
+            },
+          }
+        : {}),
+    };
+  });
 
-      <div
-        className="picker-list"
-        tabIndex={0}
-        role="region"
-        aria-label={`${copy.title}, scrollable`}
-      >
-        {deleteError && (
-          <div className="picker-error" role="alert">
-            {deleteError}
-          </div>
-        )}
-        {loading && <ListSkeleton rows={5} />}
-        {!loading && shownError && (
-          <div className="picker-empty" style={{ color: theme.textMuted }}>
-            {shownError}
-          </div>
-        )}
-        {!loading && !shownError && sessions.length === 0 && (
-          <div className="picker-empty">
-            <span style={{ color: theme.textMuted }}>{copy.empty}</span>
-            <MetalButton
-              windowFocused={windowFocused}
-              className="btn btn-primary btn-sm"
-              disabled={busy}
-              onClick={() => choose()}
-            >
-              {copy.newLabel}
-            </MetalButton>
-          </div>
-        )}
-        {!loading && !shownError && sessions.length > 0 && shown.length === 0 && (
-          <p className="chat-browser-none" role="status">
-            {copy.noMatch}
-          </p>
-        )}
-        {!loading && !shownError && shown.length > 0 && (
-          <ul className="chat-browser-list">
-            {shown.map(({ session, title }) => {
-              const current = currentPath !== null && session.path === currentPath;
-              return (
-                <li
-                  key={session.id}
-                  className={wrapClass}
-                  onMouseLeave={
-                    confirmPath === session.path ? () => setConfirmPath(null) : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    className="chat-browser-item"
-                    aria-current={current ? "true" : undefined}
-                    disabled={busy || deletingPath === session.path}
-                    onClick={() => choose(session)}
-                  >
-                    <span className="chat-browser-item-title">{title}</span>
-                    <span className="chat-browser-item-date">{session.lastActiveDisplay}</span>
-                    <span className="chat-browser-item-meta">
-                      {`${session.messageCount} msgs`}
-                      {current && <span className="chat-browser-flag">Current session</span>}
-                    </span>
-                  </button>
-                  {deleteControls(session, title)}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+  const state: RoomState = reconnecting
+    ? { kind: "words", words: reconnectingWords(hostLabel), tone: "status" }
+    : loading
+      ? { kind: "loading" }
+      : error
+        ? {
+            kind: "words",
+            words: error,
+            tone: "alert",
+            // Trying again can't choose a folder.
+            ...(error === copy.noRoot ? {} : { retry: () => setAgain((n) => n + 1) }),
+          }
+        : sessions.length === 0
+          ? { kind: "empty", words: copy.empty }
+          : { kind: "rows" };
+
+  return (
+    <>
+      <RoomPage
+        section={mode}
+        name={copy.title}
+        nav={nav}
+        covered={welcome || news !== null}
+        onAbout={showWelcome}
+        find={copy.searchLabel}
+        query={query}
+        onQuery={setQuery}
+        make={{
+          label: copy.newLabel,
+          run: () => choose(),
+          disabled: busy || loading || !projectsRoot,
+        }}
+        problem={problem}
+        state={state}
+        rows={rows}
+        busy={busy}
+        {...(mode === "chat" ? { pins: "chat" as const } : {})}
+        none={copy.noMatch}
+      />
       {welcome && (
         <Welcome
           section={mode}
@@ -343,13 +302,21 @@ export function ChatPicker({
             closeWelcome();
             choose();
           }}
-          onPick={({ say, fill }) => {
+          onPick={(words) => {
             closeWelcome();
-            choose(undefined, fill ?? say);
+            choose(undefined, words);
           }}
           onClose={closeWelcome}
         />
       )}
-    </div>
+      {news && (
+        <Welcome
+          section={mode}
+          news={news}
+          onStart={() => news.items[0]?.open()}
+          onClose={closeNews}
+        />
+      )}
+    </>
   );
 }

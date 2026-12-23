@@ -19,6 +19,15 @@ describe("restoredWorkerRows", () => {
     ]);
   });
 
+  it("says which agent each was and what it was sent to do", () => {
+    expect(restoredWorkerRows(spawn, false)[0]).toMatchObject({
+      agentType: "builder",
+      task: "heat-pumps",
+    });
+    const plain = { name: "spawn_agent", args: { tasks: [{ task_name: "notes" }] } };
+    expect(restoredWorkerRows(plain, false)[0]).not.toHaveProperty("agentType");
+  });
+
   it("shows no workers for a refused spawn, which started none", () => {
     // Live bug: a spawn blocked during a goal's briefing came back after a
     // restart as "critters didn't make it back".

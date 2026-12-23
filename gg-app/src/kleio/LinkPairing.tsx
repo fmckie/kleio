@@ -182,9 +182,9 @@ export function TicketPaste({
               </>
             ) : (
               <>
-                Copy it from Pair a device, in Settings → Connection on your admin device, or from
-                what <code>kleio-host pair</code> prints on your host. It pairs over Kleio&apos;s
-                link, with no Tailscale needed.
+                Copy it from Pair a device, in Settings → Devices on your admin device, or from what{" "}
+                <code>kleio-host pair</code> prints on your host. It pairs over Kleio&apos;s link,
+                with no Tailscale needed.
               </>
             )}
           </span>

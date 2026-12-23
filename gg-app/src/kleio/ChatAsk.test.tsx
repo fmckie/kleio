@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import type * as KleioApi from "./kleioApi";
 import {
   createFileShow,
@@ -20,6 +21,9 @@ vi.mock("./kleioApi", async (importOriginal) => ({
   threadCancel: vi.fn(),
   threadAnswerAsk: vi.fn(),
   createFileShow: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async () => Promise.reject(new Error("offline"))),
 }));
 vi.mock("./liveActivity", () => ({ startLiveActivity: vi.fn(async () => {}) }));
 vi.mock("../agent", () => ({ openProjectPath: vi.fn(), sendPrompt: vi.fn() }));
@@ -68,8 +72,9 @@ describe("a specialist's question in its chat", () => {
 
     const log = await screen.findByRole("log", { name: "Conversation with Chef" });
     await within(log).findByText("Fish or veg?");
-    // While it waits on you, the band replaces the "is replying" dots.
-    expect(within(log).queryByLabelText("Chef is replying")).toBeNull();
+    // While it waits on you, it says so instead of "is replying".
+    expect(screen.queryByLabelText("Chef is replying")).toBeNull();
+    expect(screen.getByText("Waiting for your answer")).toBeTruthy();
 
     fireEvent.click(within(log).getByRole("button", { name: /Veg/ }));
     await waitFor(() =>
@@ -85,7 +90,8 @@ describe("a specialist's question in its chat", () => {
 
     const log = await screen.findByRole("log", { name: "Conversation with Chef" });
     await within(log).findByText("Fish or veg?");
-    expect(within(log).getByText("Or type your own answer below.")).toBeTruthy();
+    // Said once, whichever wording the platform gets.
+    expect(within(log).getAllByText(/your own (answer|words)/)).toHaveLength(1);
     const box = screen.getByRole("textbox", { name: "Message Chef" });
     fireEvent.change(box, { target: { value: "Pasta" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -110,7 +116,7 @@ describe("a specialist's question in its chat", () => {
 });
 
 describe("a specialist's tool calls in its chat", () => {
-  it("shows the run's calls live above the composer, as a Code chat does", async () => {
+  it("shows the run's calls as they happen, with nothing to open first", async () => {
     vi.mocked(threadHistory).mockResolvedValue([{ role: "user", text: "Check the tests" }]);
     vi.mocked(threadState).mockResolvedValue({ running: true });
     const now = Date.now();
@@ -151,6 +157,9 @@ describe("a specialist's tool calls in its chat", () => {
         .getAllByRole("listitem")
         .map((r) => r.textContent),
     ).toEqual(["⏺Ran pnpm test2s", expect.stringMatching(/^⏺Reading notes\.md…live · \d+s$/)]);
+    // In the open: not inside a fold, and with none earlier than these to unfold.
+    expect(feed.closest(".rf-fold, [inert]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /\bsteps?$/ })).toBeNull();
   });
 
   it("shows no calls between runs", async () => {
@@ -202,5 +211,37 @@ describe("a specialist's file link in its chat", () => {
       id: "b_1234abcd",
       path: "out/findings.pdf",
     });
+  });
+});
+
+describe("a file attached in a specialist's chat", () => {
+  it("goes with the message to the conversation", async () => {
+    vi.mocked(threadHistory).mockResolvedValue([]);
+    vi.mocked(threadState).mockResolvedValue({ running: false });
+    vi.mocked(invoke).mockResolvedValue({ status: 202, body: {} });
+    renderChat();
+    const box = await screen.findByRole("textbox", { name: "Message Chef" });
+    await waitFor(() => expect(box).toHaveProperty("disabled", false));
+    fireEvent.change(screen.getByLabelText("Files to attach"), {
+      target: { files: [new File(["eggs"], "list.txt", { type: "text/plain" })] },
+    });
+    await screen.findByText("list.txt");
+    fireEvent.change(box, { target: { value: "Use these" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("kleio_api", {
+        method: "POST",
+        path: "/prompt",
+        body: {
+          text: "Use these",
+          attachments: [
+            { kind: "file", name: "list.txt", mediaType: "text/plain", data: btoa("eggs") },
+          ],
+        },
+        session: "s1",
+      }),
+    );
+    expect(threadPrompt).not.toHaveBeenCalled();
+    expect(screen.queryByText("list.txt")).toBeNull();
   });
 });

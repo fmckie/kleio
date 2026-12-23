@@ -19,7 +19,7 @@ import {
   parseLocalModelId,
 } from "@kleio/core";
 import { json, readBody } from "./http.js";
-import { getNextThinkingLevel } from "../core/thinking-level.js";
+import { getNextThinkingLevel, getSupportedThinkingLevels } from "../core/thinking-level.js";
 import { cloudModelProblem } from "./start-model.js";
 import { thinkingPayload } from "./session-routes.js";
 import { log } from "../core/logger.js";
@@ -77,6 +77,7 @@ export function handleRunControlRoutes(
               provider: m.provider,
               supportsThinking: m.supportsThinking,
               requiresThinking: m.requiresThinking ?? false,
+              thinkingLevels: getSupportedThinkingLevels(m.provider, m.id, access),
               ...(m.billing ? { billing: m.billing } : {}),
             };
           }
@@ -96,6 +97,7 @@ export function handleRunControlRoutes(
             contextWindow: m.contextWindow,
             contextWindowKnown: probed?.model.contextWindowKnown ?? false,
             supportsThinking: m.supportsThinking,
+            thinkingLevels: getSupportedThinkingLevels(m.provider, m.id, access),
           };
         });
       json(res, 200, { models });

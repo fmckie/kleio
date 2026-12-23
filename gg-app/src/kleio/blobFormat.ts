@@ -116,14 +116,6 @@ export function formatClock(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : clockTime(d);
 }
 
-/** A next run in the least room, for a full shelf: "Today 15:00", "Tue 07:30". */
-export function formatWhenShort(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  if (dayKey(d) === dayKey(now)) return `Today ${clockTime(d)}`;
-  return `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(d)} ${clockTime(d)}`;
-}
-
 /** "today 08:00", "tomorrow 08:00", "Thu 3 Oct 08:00" in the viewer's zone. */
 export function formatWhen(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
@@ -151,21 +143,30 @@ export function nextRun(schedules: readonly Schedule[]): string | null {
   return best;
 }
 
-/** Auto-schedule outcome after a save, worded for a toast/hint; null = say nothing. */
+/** Auto-schedule outcome after a save, worded for a toast/hint; null = say nothing.
+ *  `hadTimes`: it had a schedule read from its job until this save. */
 export function describeAutoSchedules(
   auto: { status: "ok" | "none" | "failed"; count: number; error?: string } | undefined,
+  hadTimes = false,
 ): string | null {
   if (!auto) return null;
   if (auto.status === "ok")
     return auto.count === 1
-      ? "Added 1 schedule from the job."
-      : `Added ${auto.count} schedules from the job.`;
-  if (auto.status === "none") return "No timing in the job, so no schedules were added.";
-  return `Couldn't read schedules from the job${auto.error ? ` (${auto.error})` : ""}. Add them under Schedules.`;
+      ? "Its time comes from the job. You can change it under Setup."
+      : `Its ${auto.count} times come from the job. You can change them under Setup.`;
+  // A new one's form already said it runs only when you ask.
+  if (auto.status === "none")
+    return hadTimes ? "The job has no time in it now, so its schedule was removed." : null;
+  return "I couldn’t work out when to run from the job. You can add a time under Setup.";
 }
 
 /** How the host words a schedule's prompt (kleio-host blobs.ts). */
 const SCHEDULED = /^\u23F0\uFE0F?\s*Scheduled task "([^"\n]*)":\s*([\s\S]*)$/;
+
+/** What the host adds to a scheduled prompt while a specialist only speaks up when
+ *  it matters (QUIET_RULE in kleio-host blobs.ts). */
+const QUIET_RULE =
+  'If nothing here needs my attention, make the first line of your reply exactly "Nothing to report", then say why in one sentence.';
 
 /** A run's summary as one plain line: Markdown marks (`**bold**`, `# `, links,
  *  code ticks, list bullets) removed, so a clipped preview reads cleanly. */
@@ -183,8 +184,11 @@ export function plainSummary(text: string): string {
   );
 }
 
-/** A schedule's prompt, without the host's alarm-clock prefix. */
+/** A schedule's prompt, without the words the host puts around it. */
 export function scheduledPrompt(text: string): { label: string; prompt: string } | null {
   const m = SCHEDULED.exec(text);
-  return m ? { label: m[1] ?? "", prompt: (m[2] ?? "").trim() } : null;
+  if (!m) return null;
+  const said = (m[2] ?? "").trim();
+  const prompt = said.endsWith(QUIET_RULE) ? said.slice(0, -QUIET_RULE.length).trim() : said;
+  return { label: m[1] ?? "", prompt };
 }

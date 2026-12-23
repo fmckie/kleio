@@ -31,11 +31,11 @@
   position: relative;
   box-sizing: content-box;
   height: 125px;
-  margin: 8px var(--kleio-gutter) 0;
+  margin: 0;
   overflow: hidden;
   border: 1px solid var(--kleio-rule-strong);
   border-bottom: 0;
-  border-radius: 12px 12px 0 0;
+  border-radius: 8px 8px 0 0;
   /* The mosaic's bed: bare until the floor is laid, and in its joints after. */
   background: #0e0b0b;
   -webkit-user-select: none;
@@ -44,33 +44,7 @@
 }
 .oly-lane.is-shut {
   height: 0;
-  margin-top: 0;
   border-width: 0;
-}
-
-/* The lane is the top of the composer's box: the activity line under it, or
-   the text box itself, joins it square, with a dark groove and a faint lip. */
-html:root
-  .app.app-session
-  > .liveregion:has(> .oly-lane:not(.is-shut))
-  > .oly-lane
-  + .task-activity:last-child {
-  margin-top: 0;
-  border-top-color: rgb(0 0 0 / 0.5);
-  border-radius: 0;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
-}
-html:root .app.app-session > .liveregion:has(> .oly-lane:last-child:not(.is-shut)) + .inputwrap {
-  border-top-color: rgb(0 0 0 / 0.5);
-  border-radius: 0 0 12px 12px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
-}
-/* Focus and file-drop light the whole box, the lane with it. */
-html:root .app.app-session > .liveregion:has(+ .inputwrap:focus-within) > .oly-lane {
-  border-color: rgb(255 255 255 / 0.22);
-}
-html:root .app.app-session > .liveregion:has(+ .inputwrap.dragover) > .oly-lane {
-  border-color: var(--kleio-lapis);
 }
 
 /* The floor's canvas, on the bed and behind everything on the lane: the floor

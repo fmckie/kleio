@@ -1,8 +1,8 @@
 // "Talk to Kleio": the voice screen, inside the Kleio window (the whole screen
-// on the iPhone). Kleio as a living orb in the middle that swells with her
-// voice and settles when she's quiet; who's talking and live subtitles under
-// her; mute and hang up at the bottom. Everything she and you said scrolls
-// into the main chat afterwards, so this screen shows only the moment.
+// on the iPhone), styled in refined/call.css. Her picture (VoiceOrb) in the
+// middle, moving with her voice; one line saying what is happening and the
+// words as they come under it; mute and hang up at the foot. Calls aren't saved,
+// so this screen shows only the moment.
 //
 // Opened from the home screen's button, the menu bar or ⌘⇧B once her voice is
 // set up (Settings → Kleio's voice). Esc or the close button leaves; the call
@@ -14,6 +14,7 @@
 
 import {
   Component,
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -31,10 +32,7 @@ import {
 } from "@phosphor-icons/react";
 import { canHostHere } from "./thisMac";
 import { useDialogFocus } from "../dialog-focus";
-import { HomeDither } from "../HomeDither";
-import { useHomeBackgroundEnabled } from "../home-background";
 import { getVoiceStatus } from "./kleioApi";
-import { KLEIO_BACKGROUND, KLEIO_WAVES } from "./kleioWaves";
 import { useFileViewer } from "./viewerContext";
 import { boxWithin, flipTransform, pageZoom, type Box } from "./flip";
 import { ShowPanel, showHeadline } from "./ShowPanel";
@@ -53,6 +51,9 @@ import {
 } from "./voiceCall";
 import type { OrbMood } from "./VoiceOrb";
 import type { Shown } from "./voiceTools";
+import { Optional } from "./refined/Optional";
+import "./refined/refined.css";
+import "./refined/call.css";
 
 // three.js loads with the first conversation, not with the app.
 const TalkPrompt = lazy(() => import("./VoiceCard").then((m) => ({ default: m.TalkPrompt })));
@@ -209,47 +210,40 @@ function useCaption(call: CallState): Caption | null {
 }
 
 /**
- * Live subtitles, a few lines at most, on a dark glass panel so they read
- * over the moving waves. Anchored to the newest line: a long reply rolls
- * upward, and only once it overflows does the top line fade.
+ * The words as they come, each fading in, a few lines at most. Held to the
+ * newest line: a long reply rolls up, and its top line fades only once it's
+ * full. VoiceOver gets them whole, not a stop for every word.
  */
 function Captions({ caption }: { readonly caption: Caption }): React.ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
   const [rolling, setRolling] = useState(false);
+  const text = caption.who === "you" ? `“${caption.text}”` : caption.text;
   useLayoutEffect(() => {
     const b = box.current;
     const l = line.current;
     if (b && l) setRolling(l.offsetHeight > b.clientHeight + 1);
-  }, [caption.text]);
+  }, [text]);
   return (
-    <div className={`voice-transcript is-${caption.who}`}>
-      <div ref={box} className="voice-captions" data-rolling={rolling}>
-        <p ref={line} className={`voice-line is-${caption.who}`}>
-          {caption.who === "you" ? `“${caption.text}”` : caption.text}
-        </p>
-      </div>
+    <div ref={box} className="rf-call-roll" data-rolling={rolling}>
+      <p ref={line} className={`rf-call-line is-${caption.who}`}>
+        <span className="sr-only">{text}</span>
+        <span aria-hidden="true">
+          {text.split(/\s+/).map((word, i) => (
+            <Fragment key={i}>
+              <span className="rf-call-word">{word}</span>{" "}
+            </Fragment>
+          ))}
+        </span>
+      </p>
     </div>
   );
 }
 
-/** A failed orb (lost GPU, no WebGL) leaves the screen working, just without it. */
-class OrbBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-
-  override render(): React.ReactNode {
-    return this.state.failed ? <div className="voice-orb-fallback" /> : this.props.children;
-  }
-}
-
 // ── The glide when what she shows opens or closes ──────────────────────────
 
-/** The panel's layout on a phone or a narrow window: it rises from below (as in kleio-theme.css). */
-const STACKED = "(max-width: 759px)";
+/** The panel's layout on a phone or a narrow window: it rises from below (as in refined/call.css). */
+const STACKED = "(max-width: 759px) and (min-height: 461px)";
 /** The orb's glide (FLIP: drawn where it was, then let go). */
 const GLIDE: KeyframeAnimationOptions = { duration: 420, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 /** The panel leaving: its entrance (voice-show-in) in reverse. */
@@ -506,8 +500,6 @@ function VoiceScreen({ call }: { readonly call: CallState }): React.ReactElement
   const panelBox = useRef<HTMLElement>(null);
   const reducedMotion = usePrefersReducedMotion();
   const caption = useCaption(call);
-  // The home screen's moving waves, behind her (Settings → Effects turns both off).
-  const backgroundOn = useHomeBackgroundEnabled();
   const inCall = call.phase !== "ended";
   const [guide, setGuide] = useState(false);
   const open = call.shown !== null;
@@ -528,7 +520,7 @@ function VoiceScreen({ call }: { readonly call: CallState }): React.ReactElement
   return (
     <div
       ref={screen}
-      className="voice-mode"
+      className="rf-call"
       role="dialog"
       aria-modal="true"
       aria-label="Talking to Kleio"
@@ -543,102 +535,91 @@ function VoiceScreen({ call }: { readonly call: CallState }): React.ReactElement
         refs={{ screen, stage, words, controls, panel: panelBox }}
         onLeft={left}
       />
-      {backgroundOn && (
-        <HomeDither
-          className="voice-dither"
-          waveColor={KLEIO_WAVES}
-          backgroundColor={KLEIO_BACKGROUND}
-        />
-      )}
-      <div className="voice-drag" data-tauri-drag-region />
-      <div className="voice-corner">
+      <div className="rf-call-drag" data-tauri-drag-region />
+      <div className="rf-call-corner">
         <button
           type="button"
-          className="icon-circle"
+          className="rf-icon-btn"
           aria-label="What Kleio Voice can do"
           title="What Kleio Voice can do"
           onClick={() => setGuide(true)}
         >
-          <QuestionIcon size={18} weight="bold" aria-hidden="true" />
+          <QuestionIcon size={18} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="icon-circle"
+          className="rf-icon-btn"
           aria-label="Close"
           title="Close (Esc)"
           onClick={resetCall}
         >
-          <XIcon size={18} weight="bold" aria-hidden="true" />
+          <XIcon size={18} aria-hidden="true" />
         </button>
       </div>
 
-      <div ref={stage} className="voice-stage">
-        <OrbBoundary>
-          <Suspense fallback={<div className="voice-orb-fallback" />}>
+      <div ref={stage} className="rf-call-stage">
+        <Optional instead={<div className="rf-call-still" />}>
+          <Suspense fallback={<div className="rf-call-still" />}>
             <VoiceOrb
-              className="voice-orb"
+              className="rf-call-orb"
               mood={mood}
               levels={callLevels}
               reducedMotion={reducedMotion}
             />
           </Suspense>
-        </OrbBoundary>
+        </Optional>
       </div>
 
-      <div ref={words} className="voice-words">
-        <p className="voice-status" aria-live="polite">
+      <div ref={words} className="rf-call-words">
+        <p className="rf-call-now" aria-live="polite">
           {STATUS[mood]}
         </p>
         {call.error ? (
-          <p className="voice-error" role="alert">
+          <p className="rf-call-error" role="alert">
             {call.error}
           </p>
         ) : (
-          caption && <Captions caption={caption} />
+          caption && <Captions key={caption.who} caption={caption} />
         )}
       </div>
 
-      <div ref={controls} className="voice-controls">
+      <div ref={controls} className="rf-call-acts">
         {inCall ? (
           <>
             <button
               type="button"
-              className="voice-button"
+              className="rf-call-button"
               aria-pressed={call.muted}
               onClick={() => setMuted(!call.muted)}
             >
-              <span className="voice-button-icon" aria-hidden="true">
-                {call.muted ? (
-                  <MicrophoneIcon size={22} weight="bold" />
-                ) : (
-                  <MicrophoneSlashIcon size={22} weight="bold" />
-                )}
+              <span className="rf-call-disc" aria-hidden="true">
+                {call.muted ? <MicrophoneSlashIcon size={24} /> : <MicrophoneIcon size={24} />}
               </span>
-              <span className="voice-button-label">{call.muted ? "Unmute" : "Mute"}</span>
+              <span>{call.muted ? "Unmute" : "Mute"}</span>
             </button>
             <button
               type="button"
-              className="voice-button is-hangup"
+              className="rf-call-button is-main"
               onClick={() => endCall()}
               data-modal-initial-focus
             >
-              <span className="voice-button-icon" aria-hidden="true">
-                <PhoneDisconnectIcon size={22} weight="fill" />
+              <span className="rf-call-disc" aria-hidden="true">
+                <PhoneDisconnectIcon size={24} />
               </span>
-              <span className="voice-button-label">Hang up</span>
+              <span>Hang up</span>
             </button>
           </>
         ) : (
           <button
             type="button"
-            className="voice-button is-again"
+            className="rf-call-button is-main"
             onClick={() => void startCall()}
             data-modal-initial-focus
           >
-            <span className="voice-button-icon" aria-hidden="true">
-              <MicrophoneIcon size={22} weight="bold" />
+            <span className="rf-call-disc" aria-hidden="true">
+              <MicrophoneIcon size={24} />
             </span>
-            <span className="voice-button-label">Talk again</span>
+            <span>Talk again</span>
           </button>
         )}
       </div>

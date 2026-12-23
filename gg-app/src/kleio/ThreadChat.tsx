@@ -4,27 +4,25 @@
 // So this view only reads and prompts it — history from `/history`, liveness
 // from `/state` (polled; fast while a run is going, so replies started from the
 // phone or a schedule show up too), sends via `/prompt` — all through the
-// allow-listed, session-scoped `kleio_api` routes. It wears the Code chat's
-// own message and composer styles so the two chats look the same. Files the
-// agent links to show as cards under its message; a fresh conversation is
-// started from the page header (the page remounts this view).
+// allow-listed, session-scoped `kleio_api` routes. The specialist stands on the
+// message box (refined/cast/TalkPerch.tsx). Files the agent links to show as
+// cards under its message; a fresh conversation is started from the page
+// header (the page remounts this view).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlarmIcon, ArrowUpIcon, SquareIcon } from "@phosphor-icons/react";
 import type { HistoryEntry } from "../agent";
-import { ActionMetal } from "../ActionMetal";
 import { isAskUserPrompt, type AskAnswers, type AskUserPrompt } from "../ask-user";
+import { oversizedAttachmentsMessage, toWire } from "../attachments";
 import { autosizeComposer } from "../composer-autosize";
-import { appendDictation, DictateButton, DictationStatus } from "../DictateButton";
+import { appendDictation } from "../DictateButton";
 import { LinkHandlerProvider, Markdown } from "../Markdown";
-import { supportsDictation } from "../platform";
-import { theme } from "../theme";
+import { isPhone } from "../platform";
 import { toast } from "../toast";
+import { useAttachments } from "../useAttachments";
 import { useDictation } from "../useDictation";
-import { useWindowFocused } from "../useWindowFocused";
-import { WorkingBeam } from "../WorkingBeam";
 import { scheduledPrompt } from "./blobFormat";
 import { ChatAsk, typedAnswer } from "./ChatAsk";
+import { useKeptDraft } from "./draft";
 import { FileCards } from "./FileCard";
 import { isSitePath } from "./filePaths";
 import { useOpenFile } from "./viewerContext";
@@ -36,8 +34,8 @@ import {
   type FileOwner,
 } from "./kleioFiles";
 import { startLiveActivity } from "./liveActivity";
-import { LiveToolFeed } from "./LiveToolFeed";
 import {
+  call,
   KleioApiError,
   errorText,
   threadAnswerAsk,
@@ -48,7 +46,14 @@ import {
   type ThreadSession,
   type ToolActivityEntry,
 } from "./kleioApi";
+import { TalkBox } from "./refined/cast/TalkBox";
+import { TalkModel } from "./refined/cast/TalkModel";
+import { TalkHello, TalkPerch, useSpecialist } from "./refined/cast/TalkPerch";
+import { runsOf } from "./refined/cast/TalkRan";
+import { blocksOf, QuietChecks, RunLine } from "./refined/cast/TalkRuns";
+import { TalkNow, TalkSteps } from "./refined/cast/TalkSteps";
 import { useFollowLatest } from "./useFollowLatest";
+import "./refined/cast/talk.css";
 
 const POLL_RUNNING_MS = 1500;
 const POLL_IDLE_MS = 5000;
@@ -57,19 +62,17 @@ const POLL_IDLE_MS = 5000;
 function firstAsk(pending: readonly unknown[] | undefined): AskUserPrompt | null {
   return pending?.find(isAskUserPrompt) ?? null;
 }
-/** The Code chat's assistant bullet. */
-const DOT = "\u23FA";
 
-function UserMessage({ text }: { text: string }): React.ReactElement {
-  const scheduled = scheduledPrompt(text);
-  if (!scheduled) return <div className="user-msg">{text}</div>;
+function UserMessage({ text, images }: { text: string; images?: string[] }): React.ReactElement {
+  if (!images?.length) return <div className="user-msg">{text}</div>;
   return (
-    <div className="user-msg kleio-scheduled">
-      <span className="kleio-scheduled-tag">
-        <AlarmIcon size={12} weight="bold" aria-hidden="true" />
-        Scheduled{scheduled.label ? ` · ${scheduled.label}` : ""}
-      </span>
-      {scheduled.prompt}
+    <div className="user-msg">
+      <div className="rf-talk-pictures">
+        {images.map((src, i) => (
+          <img key={i} src={src} alt="Attached picture" />
+        ))}
+      </div>
+      <span>{text}</span>
     </div>
   );
 }
@@ -83,14 +86,9 @@ function AssistantMessage({
 }): React.ReactElement {
   const links = useMemo(() => (owner ? fileLinks(text, owner) : []), [text, owner]);
   return (
-    <div className="assistant-msg">
-      <span className="assistant-dot" style={{ color: theme.primary }} aria-hidden="true">
-        {DOT}
-      </span>
-      <div className="assistant-text">
-        <Markdown>{text}</Markdown>
-        {owner && <FileCards owner={owner} links={links} />}
-      </div>
+    <div className="assistant-text">
+      <Markdown>{text}</Markdown>
+      {owner && <FileCards owner={owner} links={links} />}
     </div>
   );
 }
@@ -102,6 +100,7 @@ export function ThreadChat({
   intro,
   onHistory,
   activity,
+  onEdit,
 }: {
   /** Who you're talking to, e.g. an agent's name. */
   label: string;
@@ -114,10 +113,12 @@ export function ThreadChat({
   /** Told each time the conversation changes (e.g. to list the files it links). */
   onHistory?: (history: readonly HistoryEntry[]) => void;
   /**
-   * The tool calls of the run in progress, polled while it runs and shown above
-   * the composer as the Code and Chat windows show theirs.
+   * The tool calls of the run in progress, polled while it runs: the newest show
+   * under the conversation, and fold into one line once it has replied.
    */
   activity?: () => Promise<ToolActivityEntry[]>;
+  /** Opens the specialist's form, where its model is set. */
+  onEdit?: () => void;
 }): React.ReactElement {
   const [session, setSession] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
@@ -131,14 +132,17 @@ export function ThreadChat({
   const [ask, setAsk] = useState<AskUserPrompt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  useKeptDraft(owner?.kind === "blob" ? `specialist ${owner.blobId}` : null, draft, setDraft);
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const alive = useRef(true);
-  const windowFocused = useWindowFocused();
+  const files = useAttachments();
+  const specialist = useSpecialist(owner, running);
+  /** When you sent what it is working on; null for a run started elsewhere. */
+  const [sentAt, setSentAt] = useState<number | null>(null);
   const { following, catchUp, follow, handlers: followHandlers } = useFollowLatest(logRef);
   // Dictation (iPhone and Mac): the transcript joins the draft for review before sending.
-  const showDictation = supportsDictation();
   const dictation = useDictation({
     onText: (text) => setDraft((prev) => appendDictation(prev, text)),
     onError: (message) => toast(message, "error"),
@@ -188,6 +192,7 @@ export function ThreadChat({
         wasRunning = now;
         if (alive.current) {
           setRunning(now);
+          if (!now) setSentAt(null);
           // Same question: keep the object, so its band keeps what you picked.
           const next = firstAsk(st.pendingAsks);
           setAsk((cur) => (cur?.id === next?.id ? cur : next));
@@ -201,13 +206,11 @@ export function ThreadChat({
     return () => window.clearInterval(id);
   }, [session, running, open, resolve]);
 
-  // While a run is going, its tool calls; they clear when it ends. An older
-  // host without the route just shows none.
+  // While a run is going, its tool calls; they stay under its reply until the
+  // next one. An older host without the route just shows none.
   useEffect(() => {
-    if (!running || !activity) {
-      setTools((cur) => (cur.entries.length ? { entries: [], at: 0 } : cur));
-      return;
-    }
+    if (!running || !activity) return;
+    setTools((cur) => (cur.entries.length ? { entries: [], at: 0 } : cur));
     let live = true;
     const poll = async (): Promise<void> => {
       try {
@@ -229,7 +232,7 @@ export function ThreadChat({
   // carried along, never one scrolled up to read.
   useEffect(() => {
     catchUp();
-  }, [history, running, ask, catchUp]);
+  }, [history, running, ask, tools, catchUp]);
 
   useEffect(() => {
     if (history) onHistory?.(history);
@@ -261,12 +264,13 @@ export function ThreadChat({
     [owner, openAt],
   );
 
-  async function send(): Promise<void> {
-    const text = draft.trim();
-    if (!text || !session || busy) return;
+  async function send(words = draft): Promise<void> {
+    const text = words.trim();
+    const attached = files.attachments;
+    if ((!text && attached.length === 0) || !session || busy || files.attachmentsLoading) return;
     // A question is waiting: what's typed answers it (the agent's turn is
     // blocked on it), rather than going in as a new message.
-    const typed = ask ? typedAnswer(ask, text) : null;
+    const typed = ask && attached.length === 0 ? typedAnswer(ask, text) : null;
     if (ask && typed) {
       setBusy(true);
       setError(null);
@@ -281,30 +285,57 @@ export function ThreadChat({
       }
       return;
     }
+    const tooBig = oversizedAttachmentsMessage(attached);
+    if (tooBig) {
+      setError(tooBig);
+      return;
+    }
     setBusy(true);
     setError(null);
     setDraft("");
+    files.clearAttachments();
     // Sending means following the reply, wherever the reader had scrolled.
     follow();
-    setHistory((h) => [...(h ?? []), { role: "user", text }]);
+    const images = attached.flatMap((a) => (a.previewUrl ? [a.previewUrl] : []));
+    // The host's own copy replaces this one at the next read.
+    const shown = text || attached.map((a) => a.name).join(", ");
+    setHistory((h) => [...(h ?? []), { role: "user", text: shown, images }]);
     try {
-      await threadPrompt(session, text);
+      if (attached.length === 0) await threadPrompt(session, text);
+      else await call("POST", "/prompt", { text, attachments: attached.map(toWire) }, session);
+      if (!running) setSentAt(Date.now());
       setRunning(true);
       void startLiveActivity("specialist", label, { sessionId: session });
     } catch (e) {
       setError(errorText(e));
       setDraft(text);
+      files.setAttachments(attached);
       setHistory((h) => (h ?? []).slice(0, -1));
     } finally {
       setBusy(false);
     }
   }
 
-  const visible = (history ?? []).filter((m) => m.text.trim() || m.compacted);
-  const sendDisabled = !session || busy || !draft.trim();
+  const visible = (history ?? []).filter((m) => m.text.trim() || m.images?.length || m.compacted);
+  const { blob } = specialist;
+  const runs = runsOf(visible, specialist.runs);
+  const lastAsked = visible.reduce((at, m, i) => (m.role === "user" && !m.compacted ? i : at), -1);
+  const phone = isPhone();
+  const model = blob && <TalkModel blob={blob} {...(onEdit ? { onEdit } : {})} />;
+  const empty = history !== null && visible.length === 0 && !running && !ask;
+  const typing = Boolean(draft.trim());
+  const canSend =
+    Boolean(session) &&
+    !busy &&
+    !files.attachmentsLoading &&
+    (typing || files.attachments.length > 0);
+  const steps = running ? tools.entries : tools.entries.filter((e) => e.status !== "running");
+  // Whose clock: the host's, for a run this view didn't start.
+  const began = running ? (sentAt ?? Date.parse(steps[0]?.startedAt ?? "")) : NaN;
+  const last = visible[visible.length - 1];
 
   return (
-    <div className="kleio-chat">
+    <div className="rf-talk">
       <div
         ref={logRef}
         className="kleio-transcript"
@@ -315,25 +346,63 @@ export function ThreadChat({
         {...followHandlers}
       >
         <LinkHandlerProvider value={owner ? handleLink : null}>
-          <div className="kleio-transcript-inner">
-            {history === null && !error && <p className="kleio-chat-hint">Opening…</p>}
-            {history !== null &&
-              visible.length === 0 &&
-              (intro ?? (
-                <p className="kleio-chat-hint">
-                  Say hello — this conversation is shared with your phone.
-                </p>
-              ))}
-            {visible.map((m, i) =>
-              m.compacted ? (
-                <p key={i} className="kleio-chat-note">
-                  Earlier messages were summarised.
-                </p>
-              ) : m.role === "user" ? (
-                <UserMessage key={i} text={m.text} />
+          <div className="rf-talk-column">
+            {history === null && !error && <p className="rf-talk-hint">Opening…</p>}
+            {empty &&
+              (blob ? (
+                <TalkHello
+                  blob={blob}
+                  busy={busy || specialist.busy}
+                  onRun={specialist.press}
+                  onSay={(words) => void send(words)}
+                />
               ) : (
-                <AssistantMessage key={i} text={m.text} owner={owner} />
-              ),
+                (intro ?? (
+                  <p className="rf-talk-hint">
+                    Say hello. This conversation is shared with your phone.
+                  </p>
+                ))
+              ))}
+            {blocksOf(visible, runs).map(({ at: i, quiet }) => {
+              if (quiet)
+                return (
+                  <QuietChecks
+                    key={`quiet-${i}`}
+                    checks={quiet}
+                    read={(m) => <AssistantMessage text={m.text} owner={owner} />}
+                  />
+                );
+              const m = visible[i];
+              if (!m) return null;
+              if (m.compacted)
+                return (
+                  <p key={i} className="rf-talk-note">
+                    Earlier messages were summarised.
+                  </p>
+                );
+              const asked = m.role === "user" ? scheduledPrompt(m.text) : null;
+              if (asked) {
+                const run = runs.get(i);
+                const now = running && i === lastAsked && !run?.endedAt;
+                return <RunLine key={i} asked={asked} run={run} now={now} />;
+              }
+              if (m.role === "user") return <UserMessage key={i} text={m.text} images={m.images} />;
+              return (
+                <div key={i}>
+                  <AssistantMessage text={m.text} owner={owner} />
+                  {!running && m === last && (
+                    <TalkSteps
+                      entries={steps}
+                      nowMs={tools.at}
+                      live={false}
+                      label={`What ${label} did`}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {running && (
+              <TalkNow entries={steps} nowMs={tools.at} label={`What ${label} is doing`} />
             )}
             {ask && (
               <ChatAsk
@@ -345,18 +414,6 @@ export function ThreadChat({
                   inputRef.current?.focus();
                 }}
               />
-            )}
-            {running && !ask && (
-              <div className="assistant-msg kleio-typing" role="status">
-                <span className="assistant-dot" style={{ color: theme.primary }} aria-hidden="true">
-                  {DOT}
-                </span>
-                <span className="kleio-typing-dots" aria-label={`${label} is replying`}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </div>
             )}
           </div>
         </LinkHandlerProvider>
@@ -370,67 +427,35 @@ export function ThreadChat({
         }}
       >
         {error && (
-          <p className="kleio-error" role="alert">
+          <p className="rf-talk-error" role="alert">
             {error}
           </p>
         )}
-        {running && (
-          <LiveToolFeed
-            label={`What ${label} is doing`}
-            calls={[{ entries: tools.entries }]}
-            nowMs={tools.at}
-          />
-        )}
-        <div className="inputwrap">
-          <WorkingBeam active={running} />
-          <div className="inputrow">
-            <div className="input-stack">
-              <textarea
-                ref={inputRef}
-                className="input"
-                rows={1}
-                value={draft}
-                placeholder={`Message ${label}`}
-                aria-label={`Message ${label}`}
-                disabled={!session}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-              />
-            </div>
-            <div className="inputactions-trailing">
-              {showDictation && <DictateButton dictation={dictation} disabled={!session} />}
-              <WorkingBeam active={running} size="sm" />
-              <ActionMetal active={!running && !sendDisabled} windowFocused={windowFocused} />
-              {running ? (
-                <button
-                  type="button"
-                  className="icon-circle icon-circle-primary"
-                  title="Stop"
-                  aria-label="Stop"
-                  onClick={() => void threadCancel(session ?? "").catch(() => undefined)}
-                >
-                  <SquareIcon size={12} weight="fill" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="icon-circle icon-circle-primary"
-                  title="Send"
-                  aria-label="Send"
-                  disabled={sendDisabled}
-                >
-                  <ArrowUpIcon size={16} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-          {showDictation && <DictationStatus dictation={dictation} />}
-        </div>
+        <TalkPerch
+          label={label}
+          specialist={specialist}
+          running={running}
+          asking={ask !== null}
+          typing={typing}
+          since={Number.isFinite(began) ? began : null}
+          hello={empty}
+          stuck={error !== null && !session}
+        />
+        <TalkBox
+          label={label}
+          inputRef={inputRef}
+          draft={draft}
+          onDraft={setDraft}
+          files={files}
+          dictation={dictation}
+          ready={Boolean(session)}
+          running={running}
+          canSend={canSend}
+          model={phone ? null : model}
+          onSend={() => void send()}
+          onStop={() => void threadCancel(session ?? "").catch(() => undefined)}
+        />
+        {phone && model}
       </form>
     </div>
   );

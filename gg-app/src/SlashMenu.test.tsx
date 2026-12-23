@@ -43,7 +43,7 @@ describe("SlashMenu", () => {
 
   it("marks the active row", () => {
     render(<SlashMenu commands={COMMANDS} activeIndex={1} onSelect={vi.fn()} onHover={vi.fn()} />);
-    const active = document.querySelectorAll(".slash-item")[1];
-    expect(active?.className).toContain("active");
+    const active = document.querySelectorAll(".rf-typed > button")[1];
+    expect(active?.className).toContain("is-on");
   });
 });

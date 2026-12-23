@@ -1,19 +1,15 @@
 import { describe, expect, it } from "vitest";
 import themeCss from "./kleio-theme.css?raw";
 import { PLATE_H, PLATE_W } from "./KleioPlate";
+import homeCss from "./refined/home.css?raw";
 
 describe("the desktop's small gaps", () => {
-  it("lays Home's six plates out three, two, one, each on two half-columns", () => {
-    const actions = "html:root .kleio-home > .home-actions";
-    expect(themeCss).toContain(
-      "grid-template-columns: repeat(6, calc((124px * var(--plate-scale) - var(--plate-gap)) / 2));",
+  it("lays Home's six plates out three to a row, two on the iPhone", () => {
+    expect(homeCss).toMatch(
+      /\n\.kleio-home \.home-actions \{[^}]*grid-template-columns: repeat\(3, auto\);/,
     );
-    expect(themeCss).toContain(`${actions} > .kleio-plate {\n  grid-column: span 2;\n}`);
-    expect(themeCss).toContain(
-      `${actions} > .kleio-plate:nth-child(4) {\n  grid-column: 2 / span 2;\n}`,
-    );
-    expect(themeCss).toContain(
-      `${actions} > .kleio-plate:nth-child(6) {\n  grid-column: 3 / span 2;\n}`,
+    expect(homeCss).toMatch(
+      /html\.platform-ios \.kleio-home \.home-actions \{[^}]*grid-template-columns: repeat\(2, auto\);/,
     );
   });
 
@@ -51,20 +47,12 @@ describe("the desktop's small gaps", () => {
     expect(themeCss).not.toMatch(/html\.platform-ios[^{]*\.kleio-cloisonne/);
   });
 
-  it("steps the five effort bars from 2px to 10px in the mockup's blue", () => {
-    const bar = "html:root .app.app-session > .footer .effort-mark i:nth-child";
-    [2, 4, 6, 8, 10].forEach((height, index) => {
-      expect(themeCss).toContain(`${bar}(${index + 1}) {\n  height: ${height}px;\n}`);
-    });
-    expect(themeCss).toMatch(/\.effort-mark i \{\n {2}width: 2px;\n {2}background: #94a2c4;\n\}/);
-  });
-
   it("uses the system sans and more line spacing for replies, not plan reviews", () => {
     const reply = /\.transcript \.assistant-text \.markdown \{[^}]*\}/.exec(themeCss)?.[0] ?? "";
     expect(reply).toContain("font-family: var(--sans);");
-    expect(reply).toContain("font-size: 15px;");
+    expect(reply).toContain("font-size: 16px;");
     expect(reply).toContain("font-weight: 400;");
-    expect(reply).toContain("line-height: 1.7;");
+    expect(reply).toContain("line-height: 26px;");
     expect(themeCss).toContain(
       '.plan-review-body .markdown {\n  font-family: "Mukta Malar", var(--sans);',
     );

@@ -49,7 +49,7 @@ html.platform-ios body {
 
 /* Reading and writing stay selectable: messages, code, and every input. A
    specialist's chat (.kleio-transcript), a group's room (.cast-thread) and
-   the voice captions sit outside the code session's .transcript, so only
+   the words on a call sit outside the code session's .transcript, so only
    their message text is listed: your messages, the replies' Markdown (code
    blocks too) and the captions, not the avatars, names, dots and file cards
    around them. So is a document she shows on a call (.voice-show-doc), not
@@ -59,7 +59,7 @@ html.platform-ios .transcript *,
 html.platform-ios .kleio-transcript .user-msg,
 html.platform-ios .kleio-transcript .markdown,
 html.platform-ios .cast-thread .cast-bub,
-html.platform-ios .voice-line,
+html.platform-ios .rf-call-line,
 html.platform-ios .voice-show-doc,
 html.platform-ios input,
 html.platform-ios textarea,
@@ -72,7 +72,6 @@ html.platform-ios [contenteditable="true"] {
    full output, Send to Kleio) and a scheduled message's tag stay chrome. */
 html.platform-ios .kleio-transcript .markdown button,
 html.platform-ios .cast-thread .cast-bub button,
-html.platform-ios .kleio-transcript .kleio-scheduled-tag,
 html.platform-ios .voice-show-doc button {
   -webkit-user-select: none;
   user-select: none;
@@ -152,34 +151,10 @@ html.platform-ios .app > .home {
   padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bottom) + 24px);
   gap: 24px;
 }
-html.platform-ios .home > .home-settings {
-  top: calc(var(--safe-top) + 10px);
-  right: 16px;
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .home > .home-version-corner {
-  bottom: calc(var(--safe-bottom) + 8px);
-}
-
 /* A tab bar that floats over its page (Specialists and Groups) keeps clear
    of the home indicator. Settings' own is in the page's flow, below. */
 html.platform-ios .settings-tab-dock {
   bottom: calc(var(--safe-bottom) + 4px);
-}
-
-/* Home's ways in are the desktop's plates (kleio-theme.css), two to a row
-   where the desktop has three, two and one: three need 388px even at the
-   art's 1×, and the column is 345. At the desktop's own 4/3 two rows fit in
-   341px, each plate is 165 by 61 (a whole target), and an art pixel is four
-   of the screen's, so the pixel art stays sharp. In order: Chat and Code,
-   Motion and Goals, Specialists and Voice agent. */
-html.platform-ios .kleio-home > .home-actions {
-  --plate-scale: calc(4 / 3);
-  grid-template-columns: repeat(4, calc((124px * var(--plate-scale) - var(--plate-gap)) / 2));
-}
-html.platform-ios .kleio-home > .home-actions > .kleio-plate:is(:nth-child(4), :nth-child(6)) {
-  grid-column: span 2;
 }
 
 /* No window title bar to clear, so the desktop's 34–40px chrome gutters go;
@@ -189,19 +164,17 @@ html.platform-ios .picker-head {
   min-height: 44px;
 }
 /* ── The session ──────────────────────────────────────────────────────────
-   A Code, Chat or Motion session is the desktop's (kleio-theme.css: "Session
-   chrome", "Composer dock" and the panels), fitted to 393px. A rule here is
+   A Code, Chat or Motion session is the desktop's, fitted to 393px. A rule here is
    the desktop rule's own selector under `html.platform-ios`: the same weight,
    and this sheet loads last, so it wins. */
 
-/* One 24px gutter for the transcript, the composer and the panels. */
+/* One 20px gutter for the transcript. */
 html.platform-ios .app.app-session {
-  --kleio-gutter: 24px;
+  --kleio-gutter: 20px;
 }
 /* The bloom, scaled to the screen: the desktop's 620 by 500px would redden
    all of it. Settings has the same surface (kleio-settings.css). !important
-   as there: App.tsx sets `background` inline. */
-html.platform-ios .app.app-session,
+   as there: `background` is set inline. */
 html.platform-ios .app.app-session > .plan-review,
 html.platform-ios .app:has(> .settings-screen) {
   background-image:
@@ -220,280 +193,6 @@ html.platform-ios .app:has(> .settings-screen) {
       rgb(112 22 30 / 0)
     ) !important;
 }
-
-/* The title strip wraps. There are no window buttons to clear, so it is as
-   tall as its lines: a Chat's title takes the first whole, and the host,
-   Specialists, usage and the tools toggle share the next. */
-html.platform-ios .app.app-session .chat-head-strip {
-  flex-wrap: wrap;
-  height: auto;
-  /* 4px between the lines: a control's tap area ends where the next line's
-     control begins. */
-  gap: 4px 12px;
-  /* 4px on top: the title line's tap area reaches 4px above it. */
-  padding: 4px 16px 2px;
-}
-html.platform-ios .app.app-session .chat-head-title {
-  flex-basis: 100%;
-  align-items: center;
-  min-height: 36px;
-}
-/* A Code session's title line is, at this width, its issue and PR counts
-   alone: the Branch panel holds both (the composer's branch button), so the
-   line goes. It comes back while a CI run shows on it, which nothing else does. */
-html.platform-ios
-  .app.app-session
-  .chat-head-title:not(.chat-head-identity):not(:has(.chat-head-ci)) {
-  display: none;
-}
-/* Every control in the header, and in the status row under the composer, is
-   drawn 36px tall, where the desktop has 28, and pressed on 44: an unseen
-   ::after reaches 4px past it into the gaps around it. Drawn at 44 the header
-   alone would be 240px of the screen. */
-html.platform-ios
-  .app.app-session
-  .chat-head
-  :is(button, [role="button"], .btn, .nav-toggle, .kleio-badge) {
-  min-height: 36px;
-}
-html.platform-ios .app.app-session > .footer :is(button, [role="button"]) {
-  min-height: 36px;
-}
-html.platform-ios .app.app-session :is(.chat-head, .footer) :is(button, [role="button"]) {
-  position: relative;
-}
-html.platform-ios .app.app-session :is(.chat-head, .footer) :is(button, [role="button"])::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-}
-/* The header's buttons keep a 1px border, which the ::after starts inside. */
-html.platform-ios .app.app-session .chat-head :is(button, [role="button"])::after {
-  inset: -5px;
-}
-/* "4 issues" and "1 PR" have no border and are a word wide: 6px a side. */
-html.platform-ios .app.app-session .chat-head .chat-head-title > button::after {
-  inset: -4px -6px;
-}
-/* A box that cuts its text with an ellipsis would cut the tap area too, so it
-   is 4px larger each way itself, in the room its margins give back: the title
-   line and the status row's two groups, and the three buttons that cut their
-   own text (the project, the branch, the model), which need no ::after. */
-html.platform-ios .app.app-session .chat-head .chat-head-title {
-  margin-block: -4px;
-  padding-block: 4px;
-}
-html.platform-ios .app.app-session > .footer > :is(.footer-left:not(:empty), .footer-right) {
-  margin: -4px;
-  padding: 4px;
-}
-html.platform-ios .app.app-session .chat-head :is(.chat-head-cwd, .chat-head-branch),
-html.platform-ios .app.app-session > .footer .model-trigger {
-  min-height: 44px;
-  margin: -4px;
-  padding: 0 4px;
-}
-html.platform-ios .app.app-session .chat-head :is(.chat-head-cwd, .chat-head-branch)::after,
-html.platform-ios .app.app-session > .footer .model-trigger::after {
-  content: none;
-}
-html.platform-ios .app.app-session .chat-head .nav-toggle {
-  min-width: 36px;
-  margin-left: auto;
-}
-/* Back and Help keep the row's 36px, under the 44px the phone gives a circle
-   and a pill elsewhere ("Touch targets", below). */
-html.platform-ios .app.app-session .chat-head .btn-icon {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-}
-html.platform-ios .app.app-session .chat-head .btn-nav-icon {
-  justify-content: center;
-  min-width: 36px;
-  height: 36px;
-}
-html.platform-ios .app.app-session .chat-head .rank-badge {
-  height: 36px;
-}
-/* Autopilot is a label, word and switch, with no ::after to spare: it is
-   44px itself, in the room its margins give back. */
-html.platform-ios .app.app-session .chat-head .autopilot-toggle {
-  height: 44px;
-  margin-block: -4px;
-}
-html.platform-ios .app.app-session .chat-head .title-usage-meter {
-  min-height: 36px;
-}
-/* The meter's bar is shorter than the desktop's 64px, so the host, Specialists,
-   the meter and the collapse arrow share the second line (351 of 361px). */
-html.platform-ios .app.app-session .chat-head .title-usage-track {
-  width: 40px;
-}
-/* The tools row is one line: Back, the rank, Autopilot and New. A Code
-   session's other tools are in the composer's More panel (App.tsx); the row
-   still wraps rather than clips if a font runs wide. */
-html.platform-ios .app.app-session .chat-head-nav {
-  min-height: 0;
-  gap: 4px 8px;
-  padding: 4px 16px 6px;
-}
-html.platform-ios .app.app-session .chat-head-nav .picker-head-actions {
-  display: contents;
-}
-
-/* The activity line's tools toggle, and the composer's attach, mic and send:
-   44px, a full touch target. */
-html.platform-ios .app.app-session > .liveregion .tools-toggle {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .app.app-session > .liveregion .task-activity .cancel {
-  min-width: 44px;
-}
-/* The activity line's Stop repeats the composer's red Stop, which is the one
-   kept. While a draft turns that button to Send, this one is the way to stop. */
-html.platform-ios
-  .app.app-session:has(> .inputwrap .icon-circle-primary[data-action="stop"])
-  > .liveregion
-  .task-activity
-  .cancel {
-  display: none;
-}
-/* The idle line's rotating quip says nothing about the session: the line goes
-   until a run starts or there is something to say ("Ready for your next message"). */
-html.platform-ios .app.app-session > .liveregion .task-activity[data-phase="idle"][data-quip] {
-  display: none;
-}
-/* The composer is then a whole box on its own, not the bottom half of one. */
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap {
-  margin-top: 8px;
-  border-top-color: var(--kleio-rule-strong);
-  border-radius: 12px;
-  box-shadow: none;
-}
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap:focus-within {
-  border-top-color: rgb(255 255 255 / 0.22);
-}
-html.platform-ios
-  .app.app-session
-  > .liveregion:has(> .task-activity[data-phase="idle"][data-quip]:last-child)
-  + .inputwrap.dragover {
-  border-top-color: var(--kleio-lapis);
-}
-html.platform-ios .app.app-session > .inputwrap .icon-circle {
-  width: 44px;
-  height: 44px;
-}
-/* The box gives the taller buttons its own padding, so the composer is the
-   height it was with 36px ones. */
-html.platform-ios .app.app-session > .inputwrap {
-  gap: 4px;
-  padding-top: 7px;
-}
-/* The message field is the row's 44px too: one 24px line and 10px each side.
-   The @help copy under it keeps its metrics, and the copy Enhance dissolves
-   keeps the desktop's 4.5px less. The padding is the same on one line and on
-   several: composer-autosize.ts tells them apart by it. */
-html.platform-ios .app.app-session > .inputwrap :is(.input, .ken-input-highlight) {
-  padding-block: 10px;
-}
-html.platform-ios .app.app-session > .inputwrap .enh-diss {
-  padding-block: 5.5px;
-}
-/* The composer's trigger row (More, the branch): 44px buttons in the row's
-   53px, and what the panels hold. */
-html.platform-ios .app.app-session > .inputwrap > .panel-entry-bar {
-  padding-block: 4px;
-}
-html.platform-ios .app.app-session > .inputwrap > .panel-entry-bar .panel-entry {
-  min-width: 44px;
-  height: 44px;
-}
-/* At the header's end, where the hidden "esc" put it. */
-html.platform-ios .app.app-session > .composer-panel .panel-close {
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-}
-/* "esc" is a key a phone has none of: the panels' Close says it. */
-html.platform-ios
-  .app.app-session
-  > :is(.composer-panel, .model-panel)
-  :is(.panel-esc, .model-panel-esc) {
-  display: none;
-}
-/* Branch: its links wrap instead of running off the panel. */
-html.platform-ios .app.app-session > .branch-panel .branch-actions {
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
-html.platform-ios .app.app-session > .branch-panel .branch-action {
-  height: 44px;
-}
-/* Model: seven thinking levels are four and three, each a 44px target. */
-html.platform-ios .app.app-session > .model-panel .thinking-levels {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-html.platform-ios .app.app-session > .model-panel .thinking-choice span {
-  min-height: 44px;
-}
-html.platform-ios .app.app-session > .model-panel .model-close {
-  min-width: 44px;
-}
-html.platform-ios .app.app-session > .model-panel :is(.model-option, .model-search input) {
-  min-height: 44px;
-}
-/* The Model panel keeps its own height and the transcript gives way. Both
-   used to shrink by their content's height, so a long transcript squeezed the
-   panel to a line; with a basis of 0 the transcript takes only what is left.
-   The panel shrinks only past the room between the header and the status row,
-   and then its list scrolls, never under three options and their heading. A
-   group's heading is 36px, a row 44. */
-html.platform-ios .app.app-session:has(> .model-panel) > .transcript-frame {
-  flex: 1 1 0;
-}
-html.platform-ios .app.app-session > .model-panel {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-html.platform-ios .app.app-session > .model-panel > header,
-html.platform-ios .app.app-session > .model-panel .model-choices > * {
-  flex: none;
-}
-html.platform-ios .app.app-session > .model-panel .model-choices {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-html.platform-ios .app.app-session > .model-panel .model-search,
-html.platform-ios .app.app-session > .model-panel .model-review {
-  gap: 8px;
-}
-html.platform-ios .app.app-session > .model-panel .model-search output {
-  min-width: 0;
-}
-html.platform-ios .app.app-session > .model-panel .model-review button {
-  padding-inline: 8px;
-}
-html.platform-ios .app.app-session > .model-panel .model-list {
-  flex: 0 1 calc(3 * 44px + 2 * 36px);
-  height: auto;
-  min-height: calc(3 * 44px + 36px);
-}
-html.platform-ios .app.app-session > .model-panel .model-list[data-expanded] {
-  flex-basis: calc(3 * 44px + 2 * 36px + 106px);
-  height: auto;
-}
 /* Usage, from the status row's meter: the screen's width, scrolling inside
    when a short screen (the keyboard up) can't hold it. !important: the
    desktop places it by an inline `left`. */
@@ -509,115 +208,18 @@ html.platform-ios .usage-popover .usage-close {
   width: 44px;
   height: 44px;
 }
-
-/* The status row under the composer: the running tasks, when there are any,
-   take a line; the meter, thinking and Kleio's model the next. The Helper's
-   model is in the Model panel, so that is one line. Every
-   control is a 36px line, 4px from the next, which its tap area fills. */
-html.platform-ios .app.app-session > .footer {
-  flex-wrap: wrap;
-  gap: 0 8px;
-  min-height: 0;
-  padding: 2px 20px 4px;
-}
-/* The status row sits above the activity line and the composer, so the
-   composer is the last thing on the screen, just over the home indicator
-   (the page's own safe-area padding, kleio-phone.css's first rules). Under
-   the composer it stacked its line on that gap: 76px under the box. */
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap),
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap) ~ * {
-  order: 1;
-}
-html.platform-ios .app.app-session > :is(.liveregion, .inputwrap) ~ .footer {
-  order: 0;
-  padding: 2px 20px 6px;
-}
-/* A new chat's rain: its trail wash (WakeScreen.tsx reads --wake-fade from
-   <html>) built up to near black, a dark box behind the words. In the
-   session's own colour it fades the trails into the page instead, and the
-   glyphs are quieter; the words are white on a dark halo, clear of them. */
+/* A new chat's rain fades into the page's own colour (WakeScreen.tsx reads
+   --wake-fade from <html>), not into near black. */
 html.platform-ios {
   --wake-fade: rgb(22 18 19 / 0.18);
 }
-html.platform-ios .app.app-session .wake-rain {
-  opacity: 0.6;
-}
-html.platform-ios .app.app-session .wake-text {
-  color: #fff;
-  font-weight: 600;
-  text-shadow:
-    0 0 2px rgb(0 0 0),
-    0 1px 4px rgb(0 0 0 / 0.9),
-    0 0 18px rgb(12 9 10 / 0.95);
-}
-html.platform-ios .app.app-session .wake-sub {
-  color: var(--text);
-  text-shadow:
-    0 0 2px rgb(0 0 0),
-    0 0 12px rgb(12 9 10 / 0.95);
+html.platform-ios .app.app-session > .transcript-frame > .transcript .user-msg {
+  max-width: 90%;
 }
 /* With the keyboard up the page has no bottom gap: a little air over it. */
 html.platform-ios.bottom-covered .app.app-session {
   padding-bottom: 6px;
 }
-html.platform-ios .app.app-session > .footer > .footer-left:empty {
-  display: none;
-}
-html.platform-ios .app.app-session > .footer > .footer-left:not(:empty) {
-  flex: 1 1 100%;
-  min-height: 28px;
-}
-html.platform-ios .app.app-session > .footer > .footer-right {
-  flex: 1 1 100%;
-  flex-wrap: nowrap;
-  gap: 12px;
-}
-/* The words go and their controls stay, named in full for VoiceOver: the
-   meter's bar and percentage, and Thinking's bars and level. */
-html.platform-ios .app.app-session > .footer :is(.ctx-word, .thinking-word) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-/* Kleio's model gives way first, cut with an ellipsis. */
-html.platform-ios .app.app-session > .footer .model-anchor {
-  min-width: 0;
-}
-html.platform-ios .app.app-session > .footer .model-trigger {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* A model's name is text under an invisible select: the select is the line,
-   and reaches the same 4px past it. */
-/* Its lines already part the groups: a separator at a line's end dangled. */
-html.platform-ios .app.app-session > .footer .footer-sep {
-  display: none;
-}
-/* A chat's agent shares the first line with Context and Thinking, and its
-   model takes the second: two lines where there were three. */
-html.platform-ios .app.app-session > .footer.footer-chat {
-  row-gap: 4px;
-}
-html.platform-ios .app.app-session > .footer.footer-chat > .footer-left:not(:empty) {
-  flex: 0 1 auto;
-}
-html.platform-ios .app.app-session > .footer.footer-chat > .footer-right {
-  display: contents;
-}
-html.platform-ios .app.app-session > .footer .model-picker {
-  align-items: center;
-  min-height: 36px;
-}
-html.platform-ios .app.app-session > .footer .model-select {
-  inset: -4px auto auto -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
-}
-
 /* Plan review: "Your plan" is a 44px title row under the status bar, where
    the desktop gives it 110px with the window's controls above it. */
 html.platform-ios .app.app-session > .plan-review > .plan-review-banner {
@@ -632,51 +234,6 @@ html.platform-ios .app.app-session > .plan-review .plan-logo::after {
 }
 html.platform-ios .app.app-session > .plan-review .plan-logo::after {
   top: 12px;
-}
-/* The Model panel's "Current · …" row says what the footer's model says. */
-html.platform-ios .app.app-session > .model-panel .model-summary {
-  display: none;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs {
-  margin-right: auto;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs button {
-  min-height: 44px;
-}
-html.platform-ios .app.app-session > .model-panel .model-tabs + .model-panel-meta {
-  display: none;
-}
-/* Keep the tabs, search, list and confirmation in reach above the keyboard. */
-html.platform-ios.keyboard-open .app.app-session:has(> .model-panel) > :is(.footer, .liveregion),
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-thinking {
-  display: none;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel {
-  flex: 1 1 auto;
-}
-/* Use model stays on screen first: on a phone shorter than an iPhone 16 the
-   list gives up rows rather than push it under the keyboard. */
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-list {
-  flex: 1 1 auto;
-  min-height: 44px;
-}
-/* Its head and Use model's row drawn at their buttons' 44px, and the
-   candidate's name on one line: the list keeps three rows on an iPhone 16. */
-html.platform-ios.keyboard-open .app.app-session > .model-panel > header {
-  padding-block: 0;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review {
-  min-height: 60px;
-}
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-copy strong {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html.platform-ios.keyboard-open .app.app-session > .model-panel .model-review-copy strong span {
-  display: none;
 }
 
 /* Plan review: the tray's three buttons, and Send and Cancel under feedback. */
@@ -705,8 +262,7 @@ html.platform-ios .app.app-session > .placeholder-checklist .btn {
 }
 /* ── Touch targets ────────────────────────────────────────────────────── */
 
-/* Apple's 44pt, for everything pressed. The session's header and status row
-   alone draw their controls smaller and press them on 44 ("The session"). */
+/* Apple's 44pt, for everything pressed. */
 html.platform-ios button,
 html.platform-ios [role="button"],
 html.platform-ios .btn {
@@ -729,8 +285,7 @@ html.platform-ios .setup-dictation-try-row > .dictate-btn {
 }
 /* The desktop's circles (back, the agent page's icon buttons) stay circles at
    a size a thumb can hit; a minimum height alone stretched them into ovals. */
-html.platform-ios .btn-icon:not(.home-settings),
-html.platform-ios .kleio-icon-btn {
+html.platform-ios .btn-icon:not(.home-settings) {
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -751,8 +306,7 @@ html.platform-ios .modal-close,
 html.platform-ios .attach-remove,
 html.platform-ios .tasks-delete,
 html.platform-ios .mcp-delete,
-html.platform-ios .toast-close,
-html.platform-ios .kleio-text-btn.is-danger {
+html.platform-ios .toast-close {
   flex: none;
   justify-content: center;
   width: 44px;
@@ -767,6 +321,15 @@ html.platform-ios .attach-chip {
 html.platform-ios .mcp-name {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+/* Under the page's head: at the bottom it lay over the places, Home's plates and Send. */
+html.platform-ios .toaster {
+  --toast-from: -16px;
+  top: calc(var(--safe-top) + 56px);
+  right: 12px;
+  bottom: auto;
+  left: 12px;
+  align-items: center;
 }
 /* Dismiss fills the toast's end, so the toast is as tall as its message. */
 html.platform-ios .toast-close {
@@ -848,18 +411,6 @@ html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .enhance-pill-host 
 html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .enhance-pill-host > .enhance-pill {
   height: 44px;
 }
-/* Under the circles a session has its More row: 53px tall, 3px from the box's
-   4px gap. The pill clears it and stays in the circles' row. */
-html.platform-ios
-  .inputwrap:has(> .inputrow.is-multiline):has(> .panel-entry-bar)
-  > .enhance-pill-host {
-  bottom: 60px;
-}
-html.platform-ios
-  .inputwrap:has(> .inputrow.is-multiline):has(> .panel-entry-bar)
-  > .dictation-status {
-  bottom: 69.5px;
-}
 /* Dictation (App.css has the shared rules): the status pill takes the
    phone's larger "Enhance?" geometry, and follows it to the bottom row once
    text wraps. */
@@ -874,7 +425,7 @@ html.platform-ios .inputwrap:has(> .inputrow.is-multiline) > .dictation-status {
   bottom: 20.5px;
 }
 /* Header pill buttons: the same 44px, with the desktop's proportions. */
-html.platform-ios .btn-nav-icon:not(.btn-icon, .kleio-icon-btn) {
+html.platform-ios .btn-nav-icon:not(.btn-icon) {
   min-width: 44px;
   height: 44px;
   padding: 0 14px;
@@ -899,12 +450,6 @@ html.platform-ios .markdown .code-copy {
 html.platform-ios .settings-screen .ov-chevron {
   opacity: 1;
 }
-/* Delete is red before it is pressed: a schedule's bin, a specialist's and a
-   group's Delete. */
-html.platform-ios .kleio-text-btn.is-danger,
-html.platform-ios .btn.kleio-danger-btn {
-  color: var(--error);
-}
 
 /* The @ menu: a long file name ends in an ellipsis beside its folder, where
    it ran off the menu's edge. */
@@ -916,167 +461,6 @@ html.platform-ios .mention-name {
   white-space: nowrap;
 }
 
-/* ── Lists ── Chats, Motion, Goals and Projects are the desktop's browsers
-   (kleio-theme.css, "The Chats browser" on), in one column. */
-
-/* The browsers set their own column: the screen's, less the 16px a side that
-   the bar above them keeps. */
-html.platform-ios .chat-browser {
-  --kleio-gutter: 16px;
-}
-/* The heading is two lines: Back and the title, then the search with New
-   beside it. Back leaves the bar it had alone (the bar is only its height) and
-   sits at the title's start, which moves over for it. */
-html.platform-ios .chat-browser {
-  position: relative;
-}
-html.platform-ios .chat-browser > .picker-head {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 1;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-}
-html.platform-ios .chat-browser-heading {
-  gap: 8px 12px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-html.platform-ios .chat-browser-title {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-}
-html.platform-ios .chat-browser:has(> .picker-head > .btn-icon) .chat-browser-title {
-  padding-left: 44px;
-}
-html.platform-ios .chat-browser-controls {
-  flex: 1 1 100%;
-  gap: 8px;
-}
-/* The label's words are the field's name for VoiceOver, unseen: the field's
-   placeholder says what it searches. The field sets its own size. */
-html.platform-ios .chat-browser-search {
-  flex: 1 1 auto;
-  gap: 0;
-  min-width: 0;
-  font-size: 0;
-}
-html.platform-ios .chat-browser-search > input {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  min-height: 44px;
-}
-html.platform-ios .chat-browser-controls > .chat-browser-new {
-  flex: none;
-}
-/* An empty list says so with its own New: the heading's search and New go. */
-html.platform-ios
-  .chat-browser:has(.picker-empty .btn, .goal-browser-empty:not([role="alert"]))
-  .chat-browser-controls {
-  display: none;
-}
-/* Projects' heading is two lines: Back, the title (cut short before New is),
-   the count and + New project; then the search with Open existing beside it.
-   The actions' group lets its buttons into the heading's own order, and an
-   unseen full-width item ends the first line. */
-html.platform-ios .project-picker > .picker-head:has(> .picker-search) {
-  gap: 0 8px;
-  padding-block: 6px;
-}
-html.platform-ios .project-picker > .picker-head:has(> .picker-search) > .picker-title {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html.platform-ios .project-picker > .picker-head:has(> .picker-search) > .picker-head-actions {
-  display: contents;
-}
-html.platform-ios
-  .project-picker
-  > .picker-head:has(> .picker-search)
-  > .picker-head-actions
-  > .btn-primary {
-  order: 1;
-}
-html.platform-ios .project-picker > .picker-head:has(> .picker-search)::after {
-  content: "";
-  order: 2;
-  flex-basis: 100%;
-}
-html.platform-ios .project-picker > .picker-head:has(> .picker-search) > .picker-search {
-  order: 3;
-  flex: 1 1 auto;
-  max-width: none;
-  min-height: 44px;
-  margin-top: 8px;
-}
-html.platform-ios
-  .project-picker
-  > .picker-head:has(> .picker-search)
-  > .picker-head-actions
-  > .btn-ghost {
-  order: 4;
-  margin-top: 8px;
-}
-/* An empty list holds Open existing and + New project (or + New session)
-   itself: the heading's go. */
-html.platform-ios
-  .project-picker:has(> .picker-list > .picker-empty .btn)
-  > .picker-head
-  .btn:not(.btn-icon) {
-  display: none;
-}
-/* New, and the buttons the lists reuse it for (Try again, Cancel, Delete). */
-html.platform-ios .chat-browser-new {
-  min-height: 44px;
-}
-/* A row is 52px at least, as an iOS list's is. */
-html.platform-ios :is(.picker-item, .chat-browser-item) {
-  min-height: 52px;
-}
-/* Hide and Remove show on hover on the desktop. A phone has no hover, so they
-   always show, on a 44px target, and a project's row keeps clear of its own.
-   The second step, Delete, keeps its width. */
-html.platform-ios .picker-item-wrap > .picker-hide:not(.picker-delete-confirm) {
-  right: 4px;
-  width: 44px;
-  height: 44px;
-  opacity: 1;
-}
-html.platform-ios .picker-item-wrap:has(> .picker-hide) > .picker-item,
-html.platform-ios .picker-item-deletable > .chat-browser-item {
-  padding-right: 52px;
-}
-/* The row keeps clear of Hide by its own padding, above: the desktop's 38px
-   lane for a 24px button was a gap beside every X, and beside rows with none. */
-html.platform-ios .picker-row {
-  padding-right: 0;
-}
-/* A title gets the row, less its date: the date column is as wide as the date,
-   where 76px and a 24px gap left a long title six lines in 203px. */
-html.platform-ios .chat-browser-item {
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-}
-/* A project's name wraps, even unbroken, where it pushed the list sideways;
-   a session's first words take two lines before the ellipsis. */
-html.platform-ios .project-picker .picker-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-html.platform-ios .project-picker .picker-preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
 /* A search field takes the line it is on, where it was 260px of it. */
 html.platform-ios .picker-search:not(.host-folders-search) {
   flex: 1 1 100%;
@@ -1284,12 +668,6 @@ html.platform-ios .app.app-session > .goal-workers .goal-finish-actions > button
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
 }
-/* In a goal's Chat the gods' lane repeats the Workers view, one tap away: the
-   phone gives its room to the transcript. A plain session keeps its lane. */
-html.platform-ios .app.app-session:has(> .goal-panel) > .liveregion .oly-lane {
-  display: none;
-}
-
 /* Desktop-only: export lives behind hover and window layout behind a
    mouse and several windows — neither exists on the iPhone. */
 html.platform-ios .export-chat,
@@ -1298,16 +676,11 @@ html.platform-ios .winlayout {
 }
 
 /* The gods' lane, drawn at 72%: 90px of the screen where it took 126, with
-   the same picture. Its margins and corners are divided back, so it still
-   meets the composer's box edge to edge. Its floor measures clientWidth,
-   which zoom leaves in the lane's own pixels. */
+   the same picture. Its corners are divided back. Its floor measures
+   clientWidth, which zoom leaves in the lane's own pixels. */
 html.platform-ios .app.app-session .oly-lane {
   zoom: 0.72;
-  margin-inline: calc(var(--kleio-gutter) / 0.72);
-  border-radius: calc(12px / 0.72) calc(12px / 0.72) 0 0;
-}
-html.platform-ios .app.app-session .oly-lane:not(.is-shut) {
-  margin-top: calc(8px / 0.72);
+  border-radius: calc(8px / 0.72) calc(8px / 0.72) 0 0;
 }
 
 /* ── Transcript ───────────────────────────────────────────────────────── */
@@ -1327,15 +700,13 @@ html.platform-ios .transcript {
    feed. The hidden glyph keeps its line box, so the circle centres on that
    line. Not in a session, which draws its own dots (kleio-theme.css). */
 html.platform-ios
-  :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(
-    .app-session > :is(.transcript-frame, .liveregion) *
-  ) {
+  :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(.app-session > .transcript-frame *) {
   position: relative;
   visibility: hidden;
 }
 html.platform-ios
   :is(.assistant-dot, .tool-dot, .subagent-icon.is-dot):not(
-    .app-session > :is(.transcript-frame, .liveregion) *
+    .app-session > .transcript-frame *
   )::before {
   content: "";
   visibility: visible;
@@ -1350,13 +721,12 @@ html.platform-ios
 /* A reply's dot centres on the reply's first line rather than its own: 15px
    text at line-height 1.55 is a 23.25px line, so its middle is 11.6px down;
    less half the dot. */
-html.platform-ios .assistant-dot:not(.app-session > :is(.transcript-frame, .liveregion) *)::before {
+html.platform-ios .assistant-dot:not(.app-session > .transcript-frame *)::before {
   top: 7px;
 }
 /* Tool and sub-agent rows take the reply dot's 16px gutter, so their text
    starts where a reply's does, whatever the glyph's own width. */
-html.platform-ios
-  :is(.tool-dot, .subagent-icon):not(.app-session > :is(.transcript-frame, .liveregion) *) {
+html.platform-ios :is(.tool-dot, .subagent-icon):not(.app-session > .transcript-frame *) {
   flex: 0 0 16px;
 }
 /* A sub-agent row (name, token counts, summary) is wider than a phone. It
@@ -1467,142 +837,12 @@ html.platform-ios .settings-screen .settings-head-actions .cx-more {
   min-height: 44px;
 }
 
-/* ── The Cast ── specialists and groups on their shelf, the form that makes
-   one and a group's room (kleio-cast.css). That sheet sizes by how many stand
-   on a shelf, not by the window, and loads with its page, after this one: so
-   every rule here outweighs the one it fits. */
-
-/* A place is its picture with a name under it, the same size on every shelf:
-   a 56px figure in a 76px place, and a row only as tall as a bubble over it
-   needs. A shelf wider than the screen scrolls sideways, all its rows
-   together, and only sideways: each place settles at the edge, nothing bounces
-   past the ends, and a swipe up or down moves the page. Every row shows, so
-   "more below" has nothing under it. */
-html.platform-ios .cast-page,
-html.platform-ios
-  .cast-page:is([data-tier="solo"], [data-tier="one"], [data-tier="two"], [data-tier="crowd"]) {
-  --inset: 16px;
-  --size: 56px;
-  --slot: 76px;
-  --pad-b: 4px;
-  --name-gap: 6px;
-  --name-fs: 12.5px;
-  --name-lh: 16px;
-  --state-fs: 11px;
-  --state-lh: 14px;
-  --bubble-gap: 7px;
-  --row-h: calc(var(--size) + var(--floor) + 36px);
-  --cone-w: calc(var(--slot) * 1.6);
-  --cone-h: calc(var(--row-h) - var(--floor) + 6px);
-  --cone-foot: 10px;
-}
-html.platform-ios .cast,
-html.platform-ios .cast[data-scroll] {
-  max-height: none;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--inset);
-  scrollbar-width: none;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-html.platform-ios .cast-more {
-  display: none;
-}
-/* As wide as its places, so the shelf's line runs under all of them. */
-html.platform-ios .cast-row {
-  width: max-content;
-  min-width: 100%;
-}
-/* The place itself is no taller than what stands in it; its bubble and the
-   spotlight still rise above it. */
-html.platform-ios .cast-row > .cast-actor {
-  align-self: end;
-  height: calc(var(--size) + var(--floor) + 12px);
-  scroll-snap-align: start;
-}
-/* The profile's three columns are one, each under a hairline. Its pointer is
-   left out: the shelf scrolls under it. */
-html.platform-ios .cast-profile,
-html.platform-ios .cast-profile.is-group,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 14px;
-  padding: 16px;
-}
-html.platform-ios .cast-profile::before {
-  display: none;
-}
-html.platform-ios .cast-profile .cast-p-col {
-  padding-top: 14px;
-  padding-left: 0;
-  border-top: 1px solid var(--border);
-  border-left: 0;
-}
-html.platform-ios .cast-profile .cast-p-actions {
-  flex-wrap: wrap;
-}
-/* The spotlight leads with who it is and what to do: the picture, name and
-   state on one line, the job on one more (a tap shows it all), then its
-   buttons. Its model, runs and schedules are behind Details (CastList.tsx). */
-html.platform-ios .cast-profile .cast-p-id,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile .cast-p-id {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-}
-/* The name keeps its width; the state moves under it when both don't fit. */
-html.platform-ios .cast-profile .cast-p-head {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-html.platform-ios .cast-profile .cast-p-head h2 {
-  font-size: 22px;
-}
-html.platform-ios .cast-profile .cast-p-head > .blob-av {
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-html.platform-ios .cast-profile .cast-p-state {
-  flex: none;
-  margin-top: 0;
-}
-html.platform-ios .cast-profile :is(.cast-p-job, .cast-p-brain) {
-  flex: 1 1 100%;
-}
-html.platform-ios .cast-profile .cast-p-job,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile .cast-p-job {
-  display: block;
-  margin-top: 8px;
-  overflow: visible;
-  -webkit-line-clamp: none;
-}
-html.platform-ios .cast-profile .cast-p-job.clamp-text:not([data-open]) > .clamp-body {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-html.platform-ios .cast-profile > .cast-p-actions,
-html.platform-ios .cast-page[data-tier="crowd"] .cast-profile > .cast-p-actions {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-html.platform-ios .cast-profile > .cast-p-error + .cast-p-actions {
-  margin-top: 0;
-}
-html.platform-ios .cast-profile > .cast-p-error {
-  margin: 0;
-}
+/* ── The Cast ── specialists, groups and a group's room. Their sheets load with
+   their pages, after this one: so every rule here outweighs the one it fits. */
 /* A description is two lines, cut with an ellipsis; a tap on it shows the
    rest (ClampText.tsx). Long words and links wrap rather than widen the page:
    a job with a URL in it made the whole Cast scroll sideways. */
-html.platform-ios
-  :is(.cast-profile, .kleio-chat-intro, .kleio-job-text, .cast-g-text, .clamp-text) {
+html.platform-ios .clamp-text {
   overflow-wrap: anywhere;
 }
 html.platform-ios .clamp-text > .clamp-body {
@@ -1632,112 +872,8 @@ html.platform-ios .clamp-text[role="button"]:focus-visible {
   outline-offset: 2px;
   border-radius: 4px;
 }
-/* Details shares the buttons' line, at its end: a quiet word, not a third
-   button. */
-html.platform-ios .cast-page[data-tier] .cast-profile:has(> .cast-p-more) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-html.platform-ios .cast-profile:has(> .cast-p-more) > :not(.cast-p-actions, .cast-p-more) {
-  grid-column: 1 / -1;
-}
-html.platform-ios .cast-profile:has(> .cast-p-more) > .cast-p-actions {
-  grid-column: 1;
-}
-html.platform-ios .cast-profile > .cast-p-more {
-  grid-column: 2;
-  align-self: start;
-  min-height: 44px;
-  margin-right: -8px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--text-secondary);
-}
-/* The first run: five places across the screen, the one in the light larger. */
-html.platform-ios .cast-page .cast-stage {
-  padding: 0 var(--inset);
-}
-html.platform-ios .cast-page .cast-first {
-  --size: 56px;
-}
-html.platform-ios .cast-first .cast-slot.is-hero {
-  --size: 96px;
-}
-/* A keyboard shortcut a phone can't press. */
-html.platform-ios .cast-welcome .cast-tip {
-  display: none;
-}
 
-/* The form: who it is, then what it does, in one column. */
-html.platform-ios .cast-form .cast-creator-grid {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 16px;
-  padding: 6px 16px 18px;
-}
-html.platform-ios .cast-gform .cast-who {
-  position: static;
-}
-/* A look is chosen on a 44px square: eight shapes and eight faces are four
-   and four, twelve colours six and six, where one row would wrap its last
-   alone. A colour's dot stays small inside its square. */
-html.platform-ios .cast-pickers .kleio-look-options {
-  display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 8px;
-}
-html.platform-ios .cast-pickers .is-colours .kleio-look-options {
-  grid-template-columns: repeat(6, 44px);
-  gap: 8px;
-}
-html.platform-ios .cast-pickers .kleio-look-option {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .cast-pickers .is-colours .kleio-look-option {
-  width: 44px;
-  height: 44px;
-  padding: 8px;
-}
-/* A switch's unseen checkbox is what is pressed: 44px around its 30 by 18. */
-html.platform-ios .cast-switch input {
-  inset: 50% auto auto 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-html.platform-ios .cast-form .cast-name-input {
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-se-name {
-  min-height: 44px;
-}
-/* A week of seven narrow days: a mark keeps its time, less its side padding. */
-html.platform-ios .cast-week .cast-mark {
-  padding-inline: 2px;
-  font-size: 12px;
-}
-/* A form done with a thumb: 44px for everything pressed in it. */
-html.platform-ios .cast-form .cast-seg button,
-html.platform-ios .cast-form .cast-field,
-html.platform-ios .cast-form .cast-se-when .dropdown-trigger,
-html.platform-ios .cast-form .cast-se-save {
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-days button,
-html.platform-ios .cast-form .cast-shuffle {
-  width: 44px;
-  height: 44px;
-}
-html.platform-ios .cast-form .cast-se-prompt,
-html.platform-ios .cast-form .cast-brain .dropdown-trigger,
-html.platform-ios .cast-page .cast-btn-lg {
-  height: 44px;
-}
-
-/* The Cast's headers are one row: Back, the title, its pills, and one "⋯"
+/* The Cast's headers are one row: Back, the title and one "⋯"
    holding the buttons the desktop gives a second row (KleioChrome.tsx). The
    title gives way first, cut short; a search field takes a line of its own. */
 html.platform-ios .kleio-head.has-menu {
@@ -1746,7 +882,7 @@ html.platform-ios .kleio-head.has-menu {
 html.platform-ios .kleio-head.has-menu > .picker-title {
   flex: 1 1 0;
 }
-html.platform-ios .kleio-head.has-menu > :is(.cast-pills, .cast-pill, .badge) {
+html.platform-ios .kleio-head.has-menu > .badge {
   flex: none;
 }
 html.platform-ios .kleio-head.has-menu > .picker-search {
@@ -1758,15 +894,6 @@ html.platform-ios .kleio-head.has-menu > .picker-search {
 html.platform-ios .kleio-head.has-menu > .picker-head-actions {
   flex: none;
   margin-left: 0;
-}
-/* A pill is its number and mark: the words stay for VoiceOver. */
-html.platform-ios .kleio-head .cast-pill-word {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 html.platform-ios .kleio-menu-wrap {
   position: relative;
@@ -1818,101 +945,6 @@ html.platform-ios .kleio-screen > .settings-tab-dock .settings-tabs {
 html.platform-ios .kleio-screen > .settings-tab-dock .settings-tab {
   height: 44px;
 }
-html.platform-ios .kleio-screen.has-dock .cast-page::after {
-  content: none;
-}
-
-/* A group's room: its members are a row of faces, each still the button that
-   mentions them, its state the ring's colour (and in its name for VoiceOver).
-   The names, the shelf, the spotlight and the turn's arc are the desktop's
-   stage. */
-html.platform-ios .cast-room .cast-room-stage,
-html.platform-ios .cast-room .cast-room-stage.is-crowd {
-  --size: 32px;
-  height: 56px;
-  padding: 6px 16px;
-}
-html.platform-ios
-  .cast-room
-  .cast-room-stage
-  :is(.cast-shelf, .cast-baton, .cast-bubble, .cast-name, .cast-state) {
-  display: none;
-}
-html.platform-ios .cast-room .cast-room-members {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member {
-  flex: none;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member::before {
-  content: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure {
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--kleio-rule-strong);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure::after {
-  content: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-figure .blob-av {
-  translate: none;
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member.is-live .cast-figure {
-  box-shadow: 0 0 0 2px var(--primary-hi);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member:is(.is-warn, .is-failed) .cast-figure {
-  box-shadow: 0 0 0 2px var(--warning);
-}
-html.platform-ios .cast-room .cast-room-stage .cast-member.is-idle .cast-figure {
-  box-shadow: 0 0 0 2px transparent;
-}
-/* The @ chips are one row that scrolls sideways, never two. */
-html.platform-ios .cast-room .cast-mentions {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-html.platform-ios .cast-room .cast-mentions button {
-  flex: none;
-}
-
-/* A group's room: the thread and the message box take the screen's width, and
-   its side panel slides over them (CastRoom.tsx, below 900px). */
-html.platform-ios .cast-room .cast-thread {
-  padding: 0 16px;
-}
-html.platform-ios .cast-room .cast-room-note {
-  padding: 6px 16px 0;
-}
-html.platform-ios .cast-room .cast-composer {
-  padding: 8px 16px 12px;
-}
-html.platform-ios .cast-room .cast-mentions button {
-  height: 44px;
-}
-/* The message field is its buttons' 44px: one 22px line and 11px each side. */
-html.platform-ios .cast-room .cast-input textarea {
-  box-sizing: border-box;
-  height: 44px;
-  margin: 0;
-  padding: 11px 0;
-}
-html.platform-ios .cast-room .cast-input .dictate-btn,
-html.platform-ios .cast-room .cast-send {
-  width: 44px;
-  height: 44px;
-}
 
 /* ── Narrow screen ────────────────────────────────────────────────────── */
 
@@ -1956,27 +988,10 @@ html.platform-ios .modal-actions {
 html.platform-ios .modal-actions:has(> .modal-btn-close:only-child) {
   display: none;
 }
-/* Notes is a notebook: a sheet the screen's height, as Help is, its page
-   filling it. */
-html.platform-ios .modal.notes-modal {
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
-}
-html.platform-ios .notes-modal .notes-input {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
 /* A task's title wraps, where one line cut it after twenty characters. */
 html.platform-ios .tasks-title {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-/* A goal's delete confirm: Cancel and Delete goal at the right, as on the
-   desktop, which has room for the question beside them. */
-html.platform-ios .goal-browser-confirm-actions {
-  margin-left: auto;
 }
 /* Brain: the text and its Edit and Delete fit the sheet, so nothing starts
    off-screen. Category and importance move to a line under the text; the
@@ -2059,35 +1074,13 @@ html.platform-ios .modal.host-folders-modal > .host-folders-body {
   max-height: none;
 }
 
-/* "Talk to Kleio" on the iPhone: the whole screen, clear of the notch and the
-   home indicator, with the buttons where a thumb rests. */
-html.platform-ios .voice-mode {
-  padding: calc(var(--safe-top) + 56px) calc(var(--safe-right) + 20px)
-    calc(var(--safe-bottom) + 28px) calc(var(--safe-left) + 20px);
-  --voice-type: 18px;
-}
-html.platform-ios .voice-corner {
-  top: calc(var(--safe-top) + 10px);
-  right: calc(var(--safe-right) + 14px);
-}
-html.platform-ios .voice-stage {
-  width: min(calc(42vh / var(--zoom, 1)), calc(78vw / var(--zoom, 1)));
-}
-/* What she's showing: her orb sits at the top centre, beside the corner's
-   buttons rather than under them, so the panel gets the room; everything in
-   its header is a 44 pt target. */
-html.platform-ios .voice-mode[data-panel="open"] {
-  padding-top: calc(var(--safe-top) + 12px);
-  padding-bottom: calc(var(--safe-bottom) + 16px);
-}
-html.platform-ios .voice-show-head .icon-circle,
+/* What she's showing on a call: everything in its header is a 44 pt target. */
 html.platform-ios .voice-show-open {
+  justify-content: center;
   min-width: 44px;
-  min-height: 44px;
 }
-html.platform-ios .voice-show-head .icon-circle {
-  width: 44px;
-  height: 44px;
+html.platform-ios .voice-show-head {
+  padding-right: 10px;
 }
 
 /* The file viewer (FileViewer.tsx): the whole screen, clear of the notch and
@@ -2111,7 +1104,6 @@ html.platform-ios .file-viewer .voice-show-body {
 html.platform-ios .file-viewer-action {
   justify-content: center;
   min-width: 44px;
-  min-height: 44px;
   padding: 0;
 }
 html.platform-ios .file-viewer-action-label {
@@ -2203,45 +1195,4 @@ html.platform-ios
   :is(.cx-page, .tl-page, .kl-page, .gn-page, .ap-page, .sr-page, .ab-page)
   :is(button, summary, .ab-link, .settings-link) {
   min-width: 44px;
-}
-
-html.platform-ios .app.app-session .chat-head .tldr-toggle::after {
-  content: none;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle {
-  height: 44px;
-  margin-block: -4px;
-  padding-inline: 8px;
-  gap: 8px;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle svg {
-  width: 16px;
-  height: 16px;
-}
-html.platform-ios .app.app-session .chat-head .tldr-toggle:active:not(:disabled) {
-  color: var(--kleio-lapis);
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .autopilot-toggle {
-  margin-inline-start: auto;
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-badge {
-  min-width: 36px;
-  padding-inline: 3px;
-}
-/* Save space inside the row, not in the gaps between the 44px tap targets. */
-@media (max-width: 359px) {
-  html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) {
-    padding-inline: 6px;
-  }
-  html.platform-ios .app.app-session .chat-head .tldr-toggle {
-    padding-inline: 0;
-    gap: 5px;
-  }
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-name {
-  display: none;
-}
-html.platform-ios .app.app-session .chat-head-nav:has(.tldr-toggle) .rank-level {
-  border: none;
-  padding: 0;
 }

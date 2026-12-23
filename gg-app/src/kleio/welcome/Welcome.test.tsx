@@ -58,14 +58,77 @@ describe("Welcome", () => {
     expect(onStart).toHaveBeenCalledOnce();
   });
 
-  it("hands over the example that was picked, and closes only when left", () => {
+  it("opens an example for editing, and hands over the words as they were left", () => {
     const onPick = vi.fn();
-    const onClose = vi.fn();
-    render(<Welcome section="goals" onStart={vi.fn()} onPick={onPick} onClose={onClose} />);
-    const [first] = WELCOMES.goals.examples;
+    const onStart = vi.fn();
+    render(<Welcome section="goals" onStart={onStart} onPick={onPick} onClose={vi.fn()} />);
+    const [first, second] = WELCOMES.goals.examples;
     fireEvent.click(screen.getByRole("button", { name: first!.say }));
-    expect(onPick).toHaveBeenCalledExactlyOnceWith(first);
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your words" });
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe(first!.say);
+    expect(onPick).not.toHaveBeenCalled();
+    // The other ideas are out of reach until they are asked for.
+    expect(screen.getByText(second!.say).closest("li")?.hasAttribute("inert")).toBe(true);
+
+    fireEvent.change(field, { target: { value: "  " } });
+    expect(screen.getByRole("button", { name: "Start with this" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.change(field, { target: { value: "Get search under a second " } });
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("Get search under a second", first);
+    fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+    expect(onPick).toHaveBeenCalledOnce();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the ideas on Escape before it closes, keeping what was written", () => {
+    const onClose = vi.fn();
+    render(<Welcome section="chat" onStart={vi.fn()} onPick={vi.fn()} onClose={onClose} />);
+    const [first] = WELCOMES.chat.examples;
+    fireEvent.click(screen.getByRole("button", { name: first!.say }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Read these two" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: first!.say }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Read these two");
+    fireEvent.click(screen.getByRole("button", { name: "Other ideas" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("comes back with news in place of the introduction", () => {
+    const open = vi.fn();
+    const onStart = vi.fn();
+    const news = {
+      title: "A goal needs you",
+      body: "Two goals have moved on.",
+      items: [{ key: "g", title: "Flaky tests", detail: "Stopped", act: "Look", open }],
+      more: 2,
+      go: "Open Flaky tests",
+    };
+    render(<Welcome section="goals" news={news} onStart={onStart} onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", {
+      name: "Goals A goal needs you",
+      description: "Two goals have moved on.",
+    });
+    expect(within(dialog).getByText("Since you were last here")).toBeDefined();
+    expect(within(dialog).getByText("And 2 more, in the list behind this.")).toBeDefined();
+    expect(within(dialog).queryByText(WELCOMES.goals.examples[0]!.say)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Flaky tests/ }));
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open Flaky tests" }));
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it("closes only when left", () => {
+    const onClose = vi.fn();
+    render(<Welcome section="goals" onStart={vi.fn()} onPick={vi.fn()} onClose={onClose} />);
 
     fireEvent.mouseDown(screen.getByRole("dialog"));
     expect(onClose).not.toHaveBeenCalled();

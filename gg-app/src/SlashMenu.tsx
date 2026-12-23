@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { theme } from "./theme";
 import type { SlashCommand } from "./agent";
+import "./kleio/refined/work/popups.css";
 
 interface Props {
   commands: readonly SlashCommand[];
@@ -19,31 +19,25 @@ export function SlashMenu({ commands, activeIndex, onSelect, onHover }: Props): 
   // Keep the active row scrolled into view as the selection moves.
   useEffect(() => {
     document
-      .querySelector(`.slash-item[data-idx="${activeIndex}"]`)
+      .querySelector(`.rf-typed.is-commands > [data-idx="${activeIndex}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
   return (
-    <div className="slash-menu" style={{ background: theme.surface2, borderColor: theme.border }}>
-      <div className="slash-menu-title" style={{ color: theme.textMuted }}>
-        plays
-      </div>
+    <div className="rf-typed is-commands">
+      <div className="rf-typed-title">plays</div>
       {commands.map((cmd, i) => {
         const active = i === activeIndex;
         return (
           <button
             key={cmd.name}
             data-idx={i}
-            className={`slash-item${active ? " active" : ""}`}
+            className={`rf-panel-row${active ? " is-on" : ""}`}
             onMouseEnter={() => onHover(i)}
             onClick={() => onSelect(cmd)}
           >
-            <span className="slash-name" style={{ color: theme.commandColor }}>
-              /{cmd.name}
-            </span>
-            <span className="slash-desc" style={{ color: theme.textMuted }}>
-              {cmd.description}
-            </span>
+            <span className="rf-row-name">/{cmd.name}</span>
+            <span className="rf-when">{cmd.description}</span>
           </button>
         );
       })}

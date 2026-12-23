@@ -282,8 +282,8 @@ function PairPanel({
       {link && isPhone() ? (
         <>
           <p className="modal-hint">
-            On your admin Mac, open Kleio → Settings → Connection → Pair a device → Show pairing
-            code. Scan it here, then approve on the Mac only if the device codes match.
+            On your admin Mac, open Kleio → Settings → Devices → Pair a device → Show pairing code.
+            Scan it here, then approve on the Mac only if the device codes match.
           </p>
           <TicketScan busy={busy} onTicket={(text) => void openTicket(text)} />
           <p className="modal-hint">Or enter the host address and pair code below.</p>
@@ -360,7 +360,7 @@ function PairPanel({
             </p>
             <ol className="fr-guide">
               <li>
-                On that Mac, open <strong>Settings → Connection → Pair a device</strong>.
+                On that Mac, open <strong>Settings → Devices → Pair a device</strong>.
               </li>
               <li>
                 Choose <strong>Show pairing code</strong>, then <strong>Copy pairing text</strong>.
@@ -399,8 +399,8 @@ function PairPanel({
       {link && !isPhone() ? (
         <>
           <p className="modal-hint">
-            On the Mac running Kleio, open Settings → Connection → Pair a device. Choose Show
-            pairing code, then Copy pairing text.
+            On the Mac running Kleio, open Settings → Devices → Pair a device. Choose Show pairing
+            code, then Copy pairing text.
           </p>
           <TicketPaste primary busy={busy} onTicket={(text) => void openTicket(text)} />
           <button
@@ -633,7 +633,7 @@ function DevicesPanel({
     });
 
   // Revoked devices can't connect again, so the list shows only live ones
-  // (as Settings → Connection does).
+  // (as Settings → Devices does).
   const live = (devices ?? []).filter((d) => !d.revoked && !revoked.has(d.deviceId));
 
   return (

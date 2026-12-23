@@ -1,0 +1,399 @@
+/* ── The insides of Settings: Overview and General ── */
+html:root .settings-screen .rf-set-page.rf-set-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+/* The first run's two cards keep their own, wider page. */
+html:root .settings-screen .rf-set-page.rf-set-page:not(.is-onboarding) {
+  max-width: 600px;
+  margin: 0;
+  padding-top: 0;
+}
+.rf-set-page :is(h2, h3, p, ul) {
+  margin: 0;
+}
+.rf-set-page ul {
+  padding: 0;
+  list-style: none;
+}
+/* Holds words only while a step is being said. */
+.rf-set-page > .ov-said:empty {
+  margin-top: -20px;
+}
+.rf-set-title {
+  color: var(--rf-text);
+  font:
+    400 32px/40px "Alagard",
+    var(--rf-didot);
+  letter-spacing: 0;
+  text-wrap: balance;
+  -webkit-font-smoothing: none;
+}
+.rf-set-page .rf-set-lead {
+  margin-top: 6px;
+  color: var(--rf-soft);
+  font: var(--rf-body);
+}
+.rf-set-note,
+.rf-set-sub {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-set-label {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-set-areas {
+  display: grid;
+  gap: 20px;
+}
+.rf-set-areas[hidden] {
+  display: none;
+}
+
+/* ── What needs you ── */
+.rf-set-cards {
+  display: grid;
+  gap: 12px;
+}
+.rf-set-card,
+.rf-set-row,
+.rf-set-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rf-set-card {
+  padding: 16px;
+  border: 1px solid var(--rf-crimson);
+  border-radius: var(--rf-r-big);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+.rf-set-main {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.rf-set-glyph {
+  position: relative;
+  display: grid;
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-set-two {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-set-two > strong {
+  font-weight: 600;
+}
+:is(.rf-set-main, .rf-set-memory) .rf-set-two > :last-child {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+
+/* ── What works, folded away ── */
+.rf-set-working {
+  overflow: hidden;
+  border: 1px solid var(--rf-hair);
+  border-radius: var(--rf-r-big);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+.rf-set-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--rf-r-big);
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-set-fold > svg {
+  margin-left: auto;
+  color: var(--rf-muted);
+}
+.rf-set-light {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rf-muted);
+}
+.rf-set-light.is-ok {
+  background: var(--rf-done);
+}
+.rf-set-glyph > .rf-set-light {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+}
+.rf-set-working .rf-set-list {
+  border-top: 1px solid var(--rf-hair);
+}
+
+/* ── Rows ── */
+.rf-set-row {
+  min-height: 60px;
+}
+.rf-set-row > .rf-set-main,
+.rf-set-row > .rf-set-two {
+  box-sizing: border-box;
+  padding: 8px 0;
+}
+.rf-set-row > a.rf-set-main {
+  min-height: 60px;
+}
+.rf-set-working .rf-set-row > .rf-set-main {
+  padding-inline: 12px;
+}
+.rf-set-row + .rf-set-row {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-set-chevron {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-set-memory {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  border-radius: var(--rf-r);
+  color: var(--rf-text);
+  text-decoration: none;
+}
+.rf-set-memory .rf-set-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rf-set-page :is(a, .rf-set-fold, .rf-set-switch):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+html:not(.platform-ios) .rf-set-page :is(.rf-set-working a, .rf-set-memory, .rf-set-fold):hover {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+
+/* ── General ── */
+.rf-set-stack {
+  display: grid;
+  gap: 8px;
+}
+.rf-set-name {
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-set-folder,
+.rf-set-wrong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rf-set-wrong > p {
+  flex: 1;
+  min-width: 0;
+  color: var(--rf-soft);
+  overflow-wrap: anywhere;
+}
+.rf-set-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-set-input:focus-visible {
+  border-color: var(--rf-text);
+  outline: none;
+}
+.rf-set-sub.is-error {
+  color: var(--rf-accent);
+}
+.rf-set-sub.is-good {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--rf-done);
+}
+.rf-set-less {
+  margin-left: -10px;
+}
+.rf-set-switch {
+  display: grid;
+  flex: none;
+  align-items: center;
+  width: 40px;
+  height: var(--rf-tap);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  cursor: pointer;
+}
+.rf-set-switch > span {
+  position: relative;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--rf-edge);
+  transition: background 180ms;
+}
+.rf-set-switch > span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--rf-bone);
+  transition: translate 180ms var(--rf-ease);
+}
+.rf-set-switch[aria-checked="true"] > span {
+  background: var(--rf-crimson);
+}
+.rf-set-switch[aria-checked="true"] > span::after {
+  translate: 16px 0;
+}
+/* The host's own card, laid flat among the rows. */
+html:root .settings-screen .rf-set-notices .settings-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  box-shadow: none;
+}
+html:root .settings-screen .rf-set-notices :is(.settings-card-title, .kleio-setting-name) {
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+html:root .settings-screen .rf-set-notices :is(.settings-desc, .kleio-setting-desc) {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .settings-screen .rf-set-notices .kleio-switch {
+  position: relative;
+  display: grid;
+  flex: none;
+  align-items: center;
+  width: 40px;
+  height: var(--rf-tap);
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > span {
+  position: relative;
+  inset: auto;
+  width: 40px;
+  height: 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--rf-edge);
+  color: var(--rf-text);
+}
+/* Named twice over: Settings' older switch moves its knob with a longer selector. */
+html:root
+  .settings-screen
+  .rf-set-notices.rf-set-notices
+  .kleio-switch.kleio-switch
+  > input
+  + span::after {
+  inset: 3px auto auto 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--rf-bone);
+  transform: none;
+  transition: translate 180ms var(--rf-ease);
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > span::before {
+  content: none;
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rf-bone);
+  transform: none;
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > input:checked + span {
+  background: var(--rf-crimson);
+  color: var(--rf-text);
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > input:checked + span::after {
+  translate: 16px 0;
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > input:disabled + span {
+  opacity: 0.5;
+}
+html:root .settings-screen .rf-set-notices .kleio-switch > input:focus-visible + span {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+
+html.platform-ios .rf-set-page {
+  font-size: 16px;
+  line-height: 22px;
+}
+html.platform-ios :is(.rf-set-fold, .rf-set-name, .rf-set-input) {
+  font-size: 16px;
+}
+html.platform-ios .rf-set-input {
+  flex-basis: 100%;
+  height: 44px;
+}
+html.platform-ios :is(.rf-set-folder, .rf-set-card) {
+  flex-wrap: wrap;
+}
+html.platform-ios .rf-set-card > .rf-set-main {
+  flex-basis: 200px;
+}
+html.platform-ios :is(.rf-set-card, .rf-set-folder) > :is(.rf-go, .rf-quiet) {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-set-switch > span,
+  .rf-set-switch > span::after {
+    transition: none;
+  }
+}

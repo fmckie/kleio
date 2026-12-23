@@ -1,0 +1,57 @@
+/* The call's wreath. Its light and moods are drawn (scene.ts), so nothing here dims it. */
+.rf-wreath {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.rf-wreath-light {
+  position: absolute;
+  pointer-events: none;
+}
+/* The same width as the mark the wreath draws (MARK_WIDE in engine.ts), so one hands over to
+   the other in place. */
+.rf-wreath-mark {
+  position: relative;
+  width: 23.5%;
+  height: auto;
+  aspect-ratio: 381 / 360;
+}
+.rf-wreath-plain {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.4s;
+}
+.rf-wreath-leaves {
+  fill: color-mix(in srgb, var(--rf-bone) 74%, var(--rf-bg));
+  transition: fill 0.4s;
+}
+.rf-wreath-rings {
+  fill: none;
+  stroke: color-mix(in srgb, var(--rf-bone) 42%, var(--rf-bg));
+}
+.rf-wreath-rubies {
+  fill: var(--rf-crimson-hi);
+}
+.rf-wreath-plain[data-mood="speaking"] .rf-wreath-leaves {
+  fill: var(--rf-crimson-hi);
+}
+.rf-wreath-plain[data-mood="thinking"] {
+  opacity: 0.6;
+}
+.rf-wreath-plain:is([data-mood="muted"], [data-mood="connecting"]) {
+  opacity: 0.35;
+}
+.rf-wreath-plain[data-mood="ended"] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-wreath-plain,
+  .rf-wreath-leaves {
+    transition: none;
+  }
+}

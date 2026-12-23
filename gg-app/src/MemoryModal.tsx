@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import {
   deleteJiwa,
   deleteMemory,
@@ -34,7 +34,9 @@ interface Props {
   onClose: () => void;
 }
 
-type BrainTab = "memories" | "jiwa";
+export type BrainTab = "memories" | "jiwa";
+/** The window, or the project's side (kleio/refined/work/project/MemoryView.tsx). */
+type BrainLook = "window" | "side";
 type BrainEntry = Memory | JiwaEntry;
 
 interface CategoryOption<C extends string = string> {
@@ -161,6 +163,47 @@ function saveRequest(tab: BrainTab, draft: Draft): SaveRequest | null {
 }
 
 export function MemoryModal({ onClose }: Props): React.ReactElement {
+  return (
+    <BrainPanel>
+      {({ count, tabs, body }) => (
+        <Modal
+          title={
+            <span className="memory-modal-title">
+              <span>Brain</span>
+              {count !== null && <Badge>{count}</Badge>}
+              {tabs}
+            </span>
+          }
+          onClose={onClose}
+          className="memory-modal"
+        >
+          {body}
+        </Modal>
+      )}
+    </BrainPanel>
+  );
+}
+
+export interface BrainParts {
+  tab: BrainTab;
+  /** How many the open tab holds; null until it is read. */
+  count: number | null;
+  tabs: React.ReactElement;
+  body: React.ReactElement;
+}
+
+/** Everything the Brain does. Its caller says where the tabs and the body go. */
+export function BrainPanel({
+  look = "window",
+  children,
+}: {
+  look?: BrainLook;
+  children: (parts: BrainParts) => React.ReactElement;
+}): React.ReactElement {
+  const side = look === "side";
+  // The window and the side can be open together, so their ids differ.
+  const ownId = useId();
+  const idBase = side ? ownId : "brain";
   const [activeTab, setActiveTab] = useState<BrainTab>("memories");
   const [memories, setMemories] = useState<MemorySnapshot>(EMPTY_MEMORY_SNAPSHOT);
   const [jiwa, setJiwa] = useState<JiwaSnapshot>(EMPTY_JIWA_SNAPSHOT);
@@ -334,188 +377,284 @@ export function MemoryModal({ onClose }: Props): React.ReactElement {
   const error = errors[activeTab];
   const isLoading = loading[activeTab];
 
-  return (
-    <Modal
-      title={
-        <span className="memory-modal-title">
-          <span>Brain</span>
-          {!isLoading && <Badge>{entries.length}</Badge>}
-          <span className="brain-tabs" role="tablist" aria-label="Brain contents">
-            <button
-              ref={memoryTabRef}
-              id="brain-tab-memories"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "memories"}
-              aria-controls="brain-panel"
-              tabIndex={activeTab === "memories" ? 0 : -1}
-              onClick={() => selectTab("memories")}
-              onKeyDown={onTabKeyDown}
-            >
-              Memories
-            </button>
-            <button
-              ref={jiwaTabRef}
-              id="brain-tab-jiwa"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "jiwa"}
-              aria-controls="brain-panel"
-              tabIndex={activeTab === "jiwa" ? 0 : -1}
-              onClick={() => selectTab("jiwa")}
-              onKeyDown={onTabKeyDown}
-            >
-              Jiwa
-            </button>
-          </span>
-        </span>
-      }
-      onClose={onClose}
-      className="memory-modal"
-    >
-      <div
-        id="brain-panel"
-        className="brain-panel"
-        role="tabpanel"
-        aria-labelledby={`brain-tab-${activeTab}`}
+  const reload = (): void => void (activeTab === "memories" ? refreshMemories() : refreshJiwa());
+
+  const entryButtons = (entry: BrainEntry): React.ReactElement => {
+    const deleting = deletingKey === `${activeTab}:${entry.id}`;
+    return (
+      <>
+        <button
+          ref={(node) => {
+            if (node) editButtonsRef.current.set(entry.id, node);
+            else editButtonsRef.current.delete(entry.id);
+          }}
+          type="button"
+          className={side ? "rf-icon-btn rf-kept-hover" : "memory-action"}
+          aria-label={`Edit ${noun}: ${entry.text}`}
+          title={`Edit ${noun}`}
+          disabled={deleting}
+          onClick={() => openEditor(activeTab, entry)}
+        >
+          <PencilSimpleIcon size={14} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={side ? "rf-icon-btn rf-kept-hover" : "memory-action memory-delete"}
+          aria-label={side ? `Forget: ${entry.text}` : `Delete ${noun}: ${entry.text}`}
+          title={side ? "Forget" : `Delete ${noun}`}
+          disabled={deleting}
+          onClick={() => void remove(activeTab, entry)}
+        >
+          {side ? (
+            <XIcon size={14} aria-hidden="true" />
+          ) : (
+            <TrashIcon size={14} aria-hidden="true" />
+          )}
+        </button>
+      </>
+    );
+  };
+
+  const sideList = isLoading ? (
+    <p className="rf-none">Loading…</p>
+  ) : error ? (
+    <div className="rf-trouble" role="alert">
+      <p>
+        Couldn't load {label}: {error}
+      </p>
+      <button type="button" className="rf-text" onClick={reload}>
+        Try again
+      </button>
+    </div>
+  ) : (
+    <>
+      {entries.length >= hardLimit && (
+        <p className="rf-view-note">Full. Adding one removes the least important.</p>
+      )}
+      {entries.length === 0 ? (
+        <p className="rf-none">
+          {activeTab === "memories"
+            ? "Nothing yet. I’ll note what helps as we talk."
+            : "No instructions yet. Add one to say how I should be."}
+        </p>
+      ) : (
+        <ul>
+          {entries.map((entry) => {
+            const about = `${categoryLabel(activeTab, entry.category)}, importance ${entry.importance} of 5`;
+            return (
+              <li key={entry.id} className="rf-kept-row rf-keepsake">
+                <p title={`${about}. Changed ${updatedLabel(entry.updatedAt)}.`}>
+                  {entry.text}
+                  <span className="rf-sr">{about}</span>
+                </p>
+                {entryButtons(entry)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button
+        ref={addButtonRef}
+        type="button"
+        className="rf-text rf-add"
+        onClick={() => openEditor(activeTab, null)}
       >
-        {draft ? (
-          <BrainEditor
-            key={activeTab}
-            tab={activeTab}
-            draft={draft}
-            textRef={editorTextRef}
-            onChange={(fields) => patchDraft(activeTab, fields)}
-            onCancel={() => closeEditor(activeTab, draft)}
-            onSave={() => void save(activeTab, draft)}
-          />
-        ) : (
-          <>
-            {!isLoading && !error && (
-              <div className="brain-toolbar">
-                {entries.length >= hardLimit && (
-                  <p className="brain-full-note">Full. Adding one removes the least important.</p>
-                )}
-                <button
-                  ref={addButtonRef}
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => openEditor(activeTab, null)}
-                >
-                  <PlusIcon size={14} weight="bold" aria-hidden="true" />
-                  {activeTab === "memories" ? "Add memory" : "Add instruction"}
-                </button>
-              </div>
-            )}
-            <div className="memory-table-wrap">
-              {isLoading ? (
-                <div className="memory-modal-state">Loading {label}…</div>
-              ) : error ? (
-                <div className="memory-modal-state memory-modal-error" role="alert">
-                  Couldn't load {label}: {error}
+        <PlusIcon size={14} aria-hidden="true" />
+        {activeTab === "memories" ? "Remember something" : "Add an instruction"}
+      </button>
+    </>
+  );
+
+  return children({
+    tab: activeTab,
+    count: isLoading ? null : entries.length,
+    tabs: (
+      <span
+        className={side ? "rf-recall-tabs" : "brain-tabs"}
+        role="tablist"
+        aria-label="Brain contents"
+      >
+        <button
+          ref={memoryTabRef}
+          id={`${idBase}-tab-memories`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "memories"}
+          aria-controls={`${idBase}-panel`}
+          tabIndex={activeTab === "memories" ? 0 : -1}
+          onClick={() => selectTab("memories")}
+          onKeyDown={onTabKeyDown}
+        >
+          Memories
+        </button>
+        <button
+          ref={jiwaTabRef}
+          id={`${idBase}-tab-jiwa`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "jiwa"}
+          aria-controls={`${idBase}-panel`}
+          tabIndex={activeTab === "jiwa" ? 0 : -1}
+          onClick={() => selectTab("jiwa")}
+          onKeyDown={onTabKeyDown}
+        >
+          Jiwa
+        </button>
+      </span>
+    ),
+    body: (
+      <>
+        <div
+          id={`${idBase}-panel`}
+          className={side ? "rf-recall" : "brain-panel"}
+          role="tabpanel"
+          aria-labelledby={`${idBase}-tab-${activeTab}`}
+        >
+          {draft ? (
+            <BrainEditor
+              key={activeTab}
+              look={look}
+              tab={activeTab}
+              draft={draft}
+              textRef={editorTextRef}
+              onChange={(fields) => patchDraft(activeTab, fields)}
+              onCancel={() => closeEditor(activeTab, draft)}
+              onSave={() => void save(activeTab, draft)}
+            />
+          ) : side ? (
+            sideList
+          ) : (
+            <>
+              {!isLoading && !error && (
+                <div className="brain-toolbar">
+                  {entries.length >= hardLimit && (
+                    <p className="brain-full-note">Full. Adding one removes the least important.</p>
+                  )}
                   <button
+                    ref={addButtonRef}
                     type="button"
                     className="btn btn-sm btn-ghost"
-                    onClick={() =>
-                      void (activeTab === "memories" ? refreshMemories() : refreshJiwa())
-                    }
+                    onClick={() => openEditor(activeTab, null)}
                   >
-                    Try again
+                    <PlusIcon size={14} weight="bold" aria-hidden="true" />
+                    {activeTab === "memories" ? "Add memory" : "Add instruction"}
                   </button>
                 </div>
-              ) : entries.length === 0 ? (
-                <div className="memory-modal-state">
-                  {activeTab === "memories"
-                    ? "No durable memories yet."
-                    : "No Jiwa instructions yet."}
-                </div>
-              ) : (
-                <table className="memory-table">
-                  <thead>
-                    <tr>
-                      <th>{entryLabel}</th>
-                      <th className="memory-col-detail">Category</th>
-                      <th className="memory-col-detail">Importance</th>
-                      <th className="memory-col-detail">Updated</th>
-                      <th className="memory-actions-cell">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((entry) => {
-                      const deleting = deletingKey === `${activeTab}:${entry.id}`;
-                      return (
-                        <tr key={entry.id}>
-                          <td className="memory-table-text">
-                            {entry.text}
-                            {/* The iPhone hides the detail columns and shows this instead. */}
-                            <span className="memory-meta">
-                              <span aria-hidden="true">
-                                {categoryLabel(activeTab, entry.category)} · {entry.importance} / 5
-                              </span>
-                              <span className="sr-only">
-                                {categoryLabel(activeTab, entry.category)}, importance{" "}
-                                {entry.importance} of 5
-                              </span>
-                            </span>
-                          </td>
-                          <td className="memory-col-detail">
-                            <span className="memory-category">{entry.category}</span>
-                          </td>
-                          <td
-                            className="memory-importance memory-col-detail"
-                            aria-label={`Importance ${entry.importance} of 5`}
-                          >
-                            {entry.importance} / 5
-                          </td>
-                          <td className="memory-updated memory-col-detail">
-                            {updatedLabel(entry.updatedAt)}
-                          </td>
-                          <td className="memory-actions-cell">
-                            <button
-                              ref={(node) => {
-                                if (node) editButtonsRef.current.set(entry.id, node);
-                                else editButtonsRef.current.delete(entry.id);
-                              }}
-                              type="button"
-                              className="memory-action"
-                              aria-label={`Edit ${noun}: ${entry.text}`}
-                              title={`Edit ${noun}`}
-                              disabled={deleting}
-                              onClick={() => openEditor(activeTab, entry)}
-                            >
-                              <PencilSimpleIcon size={14} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="memory-action memory-delete"
-                              aria-label={`Delete ${noun}: ${entry.text}`}
-                              title={`Delete ${noun}`}
-                              disabled={deleting}
-                              onClick={() => void remove(activeTab, entry)}
-                            >
-                              <TrashIcon size={14} aria-hidden="true" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
               )}
-            </div>
-          </>
-        )}
-      </div>
-      <div className="sr-only" role="status">
-        {announcement}
-      </div>
-    </Modal>
-  );
+              <div className="memory-table-wrap">
+                {isLoading ? (
+                  <div className="memory-modal-state">Loading {label}…</div>
+                ) : error ? (
+                  <div className="memory-modal-state memory-modal-error" role="alert">
+                    Couldn't load {label}: {error}
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={reload}>
+                      Try again
+                    </button>
+                  </div>
+                ) : entries.length === 0 ? (
+                  <div className="memory-modal-state">
+                    {activeTab === "memories"
+                      ? "No durable memories yet."
+                      : "No Jiwa instructions yet."}
+                  </div>
+                ) : (
+                  <table className="memory-table">
+                    <thead>
+                      <tr>
+                        <th>{entryLabel}</th>
+                        <th className="memory-col-detail">Category</th>
+                        <th className="memory-col-detail">Importance</th>
+                        <th className="memory-col-detail">Updated</th>
+                        <th className="memory-actions-cell">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {entries.map((entry) => {
+                        return (
+                          <tr key={entry.id}>
+                            <td className="memory-table-text">
+                              {entry.text}
+                              {/* The iPhone hides the detail columns and shows this instead. */}
+                              <span className="memory-meta">
+                                <span aria-hidden="true">
+                                  {categoryLabel(activeTab, entry.category)} · {entry.importance} /
+                                  5
+                                </span>
+                                <span className="sr-only">
+                                  {categoryLabel(activeTab, entry.category)}, importance{" "}
+                                  {entry.importance} of 5
+                                </span>
+                              </span>
+                            </td>
+                            <td className="memory-col-detail">
+                              <span className="memory-category">{entry.category}</span>
+                            </td>
+                            <td
+                              className="memory-importance memory-col-detail"
+                              aria-label={`Importance ${entry.importance} of 5`}
+                            >
+                              {entry.importance} / 5
+                            </td>
+                            <td className="memory-updated memory-col-detail">
+                              {updatedLabel(entry.updatedAt)}
+                            </td>
+                            <td className="memory-actions-cell">{entryButtons(entry)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <div className="sr-only" role="status">
+          {announcement}
+        </div>
+      </>
+    ),
+  });
 }
 
+/** The editor's parts by look: the window's come from the modal form, the side's are its own. */
+const EDITOR_CLASSES = {
+  window: {
+    form: "brain-editor",
+    title: "brain-editor-title",
+    label: "modal-label",
+    text: "modal-input brain-editor-text",
+    count: "brain-editor-count",
+    field: "brain-editor-field",
+    choices: "modal-radio-group",
+    choice: "modal-radio",
+    hint: "modal-hint",
+    acts: "modal-actions",
+    cancel: "modal-btn",
+    save: "modal-btn primary",
+    error: "modal-error brain-editor-error",
+  },
+  side: {
+    form: "rf-recall-form",
+    title: "rf-recall-name",
+    label: "rf-recall-label",
+    text: "rf-recall-text",
+    count: "rf-recall-count",
+    field: "rf-recall-field",
+    choices: "rf-recall-choices",
+    choice: "rf-recall-choice",
+    hint: "rf-recall-hint",
+    acts: "rf-acts",
+    cancel: "rf-text",
+    save: "rf-go",
+    error: "rf-recall-error",
+  },
+} as const satisfies Record<BrainLook, Record<string, string>>;
+
 interface EditorProps {
+  look: BrainLook;
   tab: BrainTab;
   draft: Draft;
   textRef: RefObject<HTMLTextAreaElement | null>;
@@ -526,6 +665,7 @@ interface EditorProps {
 
 /** Adds or edits one entry. It stands in for its tab's list until saved or cancelled. */
 function BrainEditor({
+  look,
   tab,
   draft,
   textRef,
@@ -534,6 +674,7 @@ function BrainEditor({
   onSave,
 }: EditorProps): React.ReactElement {
   const id = useId();
+  const cls = EDITOR_CLASSES[look];
   const isMemory = tab === "memories";
   const categories: readonly CategoryOption[] = isMemory ? MEMORY_CATEGORIES : JIWA_CATEGORIES;
   const ready = saveRequest(tab, draft) !== null;
@@ -553,7 +694,7 @@ function BrainEditor({
 
   return (
     <form
-      className="brain-editor"
+      className={cls.form}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
@@ -561,16 +702,16 @@ function BrainEditor({
         if (ready) onSave();
       }}
     >
-      <h3 id={titleId} className="brain-editor-title">
+      <h3 id={titleId} className={cls.title}>
         {`${draft.id === null ? "New" : "Edit"} ${isMemory ? "memory" : "Jiwa instruction"}`}
       </h3>
-      <label className="modal-label" htmlFor={textId}>
+      <label className={cls.label} htmlFor={textId}>
         {isMemory ? "Memory" : "Instruction"}
       </label>
       <textarea
         ref={textRef}
         id={textId}
-        className="modal-input brain-editor-text"
+        className={cls.text}
         value={draft.text}
         maxLength={TEXT_LIMIT}
         rows={3}
@@ -584,15 +725,15 @@ function BrainEditor({
         onChange={(event) => onChange({ text: event.target.value })}
       />
       {showCounter && (
-        <p id={countId} className="brain-editor-count">
+        <p id={countId} className={cls.count}>
           {draft.text.length} / {TEXT_LIMIT}
         </p>
       )}
-      <fieldset className="brain-editor-field" disabled={draft.saving}>
-        <legend className="modal-label">Category</legend>
-        <div className="modal-radio-group">
+      <fieldset className={cls.field} disabled={draft.saving}>
+        <legend className={cls.label}>Category</legend>
+        <div className={cls.choices}>
           {categories.map((option) => (
-            <label key={option.value} className="modal-radio">
+            <label key={option.value} className={cls.choice}>
               <input
                 type="radio"
                 name={`${id}-category`}
@@ -605,11 +746,11 @@ function BrainEditor({
           ))}
         </div>
       </fieldset>
-      <fieldset className="brain-editor-field" disabled={draft.saving} aria-describedby={hintId}>
-        <legend className="modal-label">Importance</legend>
-        <div className="modal-radio-group">
+      <fieldset className={cls.field} disabled={draft.saving} aria-describedby={hintId}>
+        <legend className={cls.label}>Importance</legend>
+        <div className={cls.choices}>
           {IMPORTANCE_LEVELS.map((level) => (
-            <label key={level} className="modal-radio">
+            <label key={level} className={cls.choice}>
               <input
                 type="radio"
                 name={`${id}-importance`}
@@ -621,21 +762,21 @@ function BrainEditor({
             </label>
           ))}
         </div>
-        <p id={hintId} className="modal-hint">
+        <p id={hintId} className={cls.hint}>
           1 is low, 5 is high. When Brain is full, the least important go first; Identity never
           does.
         </p>
       </fieldset>
-      <div className="modal-actions">
-        <button type="button" className="modal-btn" disabled={draft.saving} onClick={onCancel}>
+      <div className={cls.acts}>
+        <button type="button" className={cls.cancel} disabled={draft.saving} onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" className="modal-btn primary" disabled={!ready}>
+        <button type="submit" className={cls.save} disabled={!ready}>
           {draft.saving ? "Saving…" : "Save"}
         </button>
       </div>
       {draft.error && (
-        <p className="modal-error brain-editor-error" role="alert">
+        <p className={cls.error} role="alert">
           {draft.error}
         </p>
       )}

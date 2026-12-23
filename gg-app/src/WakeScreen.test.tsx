@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import themeCss from "./kleio/kleio-theme.css?raw";
 import { WakeScreen } from "./WakeScreen";
 
-const SUBTITLE = "A new conversation in this project.";
+const SUBTITLE = "A new conversation.";
 
 afterEach(() => {
   cleanup();
@@ -88,7 +88,7 @@ describe("the empty chat", () => {
     expect(themeCss).toMatch(
       /\nhtml:root \{\n {2}--wake-rain-lead: #ed7380;\n {2}--wake-rain: #ed7380;\n {2}--wake-rain-size: 20;\n {2}--wake-rain-weight: 700;\n\}/,
     );
-    expect(themeCss).toMatch(/html:root \.app\.app-session \.wake-rain \{\n {2}opacity: 0\.85;/);
+    expect(themeCss).toMatch(/html:root \.app\.app-session \.wake-rain \{\n {2}opacity: 0\.28;/);
     expect(themeCss).toMatch(
       /html:root \.app\.app-session :is\(\.wake-cursor, \.wake-cursor-rest\) \{\n {2}color: #ed7380;\n\}/,
     );

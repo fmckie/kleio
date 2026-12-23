@@ -8,13 +8,16 @@ import {
   deleteChatSession,
   listSidecarSessions,
   listStoredSessions,
+  peekSession,
   readStoredSession,
+  renameSession,
 } from "./app-sidecar-sessions.js";
 import { motionSessionsDir } from "./motion-agent/motion-agent.js";
 import { encodeCwd } from "./core/encode-cwd.js";
 import { archiveColdSession, archiveSessionPath } from "./core/session-storage.js";
 import { importForeignSession } from "./core/foreign-session-import.js";
 import { SessionManager } from "./core/session-manager.js";
+import { readSessionNames, saveSessionName, sessionNamesPath } from "./core/session-names.js";
 
 /**
  * Write a Claude Code transcript into a fixture `~/.claude/projects` dir.
@@ -114,21 +117,16 @@ describe("gg-app sidecar session listings", () => {
     await fs.rm(tmp, { recursive: true, force: true });
   });
 
-  it("returns up to 30 chat sessions while coding remains capped at 5", async () => {
+  it("returns up to 30 chat sessions and 20 coding ones", async () => {
     await writeSessions(coderSessionsDir, cwd, "coding", 31);
     await writeSessions(chatAgentSessionsDir(coderSessionsDir, "general"), cwd, "chat", 31);
 
     const codingSessions = await listSidecarSessions(cwd, null, coderSessionsDir);
     const chatSessions = await listSidecarSessions(cwd, "all", coderSessionsDir);
 
-    expect(codingSessions).toHaveLength(5);
-    expect(codingSessions.map((session) => session.id)).toEqual([
-      "coding-30",
-      "coding-29",
-      "coding-28",
-      "coding-27",
-      "coding-26",
-    ]);
+    expect(codingSessions.map((session) => session.id)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `coding-${30 - i}`),
+    );
     expect(chatSessions).toHaveLength(30);
     expect(chatSessions[0]).toMatchObject({ id: "chat-30", chatAgent: "general" });
     expect(chatSessions.at(-1)).toMatchObject({ id: "chat-1", chatAgent: "general" });
@@ -532,5 +530,118 @@ describe("deleteChatSession", () => {
       status: "ok",
       removed: 0,
     });
+  });
+});
+
+describe("naming a session", () => {
+  let tmp: string;
+  let cwd: string;
+  let coderSessionsDir: string;
+
+  /** One conversation with a question and an answer, in the store at `root`. */
+  async function converse(root: string, id: string, conversationId = id): Promise<string> {
+    const dir = path.join(root, encodeCwd(cwd));
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, `${id}.jsonl`);
+    const at = new Date().toISOString();
+    const message = (n: number, role: string, content: unknown) => ({
+      type: "message",
+      id: `${id}-${n}`,
+      parentId: n ? `${id}-${n - 1}` : null,
+      timestamp: at,
+      message: { role, content },
+    });
+    const lines = [
+      { type: "session", version: 2, id, conversationId, cwd, timestamp: at },
+      message(0, "user", "What should I cook on Friday?"),
+      message(1, "assistant", [{ type: "text", text: "A mushroom risotto." }]),
+    ];
+    await fs.writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    return file;
+  }
+
+  beforeEach(async () => {
+    tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gg-session-names-")));
+    cwd = path.join(tmp, "project");
+    coderSessionsDir = path.join(tmp, "sessions");
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+
+  it("shows the new name everywhere and leaves the conversation's file as it was", async () => {
+    const file = await converse(chatAgentSessionsDir(coderSessionsDir, "general"), "c1");
+    const before = await fs.readFile(file, "utf8");
+    const { mtimeMs } = await fs.stat(file);
+
+    expect(await renameSession({ path: file, name: "  Friday\n dinner ", coderSessionsDir })).toBe(
+      true,
+    );
+
+    expect(await listSidecarSessions(cwd, "all", coderSessionsDir)).toMatchObject([
+      { preview: "Friday dinner", named: true },
+    ]);
+    expect(await listStoredSessions({ kind: "chat", coderSessionsDir })).toMatchObject([
+      { title: "Friday dinner" },
+    ]);
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+    expect((await fs.stat(file)).mtimeMs).toBe(mtimeMs);
+  });
+
+  it("names every checkpoint of a conversation, and gives back its own title", async () => {
+    const older = await converse(coderSessionsDir, "g1", "conv");
+    await fs.utimes(older, new Date(1000), new Date(1000));
+    await converse(coderSessionsDir, "g2", "conv");
+    await renameSession({ path: older, name: "Checkout retry", coderSessionsDir });
+    expect(await listSidecarSessions(cwd, null, coderSessionsDir, tmp)).toMatchObject([
+      { id: "g2", preview: "Checkout retry" },
+    ]);
+
+    await renameSession({ path: older, name: "", coderSessionsDir });
+    const [own] = await listSidecarSessions(cwd, null, coderSessionsDir, tmp);
+    expect(own?.preview).toBe("What should I cook on Friday?");
+    expect(own?.named).toBeUndefined();
+  });
+
+  it("names a video, and forgets a chat's name when the chat is deleted", async () => {
+    const video = await converse(motionSessionsDir(coderSessionsDir), "v1");
+    const chat = await converse(chatAgentSessionsDir(coderSessionsDir, "general"), "c1");
+    await renameSession({ path: video, name: "Launch film", coderSessionsDir });
+    await renameSession({ path: chat, name: "Dinner", coderSessionsDir });
+    expect(await listSidecarSessions(cwd, "motion", coderSessionsDir)).toMatchObject([
+      { preview: "Launch film" },
+    ]);
+    await deleteChatSession({ path: chat, coderSessionsDir, openPaths: [] });
+    expect([...(await readSessionNames(coderSessionsDir))]).toEqual([["v1", "Launch film"]]);
+  });
+
+  it("keeps every name when several are given at once", async () => {
+    await Promise.all(
+      Array.from({ length: 12 }, (_, i) => saveSessionName(coderSessionsDir, `c${i}`, `Name ${i}`)),
+    );
+    expect((await readSessionNames(coderSessionsDir)).size).toBe(12);
+  });
+
+  it("never replaces a names file it can't read", async () => {
+    const file = await converse(coderSessionsDir, "s1");
+    await fs.writeFile(sessionNamesPath(coderSessionsDir), '{"names": {"old": "Kept"');
+    await expect(renameSession({ path: file, name: "New", coderSessionsDir })).rejects.toThrow();
+    expect(await fs.readFile(sessionNamesPath(coderSessionsDir), "utf8")).toContain("Kept");
+    expect(await listSidecarSessions(cwd, null, coderSessionsDir, tmp)).toHaveLength(1);
+  });
+
+  it("reads the last thing said, and nothing outside its own stores", async () => {
+    const file = await converse(coderSessionsDir, "s1");
+    expect(await peekSession({ path: file, coderSessionsDir })).toEqual({
+      role: "assistant",
+      text: "A mushroom risotto.",
+    });
+    const outside = path.join(tmp, "outside.jsonl");
+    await fs.copyFile(file, outside);
+    for (const candidate of [outside, `${coderSessionsDir}/../outside.jsonl`, 4, null]) {
+      expect(await peekSession({ path: candidate, coderSessionsDir })).toBeNull();
+      expect(await renameSession({ path: candidate, name: "No", coderSessionsDir })).toBe(false);
+    }
   });
 });

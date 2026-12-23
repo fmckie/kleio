@@ -8,13 +8,13 @@
 }
 /* Casts the shadow: the card's own would be cut off with its corners. */
 .welcome-lift {
+  view-transition-name: room-window;
   display: flex;
   max-height: 100%;
   min-height: 0;
   filter: drop-shadow(0 0 1px var(--kleio-edge)) drop-shadow(0 26px 40px rgb(0 0 0 / 0.6));
 }
 .welcome {
-  --start-side: #5e101d;
   --cut: 4px;
   --step: calc(var(--cut) * 2);
   position: relative;
@@ -30,7 +30,6 @@
   color: var(--kleio-ink);
   font-family: var(--sans);
   text-align: center;
-  view-transition-name: gg-modal;
   clip-path: polygon(
     0 var(--step),
     var(--cut) var(--step),
@@ -75,6 +74,7 @@
 }
 
 .welcome-scene {
+  view-transition-name: room-scene;
   position: relative;
   flex: none;
   height: 208px;
@@ -111,6 +111,7 @@ html:not(.platform-ios) .welcome .welcome-close:hover {
 }
 /* Set into the floor: half over the scene, half over the words. */
 .kleio-plate.welcome-name {
+  view-transition-name: room-plate;
   --plate-scale: calc(4 / 3);
   align-self: center;
   margin-top: -31px;
@@ -129,11 +130,11 @@ html:not(.platform-ios) .welcome .welcome-close:hover {
   text-wrap: balance;
 }
 .welcome .welcome-say {
-  max-width: 47ch;
+  max-width: 44ch;
   margin: 8px auto 0;
   color: var(--text-secondary);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 24px;
   text-wrap: balance;
 }
 .welcome .welcome-try {
@@ -148,8 +149,69 @@ html:not(.platform-ios) .welcome .welcome-close:hover {
   list-style: none;
   border-block: 1px solid var(--kleio-rule-strong);
 }
-.welcome-list li + li {
+.welcome-idea {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.welcome-idea + .welcome-idea {
   border-top: 1px solid var(--kleio-rule-strong);
+}
+.welcome-idea-in {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* The picked one stays, and the others fold away. */
+.has-pick > .welcome-idea {
+  border-top: 0;
+}
+.has-pick > .welcome-idea:not(.is-picked) {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.welcome-edit {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 8px;
+  background: var(--kleio-raised);
+  color: var(--kleio-ink);
+}
+.welcome-edit textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: 34vh;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--kleio-ink);
+  font: 400 16px/24px var(--sans);
+  resize: none;
+  caret-color: var(--primary);
+}
+.welcome-news {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.welcome-news strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.welcome-news > span {
+  color: var(--kleio-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.welcome-row > .welcome-act {
+  flex: none;
+  color: var(--primary-hi);
+  font-size: 14px;
 }
 .welcome .welcome-row {
   display: flex;
@@ -157,15 +219,15 @@ html:not(.platform-ios) .welcome .welcome-close:hover {
   gap: 14px;
   box-sizing: border-box;
   width: 100%;
-  min-height: 48px;
+  min-height: 50px;
   padding: 8px;
   background: transparent;
   color: var(--kleio-ink);
-  font-size: 15px;
-  line-height: 1.35;
+  font-size: 16px;
+  line-height: 22px;
   text-align: left;
 }
-.welcome-row > :nth-child(2) {
+.welcome-row > :nth-child(2):not(.welcome-act) {
   flex: 1;
   text-wrap: balance;
 }
@@ -217,19 +279,25 @@ html:not(.platform-ios) .welcome button.welcome-row:hover > svg {
   min-height: 44px;
   padding: 0 24px;
   border-radius: 4px;
-  background: var(--kleio-crimson);
-  box-shadow: 0 3px 0 var(--start-side);
-  color: var(--kleio-ink);
+  background: var(--rf-crimson);
+  box-shadow: 0 3px 0 var(--rf-under);
+  color: var(--rf-bone);
   font-size: 15px;
   font-weight: 600;
 }
-html:not(.platform-ios) .welcome .welcome-start:hover {
-  background: var(--kleio-crimson-hi);
-  color: #fff;
+html:not(.platform-ios) .welcome .welcome-start:hover:not(:disabled) {
+  background: var(--rf-crimson-hi);
+  color: var(--rf-text);
 }
-.welcome .welcome-start:active {
+.welcome .welcome-start:disabled {
+  background: var(--kleio-raised);
+  box-shadow: none;
+  color: var(--kleio-muted);
+  cursor: default;
+}
+.welcome .welcome-start:active:not(:disabled) {
   translate: 0 2px;
-  box-shadow: 0 1px 0 var(--start-side);
+  box-shadow: 0 1px 0 var(--rf-under);
 }
 .welcome .welcome-start:focus-visible {
   outline-offset: 2px;
@@ -286,17 +354,13 @@ html:not(.platform-ios) .welcome-waiting .welcome-forget:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .welcome-lift {
-    animation: welcome-arrive 420ms var(--ease-out) backwards;
+  .welcome-idea {
+    transition:
+      grid-template-rows 300ms var(--ease-out),
+      opacity 160ms;
   }
   .welcome-body > * {
     animation: welcome-settle 380ms var(--ease-out) 140ms backwards;
-  }
-}
-@keyframes welcome-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(26px) scale(0.97);
   }
 }
 @keyframes welcome-settle {
@@ -308,7 +372,10 @@ html:not(.platform-ios) .welcome-waiting .welcome-forget:hover {
 
 @media (max-width: 480px) {
   .welcome-body {
-    padding: 12px 20px 8px;
+    padding: 12px 14px 8px;
+  }
+  .welcome-scene {
+    height: 150px;
   }
   .welcome-foot {
     flex-direction: column;
@@ -332,10 +399,29 @@ html:not(.platform-ios) .welcome-waiting .welcome-forget:hover {
     margin-top: 0;
   }
 }
+/* It stands above the keyboard (phone-viewport.ts), where the picture gives way to the words. */
+html.platform-ios .welcome-backdrop {
+  bottom: auto;
+  height: var(--app-height, 100%);
+}
+html.platform-ios.keyboard-open .welcome-backdrop {
+  padding-top: var(--safe-top);
+}
 html.platform-ios .welcome {
-  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  max-height: calc(var(--app-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 24px);
+}
+html.platform-ios.keyboard-open .welcome {
+  max-height: calc(var(--app-height, 100dvh) - var(--safe-top) - 16px);
+}
+html.platform-ios.keyboard-open .welcome-scene {
+  height: 42px;
+}
+html.platform-ios.keyboard-open .welcome-say {
+  display: none;
 }
 html.platform-ios .welcome .welcome-close {
+  border-radius: 50%;
+  background: var(--rf-scrim);
   top: 6px;
   right: 6px;
   width: 44px;

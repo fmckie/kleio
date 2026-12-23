@@ -1,0 +1,396 @@
+/* Make or edit a specialist: who it is on one side, its job on the other. */
+
+.rf-job {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--rf-bg);
+  color: var(--rf-text);
+  container: rf-job / inline-size;
+}
+.rf-job-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  min-height: 0;
+}
+.rf-job-hall {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--rf-desk);
+}
+/* Nobody yet: a figure in stone, until it has something to do. */
+.rf-job-hall .rf-god {
+  transition: filter 700ms;
+}
+.rf-job-hall.is-stone .rf-god {
+  filter: grayscale(1) brightness(0.72) contrast(0.9);
+}
+.rf-job-shuffle {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 48px;
+}
+.rf-job-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.rf-job-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 48px max(32px, calc((100% - 600px) / 2)) 32px;
+  overflow: hidden auto;
+}
+.rf-job-ask {
+  display: block;
+  font: 400 34px/44px var(--rf-didot);
+  text-wrap: balance;
+}
+
+/* The box and its echo share one cell, so the box is as tall as the words. */
+.rf-job-box {
+  display: grid;
+  margin: 14px 0 28px;
+  border-bottom: 1px solid var(--rf-edge);
+}
+.rf-job-box:focus-within {
+  border-color: var(--rf-bone);
+}
+.rf-job-box > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  margin: 0;
+  padding: 4px 0 16px;
+  border: 0;
+  font: 400 18px/30px var(--sans);
+  letter-spacing: 0;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.rf-job-box textarea {
+  position: relative;
+  overflow: hidden;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  caret-color: var(--rf-accent);
+  resize: none;
+}
+.rf-job-box textarea::placeholder {
+  color: var(--rf-muted);
+}
+.rf-job-echo {
+  color: transparent;
+  pointer-events: none;
+}
+.rf-job-echo mark {
+  background: none;
+  color: transparent;
+  /* Apart: the iPhone's WebKit drops a shorthand that names a thickness. */
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--rf-accent);
+  text-underline-offset: 6px;
+}
+
+.rf-job-ideas {
+  display: flex;
+  flex-direction: column;
+}
+.rf-job-ideas button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--rf-hair);
+  background: transparent;
+  color: var(--rf-soft);
+  font: var(--rf-ui);
+  text-align: left;
+}
+.rf-job-ideas .rf-god {
+  flex: none;
+  margin-left: -8px;
+}
+.rf-job-ideas > span {
+  margin-bottom: 8px;
+}
+
+.rf-job-line {
+  border-bottom: 1px solid var(--rf-hair);
+}
+.rf-job-line.is-name {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-job-line.is-name:focus-within {
+  border-bottom-color: var(--rf-bone);
+}
+.rf-job-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+}
+.rf-job-key {
+  flex: none;
+  width: 92px;
+  color: var(--rf-muted);
+}
+.rf-job-value {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.rf-job-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: inherit;
+  font-size: 15px;
+}
+.rf-job-from {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-job-from.is-you {
+  color: var(--rf-accent);
+}
+.rf-job-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 20px;
+}
+.rf-job-in h3 {
+  margin: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-job-note,
+.rf-job-error {
+  margin: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-job-error {
+  color: var(--rf-accent);
+}
+.rf-job-side > .rf-job-error {
+  padding: 8px 32px;
+}
+.rf-job-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-left: -10px;
+}
+.rf-job-opts button {
+  min-height: var(--rf-tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+}
+.rf-job-opts :is([aria-pressed="true"], [aria-checked="true"]) {
+  color: var(--rf-text);
+  box-shadow: inset 0 -2px 0 -0.5px var(--rf-accent);
+}
+.rf-job-models {
+  margin-inline: -10px;
+}
+.rf-job-models button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--rf-tap);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+  text-align: left;
+}
+.rf-job-models span + span {
+  margin-left: auto;
+  font: var(--rf-small);
+  text-align: right;
+}
+.rf-job-models svg {
+  flex: none;
+  color: var(--rf-accent);
+  visibility: hidden;
+}
+.rf-job-models button[aria-pressed="true"] {
+  color: var(--rf-text);
+}
+.rf-job-models [aria-pressed="true"] svg {
+  visibility: visible;
+}
+html:not(.platform-ios) .rf-job-models button:hover {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+.rf-job-pick :is(input, select),
+.rf-job-prompt {
+  min-height: var(--rf-tap);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: var(--rf-wash-on);
+  color: var(--rf-text);
+  color-scheme: dark;
+  font: var(--rf-ui);
+}
+.rf-job-prompt {
+  width: 100%;
+  resize: vertical;
+}
+.rf-job :is(.rf-job-check, .rf-week-tick) input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--rf-crimson);
+}
+.rf-job-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--rf-tap);
+  font: var(--rf-ui);
+}
+.rf-job-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.rf-job-app > .rf-job-from {
+  flex: 1;
+}
+.rf-job-app > .rf-job-error {
+  flex-basis: 100%;
+}
+
+.rf-job-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px max(32px, calc((100% - 600px) / 2)) 20px;
+}
+.rf-job-foot > .rf-job-from {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+.rf-job-go {
+  min-height: 40px;
+  max-width: 60%;
+  padding: 0 24px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  font: 600 14px/20px var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-job-go:disabled {
+  background: var(--rf-raised);
+  color: var(--rf-muted);
+}
+.rf-job :is(button, select):focus-visible,
+.rf-job-prompt:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+
+html:not(.platform-ios) .rf-job-go:hover:not(:disabled) {
+  background: var(--rf-crimson-hi);
+}
+html:not(.platform-ios) .rf-job-ideas button:hover,
+html:not(.platform-ios) .rf-job-opts button:hover {
+  background: transparent;
+  color: var(--rf-text);
+}
+html:not(.platform-ios) .rf-job-row:hover {
+  background: transparent;
+}
+
+@container rf-job (max-width: 760px) {
+  .rf-job-main {
+    display: flex;
+    flex-direction: column;
+  }
+  .rf-job-hall {
+    flex: none;
+    height: 236px;
+  }
+  .rf-job-side {
+    flex: 1;
+  }
+  .rf-job-scroll {
+    padding: 20px 20px 28px;
+  }
+  .rf-job-ask {
+    font-size: 28px;
+    line-height: 36px;
+  }
+  .rf-job-foot {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 8px 20px 20px;
+  }
+  .rf-job-foot > .rf-job-from:not(:empty) {
+    flex: 1 0 100%;
+    order: -1;
+  }
+}
+html.platform-ios .rf-job-row input,
+html.platform-ios .rf-job-pick :is(input, select),
+html.platform-ios .rf-job-prompt {
+  font-size: 16px;
+}
+html.platform-ios .rf-job-go {
+  min-height: 44px;
+}
+/* To the edge of the glass, under the home indicator. */
+html.platform-ios:not(.bottom-covered) .rf-job {
+  padding-bottom: var(--safe-bottom);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-job-hall .rf-god {
+    transition: none;
+  }
+}

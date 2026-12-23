@@ -11,6 +11,7 @@ import { KeyForm, setupKeyError } from "./KeyForm";
 import { errorText, type Connection, type SetupStatus, type Toolkit } from "./kleioApi";
 import { relTime } from "./relTime";
 import { RemoveGroup, RemoveItem } from "./RemoveGroup";
+import "./refined/settings-more.css";
 
 /** Composio's logo address for an app, and how its category reads (AppsPage.tsx). */
 export interface AppWords {
@@ -203,7 +204,7 @@ export function AppsShelf({
     );
 
   return (
-    <div className="ap-page">
+    <div className="ap-page rf-more">
       <section className="ap-shelf-wrap" aria-label="Your apps">
         <h2 className="st-label">Your apps</h2>
         {connections.length > 0 && (

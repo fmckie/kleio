@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentState, ChecklistSnapshot, HistoryEntry, SidecarEvent } from "./agent";
@@ -9,37 +9,17 @@ mockIPC(() => new Promise(() => {}));
 const { default: App } = await import("./App");
 const agent = await import("./agent");
 const scrollToDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
-const transitionDescriptor = Object.getOwnPropertyDescriptor(document, "startViewTransition");
-let composerStyles: HTMLStyleElement;
-function mockTransitions(): ReturnType<typeof vi.fn> {
-  const start = vi.fn((update: () => void) => {
-    update();
-    return { ready: Promise.resolve(), finished: Promise.resolve() };
-  });
-  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
-  return start;
-}
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
-  // The real composer and footer use flex. Native `hidden` alone loses to
-  // author display rules; hiding the chat must not depend on checklist CSS.
-  composerStyles = document.createElement("style");
-  composerStyles.textContent =
-    ".transcript-frame, .liveregion, .inputwrap, .footer { display: flex; }";
-  document.head.appendChild(composerStyles);
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  composerStyles.remove();
   clearMocks();
   localStorage.clear();
   if (scrollToDescriptor)
     Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
   else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
-  if (transitionDescriptor)
-    Object.defineProperty(document, "startViewTransition", transitionDescriptor);
-  else Reflect.deleteProperty(document, "startViewTransition");
 });
 
 const CHECKLIST_PROMPT = `# Checklist: Git & GitHub
@@ -152,20 +132,51 @@ function harness(history: HistoryEntry[] = []): {
   };
 }
 
-describe("checklist workspace navigation", () => {
+/** One of the project side's views, by its button. */
+const view = (name: string): HTMLElement =>
+  screen.getByRole("button", { name: new RegExp(`^${name}`) });
+async function openChecklist(): Promise<void> {
+  fireEvent.click(await screen.findByRole("button", { name: "Show project" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Checklist/ }));
+}
+
+describe("the checklist beside the session", () => {
+  it("is read when its view is opened, and again after a run ends", async () => {
+    const { fetches, emit } = harness();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show project" }));
+    await screen.findByRole("button", { name: /^Checklist/ });
+    await act(async () => {
+      emit({ type: "run_end", data: {} });
+    });
+    expect(fetches).not.toHaveBeenCalled();
+    fireEvent.click(view("Checklist"));
+    expect(await screen.findByText("Git initialized · Not reviewed")).toBeTruthy();
+    expect(screen.queryByText("Reading project setup…")).toBeNull();
+    expect(fetches).toHaveBeenCalledOnce();
+    await act(async () => {
+      emit({ type: "run_end", data: {} });
+    });
+    await waitFor(() => expect(fetches).toHaveBeenCalledTimes(2));
+    // Out of sight again, it asks for nothing.
+    fireEvent.click(view("Notes"));
+    await act(async () => {
+      emit({ type: "run_end", data: {} });
+    });
+    expect(fetches).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["reopen", "normal-chat completion"])(
     "clears a stale no-result notice after a later record on %s",
     async (refresh) => {
       const { fetches, sends, emit } = harness();
       render(<App />);
-      const open = await screen.findByRole("button", { name: "Checklist" });
-      fireEvent.click(open);
+      await openChecklist();
       fireEvent.click(await screen.findByRole("button", { name: "Check Git & GitHub" }));
       await waitFor(() => expect(sends).toHaveBeenCalledOnce());
       await act(async () => {
         emit({ type: "run_end", data: {} });
       });
-      fireEvent.click(open);
       expect(
         await screen.findByText("No result recorded. View the conversation for details."),
       ).toBeTruthy();
@@ -179,8 +190,8 @@ describe("checklist workspace navigation", () => {
       };
       fetches.mockReturnValue(recorded);
       if (refresh === "reopen") {
-        fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
-        fireEvent.click(open);
+        fireEvent.click(view("Notes"));
+        fireEvent.click(view("Checklist"));
       } else {
         await act(async () => {
           emit({ type: "run_end", data: {} });
@@ -202,7 +213,7 @@ describe("checklist workspace navigation", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Checklist" }));
+    await openChecklist();
     await waitFor(() => expect(fetches).toHaveBeenCalledOnce());
     fetches.mockReturnValue({
       ...SNAPSHOT,
@@ -224,21 +235,27 @@ describe("checklist workspace navigation", () => {
     expect(screen.queryByText("Git initialized · Not reviewed")).toBeNull();
   });
 
-  it("runs /init for Agent setup, returns to chat and keeps the draft", async () => {
+  it.each([
+    ["Git & GitHub", SNAPSHOT.items[0]!.runPrompt, "Checking Git & GitHub"],
+    ["Agent setup", "/init", "/init"],
+  ])("checks %s in the conversation, once, and keeps the draft", async (title, text, label) => {
     const { sends } = harness();
     render(<App />);
-    const open = await screen.findByRole("button", { name: "Checklist" });
-    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
+    const draft = await screen.findByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(draft, { target: { value: "Keep this draft" } });
-    fireEvent.click(open);
-    fireEvent.click(await screen.findByRole("button", { name: "Check Agent setup" }));
+    await openChecklist();
+    const check = await screen.findByRole("button", { name: `Check ${title}` });
+    fireEvent.click(check);
     await waitFor(() => expect(sends).toHaveBeenCalledOnce());
-    expect(sends.mock.calls[0]?.[0]).toMatchObject({ text: "/init", attachments: [] });
-    expect(screen.queryByRole("region", { name: "Project checklist" })).toBeNull();
-    expect(screen.getByText("/init").classList.contains("command-shimmer")).toBe(true);
-    expect(screen.queryByText("Checking Agent setup")).toBeNull();
+    expect(sends.mock.calls[0]?.[0]).toMatchObject({ text, attachments: [] });
+    expect(screen.getByText(label).classList.contains("command-shimmer")).toBe(true);
+    expect(screen.getByRole("textbox")).toBe(draft);
     expect(draft.value).toBe("Keep this draft");
+    expect(check.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(check);
+    expect(sends).toHaveBeenCalledOnce();
   });
+
   it("restores the same shimmer label on session return and reload without exposing or recalling the full prompt", async () => {
     const history: HistoryEntry[] = [
       { role: "user", text: "Keep this real user prompt" },
@@ -254,7 +271,10 @@ describe("checklist workspace navigation", () => {
       expect(label.classList.contains("command-shimmer")).toBe(true);
       expect(label.closest(".user-msg")?.textContent).toBe("Checking Git & GitHub");
       expect(screen.queryByText(/Check this project for one item/)).toBeNull();
-      expect(screen.getByText("Keep this real user prompt")).toBeTruthy();
+      // It is the session's title too.
+      expect(
+        screen.getByText("Keep this real user prompt", { selector: ".user-msg, .user-msg *" }),
+      ).toBeTruthy();
       expect(screen.getByText("The check is complete.")).toBeTruthy();
       const input = screen.getByRole<HTMLTextAreaElement>("textbox");
       fireEvent.keyDown(input, { key: "ArrowUp" });
@@ -263,84 +283,5 @@ describe("checklist workspace navigation", () => {
       expect(history[1]?.text).toBe(CHECKLIST_PROMPT);
       view.unmount();
     }
-  });
-  it("fetches after the transition commits so a fast response cannot get stuck loading", async () => {
-    const { fetches } = harness();
-    let commit: (() => void) | undefined;
-    Object.defineProperty(document, "startViewTransition", {
-      configurable: true,
-      value: (update: () => void) => {
-        commit = update;
-        return { ready: Promise.resolve(), finished: Promise.resolve() };
-      },
-    });
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Checklist" }));
-    expect(fetches).not.toHaveBeenCalled();
-    expect(commit).toBeTypeOf("function");
-    act(() => commit?.());
-    expect(await screen.findByText("Git initialized · Not reviewed")).toBeTruthy();
-    expect(screen.queryByText("Reading project setup…")).toBeNull();
-  });
-  it("keeps navigation and draft, uses the existing back button, and refetches on open", async () => {
-    const { fetches } = harness();
-    const transitions = mockTransitions();
-    render(<App />);
-    const open = await screen.findByRole("button", { name: "Checklist" });
-    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
-    fireEvent.change(draft, { target: { value: "Keep this unfinished thought" } });
-    fireEvent.click(open);
-    const checklist = await screen.findByRole("region", { name: "Project checklist" });
-    await within(checklist).findByText("Git initialized · Not reviewed");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    for (const selector of [".transcript-frame", ".liveregion", ".inputwrap", ".footer"]) {
-      const element = document.querySelector<HTMLElement>(selector);
-      expect(element).not.toBeNull();
-      if (element) {
-        expect(getComputedStyle(element).display).toBe("none");
-        expect(element.style.display).toBe("none");
-      }
-    }
-    expect(transitions).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Tasks" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
-    expect(screen.queryByRole("region", { name: "Project checklist" })).toBeNull();
-    expect(draft.value).toBe("Keep this unfinished thought");
-    expect(screen.getByRole("textbox")).toBe(draft);
-    expect(document.activeElement).toBe(draft);
-    expect(transitions).toHaveBeenCalledTimes(2);
-    fireEvent.click(open);
-    await waitFor(() => expect(fetches).toHaveBeenCalledTimes(2));
-  });
-  it("dissolves back to chat for the report, preserving the draft and preventing duplicate checks", async () => {
-    const { sends } = harness();
-    const transitions = mockTransitions();
-    render(<App />);
-    const open = await screen.findByRole("button", { name: "Checklist" });
-    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
-    fireEvent.change(draft, { target: { value: "A draft before checking" } });
-    fireEvent.click(open);
-    fireEvent.click(await screen.findByRole("button", { name: "Check Git & GitHub" }));
-    await waitFor(() => expect(sends).toHaveBeenCalledOnce());
-    expect(sends.mock.calls[0]?.[0]).toMatchObject({
-      text: SNAPSHOT.items[0]?.runPrompt,
-      attachments: [],
-    });
-    expect(screen.queryByRole("region", { name: "Project checklist" })).toBeNull();
-    expect(screen.queryByText("Repository setup")).toBeNull();
-    expect(screen.getByText("Checking Git & GitHub").classList.contains("command-shimmer")).toBe(
-      true,
-    );
-    expect(screen.getByRole("textbox")).toBe(draft);
-    expect(draft.value).toBe("A draft before checking");
-    expect(document.activeElement).toBe(draft);
-    expect(transitions).toHaveBeenCalledTimes(2);
-    fireEvent.click(open);
-    const check = await screen.findByRole("button", { name: "Check Git & GitHub" });
-    expect(check.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
-    fireEvent.click(check);
-    expect(sends).toHaveBeenCalledOnce();
   });
 });

@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fold } from "./kleio/refined/Fold";
 import { canHostHere } from "./kleio/thisMac";
+
+// The ideas and their pictures load when someone asks for them.
+const Ideas = lazy(() => import("./kleio/refined/work/Ideas").then((m) => ({ default: m.Ideas })));
 
 /**
  * The empty-state "wake" screen — the app addressing the user, Matrix-style.
@@ -181,9 +185,12 @@ function MatrixRain(): React.ReactElement {
 export function WakeScreen({
   chat = false,
   motion = false,
+  onPick,
 }: {
   chat?: boolean;
   motion?: boolean;
+  /** Puts an idea in the message box. */
+  onPick?: (words: string) => void;
 }): React.ReactElement {
   const reduced = prefersReducedMotion();
   const lines = motion
@@ -263,8 +270,17 @@ export function WakeScreen({
         <p className="wake-sub">
           {canHostHere()
             ? "Brain can save memories on the Mac running Kleio and share them with your chosen AI. Review them in Settings → Kleio."
-            : "A new conversation in this project."}
+            : "A new conversation."}
         </p>
+      )}
+      {onPick && (
+        <div className="wake-ideas">
+          <Fold label="Need an idea?">
+            <Suspense fallback={null}>
+              <Ideas kind={motion ? "motion" : chat ? "chat" : "code"} onPick={onPick} />
+            </Suspense>
+          </Fold>
+        </div>
       )}
     </div>
   );

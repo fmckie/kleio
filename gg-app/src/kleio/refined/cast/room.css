@@ -1,0 +1,288 @@
+/* A group's chat (CastRoom.tsx, Room*.tsx), on top of a specialist's (talk.css). */
+
+/* ── Everyone on the message box ── */
+.rf-room-perch,
+.rf-room-hello {
+  container-type: inline-size;
+}
+.rf-room-perch {
+  gap: 14px;
+}
+.rf-room-crew {
+  --body: 68px;
+  --most: 58px;
+  --spare: 260px;
+  --step: clamp(26px, (100cqw - var(--body) - var(--spare)) / var(--gaps), var(--most));
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  padding-left: 10px;
+}
+.rf-room-mate {
+  position: relative;
+  flex: none;
+  width: var(--body);
+  height: calc(var(--body) * 1.12);
+  margin: 0 0 0 calc(var(--step) - var(--body));
+  padding: 0;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.rf-room-mate:first-child {
+  margin-left: 0;
+}
+.rf-room-mate > .rf-god {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  transition:
+    translate 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 260ms;
+  pointer-events: none;
+}
+.rf-room-mate.is-lit {
+  z-index: 2;
+}
+.has-lit > .rf-room-mate:not(.is-lit) > .rf-god {
+  filter: saturate(0.35) brightness(0.55);
+}
+.has-lit > .rf-room-mate.is-lit > .rf-god {
+  translate: -50% -2px;
+}
+html:not(.platform-ios) .rf-room-mate:hover {
+  z-index: 3;
+  background: transparent;
+}
+html:not(.platform-ios) .rf-room-mate:hover > .rf-god {
+  translate: -50% -4px;
+}
+.rf-room-mate:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -4px;
+}
+.rf-room-perch > .rf-talk-state {
+  padding-left: 0;
+}
+/* Who handed over is part of the news: never cut short. */
+.rf-room-perch > .rf-talk-state > span:first-child {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.rf-room-perch > .rf-go {
+  flex: none;
+  margin-bottom: 14px;
+}
+.rf-room-box > textarea {
+  overflow-x: hidden;
+}
+.rf-room-note {
+  margin: 8px 20px 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-align: center;
+}
+
+/* ── What has been said ── */
+.rf-talk-by > time,
+.rf-room-word,
+.rf-room-yours > time {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  letter-spacing: 0;
+}
+.rf-talk-by > time {
+  margin-left: 4px;
+}
+.rf-talk-by > .kleio-member-gone {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.rf-room-yours {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.rf-room-yours > time {
+  flex: none;
+  padding-bottom: 4px;
+}
+html:root .kleio-screen .rf-talk .kleio-transcript .rf-room-yours > .user-msg {
+  margin: 0;
+}
+.rf-talk .cast-bub .markdown strong {
+  color: var(--rf-text);
+  font-weight: 600;
+}
+.rf-room-called {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--rf-accent);
+  text-underline-offset: 5px;
+}
+.rf-room-endings {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-room-endings > p {
+  margin: 0;
+}
+.rf-room-endings > p + p {
+  margin-top: 6px;
+}
+
+/* ── A question for you ── */
+.rf-room-question + .rf-room-question {
+  margin-top: 22px;
+}
+.rf-room-asked {
+  color: var(--rf-text);
+  font: var(--rf-body);
+  overflow-wrap: anywhere;
+}
+.rf-room-detail {
+  margin-top: 4px;
+  color: var(--rf-soft);
+  font: var(--rf-small);
+  overflow-wrap: anywhere;
+}
+.rf-room-options {
+  display: grid;
+  gap: 8px;
+  max-width: 460px;
+  margin-top: 12px;
+}
+.rf-room-options > .rf-quiet {
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  color: var(--rf-text);
+  text-align: left;
+  white-space: normal;
+}
+.rf-room-options > .rf-quiet[aria-pressed="true"] {
+  background: var(--rf-raised);
+  box-shadow: inset 0 0 0 1px var(--rf-accent);
+}
+.rf-room-options > .rf-quiet > svg {
+  flex: none;
+  color: var(--rf-accent);
+}
+.rf-room-option {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rf-room-options small,
+.rf-room-key,
+.rf-room-hint {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-room-option > small {
+  display: block;
+}
+.rf-room-question > .rf-go,
+.rf-room-hint {
+  margin-top: 12px;
+}
+.rf-room-typed {
+  display: flex;
+  gap: 8px;
+  max-width: 460px;
+  margin-top: 12px;
+}
+.rf-room-typed > input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  font: var(--rf-body);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+}
+.rf-room-typed > input:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+.rf-room-typed > .rf-quiet {
+  flex: none;
+}
+.rf-room-ask > .rf-talk-error {
+  margin: 12px 0 0;
+}
+
+/* ── Nothing said yet ── */
+.rf-room-hello {
+  width: 100%;
+}
+.rf-room-hello > .rf-room-crew {
+  --body: 102px;
+  --most: 92px;
+  --spare: 0px;
+  justify-content: center;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.rf-room-hello > .rf-talk-hint {
+  max-width: 56ch;
+}
+
+/* ── iPhone ── */
+html.platform-ios .rf-room-perch {
+  gap: 8px;
+}
+html.platform-ios .rf-room-perch .rf-room-crew {
+  --spare: 130px;
+}
+html.platform-ios .rf-room-perch.is-many {
+  flex-wrap: wrap;
+}
+html.platform-ios .rf-room-perch.is-many .rf-room-crew {
+  --spare: 24px;
+}
+html.platform-ios .rf-room-perch.is-many > .rf-talk-state {
+  flex: 1 1 0;
+  order: -2;
+  align-self: center;
+  padding: 0 0 0 10px;
+}
+html.platform-ios .rf-room-perch.is-many > .rf-go {
+  order: -1;
+  margin-bottom: 6px;
+}
+html.platform-ios .rf-room-perch.is-many > .rf-room-crew {
+  flex: 0 0 100%;
+}
+html.platform-ios :is(.rf-room-options, .rf-room-typed) {
+  max-width: none;
+}
+html.platform-ios
+  :is(.rf-room-options > .rf-quiet, .rf-room-typed > *, .rf-room-question > .rf-go) {
+  min-height: 44px;
+}
+html.platform-ios .rf-room-box > textarea {
+  padding-left: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-room-mate > .rf-god {
+    transition: none;
+  }
+}
+
+.cast-room-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}

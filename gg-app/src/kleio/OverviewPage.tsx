@@ -1,5 +1,5 @@
 import { ConnectedMark, FirstChat } from "./FirstChat";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isSessionLost, onSessionRenewed, reconnectingWords } from "../session-renewal";
 import {
   ArrowClockwiseIcon,
@@ -59,6 +59,8 @@ import { CHAT_STEPS as REQUIRED } from "./overviewSeen";
 import { leaveSettingsIntent } from "./settingsIntent";
 import { useKleioRemote } from "./useKleioRemote";
 import { VOICE_LABELS } from "./VoiceCard";
+import { Fold } from "./refined/Fold";
+import "./refined/settings-pages.css";
 
 /**
  * A row's mark. `ok` is fine; `fault` is broken; `signin` and `unset` wait on
@@ -88,6 +90,8 @@ interface Row extends RowState {
   tab: SettingsTabId;
   /** A quiet extra on a row that is fine (the host's "Keep it on"). */
   extra?: string;
+  /** What you go without until it is put right: a card's second line. */
+  stops?: string;
 }
 
 /** Coming back to the window re-reads everything, at most this often. */
@@ -131,6 +135,21 @@ function list(names: string[]): string {
 
 function partOfDay(hour: number): string {
   return hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+}
+
+const COUNTS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+/** "One thing", "Seven things". */
+function things(n: number): string {
+  return `${COUNTS[n] ?? n} ${n === 1 ? "thing" : "things"}`;
+}
+
+/** The fold's words: what works, and what is still being asked. */
+function workingWords(running: number, asking: number): string {
+  if (running === 0) return `Checking ${things(asking).toLowerCase()}…`;
+  const works = `${things(running)} ${running === 1 ? "is" : "are"} working`;
+  return asking > 0
+    ? `${works}, checking ${(COUNTS[asking] ?? `${asking}`).toLowerCase()} more`
+    : works;
 }
 
 const CHECKING: RowState = { mark: "checking", status: "Checking…", pending: true };
@@ -336,6 +355,7 @@ export function OverviewPage({
                   ? {
                       mark: "signin",
                       status: `${list(broken.map((c) => c.name))} ${broken.length === 1 ? "needs" : "need"} signing in again`,
+                      stops: `Kleio can't use ${broken.length === 1 ? "it" : "them"} until you're back in.`,
                     }
                   : connected.length > 0
                     ? { mark: "ok", status: list(connected.map((c) => c.name)) }
@@ -366,9 +386,14 @@ export function OverviewPage({
               mark: "fault",
               // Both kinds, so the row names every server the headline counts.
               status: [isnt, ...(needAuth.length > 0 ? [signIn] : [])].join(" \u00b7 "),
+              stops: `Kleio can't use ${down.length === 1 ? "it" : "them"} until this is fixed.`,
             }
           : down.length > 0
-            ? { mark: "signin", status: signIn }
+            ? {
+                mark: "signin",
+                status: signIn,
+                stops: `Kleio can't use ${down.length === 1 ? "it" : "them"} until you're back in.`,
+              }
             : {
                 mark: "ok",
                 status: `${servers.length} ${servers.length === 1 ? "server" : "servers"}, ${toolCount} ${toolCount === 1 ? "tool" : "tools"}`,
@@ -434,9 +459,9 @@ export function OverviewPage({
       id: "iphone",
       area: "iPhone",
       glyph: DeviceMobileIcon,
-      benefit: "Connect the iPhone app",
+      benefit: "Take Kleio with you",
       mark: "optional",
-      status: "Optional · scan a QR code to pair",
+      status: "Pair the iPhone app with a QR code",
       tab: "connection",
     });
   }
@@ -492,6 +517,19 @@ export function OverviewPage({
   const fresh = (row: Row): boolean =>
     row.mark === "ok" && (moments.fresh as readonly RowId[]).includes(row.id);
 
+  const listed = rows.filter((r) => r.id !== next?.id);
+  const cards = listed.filter((r) => ["fault", "signin", "unset"].includes(r.mark));
+  // A host that may sleep, or couldn't say, works but isn't folded away: chats stop with it.
+  const aside = listed.filter(
+    (r) => r.id === "host" && r.mark === "ok" && !here && stays.status !== "Connected",
+  );
+  const working = listed.filter((r) => (r.mark === "ok" || r.pending) && !aside.includes(r));
+  const running = working.filter((r) => r.mark === "ok").length;
+  const extras = listed.filter((r) => r.mark === "optional");
+  // Waiting on the host, couldn't be checked, or on its way: neither working nor yours to fix.
+  const unsure = listed.filter((r) => ![...cards, ...working, ...aside, ...extras].includes(r));
+  const firstFix = needs?.id;
+
   let headline: string;
   let sub: string | null;
   if (offline) {
@@ -500,17 +538,21 @@ export function OverviewPage({
   } else if (models_.mark === "waiting") {
     headline = models_.status;
     sub = null;
-  } else if (mac && done === REQUIRED.length) {
+  } else if ((mac || needs) && done === REQUIRED.length) {
     headline = "Kleio is ready";
-    sub = needs ? `Chat works. Check ${needs.area} below.` : `Connected to ${hostName}.`;
+    sub = needs
+      ? `Chat works. ${things(cards.length)} could use a minute.`
+      : `Connected to ${hostName}.`;
   } else if (needs) {
     headline =
       needs.id === "tools"
         ? down.length === 1
           ? "One of your tools needs a look."
           : `${down.length} of your tools need a look.`
-        : `${needs.area} needs a look.`;
-    sub = `Use Fix to check ${needs.area} on ${hostName}.`;
+        : ["models", "apps"].includes(needs.id)
+          ? `Your ${needs.area.toLowerCase()} need a look.`
+          : `${needs.area} needs a look.`;
+    sub = null;
   } else if (left) {
     headline = "How would you like to chat?";
     sub = null;
@@ -519,29 +561,64 @@ export function OverviewPage({
     sub = finishLine(rows.some((r) => r.mark === "optional"));
   } else {
     headline = `Good ${partOfDay(new Date().getHours())}.`;
-    sub = `I'm on ${hostName}, and everything's running.`;
+    sub = unsure.some((r) => r.failed)
+      ? `I'm on ${hostName}, but some things couldn't be checked.`
+      : `I'm on ${hostName}, and everything's running.`;
   }
 
-  const listed = rows.filter((r) => r.id !== next?.id);
+  const drawn = (row: Row): React.ReactElement => (
+    <OverviewRow
+      key={row.id}
+      row={row}
+      fresh={fresh(row)}
+      primary={!next && row.id === firstFix}
+      onOpen={() => {
+        if (row.id === "iphone") leaveSettingsIntent("connection-pair");
+        onOpenTab(row.tab);
+      }}
+      onAct={() => {
+        // Connection opens on what was asked for: its steps, or Always on.
+        if (row.id === "host")
+          leaveSettingsIntent(row.extra ? "connection-always-on" : "connection-fix");
+        // Apps and Tools open on what needs fixing.
+        if (row.id === "apps") leaveSettingsIntent("apps-fix");
+        if (row.id === "tools") leaveSettingsIntent("tools-fix");
+        onOpenTab(row.tab);
+      }}
+      onRetry={() => again(true)}
+    />
+  );
 
-  const firstFix = rows.find((r) => r.mark === "fault" || r.mark === "signin")?.id;
+  // What needs you comes first; with nothing wrong, chatting does.
+  const start = canChat ? (
+    <div>
+      <button
+        type="button"
+        // The first card's button takes the fill while something needs you.
+        className={firstFix ? "rf-quiet" : "rf-go"}
+        onClick={() => onStartChat?.()}
+      >
+        Start chatting
+      </button>
+    </div>
+  ) : null;
 
   return (
     <div
-      className={`ov-page${left ? " is-onboarding" : ""}${moments.arriving ? " is-arriving" : ""}`}
+      className={`ov-page rf-set-page${left ? " is-onboarding" : ""}${moments.arriving ? " is-arriving" : ""}`}
       aria-busy={settled ? undefined : true}
     >
       {/* Kleio speaks once every answer is in, so the headline never changes under you. */}
       {settled && (
         <header className="ov-head">
           {left && <ConnectedMark hostLabel={hostName} />}
-          <h2 className="ov-headline">{headline}</h2>
-          {sub && <p className="ov-sub">{sub}</p>}
+          <h2 className="rf-set-title">{headline}</h2>
+          {sub && <p className="rf-set-lead">{sub}</p>}
         </header>
       )}
 
       {setup !== undefined && !(setup instanceof Error) && !setup.admin && (
-        <p className="ov-note" role="note">
+        <p className="rf-set-note" role="note">
           This device shows what's done. Only your admin device can add or change keys.
         </p>
       )}
@@ -571,33 +648,7 @@ export function OverviewPage({
         finishSaid={moments.finishSaid}
       />
 
-      {settled && !left && !finishing && !offline && !needs && quoted && mems && (
-        <a
-          className="ov-memory"
-          href="#kleio"
-          onClick={(e) => {
-            e.preventDefault();
-            onOpenTab("kleio");
-          }}
-        >
-          <span className="ov-glyph" aria-hidden="true">
-            <BrainIcon size={18} weight="light" />
-          </span>
-          <span className="ov-memory-text">
-            <span className="ov-memory-label">{`I remember ${mems.length} ${mems.length === 1 ? "thing" : "things"} about you`}</span>
-            <span className="ov-memory-quote">{`“${quoted.text}”`}</span>
-          </span>
-          <CaretRightIcon className="ov-chevron" size={14} weight="light" aria-hidden="true" />
-        </a>
-      )}
-
-      {canChat && (
-        <div>
-          <button type="button" className="btn btn-primary" onClick={() => onStartChat?.()}>
-            Start chatting
-          </button>
-        </div>
-      )}
+      {!firstFix && start}
 
       <FirstChat
         overview
@@ -618,45 +669,79 @@ export function OverviewPage({
           </button>
         }
       />
-      {mac && !left && <h3 className="st-label">Your setup</h3>}
-      <ul id="ov-areas" hidden={left && !showAreas} className="ov-rows" aria-label="Areas">
-        {listed.map((row) => (
-          <Fragment key={row.id}>
-            {mac && !left && row === listed[2] && (
-              <li>
-                <h3 className="st-label">Explore more</h3>
-              </li>
-            )}
-            <OverviewRow
-              row={row}
-              quiet={Boolean(next)}
-              fresh={fresh(row)}
-              primary={!canChat && !next && row.id === firstFix}
-              onOpen={() => {
-                if (row.id === "iphone") leaveSettingsIntent("connection-pair");
-                onOpenTab(row.tab);
-              }}
-              onAct={() => {
-                // Connection opens on what was asked for: its steps, or Always on.
-                if (row.id === "host")
-                  leaveSettingsIntent(row.extra ? "connection-always-on" : "connection-fix");
-                // Apps and Tools open on what needs fixing.
-                if (row.id === "apps") leaveSettingsIntent("apps-fix");
-                if (row.id === "tools") leaveSettingsIntent("tools-fix");
-                onOpenTab(row.tab);
-              }}
-              onRetry={() => again(true)}
-            />
-          </Fragment>
-        ))}
-      </ul>
+      <div id="ov-areas" hidden={left && !showAreas} className="rf-set-areas">
+        {cards.length > 0 && (
+          <ul className="rf-set-cards" aria-label="Needs you">
+            {cards.map(drawn)}
+          </ul>
+        )}
+        {working.length > 0 && (
+          <div className="rf-set-working">
+            <Fold
+              className="rf-set-fold"
+              label={
+                <>
+                  <span
+                    className={`rf-set-light${running > 0 ? " is-ok" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>{workingWords(running, working.length - running)}</span>
+                </>
+              }
+            >
+              <ul className="rf-set-list" aria-label="Working">
+                {working.map(drawn)}
+              </ul>
+            </Fold>
+          </div>
+        )}
+        {aside.length > 0 && (
+          <ul className="rf-set-list" aria-label="Worth knowing">
+            {aside.map(drawn)}
+          </ul>
+        )}
+        {unsure.length > 0 && (
+          <ul className="rf-set-list" aria-label="Not known yet">
+            {unsure.map(drawn)}
+          </ul>
+        )}
+        {extras.length > 0 && (
+          <section>
+            <h3 className="rf-set-label">Explore more</h3>
+            <ul className="rf-set-list" aria-label="Explore more">
+              {extras.map(drawn)}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      {firstFix && start}
+
+      {settled && !left && !finishing && !offline && !needs && quoted && mems && (
+        <a
+          className="rf-set-memory"
+          href="#kleio"
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenTab("kleio");
+          }}
+        >
+          <span className="rf-set-glyph" aria-hidden="true">
+            <BrainIcon size={20} weight="light" />
+          </span>
+          <span className="rf-set-two">
+            <span>{`I remember ${mems.length} ${mems.length === 1 ? "thing" : "things"} about you`}</span>
+            <span className="rf-set-quote">{`“${quoted.text}”`}</span>
+          </span>
+          <CaretRightIcon className="rf-set-chevron" size={14} aria-hidden="true" />
+        </a>
+      )}
     </div>
   );
 }
 
 function OverviewRow({
   row,
-  quiet,
   fresh,
   primary,
   onOpen,
@@ -666,84 +751,87 @@ function OverviewRow({
   row: Row;
   /** Just seen done for the first time: its dot fills. */
   fresh: boolean;
-  /** A hero holds the page's one filled button, so rows stay quiet. */
-  quiet: boolean;
-  /** The first row that needs fixing: its Fix is the page's one filled button. */
+  /** The first card that needs fixing: its button is the page's one filled button. */
   primary: boolean;
   onOpen: () => void;
-  /** Fix, or the row's quiet extra: opens its page on what was asked for. */
+  /** Fix, Sign in, or the row's quiet extra: opens its page on what was asked for. */
   onAct: () => void;
   /** Asks for everything again. */
   onRetry: () => void;
 }): React.ReactElement {
   const Glyph = row.glyph;
+  const fix = row.mark === "fault" || row.mark === "signin";
+  const card = fix || row.mark === "unset";
+  const what = card ? (row.stops ?? row.benefit) : row.benefit;
+  // Why a row couldn't be read is said aloud, not only shown.
+  const alert = row.failed ? "alert" : undefined;
   const body = (
     <>
-      <span className="ov-glyph" aria-hidden="true">
-        <Glyph size={18} weight="light" />
-        <span className={`ov-dot is-${row.mark}${fresh ? " is-fresh" : ""}`} />
+      <span className="rf-set-glyph" aria-hidden="true">
+        <Glyph size={20} weight="light" />
+        {fresh && <span className="rf-set-light is-ok is-fresh" />}
       </span>
-      <span className="ov-text">
-        <span className="ov-benefit">{row.benefit}</span>
-        {/* Why a row couldn't be read is said aloud, not only shown. */}
-        <span className="ov-status" role={row.failed ? "alert" : undefined}>
-          {row.status}
+      {/* A card leads with what is wrong, a row with what it does for you. */}
+      {card ? (
+        <span className="rf-set-two">
+          <strong className="rf-set-state" role={alert}>
+            {row.status}
+          </strong>
+          <span className="rf-set-what">{what}</span>
         </span>
-      </span>
+      ) : (
+        <span className="rf-set-two">
+          <span className="rf-set-what">{what}</span>
+          <span className="rf-set-state" role={alert}>
+            {row.status}
+          </span>
+        </span>
+      )}
     </>
   );
-  const action =
-    row.mark === "fault" || row.mark === "signin" ? (
-      <button
-        type="button"
-        className={`btn ${primary ? "btn-primary" : "btn-ghost"} btn-sm ov-action`}
-        onClick={onAct}
-        aria-label={`Fix ${row.area}`}
-      >
-        Fix
-      </button>
-    ) : row.failed ? (
-      <button
-        type="button"
-        className="st-text-btn"
-        onClick={onRetry}
-        aria-label={`Try again: ${row.area}`}
-      >
-        <ArrowClockwiseIcon size={12} weight="bold" aria-hidden="true" />
-        Try again
-      </button>
-    ) : row.adminOnly ? null : row.mark === "unset" && !quiet ? (
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm ov-action"
-        onClick={onOpen}
-        aria-label={`Set up ${row.area}`}
-      >
-        Set up
-      </button>
-    ) : row.mark === "unset" || row.mark === "optional" ? (
-      <button
-        type="button"
-        className="ov-text-action"
-        onClick={onOpen}
-        aria-label={`Set up ${row.area}`}
-      >
-        Set up
-      </button>
-    ) : row.extra ? (
-      <button type="button" className="ov-text-action" onClick={onAct}>
-        {row.extra}
-      </button>
-    ) : null;
+  const act = row.mark === "signin" ? "Sign in" : "Fix";
+  const action = fix ? (
+    <button
+      type="button"
+      className={primary ? "rf-go" : "rf-quiet"}
+      onClick={onAct}
+      aria-label={`${act}: ${row.area}`}
+    >
+      {act}
+    </button>
+  ) : row.failed ? (
+    <button
+      type="button"
+      className="rf-text"
+      onClick={onRetry}
+      aria-label={`Try again: ${row.area}`}
+    >
+      <ArrowClockwiseIcon size={14} aria-hidden="true" />
+      Try again
+    </button>
+  ) : row.adminOnly ? null : row.mark === "unset" || row.mark === "optional" ? (
+    <button
+      type="button"
+      className={card ? "rf-quiet" : "rf-text"}
+      onClick={onOpen}
+      aria-label={`Set up ${row.area}`}
+    >
+      Set up
+    </button>
+  ) : row.extra ? (
+    <button type="button" className="rf-text" onClick={onAct}>
+      {row.extra}
+    </button>
+  ) : null;
   return (
-    <li className={`ov-row is-${row.mark}`} data-row={row.id}>
+    <li className={`${card ? "rf-set-card" : "rf-set-row"} is-${row.mark}`} data-row={row.id}>
       {row.mark === "ok" ? (
         <a
-          className="ov-row-main ov-row-link"
+          className="rf-set-main"
           href={`#${row.tab}`}
           aria-label={
             row.area === row.benefit
-              ? `${row.benefit}. ${row.status}. Open Connection.`
+              ? `${row.benefit}. ${row.status}. Open Devices.`
               : `${row.area}: ${row.benefit}. ${row.status}. Open ${row.area}.`
           }
           onClick={(e) => {
@@ -752,18 +840,18 @@ function OverviewRow({
           }}
         >
           {body}
-          <CaretRightIcon className="ov-chevron" size={14} weight="light" aria-hidden="true" />
+          <CaretRightIcon className="rf-set-chevron" size={14} aria-hidden="true" />
         </a>
       ) : (
         <div
-          className="ov-row-main"
+          className="rf-set-main"
           role="group"
-          aria-label={`${row.area}: ${row.benefit}. ${row.status}.`}
+          aria-label={`${row.area}: ${what.replace(/\.$/, "")}. ${row.status}.`}
         >
           {body}
         </div>
       )}
-      {action && <span className="ov-row-action">{action}</span>}
+      {action}
     </li>
   );
 }

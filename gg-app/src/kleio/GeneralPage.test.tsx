@@ -36,6 +36,7 @@ import {
   saveSettings,
 } from "../agent";
 import { SettingsHeaderProvider } from "../settings-header";
+import { playSound, setSoundEnabled } from "../sounds";
 import { toast } from "../toast";
 import { GeneralPage } from "./GeneralPage";
 import { markWelcomed, welcomeOwed, WELCOMES_KEY } from "./welcomeSeen";
@@ -77,15 +78,18 @@ async function renderPage(
 const field = (): HTMLInputElement => screen.getByRole("textbox", { name: "Project folder" });
 const saveButton = (): HTMLButtonElement => screen.getByRole("button", { name: /^Sav/ });
 const grantButton = (): HTMLButtonElement =>
-  screen.getByRole("button", { name: "Grant Permissions…" });
+  screen.getByRole("button", { name: "Allow… Full Disk Access" });
 const type = (value: string): void => {
   fireEvent.change(field(), { target: { value } });
 };
 const filled = (): (string | null)[] =>
   screen
     .getAllByRole("button")
-    .filter((b) => b.classList.contains("primary"))
+    .filter((b) => b.classList.contains("rf-go"))
     .map((b) => b.textContent);
+const openLessUsed = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Less used", expanded: false }));
+};
 const comeBack = async (): Promise<void> => {
   act(() => {
     window.dispatchEvent(new Event("focus"));
@@ -155,11 +159,11 @@ describe("GeneralPage: the project folder", () => {
   it("keeps Save off until the folder changes, saves it trimmed, and goes off again", async () => {
     const { onSaved } = await renderPage();
     expect(saveButton().disabled).toBe(true);
-    expect(saveButton().classList.contains("primary")).toBe(false);
+    expect(saveButton().classList.contains("rf-go")).toBe(false);
 
     type("  /Users/you/Code  ");
     expect(saveButton().disabled).toBe(false);
-    expect(saveButton().classList.contains("primary")).toBe(true);
+    expect(saveButton().classList.contains("rf-go")).toBe(true);
 
     saveButton().focus();
     fireEvent.click(saveButton());
@@ -327,17 +331,22 @@ describe("GeneralPage: permissions", () => {
   it("has no Permissions section where there is nothing to grant", async () => {
     await renderPage({ permissions: { applicable: false, granted: false } });
 
-    expect(screen.queryByRole("heading", { name: "Permissions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Grant Permissions…" })).toBeNull();
+    openLessUsed();
+    expect(screen.queryByText("Full Disk Access")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow… Full Disk Access" })).toBeNull();
     expect(screen.queryByText("Full Disk Access is granted.")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Sound" })).toBeTruthy();
+    expect(screen.getByText("Section introductions")).toBeTruthy();
   });
 
   it("offers Grant with what happens next, and no badge, while access is missing", async () => {
     await renderPage({ permissions: NOT_GRANTED });
 
-    expect(screen.getByRole("heading", { name: "Permissions" })).toBeTruthy();
-    expect(screen.getByText(/Full Disk Access lets Kleio read protected files/)).toBeTruthy();
+    // Less used opens by itself while access is missing.
+    expect(screen.getByRole("button", { name: "Less used" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(screen.getByText("Full Disk Access")).toBeTruthy();
+    expect(screen.getByText(/Lets Kleio read protected files on this Mac/)).toBeTruthy();
     expect(
       screen.getByText("System Settings opens: switch Kleio on there, then come back."),
     ).toBeTruthy();
@@ -351,10 +360,12 @@ describe("GeneralPage: permissions", () => {
 
   it("says access is granted as a status, with no button", async () => {
     await renderPage({ permissions: GRANTED });
+    expect(screen.queryByText("Full Disk Access is granted.")).toBeNull();
+    openLessUsed();
 
     const status = screen.getByText("Full Disk Access is granted.");
     expect(status.getAttribute("role")).toBe("status");
-    expect(screen.queryByRole("button", { name: /Grant|granted/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Allow|Grant/i })).toBeNull();
     expect(screen.queryByText("Granted")).toBeNull();
     expect(document.querySelector(".badge")).toBeNull();
   });
@@ -372,7 +383,7 @@ describe("GeneralPage: permissions", () => {
     await comeBack();
 
     expect(getPermissionsStatus).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole("button", { name: "Grant Permissions…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow… Full Disk Access" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByText("Full Disk Access is granted."));
   });
 
@@ -401,7 +412,7 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
   it.each([
     ["granted, nothing to save", GRANTED, false, []],
     ["granted, a changed folder", GRANTED, true, ["Save"]],
-    ["not granted, nothing to save", NOT_GRANTED, false, ["Grant Permissions…"]],
+    ["not granted, nothing to save", NOT_GRANTED, false, ["Allow…"]],
     ["not granted, a changed folder", NOT_GRANTED, true, ["Save"]],
   ])("fills one button at most: %s", async (_name, permissions, edited, want) => {
     await renderPage({ permissions });
@@ -418,26 +429,39 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
     fireEvent.click(saveButton());
     await flush();
 
-    expect(filled()).toEqual(["Grant Permissions…"]);
+    expect(filled()).toEqual(["Allow…"]);
   });
 
-  it("keeps Sound and Background, and has no Power switch", async () => {
+  it("switches sounds and the moving background, and has no Power switch", async () => {
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: "Sound" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Home background" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sound on" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Background on" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: /power/i })).toBeNull();
-    expect(screen.queryByRole("switch")).toBeNull();
+    const sounds = screen.getByRole("switch", { name: "Sounds" });
+    const background = screen.getByRole("switch", { name: "Moving background on Home" });
+    expect(screen.getAllByRole("switch")).toEqual([sounds, background]);
+    expect(sounds.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sounds);
+    expect(setSoundEnabled).toHaveBeenLastCalledWith(false);
+    expect(sounds.getAttribute("aria-checked")).toBe("false");
+    expect(playSound).not.toHaveBeenCalled();
+    fireEvent.click(sounds);
+    expect(setSoundEnabled).toHaveBeenLastCalledWith(true);
+    expect(playSound).toHaveBeenCalledExactlyOnceWith("click");
+
+    expect(background.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(background);
+    expect(background.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(background);
+    expect(background.getAttribute("aria-checked")).toBe("true");
+
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText(/awake/i)).toBeNull();
+    expect(screen.queryByText(/power|awake/i)).toBeNull();
   });
 
   it("lets every section introduce itself again", async () => {
     markWelcomed("chat");
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Show welcomes again" }));
+    openLessUsed();
+    fireEvent.click(screen.getByRole("button", { name: /^Show again/ }));
     expect(welcomeOwed("chat", true)).toBe(true);
     expect(toast).toHaveBeenCalledWith(
       "Each section will introduce itself the next time you open it.",
@@ -445,22 +469,22 @@ describe("GeneralPage: one filled button, Effects and the header", () => {
     localStorage.removeItem(WELCOMES_KEY);
   });
 
-  it("orders the page: the folder, then Permissions and Effects", async () => {
+  it("orders the page: the folder, the switches, then what is less used", async () => {
     await renderPage({ permissions: NOT_GRANTED });
 
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Project folder",
-      "Permissions",
-      "Sound",
-      "Home background",
-      "Welcomes",
-    ]);
     expect(
-      screen
-        .getAllByRole("button")
-        .map((b) => b.textContent)
-        .slice(0, 3),
-    ).toEqual(["Browse…", "Save", "Grant Permissions…"]);
+      [...screen.getAllByRole("button"), ...screen.getAllByRole("switch")]
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+        .map((b) => b.textContent || b.getAttribute("aria-label")),
+    ).toEqual([
+      "Browse…",
+      "Save",
+      "Sounds",
+      "Moving background on Home",
+      "Less used",
+      "Show again",
+      "Allow…",
+    ]);
   });
 
   it("puts nothing in the screen's header", async () => {

@@ -119,6 +119,24 @@ describe("FileCard", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Save a copy/ })).toBeTruthy());
   });
 
+  it("shows a picture above its row, and a report's first page small in it", async () => {
+    vi.mocked(invoke).mockResolvedValue({
+      name: "chart.png",
+      size: 2048,
+      mime: "image/png",
+      thumbnail: THUMB,
+    });
+    await act(async () => {
+      render(<FileCard owner={OWNER} path="chart.png" label="Sales so far" />);
+    });
+    const picture = (): Element | null => document.querySelector(".rf-file-picture > img");
+    await waitFor(() => expect(picture()?.getAttribute("src")).toBe(THUMB));
+    cleanup();
+    await renderCard();
+    await waitFor(() => expect(document.querySelector(".rf-file-art > img")).toBeTruthy());
+    expect(picture()).toBeNull();
+  });
+
   it("fetches a Chat/Code file by its workspace owner", async () => {
     const owner = { kind: "workspace", cwd: "/Users/k/kleio-projects/demo" } as const;
     vi.mocked(invoke).mockResolvedValue({
@@ -196,7 +214,7 @@ describe("FileCard", () => {
     const download = screen.getByRole("button", { name: `Download ${PATH}, 45.0 MB` });
     expect(download.textContent).toBe("Download");
     // Open and Save are still there, and the card didn't fetch it again.
-    expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Open ${PATH}` })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save a copy" })).toBeTruthy();
     expect(calls).toHaveLength(1);
 
@@ -243,7 +261,7 @@ describe("FileCard for a website", () => {
     expect(screen.queryByRole("button", { name: /Save a copy/ })).toBeNull();
     expect(document.querySelector("img")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open site" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open site index.html" }));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("kleio_site_open", { owner: SITE_OWNER, path: SITE }),
     );
@@ -261,9 +279,9 @@ describe("FileCard for a website", () => {
     await renderSite();
     fireEvent.click(screen.getByRole("button", { name: `Open site index.html` }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain(shown));
-    expect((screen.getByRole("button", { name: "Open site" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Open site index.html" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 });
 

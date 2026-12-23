@@ -59,6 +59,7 @@ export function useDialogFocus(
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(
         (element) =>
           !element.hidden &&
+          !element.closest("[inert]") &&
           element.getAttribute("aria-hidden") !== "true" &&
           (!firstRun ||
             !element.matches(":disabled, [hidden] *, details:not([open]) :not(summary)")),

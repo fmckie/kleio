@@ -169,6 +169,7 @@ import {
 import { pruneStaleToolResults, toolPruneMinimum } from "./compaction/tool-result-pruner.js";
 import { discoverAgents, type AgentDefinition } from "./agents.js";
 import { enhancePrompt, type EnhanceResult } from "../utils/prompt-enhancer.js";
+import { writeCommitMessage } from "../utils/commit-message.js";
 import { detectLanguages, detectProjectStack, type LanguageId } from "./language-detector.js";
 import { buildLoopBreakMessage } from "./loop-breaker.js";
 import { buildRegroundingMessage, requestTextForRegrounding } from "./regrounding.js";
@@ -4554,6 +4555,25 @@ export class AgentSession {
    */
   async enhancePrompt(text: string): Promise<EnhanceResult> {
     if (!text.trim()) return { enhanced: text, segments: [{ kind: "text", text }] };
+    const helper = this.oneOffCall();
+    // Cheap, best-effort stack detection from the project root so terminology is
+    // idiomatic to the user's stack. Never throws (returns "" on any failure).
+    let stack = "";
+    try {
+      stack = detectProjectStack(this.cwd);
+    } catch {
+      /* detection is best-effort — fall back to no stack hint */
+    }
+    return enhancePrompt({ ...(await helper), prompt: text, stack });
+  }
+
+  /** Write a commit message for these changes: the same kind of one-off call as above. */
+  async writeCommitMessage(changes: string): Promise<string> {
+    return writeCommitMessage({ ...(await this.oneOffCall()), changes });
+  }
+
+  /** What a one-off LLM call on the active model needs. */
+  private async oneOffCall() {
     // Keep credentials and settings on the model selected at click time, even
     // if the user switches models while credential resolution is pending.
     const { provider, model, thinkingLevel, baseUrl } = this;
@@ -4568,28 +4588,18 @@ export class AgentSession {
       threshold,
       accountId: creds.accountId,
     });
-    // Cheap, best-effort stack detection from the project root so terminology is
-    // idiomatic to the user's stack. Never throws (returns "" on any failure).
-    let stack = "";
-    try {
-      stack = detectProjectStack(this.cwd);
-    } catch {
-      /* detection is best-effort — fall back to no stack hint */
-    }
-    return enhancePrompt({
+    return {
       provider,
       model,
       thinking: thinkingLevel,
       maxTokens,
       userAgent: provider === "anthropic" ? await getClaudeCliUserAgent() : undefined,
       projectId: creds.projectId,
-      prompt: text,
-      stack,
       apiKey: creds.accessToken,
       baseUrl: baseUrl ?? creds.baseUrl,
       accountId: creds.accountId,
       signal: this.opts.signal,
-    });
+    };
   }
 
   getSupportedThinkingLevels(): readonly ThinkingLevel[] {

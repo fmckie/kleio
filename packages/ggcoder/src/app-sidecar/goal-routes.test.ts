@@ -119,6 +119,28 @@ describe("goal kickoff route", () => {
     expect(prompt).toHaveBeenCalledOnce();
   });
 
+  it("renames a goal from the list, and nothing else about it", async () => {
+    const { ctx, dir } = await goalContext();
+    const before = await readGoal(dir);
+    const id = path.basename(dir);
+    expect(await call(ctx, "/goals/rename", { id, name: " API speed " })).toEqual({
+      status: 200,
+      body: { name: "API speed" },
+    });
+    expect(await readGoal(dir)).toEqual({ ...before, name: "API speed" });
+    expect(ctx.goal.record.name).toBe("API speed");
+
+    for (const body of [
+      { id: "../goals", name: "Out" },
+      { id, name: "" },
+      { id, name: "Longer than the list has room for" },
+      { name: "None" },
+    ]) {
+      expect((await call(ctx, "/goals/rename", body)).status).toBe(400);
+    }
+    expect((await readGoal(dir))?.name).toBe("API speed");
+  });
+
   it("does not kick off a goal whose conversation already has messages", async () => {
     const { ctx, prompt } = await goalContext([{ role: "user", content: "hi" }]);
     expect(await kickoff(ctx)).toEqual({ status: 200, body: { started: false } });

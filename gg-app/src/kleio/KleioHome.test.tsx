@@ -8,14 +8,15 @@ import { KleioHome } from "./KleioHome";
 import { setVoiceReady } from "./VoiceMode";
 import { shortHost } from "./host-name";
 import type * as KleioApi from "./kleioApi";
+import { listBlobs, listProjects } from "./kleioApi";
 import type * as VoiceCall from "./voiceCall";
 import { startCall } from "./voiceCall";
 import { markWelcomed, WELCOMES_KEY } from "./welcomeSeen";
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn(async () => "0.73.2") }));
-vi.mock("../HomeDither", () => ({
-  HomeDither: ({ paused }: { paused?: boolean }) => (
-    <div data-testid="waves" data-paused={String(Boolean(paused))} />
+vi.mock("./refined/HomeSmoke", () => ({
+  default: ({ paused }: { paused?: boolean }) => (
+    <div data-testid="smoke" data-paused={String(Boolean(paused))} />
   ),
 }));
 const voice = vi.hoisted(() => ({ open: false }));
@@ -26,8 +27,9 @@ vi.mock("./voiceCall", async (importOriginal) => ({
 }));
 vi.mock("./kleioApi", async (original) => ({
   ...(await original<typeof KleioApi>()),
-  listBlobs: async () => [],
+  listBlobs: vi.fn(async () => []),
   listGroups: async () => [],
+  listProjects: vi.fn(async () => ({ projects: [] })),
 }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 vi.mock("./assets/kleio-mark.png", () => ({ default: "kleio-mark.png" }));
@@ -82,6 +84,7 @@ function renderHome() {
     onMotion: vi.fn(),
     onGoals: vi.fn(),
     onBlobs: vi.fn(),
+    onSpecialist: vi.fn(),
     onSettings: vi.fn(),
   };
   render(<KleioHome {...props} />);
@@ -119,7 +122,10 @@ describe("KleioHome", () => {
     expect(screen.queryByText("Skool")).toBeNull();
     expect(screen.queryByText("YouTube")).toBeNull();
     expect(screen.queryByText(/piss me off/)).toBeNull();
-    expect(await screen.findByText("v0.73.2")).toBeDefined();
+    // The version is with the host, a press away.
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Connected to mac-mini-1" }));
+    expect(await screen.findByText("Connected to mac-mini-1. This is Kleio 0.73.2.")).toBeDefined();
   });
 
   it("Chat opens the chat and Specialists opens the specialists; Apps is in Settings", async () => {
@@ -154,6 +160,73 @@ describe("KleioHome", () => {
     expect(p.onSettings).toHaveBeenCalledWith("general");
   });
 
+  it("says what a plate is for while it is pointed at, and to a screen reader always", async () => {
+    renderHome();
+    await act(async () => {});
+    const goals = screen.getByRole("button", { name: "Goals" });
+    const hint = "Hand over something bigger than one session";
+    expect(goals.getAttribute("aria-description")).toBe(hint);
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.pointerOver(goals, { pointerType: "touch" });
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.pointerOut(goals, { pointerType: "touch" });
+    fireEvent.pointerOver(goals, { pointerType: "mouse" });
+    expect(screen.getByText(hint)).toBeDefined();
+    fireEvent.pointerOut(goals, { pointerType: "mouse" });
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("says what Kleio is on the first day, and asks what's next once any section is known", async () => {
+    renderHome();
+    expect(screen.getByText(/^Talk to your work/)).toBeDefined();
+    await act(async () => {});
+    cleanup();
+    markWelcomed("chat");
+    renderHome();
+    expect(screen.getByText("What are we doing today?")).toBeDefined();
+    await act(async () => {});
+  });
+
+  it("on the iPhone, lists what needs you and opens the specialist whose run failed", async () => {
+    vi.mocked(listBlobs).mockResolvedValue([
+      {
+        id: "ledger",
+        name: "Ledger",
+        color: "slate",
+        running: false,
+        schedules: [],
+        lastRun: { outcome: "error", endedAt: "2026-12-20T17:00:00Z" },
+      },
+    ] as never);
+    vi.mocked(listGoals).mockResolvedValue([
+      { id: "g", name: "Flaky tests", status: "interrupted" },
+      { id: "h", name: "Docs", status: "paused" },
+    ] as never);
+    document.documentElement.classList.add("platform-ios");
+    try {
+      const p = renderHome();
+      fireEvent.click(await screen.findByRole("button", { name: "2 things need you" }));
+      const sheet = screen.getByRole("dialog", { name: "Waiting for you" });
+      expect(within(sheet).getByText("Flaky tests")).toBeDefined();
+      expect(within(sheet).queryByText("Docs")).toBeNull();
+      fireEvent.click(within(sheet).getByRole("button", { name: /Ledger/ }));
+      expect(p.onSpecialist).toHaveBeenCalledWith("ledger");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      cleanup();
+      vi.mocked(listBlobs).mockRejectedValue(new Error("offline"));
+      vi.mocked(listGoals).mockRejectedValue(new Error("offline"));
+      vi.mocked(listProjects).mockRejectedValue(new Error("offline"));
+      renderHome();
+      await act(async () => {});
+      expect(screen.queryByText(/need(s)? you/)).toBeNull();
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+      vi.mocked(listBlobs).mockResolvedValue([]);
+      vi.mocked(listGoals).mockResolvedValue([]);
+      vi.mocked(listProjects).mockResolvedValue({ projects: [] });
+    }
+  });
+
   it("opens Goals from its own button", async () => {
     const p = renderHome();
     await waitFor(() => expect(getSettings).toHaveBeenCalled());
@@ -170,7 +243,7 @@ describe("KleioHome", () => {
       return screen.getByRole("button", { name: "Voice agent" });
     });
     const specialists = screen.getByRole("button", { name: "Specialists" });
-    // The pyramid's order: three, two, one (the rows are kleio-theme.css's).
+    // Three to a row (refined/home.css), read across.
     const plates = [...document.querySelectorAll(".home-actions > button")];
     expect(plates.map((b) => b.textContent)).toEqual([
       "Chat",
@@ -237,7 +310,7 @@ describe("KleioHome", () => {
     const welcome = await screen.findByRole("dialog", {
       name: "Voice agent Let’s talk it through",
     });
-    expect(screen.getByTestId("waves").dataset.paused).toBe("true");
+    expect((await screen.findByTestId("smoke")).dataset.paused).toBe("true");
     expect(startCall).not.toHaveBeenCalled();
     // Things to say, not buttons: there is nothing to fill in.
     expect(within(welcome).getByText("Catch me up on my website project").tagName).toBe("Q");
@@ -245,7 +318,7 @@ describe("KleioHome", () => {
     fireEvent.click(within(welcome).getByRole("button", { name: "Start the call" }));
     await waitFor(() => expect(startCall).toHaveBeenCalledOnce());
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByTestId("waves").dataset.paused).toBe("false");
+    expect(screen.getByTestId("smoke").dataset.paused).toBe("false");
     act(() => setVoiceReady(false));
   });
 
@@ -320,19 +393,27 @@ describe("KleioHome", () => {
     }
   });
 
-  it("holds its waves still while the voice screen covers it, so a call draws one set", async () => {
+  it("holds its smoke still while the voice screen covers it, so a call draws one set", async () => {
     renderHome();
-    expect(screen.getByTestId("waves").dataset.paused).toBe("false");
+    expect((await screen.findByTestId("smoke")).dataset.paused).toBe("false");
     cleanup();
     voice.open = true;
     renderHome();
-    expect(screen.getByTestId("waves").dataset.paused).toBe("true");
+    expect((await screen.findByTestId("smoke")).dataset.paused).toBe("true");
     await waitFor(() => expect(getLocalModels).toHaveBeenCalled());
   });
 
-  it("shows the Mac mini and opens the Connection settings", async () => {
+  it("names the Mac mini quietly, says the rest when pressed, and leads to Devices", async () => {
     const p = renderHome();
-    fireEvent.click(screen.getByRole("button", { name: /Connected to mac-mini-1/ }));
+    const pill = screen.getByRole("button", { name: "Connected to mac-mini-1" });
+    expect(pill.textContent).toBe("mac-mini-1");
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Devices" })).toBeNull();
+    fireEvent.click(pill);
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    expect(pill.textContent).toContain("Connected to mac-mini-1.");
+    expect(p.onSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
     expect(p.onSettings).toHaveBeenCalledWith("connection");
     await waitFor(() => expect(getLocalModels).toHaveBeenCalled());
   });

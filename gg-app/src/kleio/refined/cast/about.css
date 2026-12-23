@@ -1,0 +1,60 @@
+/* ── The right side of a specialist's or a group's chat ── */
+.rf-about {
+  flex: none;
+  padding: 4px 10px 14px;
+}
+.rf-about h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--rf-text);
+  font: var(--rf-display);
+}
+.rf-about p {
+  margin: 2px 0 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-wrap: pretty;
+}
+.rf-seg.is-line.rf-project-tabs.rf-about-tabs {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.rf-seg.is-line.rf-project-tabs.rf-about-tabs button {
+  flex: none;
+}
+.rf-facts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 18px 10px 6px;
+}
+.rf-facts dt {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--rf-text);
+  text-wrap: pretty;
+}
+/* Rows keep their own inset, so inside a fact they step back out to line up with its words. */
+.rf-facts :is(.rf-items, .rf-add, .rf-trouble) {
+  margin-inline: -10px;
+}
+.rf-facts .rf-item-under {
+  white-space: normal;
+}
+.rf-item.is-you :is(.rf-item-name, .rf-item-under) {
+  color: var(--rf-accent);
+}
+.rf-about-words {
+  white-space: pre-line;
+}
+.rf-about-more {
+  display: grid;
+  gap: 8px;
+}
+.rf-item-body .rf-about-switch {
+  margin: 6px 0 0 -10px;
+}

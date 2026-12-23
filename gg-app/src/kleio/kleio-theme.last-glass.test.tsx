@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { AttachmentBar } from "../AttachmentBar";
-import { MotionStarters } from "../MotionStarters";
 import { ReferencedFiles } from "../ReferencedFiles";
 import { SlashMenu } from "../SlashMenu";
 import { TranscriptJump } from "../placeholder/TranscriptJump";
 import themeCss from "./kleio-theme.css?raw";
+import popupsCss from "./refined/work/popups.css?raw";
 
 const SESSION = "html:root .app.app-session";
 const none = (): void => undefined;
@@ -42,9 +42,6 @@ function mountSession(): void {
           onJumpToAsk={none}
         />
       </div>
-      <div className="liveregion">
-        <MotionStarters onPick={none} />
-      </div>
       <div className="inputwrap">
         <SlashMenu
           commands={[{ name: "commit", aliases: [], description: "Commit staged work" }]}
@@ -74,31 +71,34 @@ describe("a session's last glass", () => {
     expect(css).not.toMatch(/liquid-rim|blur\(|var\(--glass/);
   });
 
-  it("draws Motion's starting points and the jump buttons as bounded flat buttons", () => {
+  it("draws the jump buttons as bounded flat buttons", () => {
     mountSession();
-    const starter = screen.getAllByRole("button", { name: /^Make / })[0];
-    expect(starter?.matches(`${SESSION} > .liveregion .motion-starter`)).toBe(true);
     const jump = document.querySelector(".placeholder-jump > .btn");
     expect(jump?.matches(`${SESSION} > .transcript-frame > .placeholder-jump > .btn`)).toBe(true);
     expect(lastGlassCss()).toContain(
-      `${SESSION} > .liveregion .motion-starter,\n${SESSION} > .transcript-frame > .placeholder-jump > .btn {\n  --glass-hover-scale: 1;\n  --glass-press-scale: 1;\n  min-height: 28px;\n  padding: 0 12px;\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;`,
+      `${SESSION} > .transcript-frame > .placeholder-jump > .btn {\n  --glass-hover-scale: 1;\n  --glass-press-scale: 1;\n  min-height: 28px;\n  padding: 0 12px;\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;`,
     );
   });
 
-  it("draws the slash menu as a flat panel and the file chips as flat wells", () => {
+  it("leaves the slash menu and the file chips to the refined message box", () => {
     mountSession();
-    const menu = document.querySelector(".slash-menu");
-    expect(menu?.matches(`${SESSION} > .inputwrap .slash-menu`)).toBe(true);
-    // The menu sets its fill inline, and glass.css sets it with !important.
-    expect(menu?.getAttribute("style")).toContain("background");
+    for (const [name, look] of [
+      ["rf-typed", "background: var(--rf-raised);"],
+      ["rf-attach", "background: var(--rf-wash);"],
+      ["rf-ref", "background: var(--rf-wash);"],
+    ] as const) {
+      const part = document.querySelector(`.inputwrap .${name}`);
+      expect(part, name).toBeTruthy();
+      // Nothing set inline, so the stylesheet alone decides the look.
+      expect(part?.getAttribute("style"), name).toBeNull();
+      const from = popupsCss.indexOf(`\n.${name} {`) + 1 || popupsCss.indexOf(`\n.${name},\n`) + 1;
+      expect(from, name).toBeGreaterThan(0);
+      expect(popupsCss.slice(from, popupsCss.indexOf("}", from)), name).toContain(look);
+    }
+    expect(document.querySelector(".slash-menu, .attach-chip, .mention-chip")).toBeNull();
+    expect(popupsCss).not.toMatch(/liquid-rim|blur\(|var\(--glass/);
     expect(lastGlassCss()).toContain(
-      `${SESSION} > .inputwrap .slash-menu {\n  --primary: var(--kleio-lapis);\n  border-color: var(--kleio-edge) !important;\n  border-radius: 6px;\n  background: var(--kleio-surface) !important;`,
-    );
-    const chips = `${SESSION} > .inputwrap :is(.attach-chip, .mention-chip)`;
-    expect(document.querySelector(".attach-chip")?.matches(chips)).toBe(true);
-    expect(document.querySelector(".mention-chip")?.matches(chips)).toBe(true);
-    expect(lastGlassCss()).toContain(
-      `${chips},\n${SESSION} > .transcript-frame > .transcript .user-file-chip {`,
+      `${SESSION} > .transcript-frame > .transcript .user-file-chip {`,
     );
   });
 
@@ -107,8 +107,8 @@ describe("a session's last glass", () => {
     mountSession();
     expect(
       document
-        .querySelector(".motion-starter")
-        ?.matches(`${SESSION} > .liveregion .motion-starter`),
+        .querySelector(".placeholder-jump > .btn")
+        ?.matches(`${SESSION} > .transcript-frame > .placeholder-jump > .btn`),
     ).toBe(true);
   });
 });

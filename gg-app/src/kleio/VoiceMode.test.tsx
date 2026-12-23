@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "../agent";
-import { setHomeBackgroundEnabled } from "../home-background";
 import type { Box } from "./flip";
 import type * as KleioApi from "./kleioApi";
 import type { CallState } from "./voiceCall";
@@ -29,13 +28,8 @@ vi.mock("./voiceCall", () => ({
   startCall: call.startCall,
   closeShown: call.closeShown,
 }));
-// The orb and the waves are WebGL: not something jsdom can draw.
+// The picture is WebGL: not something jsdom can draw.
 vi.mock("./VoiceOrb", () => ({ VoiceOrb: () => <div data-testid="orb" /> }));
-vi.mock("../HomeDither", () => ({
-  HomeDither: ({ className }: { className?: string }) => (
-    <div data-testid="waves" className={className} />
-  ),
-}));
 vi.mock("./kleioApi", async (importOriginal) => ({
   ...(await importOriginal<typeof KleioApi>()),
   getVoiceStatus: vi.fn(),
@@ -75,7 +69,6 @@ const REPORT: Shown = {
 beforeEach(() => {
   call.state = { phase: "idle", lines: [], muted: false, error: null, shown: null };
   call.partial = [];
-  setHomeBackgroundEnabled(true);
   // What's shown stays loading unless a test waits for it.
   api.getShowPart.mockReturnValue(new Promise(() => {}));
 });
@@ -105,15 +98,22 @@ describe("VoiceMode", () => {
     expect(screen.getByText("Morning. Nothing needs you.")).toBeTruthy();
   });
 
-  it("moves the home screen's waves behind her, unless the background is switched off", () => {
-    set({ phase: "listening" });
+  it("adds each word as it comes, keeping the ones already there", () => {
+    vi.useFakeTimers();
+    set({ phase: "speaking" });
+    call.partial = [{ who: "kleio", text: "It's ready" }];
     render(<VoiceMode />);
-    expect(screen.getByTestId("waves").className).toBe("voice-dither");
-    cleanup();
-    setHomeBackgroundEnabled(false);
-    render(<VoiceMode />);
-    expect(screen.queryByTestId("waves")).toBeNull();
-    expect(screen.getByText("Listening")).toBeTruthy();
+    const words = (): Element[] => [...document.querySelectorAll(".rf-call-word")];
+    const before = words();
+    expect(before.map((w) => w.textContent)).toEqual(["It's", "ready"]);
+    call.partial = [{ who: "kleio", text: "It's ready to read." }];
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(words().map((w) => w.textContent)).toEqual(["It's", "ready", "to", "read."]);
+    expect(words().slice(0, 2)).toEqual(before);
+    // Read out whole, not a stop for every word.
+    expect(screen.getByText("It's ready to read.").className).toBe("sr-only");
   });
 
   it("quotes your words while she thinks, so you know she heard you", () => {
@@ -278,9 +278,9 @@ describe("the glide when what she shows opens and closes", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      const open = this.closest(".voice-mode")?.getAttribute("data-panel") === "open";
-      if (this.classList.contains("voice-mode")) return at(ROOM);
-      if (this.classList.contains("voice-stage")) return at(open ? ORB_ASIDE : ORB);
+      const open = this.closest(".rf-call")?.getAttribute("data-panel") === "open";
+      if (this.classList.contains("rf-call")) return at(ROOM);
+      if (this.classList.contains("rf-call-stage")) return at(open ? ORB_ASIDE : ORB);
       if (this.classList.contains("voice-show")) return at(PANEL);
       return new DOMRect(0, 0, 0, 0);
     });
@@ -326,7 +326,7 @@ describe("the glide when what she shows opens and closes", () => {
   it("glides the orb aside as the panel opens, and back as it slides away", () => {
     reduceMotion(false);
     const { opened, closed } = openThenClose();
-    const stage = document.querySelector(".voice-stage");
+    const stage = document.querySelector(".rf-call-stage");
     expect(opened.map((a) => [a.el, a.frames[0]?.transform, a.options])).toEqual([
       [
         stage,

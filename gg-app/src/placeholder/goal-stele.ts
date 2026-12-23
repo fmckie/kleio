@@ -1,7 +1,7 @@
 // The stele: a finished stretch's account, one line a worker, and who gets the
 // laurel. Pure, so the panel, its picture and the courtyard share one reading.
 
-import { formatElapsed, formatTokenCount } from "../ActivityBar";
+import { formatElapsed, formatTokenCount } from "../activity-words";
 import { godOf, type God } from "../olympus/gods";
 import type { FinishOutcome, GoalFinish } from "./goal-finish";
 import { workerPhase } from "./goal-progress";

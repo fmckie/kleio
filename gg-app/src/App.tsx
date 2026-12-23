@@ -12,7 +12,6 @@ import {
 import { flushSync } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { theme } from "./theme";
-import { MetalButton } from "./MetalButton";
 import { withViewTransition } from "./view-transition";
 import {
   waitForReady,
@@ -28,6 +27,7 @@ import {
   cancel,
   prewarmCache,
   newSession,
+  openSessionPath,
   listModels,
   switchModel,
   isSwitchModelError,
@@ -53,6 +53,7 @@ import {
   setWindowTitle,
   workspaceProductName,
   type AgentState,
+  type ChatAgentId,
   type WorkspaceMode,
   type ModelOption,
   type SlashCommand,
@@ -68,6 +69,7 @@ import {
   getSettings,
   authStatusWithError,
   getLocalModels,
+  openProjectPath,
   openUrl,
 } from "./agent";
 import {
@@ -79,17 +81,15 @@ import {
   isAskUserPrompt,
 } from "./ask-user";
 import { glowPlacement, glowStateFor, glowVars } from "./window-glow";
-import { ActivityBar } from "./ActivityBar";
 import { autosizeComposer } from "./composer-autosize";
 import { isPhone, supportsDictation } from "./platform";
 import { needsRehydrate, type RehydrateMemory } from "./phone-lifecycle";
 import { useNotificationTaps, type TapDestination } from "./notification-tap";
-import { KenActivityBar } from "./KenActivityBar";
 import { useTaskActivity } from "./useTaskActivity";
 import { useKenMentor } from "./useKenMentor";
 import { useAutopilot } from "./useAutopilot";
 import { useAgentEvents, type RunEnd } from "./useAgentEvents";
-import { LiveToolPanel, type LiveToolEntry } from "./LiveToolPanel";
+import type { LiveToolEntry } from "./live-tools";
 import { loadModelsInto, ModelSelect } from "./ModelSelect";
 import {
   describeSchedule,
@@ -99,16 +99,12 @@ import {
 } from "./scheduleCommand";
 import { useRoutines } from "./useRoutines";
 import { appendReferencedFiles, parseReferencedFiles } from "./ReferencedFiles";
-import { TasksModal } from "./TasksModal";
-import { NotesModal } from "./NotesModal";
-import { MemoryModal } from "./LazyMemoryModal";
 import { WakeScreen } from "./WakeScreen";
 import { ConfirmModal } from "./ConfirmModal";
 import { InitGitModal } from "./InitGitModal";
 import { HostFoldersModal } from "./HostFoldersModal";
 import { NO_FOLDERS_TO_REMOVE, RemoveDirModal } from "./RemoveDirModal";
 import { KenPowerBanner } from "./KenPowerBanner";
-import { ExportChatButton } from "./ExportChatButton";
 import { earlierStartId, windowStartIndex } from "./transcript-window";
 import { createLiveTextStore, LiveTextContext } from "./live-text";
 import { TranscriptJump } from "./placeholder/TranscriptJump";
@@ -118,8 +114,6 @@ import { McpElicitModal } from "./McpElicitModal";
 import { windowShortcut } from "./window-shortcuts";
 // Experimental gaze focus — disabled for now (see main.tsx).
 // import { GazeButton } from "./GazeButton";
-import { ProjectPicker } from "./ProjectPicker";
-import { BackButton } from "./BackButton";
 import { SettingsModal } from "./LazySettingsModal";
 import {
   initialEntryView,
@@ -146,15 +140,15 @@ import { RemoteHostModal } from "./kleio/LazyRemoteHostModal"; // kleio: registr
 import { KleioScreen } from "./kleio/LazyKleioScreen";
 import type { KleioScreenTab } from "./kleio/KleioScreen";
 import { KleioHome } from "./kleio/KleioHome";
-import { KleioBadge } from "./kleio/KleioBadge";
+import type { RoomNav } from "./kleio/refined/Places";
+import { useStay, type VisitedSection } from "./kleio/refined/visits";
+import type { WelcomeSection } from "./kleio/welcomeSeen";
 import { useKleioRemote } from "./kleio/useKleioRemote";
 import { NewPairingNotice } from "./kleio/LazyNewPairingNotice";
-import { talkToKleio } from "./kleio/VoiceMode";
+import { callKleio, talkToKleio } from "./kleio/VoiceMode";
 import { WorkspaceFilesProvider } from "./kleio/WorkspaceFiles";
 import { HistoryImagesProvider } from "./historyImages";
-import { TitleUsageMeter } from "./TitleUsageMeter";
 import { useWindowFocused } from "./useWindowFocused";
-import { WorkspaceHeader } from "./WorkspaceHeader";
 import { formatWorkspaceTitle } from "./workspace-title";
 import { useProgress } from "./useProgress";
 import { SettingsScreen } from "./LazySettingsScreen";
@@ -168,32 +162,36 @@ import { collapseSecurityRows, takeNewSecurityNotices } from "./security-notices
 import { INTRODUCE_LABEL, INTRODUCE_PROMPT } from "./kleio/introduce";
 import { playSound } from "./sounds";
 import { countPlanSteps, planTitle } from "./plan-steps";
-import { PlusIcon, QuestionIcon } from "@phosphor-icons/react";
 import type { UseDictation } from "./useDictation";
 import { toast } from "./toast";
 import { hasChatModel } from "./kleio/privateModels";
-import { isSessionLost, onSessionRenewed, whenSessionRenewed } from "./session-renewal";
+import {
+  announceSessionRenewed,
+  isSessionLost,
+  onSessionRenewed,
+  whenSessionRenewed,
+} from "./session-renewal";
 import { shortHost } from "./kleio/host-name";
 import { toWire, oversizedAttachmentsMessage } from "./attachments";
 import "./App.css";
 // Liquid glass trial layer (from veditor-app). Delete this line to revert.
 import "./glass.css";
 import { type Item, type PlanDecision, nextId, idSeq } from "./transcript-item";
-import { LaneMount } from "./olympus/LaneMount";
 import { TranscriptRow } from "./TranscriptRow";
 import { activeChatErrorId, readChatError } from "./chat-error";
-import { focusesComposerOnOpen } from "./composer-refocus";
-import {
-  ChecklistView,
-  type ChecklistLoad,
-  type ChecklistNotice,
-} from "./placeholder/ChecklistView";
-import { AppFooter } from "./AppFooter";
-import { ModelPanel, applyThinkingLevel, type ModelTab } from "./ModelPanel";
-import { MorePanel, PanelEntryBar, type MorePanelPhoneTools } from "./MorePanel";
-import { BranchPanel } from "./BranchPanel";
+import type { ChecklistLoad, ChecklistNotice } from "./kleio/refined/work/project/ChecklistPane";
+import { useSessionSwitches } from "./kleio/refined/work/useSessionSwitches";
+import { useStory } from "./kleio/refined/work/useStory";
+import { modelWords } from "./kleio/refined/work/ModelPicker";
+import { keptDraft, useKeptDraft } from "./kleio/draft";
+import { useThinkingLevel } from "./kleio/refined/work/thinking";
+import { HelperWorking, HowItGotThere, Working } from "./kleio/refined/work/Working";
+import type { ComposerTools } from "./kleio/refined/work/Tools";
+import { StartTrouble } from "./kleio/refined/work/StartTrouble";
+import { WorkPage, type WorkPageProps } from "./kleio/refined/work/WorkPage";
+import { canHostHere } from "./kleio/thisMac";
+import { providerLabel } from "./provider-labels";
 import { Composer } from "./Composer";
-import { WorkspaceHeaderActions } from "./WorkspaceHeaderActions";
 import { useAttachments } from "./useAttachments";
 import { useChromeToggles } from "./useChromeToggles";
 import { useDragOverlay, useWindowFileDrop } from "./useFileDrop";
@@ -205,7 +203,7 @@ import { useTranscriptScroll } from "./useTranscriptScroll";
 import { useTrayIntents } from "./useTrayIntents";
 import { useWindowOrder } from "./useWindowOrder";
 import { dropHiddenFocus } from "./hidden-focus";
-import { emptyTranscriptStatus } from "./transcript-status";
+import { hostWasSilent, startTroubleOf } from "./transcript-status";
 
 export type { Item, TranscriptImage } from "./transcript-item";
 // The session screen's guide, behind the header's Help button.
@@ -220,32 +218,25 @@ const GoalPanel = lazy(() =>
 const WorkerList = lazy(() =>
   import("./placeholder/WorkerList").then((m) => ({ default: m.WorkerList })),
 );
-// So does Motion: its screen (the Chats browser, in Motion's mode) and its starters.
-const ChatPicker = lazy(() => import("./ChatPicker").then((m) => ({ default: m.ChatPicker })));
-const MotionStarters = lazy(() =>
-  import("./MotionStarters").then((m) => ({ default: m.MotionStarters })),
+const ProjectPicker = lazy(() =>
+  import("./ProjectPicker").then((m) => ({ default: m.ProjectPicker })),
 );
+// So does Motion: its screen is the Chats browser, in Motion's mode.
+const ChatPicker = lazy(() => import("./ChatPicker").then((m) => ({ default: m.ChatPicker })));
 
-const DEFAULT_INPUT_PLACEHOLDER = `Type a message, / commands, @ files, ${HELPER_MENTION} for help`;
+const DEFAULT_INPUT_PLACEHOLDER = "Tell Kleio what you want";
 const INPUT_PLACEHOLDERS = [
   DEFAULT_INPUT_PLACEHOLDER,
   `Need a second opinion? Ask ${HELPER_MENTION}`,
-  `Stuck on what to do next? Ask ${HELPER_MENTION}`,
   DEFAULT_INPUT_PLACEHOLDER,
-  `Want a second set of eyes? Ask ${HELPER_MENTION}`,
   `Unsure how to proceed? Ask ${HELPER_MENTION}`,
+  DEFAULT_INPUT_PLACEHOLDER,
   `Need a quick review? Ask ${HELPER_MENTION}`,
 ] as const;
-// The phone's field is narrow: one short line that fits, idle or running.
-// Typing @help still asks Helper (SessionHelp says so).
+const RUNNING_INPUT_PLACEHOLDER = "Add something while it works";
+// The phone's field is narrow: one short line that fits.
 const PHONE_INPUT_PLACEHOLDER = "Message Kleio";
-const RUNNING_INPUT_PLACEHOLDERS = [
-  "Agent is working. Add a follow-up if you want",
-  "Got another thought? Queue it here",
-  "Agent is on it. You can stack the next note",
-  "Thinking ahead? Drop the next instruction",
-  "Keep going. Your next message will queue up",
-] as const;
+const PHONE_RUNNING_INPUT_PLACEHOLDER = "Add something";
 const INPUT_PLACEHOLDER_INTERVAL_MS = 12_000;
 const PLACEHOLDER_SHUFFLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const PLACEHOLDER_SHUFFLE_FRAMES = 18;
@@ -278,11 +269,38 @@ const SCHEDULE_COMMAND: SlashCommand = {
   source: "built-in",
 };
 
-/** kleio (iPhone): the agent or group a tapped notification opens. `key`
- *  remounts the Kleio screen so each tap lands on its own item. */
+/** The section each page before a session belongs to (refined/visits.ts). */
+const ENTRY_SECTIONS: Record<EntryView, VisitedSection | null> = {
+  home: null,
+  settings: null,
+  chats: "chat",
+  projects: "code",
+  motion: "motion",
+  goals: "goals",
+  kleio: "specialists",
+};
+/** Each of Home's places: its page, and the mode its sessions run in. */
+type Place = Exclude<WelcomeSection, "voice">;
+const PLACE_VIEWS: Record<Place, EntryView> = {
+  chat: "chats",
+  code: "projects",
+  motion: "motion",
+  goals: "goals",
+  specialists: "kleio",
+};
+const PLACE_MODES: Partial<Record<Place, WorkspaceMode>> = {
+  chat: "chat",
+  code: "code",
+  motion: "motion",
+  goals: "code",
+};
+
+/** kleio: the specialist or group to open, from a tapped notification or a chat's left
+ *  side; no id is the form for a new one. Each has its own `key`, so the same one can be
+ *  asked for again. */
 interface KleioOpen {
   tab: KleioScreenTab;
-  id: string;
+  id: string | null;
   key: number;
 }
 
@@ -296,15 +314,11 @@ function App(): React.ReactElement {
   // Ken Kai (mentor agent): own running flag, token/thinking metrics, streaming
   // bubble, and `ken_*` SSE handling. Lives in its own hook; App just consumes
   // the state for rendering and delegates ken events to `handleKenEvent`.
-  const {
-    kenRunning,
-    kenTokens,
-    kenRunStartTs,
-    kenIsThinking,
-    kenThinkingStartTs,
-    kenThinkingAccumMs,
-    handleKenEvent,
-  } = useKenMentor({ setItems, nextId, liveText });
+  const { kenRunning, kenTokens, kenRunStartTs, kenIsThinking, handleKenEvent } = useKenMentor({
+    setItems,
+    nextId,
+    liveText,
+  });
   // Autopilot Ken (auto-reviewer): consumes the `autopilot_*` event family into
   // compact transcript markers + a "Ken reviewing…" flag. Separate hook, same
   // shared setItems/nextId pattern as useKenMentor.
@@ -429,7 +443,6 @@ function App(): React.ReactElement {
   }, [cancelling]);
   const [status, setStatus] = useState("connecting to agent\u2026");
   const [liveToolFeed, setLiveToolFeed] = useState<LiveToolEntry[]>([]);
-  const [tokens, setTokens] = useState(0);
   const [doneStatus, setDoneStatus] = useState<string | null>(null);
   // Pending plan awaiting review (the markdown). Non-null opens the review modal.
   const [planReview, setPlanReview] = useState<string | null>(null);
@@ -450,19 +463,7 @@ function App(): React.ReactElement {
   // Approval-time count kept only as a compatibility fallback for an older
   // sidecar whose session_reset has no canonical live-file total.
   const pendingPlanTotalRef = useRef<number | null>(null);
-  const [isThinking, setIsThinking] = useState(false);
-  const [thinkingStartTs, setThinkingStartTs] = useState<number | null>(null);
-  const [thinkingAccumMs, setThinkingAccumMs] = useState(0);
   const [models, setModels] = useState<ModelOption[]>([]);
-  // The Model panel, which takes the composer's place while open.
-  const [modelTab, setModelTab] = useState<ModelTab | null>(null);
-  const [thinkingPreview, setThinkingPreview] = useState<string | null | undefined>(undefined);
-  const modelTriggerRef = useRef<HTMLButtonElement>(null);
-  // The More panel, opened from the row inside the bottom of the composer.
-  const [morePanelOpen, setMorePanelOpen] = useState(false);
-  const moreTriggerRef = useRef<HTMLButtonElement>(null);
-  const [branchPanelOpen, setBranchPanelOpen] = useState(false);
-  const branchTriggerRef = useRef<HTMLButtonElement>(null);
   const [commands, setCommands] = useState<SlashCommand[]>([]);
   const [slashIndex, setSlashIndex] = useState(0);
   // Caret offset in the composer, tracked so the `/schedule` hint can highlight
@@ -495,9 +496,9 @@ function App(): React.ReactElement {
   // Project task list (the agent's `tasks` tool store) + the Tasks modal.
   // Updated live via the `tasks_list` SSE event while a run-all sweep advances.
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
-  const [showTasks, setShowTasks] = useState(false);
-  // Checklist is a workspace view; the mounted chat keeps its draft and history.
+  // The checklist is on show beside the session.
   const [showChecklist, setShowChecklist] = useState(false);
+  const [runsEnded, setRunsEnded] = useState(0);
   const [checklistLoad, setChecklistLoad] = useState<ChecklistLoad>({ kind: "loading" });
   const [checklistRunId, setChecklistRunId] = useState<string | null>(null);
   const [checklistNotice, setChecklistNotice] = useState<ChecklistNotice | null>(null);
@@ -507,10 +508,7 @@ function App(): React.ReactElement {
     expectsRecord: boolean;
   } | null>(null);
   const checklistFetchRef = useRef(0);
-  const checklistWasOpen = useRef(false);
   // Free-form per-project notes, persisted to localStorage keyed by project cwd.
-  const [showNotes, setShowNotes] = useState(false);
-  const [showMemories, setShowMemories] = useState(false);
   const [showSessionHelp, setShowSessionHelp] = useState(false);
   // Every window chooses a code or chat workspace before connecting. Mode stays
   // separate from picker visibility so restore and reopened pickers are explicit.
@@ -520,7 +518,7 @@ function App(): React.ReactElement {
   const [restoreChecked, setRestoreChecked] = useState(false);
   // Every window starts from the mode-neutral home screen before choosing Code or Chat.
   const [entryView, setEntryView] = useState<EntryView>(initialEntryView(isSecondaryWindow));
-  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("general");
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>();
   // The provider whose window AI Providers opens on (a chat's "Fix in AI Providers").
   const [settingsProvider, setSettingsProvider] = useState<string | null>(null);
   // Stable: it is handed to memoized transcript rows.
@@ -543,16 +541,9 @@ function App(): React.ReactElement {
   const { activity, handleActivityEvent } = useTaskActivity(hydrateNonce);
   // New-session confirmation modal + in-flight guard.
   const [confirmNewSession, setConfirmNewSession] = useState(false);
-  const {
-    navHidden,
-    setNavHiddenPersisted,
-    toggleNav,
-    toolsHidden,
-    setToolsHiddenPersisted,
-    toggleTools,
-  } = useChromeToggles();
+  const { toolsHidden, setToolsHiddenPersisted, toggleTools } = useChromeToggles();
   const [newSessionBusy, setNewSessionBusy] = useState(false);
-  const { exporting, chatHovered, setChatHovered, exportTranscript } = useTranscriptExport();
+  const { exporting, exportTranscript } = useTranscriptExport();
   const {
     appUpdate,
     showTraySettings,
@@ -569,6 +560,8 @@ function App(): React.ReactElement {
   // reveal fully-formed in one pass instead of popping in piecemeal (cwd, git,
   // thinking, model each arriving separately would reflow the bar mid-load).
   const [hydrated, setHydrated] = useState(false);
+  /** Starts that failed in a row. */
+  const [startFails, setStartFails] = useState(0);
   // First transcript id that should animate in. Everything restored by a
   // hydrate gets a lower id, so reopening a session (or switching projects)
   // lands instantly and only rows that arrive live afterwards rise into place.
@@ -916,17 +909,20 @@ function App(): React.ReactElement {
     (!input.trim() && attachments.length === 0 && mentionedPaths.length === 0);
   // Cosmetic work only belongs to a focused, visible, empty code composer.
   const animatePlaceholder =
-    windowFocused &&
-    !needsProject &&
-    !showPicker &&
-    !showChecklist &&
-    workspaceMode === "code" &&
-    input.length === 0;
-  const inputPlaceholder = isPhone()
-    ? PHONE_INPUT_PLACEHOLDER
-    : running
-      ? RUNNING_INPUT_PLACEHOLDERS[placeholderIndex % RUNNING_INPUT_PLACEHOLDERS.length]
-      : INPUT_PLACEHOLDERS[placeholderIndex % INPUT_PLACEHOLDERS.length];
+    windowFocused && !needsProject && !showPicker && workspaceMode === "code" && input.length === 0;
+  const inputPlaceholder = running
+    ? isPhone()
+      ? PHONE_RUNNING_INPUT_PLACEHOLDER
+      : RUNNING_INPUT_PLACEHOLDER
+    : workspaceMode === "motion"
+      ? isPhone()
+        ? "Describe a video"
+        : "Describe a video, paste a link, or drop a PDF"
+      : isPhone()
+        ? PHONE_INPUT_PLACEHOLDER
+        : workspaceMode === "chat"
+          ? DEFAULT_INPUT_PLACEHOLDER
+          : INPUT_PLACEHOLDERS[placeholderIndex % INPUT_PLACEHOLDERS.length]!;
   const setAnimatedPlaceholder = useCallback((text: string) => {
     displayPlaceholderRef.current = text;
     setDisplayPlaceholder(text);
@@ -1159,12 +1155,8 @@ function App(): React.ReactElement {
     setStatus,
     setRunning,
     setLiveToolFeed,
-    setTokens,
     setContextTokens,
     setDoneStatus,
-    setIsThinking,
-    setThinkingStartTs,
-    setThinkingAccumMs,
     setPlanTotal,
     setPlanDone,
     setPlanReview,
@@ -1200,7 +1192,6 @@ function App(): React.ReactElement {
         setState((previous) =>
           previous ? { ...previous, running: false, runState: "idle" } : previous,
         );
-        setIsThinking(false);
         setLiveToolFeed([]);
         endStreamingText();
         setHydrateNonce((n) => n + 1);
@@ -1243,6 +1234,7 @@ function App(): React.ReactElement {
     try {
       await waitForReady();
       readyRef.current = true;
+      setStartFails(0);
       const st = await getState().catch(() => null);
       if (st) {
         setState(st);
@@ -1322,6 +1314,8 @@ function App(): React.ReactElement {
                   agents: h.subagentGroup.map((a, i) => ({
                     toolCallId: `history-${i}`,
                     agentName: a.agentName,
+                    ...(a.agentType ? { agentType: a.agentType } : {}),
+                    ...(a.task ? { task: a.task } : {}),
                     status: a.status,
                     activities: [],
                     toolUseCount: a.toolUseCount,
@@ -1443,6 +1437,7 @@ function App(): React.ReactElement {
       }
     } catch (err) {
       setStatus(`agent failed to start: ${err instanceof Error ? err.message : String(err)}`);
+      setStartFails((n) => n + 1);
     } finally {
       // Reveal the footer + chrome now that everything we know about the
       // session is in hand — one fade-in, no staggered reflow.
@@ -1526,10 +1521,8 @@ function App(): React.ReactElement {
     if (hydrated) showRestartNote();
   }, [hydrated, showRestartNote]);
 
-  // Open the Tasks modal, refreshing the list from the sidecar first so it
-  // reflects any tasks the agent just added.
-  const openTasks = useCallback(() => {
-    setShowTasks(true);
+  // Read again when they are looked at: the agent may just have added one.
+  const readTasks = useCallback(() => {
     void listTasks().then(setProjectTasks);
   }, []);
 
@@ -1560,24 +1553,20 @@ function App(): React.ReactElement {
     },
     [],
   );
-  const openChecklist = useCallback(() => {
-    withViewTransition(() => {
-      setShowChecklist(true);
-      setChecklistLoad({ kind: "loading" });
-      void refreshChecklist();
-    });
-  }, [refreshChecklist]);
-  useEffect(() => {
-    if (!showChecklist && checklistWasOpen.current && focusesComposerOnOpen(document))
-      inputRef.current?.focus({ preventScroll: true });
-    checklistWasOpen.current = showChecklist;
-  }, [showChecklist]);
+  const lookAtChecklist = useCallback(
+    (shown: boolean) => {
+      setShowChecklist(shown);
+      if (shown) void refreshChecklist();
+    },
+    [refreshChecklist],
+  );
   // Refresh from the record, not from an assistant's claim of success. This also
   // picks up checks recorded during ordinary chat while this view is open.
   useEffect(
     () =>
       subscribe((event) => {
         if (event.type !== "run_end") return;
+        setRunsEnded((n) => n + 1);
         const completed = checklistRunRef.current;
         checklistRunRef.current = null;
         setChecklistRunId(null);
@@ -1594,16 +1583,13 @@ function App(): React.ReactElement {
   );
 
   // Run a single task: the sidecar opens a fresh session and streams progress
-  // back (session_reset → task_start → run_start/…/run_end). Close the modal so
-  // the transcript is visible while it runs.
+  // back (session_reset → task_start → run_start/…/run_end).
   const handleRunTask = useCallback((id: string) => {
-    setShowTasks(false);
     void runTask(id);
   }, []);
 
   // Run every pending task sequentially (a fresh session each), in order.
   const handleRunAllTasks = useCallback(() => {
-    setShowTasks(false);
     void runAllTasks();
   }, []);
 
@@ -1696,6 +1682,17 @@ function App(): React.ReactElement {
     });
   }
 
+  const [thinkingLevel, setThinkingLevel] = useThinkingLevel(state?.thinkingLevel ?? null, {
+    onSet: (level) => setState((s) => (s ? { ...s, thinkingLevel: level } : s)),
+    onFail: () => toast("That thinking level could not be set for this model", "error"),
+  });
+  const sessionSwitches = useSessionSwitches({
+    state,
+    setState,
+    busy: running || autopilotReviewing,
+    onAutopilot: (on) => setKenPowerBanner(on ? "on" : "off"),
+  });
+
   // Context-window usage percentage for the footer meter. 0 (hidden) until we
   // have both a window size and a real token reading from a completed turn.
   const contextPct =
@@ -1713,13 +1710,13 @@ function App(): React.ReactElement {
   const scheduleParse = scheduleDraft ? parseScheduleCommand(input) : null;
   // Drives the composer's invalid affordance; submit() enforces the block.
   const scheduleInvalid = scheduleParse !== null && !scheduleParse.ok;
-  // Commit lives in the top-right button, not the slash menu.
-  const COMMIT_NAMES = ["commit", "setup-commit"];
   // `/schedule` is handled entirely in the webview (it registers a timer rather
   // than prompting the agent), so the sidecar's registry never lists it. Inject
   // it here or it would be undiscoverable — typing `/sch` would show nothing.
+  // `/setup-commit` is only for an older sidecar without `/commit`.
+  const hasCommit = commands.some((c) => c.name === "commit");
   const menuCommands = [SCHEDULE_COMMAND, ...commands].filter(
-    (c) => !COMMIT_NAMES.includes(c.name),
+    (c) => !hasCommit || c.name !== "setup-commit",
   );
   const slashMatches =
     slashQuery !== null
@@ -1752,9 +1749,6 @@ function App(): React.ReactElement {
   // Never open while the helper token leads the draft: it addresses Ken, not a file.
   const mentionOpen = mention !== null && fileMatches.length > 0 && !kenActive;
   const clampedFileIndex = fileMatches.length > 0 ? fileIndex % fileMatches.length : 0;
-  // Footer background-tasks indicator only shows while something is actually
-  // running (exited tasks shouldn't keep the bar item around).
-  const runningTaskCount = tasks.filter((t) => t.exitCode === null).length;
 
   // True when `text` is a known workflow command invocation (first token).
   function isWorkflowCommand(text: string): boolean {
@@ -1765,12 +1759,6 @@ function App(): React.ReactElement {
     );
   }
 
-  // Top-right commit affordance. `/commit` is built in (it runs the project's
-  // checks, reviews, commits and pushes), so every project gets it; the
-  // `/setup-commit` fallback only covers an older sidecar that lacks it.
-  const hasCommit = commands.some((c) => c.name === "commit");
-  const hasSetupCommit = commands.some((c) => c.name === "setup-commit");
-  const commitCommand = hasCommit ? "commit" : hasSetupCommit ? "setup-commit" : null;
   // Until the project is a git repo, setting up commits is pointless — offer
   // "Initialize Git" first (modal collects visibility + repo name, then drives
   // the agent). isGitRepo can be undefined on older sidecars / before hydrate;
@@ -1811,6 +1799,20 @@ function App(): React.ReactElement {
   /** Ordered queue events own both pending rows and cancelled transcript bubbles. */
   function handleCancelQueued(id: string): void {
     void cancelQueued(id);
+  }
+
+  /** A command chosen from the button: what is already typed follows it. */
+  function pickCommand(cmd: SlashCommand): void {
+    if (cmd.name === "add-dir" || cmd.name === "remove-dir") {
+      void pickWorkspaceDirectory(cmd.name);
+      return;
+    }
+    fillComposer(`/${cmd.name} ${input.startsWith("/") ? "" : input}`);
+  }
+
+  function mentionFile(file: FileHit): void {
+    setMentionedPaths((prev) => (prev.includes(file.path) ? prev : [...prev, file.path]));
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function pickSlashCommand(cmd: SlashCommand): void {
@@ -1968,7 +1970,7 @@ function App(): React.ReactElement {
       ...(queued ? { queued: true } : {}),
     });
     if (!opts?.keepInput) {
-      setInput("");
+      clearSent();
       setSlashIndex(0);
     }
     if (disposition !== "queue") endStreamingText();
@@ -1984,7 +1986,7 @@ function App(): React.ReactElement {
   const submitTextRef = useRef(submitText);
   submitTextRef.current = submitText;
 
-  // Return to chat without consuming the draft. Agent setup runs the existing
+  // The draft is left alone. Agent setup runs the existing
   // /init workflow; audits require a recorded result, never an inferred pass.
   function handleRunChecklistItem(item: ChecklistEntry): void {
     const setup = item.id === "agent-setup";
@@ -2006,16 +2008,11 @@ function App(): React.ReactElement {
           : "Couldn't start this check. Try again.",
       });
     };
-    if (
-      submitText(prompt, setup ? "/init" : `Checking ${item.title}`, {
-        keepInput: true,
-        onError: failed,
-      })
-    ) {
-      withViewTransition(() => setShowChecklist(false));
-    } else {
-      failed();
-    }
+    const sent = submitText(prompt, setup ? "/init" : `Checking ${item.title}`, {
+      keepInput: true,
+      onError: failed,
+    });
+    if (!sent) failed();
   }
 
   // A question whose answer the user chose to TYPE rather than click. The next
@@ -2220,7 +2217,7 @@ function App(): React.ReactElement {
     const typed = typingAskRef.current;
     if (typed && trimmed) {
       typingAskRef.current = null;
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       answerAsk(typed.itemId, typed.promptId, { [typed.questionId]: trimmed });
       return;
@@ -2257,7 +2254,7 @@ function App(): React.ReactElement {
       });
       recordHistory(trimmed);
       stickToBottomRef.current = true;
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       return;
     }
@@ -2275,7 +2272,7 @@ function App(): React.ReactElement {
       recordHistory(trimmed);
       stickToBottomRef.current = true;
       pushItem({ kind: "user", id: nextId(), text: trimmed, ken: true });
-      setInput("");
+      clearSent();
       setSlashIndex(0);
       setMention(null);
       setMentionedPaths([]);
@@ -2327,7 +2324,7 @@ function App(): React.ReactElement {
         enhancements: sentEnhancements,
         queued: showsQueuedBubble("queue", supersedesQuestion) ? true : undefined,
       });
-      setInput("");
+      clearSent();
       clearAttachments();
       setSlashIndex(0);
       setMention(null);
@@ -2361,7 +2358,7 @@ function App(): React.ReactElement {
         text: VIDEO_CAPABILITY_WARNING,
       });
     }
-    setInput("");
+    clearSent();
     clearAttachments();
     setSlashIndex(0);
     setMention(null);
@@ -2475,6 +2472,30 @@ function App(): React.ReactElement {
     }
   }
 
+  // Another kind of chat is another chat: this one stays saved, and the draft comes along.
+  async function startChatOfKind(kind: ChatAgentId): Promise<void> {
+    if (!state || running || kind === (state.chatAgent ?? "general")) return;
+    const { cwd } = state;
+    try {
+      await selectWorkspace("chat", cwd, undefined, kind);
+      onProjectChosen(cwd, input || undefined);
+    } catch {
+      toast("Couldn't start that chat. Try again.", "error");
+    }
+  }
+
+  // Restarts the failed start first, so hydrating waits on a fresh try and not the recorded failure.
+  const startAgain = useCallback((): void => {
+    setHydrated(false);
+    void retryWindowSession()
+      .catch((e: unknown) =>
+        toast(`Couldn't restart the agent: ${e instanceof Error ? e.message : String(e)}`, "error"),
+      )
+      .then(waitForReady)
+      // The lists beside it read again too, not only this page.
+      .then(announceSessionRenewed, () => setHydrateNonce((n) => n + 1));
+  }, []);
+
   // Re-point this window at a freshly chosen project: clear the old transcript
   // and force a re-hydrate against the new sidecar. Bumping the nonce re-runs
   // the hydrate effect even when needsProject is already false (switching
@@ -2489,7 +2510,6 @@ function App(): React.ReactElement {
   function resetForChosenProject(): void {
     checklistFetchRef.current++;
     checklistRunRef.current = null;
-    setShowChecklist(false);
     setChecklistRunId(null);
     setChecklistNotice(null);
     setChecklistLoad({ kind: "loading" });
@@ -2502,7 +2522,6 @@ function App(): React.ReactElement {
     // The done line + token tail belong to the run we're navigating away from;
     // leaving them up makes a brand-new session open on someone else's
     // "Brewed up a response in 14s · 800 tokens".
-    setTokens(0);
     setDoneStatus(null);
     setPlanReview(null);
     planTotalRef.current = 0;
@@ -2510,6 +2529,7 @@ function App(): React.ReactElement {
     setPlanTotal(0);
     setPlanDone(new Set());
     clearAttachments();
+    setInput("");
     setQueuedCount(0);
     setQueuedMessages([]);
     setHydrated(false);
@@ -2566,6 +2586,27 @@ function App(): React.ReactElement {
   // kleio: an example picked in a section's welcome, put in the composer once
   // its session has opened, after anything already typed there. Never sent.
   const [draftPending, setDraftPending] = useState<string | null>(null);
+  // kleio: which chat the words in the box are kept for (draft.ts). A chat nobody has written in
+  // yet isn't in any list, so its draft waits for the next new chat of its kind.
+  const draftFor =
+    !hydrated || needsProject || showPicker || !state
+      ? null
+      : items.length > 0
+        ? `open ${hydrateNonce}`
+        : `new ${state.mode} ${state.chatAgent ?? ""} ${state.cwd}`;
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (!draftFor?.startsWith("open ")) return;
+    let live = true;
+    void openSessionPath().then((path) => {
+      if (live) setOpenPath(path);
+    });
+    return () => {
+      live = false;
+      setOpenPath(null);
+    };
+  }, [draftFor]);
+  const draftKey = draftFor?.startsWith("open ") ? openPath : draftFor;
   useEffect(() => {
     if (draftPending === null) return;
     if (needsProject || showPicker) {
@@ -2574,14 +2615,29 @@ function App(): React.ReactElement {
     }
     if (!hydrated) return;
     setDraftPending(null);
-    const typed = inputRef.current?.value.trimEnd();
+    const typed = (inputRef.current?.value || keptDraft(draftKey)).trimEnd();
     fillComposer(typed ? `${typed}\n\n${draftPending}` : draftPending);
-  }, [draftPending, needsProject, showPicker, hydrated]);
+  }, [draftPending, needsProject, showPicker, hydrated, draftKey]);
+  const draftSent = useKeptDraft(draftKey, input, setInput);
+  const clearSent = (): void => {
+    draftSent();
+    setInput("");
+  };
 
   // kleio (iPhone): a tapped notification opens what it is about, from any
   // screen. An agent or group opens on its Kleio page; a chat or project is
   // reopened exactly as picking it from the chat list would. The ref keeps the
   // listener stable while it always runs this render's handlers.
+  const openCrew = (tab: KleioScreenTab, id: string | null): void =>
+    // In the same update that shows the screen, so it never shows without it.
+    withViewTransition(() => {
+      setKleioOpen({ tab, id, key: Date.now() });
+      setShowPicker(false);
+      // Over the open session, which stays as it is underneath.
+      if (!needsProject && kleioRemote.status?.active) return setShowKleioOverlay(true);
+      setNeedsProject(true);
+      setEntryView("kleio");
+    });
   const openTappedRef = useRef<(where: TapDestination) => void>(() => {});
   openTappedRef.current = (where: TapDestination): void => {
     if (where.kind === "none") return;
@@ -2599,22 +2655,10 @@ function App(): React.ReactElement {
         .catch((e: unknown) => toast(`Could not open that chat: ${String(e)}`, "error"));
       return;
     }
-    const open: KleioOpen = {
-      tab: where.kind === "agent" ? "blobs" : "groups",
-      id: where.kind === "agent" ? where.agentId : where.groupId,
-      // A fresh key remounts the Kleio screen, so a second tap opens its item.
-      key: Date.now(),
-    };
-    // In the same update that shows the screen, so it never shows without it.
-    withViewTransition(() => {
-      setKleioOpen(open);
-      setShowPicker(false);
-      if (needsProject) {
-        setEntryView("kleio");
-      } else {
-        setShowKleioOverlay(true);
-      }
-    });
+    openCrew(
+      where.kind === "agent" ? "blobs" : "groups",
+      where.kind === "agent" ? where.agentId : where.groupId,
+    );
   };
   const openTapped = useCallback((where: TapDestination) => openTappedRef.current(where), []);
   useNotificationTaps(openTapped);
@@ -2698,6 +2742,15 @@ function App(): React.ReactElement {
         : activity,
     [running, openQuestion, activity, runStartedAt],
   );
+  const modelSays = modelWords(models, state?.model ?? "");
+  const story = useStory({
+    items,
+    activity: barActivity,
+    running,
+    feed: liveToolFeed,
+    model: modelSays,
+  });
+  const speaking = barActivity.phase === "reviewing" ? "helper" : "kleio";
   // The chat stays mounted but hidden behind the Workers view, and a hidden
   // scroller loses its offset. Remember where the reader was when it hid, and
   // put them back on return: at the bottom if they were following, else at
@@ -2732,14 +2785,77 @@ function App(): React.ReactElement {
   }, [goalWorkersOpen]);
 
   const kleioShown = showKleioOverlay || (needsProject && entryView === "kleio");
+  useStay(
+    kleioShown
+      ? "specialists"
+      : !needsProject
+        ? workspaceMode === "code" && state?.goal
+          ? "goals"
+          : workspaceMode
+        : ENTRY_SECTIONS[entryView],
+  );
   useEffect(() => {
     if (!kleioShown) setKleioOpen(null);
   }, [kleioShown]);
   // The Kleio screen, opened on a tapped agent or group when there is one.
   const kleioScreenProps = (close: () => void): React.ComponentProps<typeof KleioScreen> => ({
-    ...(kleioOpen ? { initialTab: kleioOpen.tab, openId: kleioOpen.id } : {}),
+    open: kleioOpen,
+    world: {
+      nav: roomNav,
+      onChosen: (cwd, draft) => {
+        setShowKleioOverlay(false);
+        onProjectChosen(cwd, draft);
+      },
+      remote: kleioRemote.status?.active ?? null,
+      onHost: () => setShowKleioRemote(true),
+    },
     onClose: close,
   });
+
+  // To one of Home's places, from Home or from another of them.
+  const goTo = (place: Place, way?: "in"): void => {
+    const show = (): void => {
+      const mode = PLACE_MODES[place];
+      if (mode) setWorkspaceMode(mode);
+      setShowPicker(false);
+      setShowKleioOverlay(false);
+      setNeedsProject(true);
+      setEntryView(PLACE_VIEWS[place]);
+    };
+    // The iPhone's tabs change at once: WebKit drops a tap on the next while the last still fades.
+    if (!way && isPhone()) show();
+    else withViewTransition(show, way);
+  };
+  const openKleioSettings = (tab?: SettingsTabId): void =>
+    withViewTransition(() => {
+      setShowPicker(false);
+      setShowKleioOverlay(false);
+      setNeedsProject(true);
+      setSettingsProvider(null);
+      setSettingsTab(tab);
+      setEntryView("settings");
+    });
+  const roomNav: RoomNav = {
+    home: () =>
+      withViewTransition(() => {
+        setShowPicker(false);
+        setShowKleioOverlay(false);
+        setNeedsProject(true);
+        setEntryView("home");
+      }, "out"),
+    go: (place) => {
+      if (place !== "voice") return goTo(place);
+      // The Mac says first what a call costs and who hears it, as from Home.
+      if (canHostHere()) return void talkToKleio();
+      void callKleio().then((called) => {
+        if (called) return;
+        openKleioSettings("kleio");
+        toast("Voice agent needs an OpenAI key. Add it here.", "warning");
+      });
+    },
+    settings: () => openKleioSettings(),
+    crew: (kind, id) => openCrew(kind === "group" ? "groups" : "blobs", id),
+  };
 
   // Show explicit recovery feedback while Rust resolves this window's durable
   // target. This branch used to paint only the dark background, which looked
@@ -2762,44 +2878,18 @@ function App(): React.ReactElement {
           <KleioHome
             shortcuts={homeShortcuts}
             // Chat is upstream's Chat button: the general agent.
-            onChat={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("chat");
-                setEntryView("chats");
-              })
-            }
-            onCode={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("code");
-                setEntryView("projects");
-              })
-            }
-            onMotion={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("motion");
-                setEntryView("motion");
-              })
-            }
-            onGoals={() =>
-              withViewTransition(() => {
-                setWorkspaceMode("code");
-                setEntryView("goals");
-              })
-            }
-            onBlobs={() => withViewTransition(() => setEntryView("kleio"))}
-            onSettings={(tab) =>
-              withViewTransition(() => {
-                setSettingsProvider(null);
-                setSettingsTab(tab ?? "general");
-                setEntryView("settings");
-              })
-            }
+            onChat={() => goTo("chat", "in")}
+            onCode={() => goTo("code", "in")}
+            onMotion={() => goTo("motion", "in")}
+            onGoals={() => goTo("goals", "in")}
+            onBlobs={() => goTo("specialists", "in")}
+            onSpecialist={(agentId) => openTapped({ kind: "agent", agentId })}
+            onSettings={openKleioSettings}
             refreshSignal={homeRefreshSignal}
           />
         ) : entryView === "kleio" ? (
           <KleioScreen
-            key={kleioOpen?.key}
-            {...kleioScreenProps(() => withViewTransition(() => setEntryView("home")))}
+            {...kleioScreenProps(() => withViewTransition(() => setEntryView("home"), "out"))}
           />
         ) : entryView === "settings" ? (
           <SettingsScreen
@@ -2812,37 +2902,25 @@ function App(): React.ReactElement {
                 setEntryView("home");
                 // Settings may have changed the folder or providers.
                 setHomeRefreshSignal((n) => n + 1);
-              })
+              }, "out")
             }
           />
         ) : entryView === "goals" ? (
           <Suspense fallback={null}>
-            <GoalList
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <GoalList onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : entryView === "chats" ? (
           <Suspense fallback={null}>
-            <ChatPicker
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <ChatPicker key="chat" onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : entryView === "motion" ? (
           <Suspense fallback={null}>
-            <ChatPicker
-              mode="motion"
-              onChosen={onProjectChosen}
-              onClose={() => withViewTransition(() => setEntryView("home"))}
-            />
+            <ChatPicker key="motion" mode="motion" onChosen={onProjectChosen} nav={roomNav} />
           </Suspense>
         ) : (
-          <ProjectPicker
-            onChosen={onProjectChosen}
-            // Every window can return to the mode-neutral home screen.
-            onClose={() => withViewTransition(() => setEntryView("home"))}
-          />
+          <Suspense fallback={null}>
+            <ProjectPicker onChosen={onProjectChosen} nav={roomNav} />
+          </Suspense>
         )}
         {/* At the bottom of home and Kleio's pages too, not only in a chat. */}
         <UpdateBanner update={appUpdate} />
@@ -2854,10 +2932,7 @@ function App(): React.ReactElement {
         {/* ⌘⇧L works from Home and Settings too, not only over a workspace. */}
         {showKleioOverlay && kleioRemote.status?.active && (
           <div className="kleio-overlay">
-            <KleioScreen
-              key={kleioOpen?.key}
-              {...kleioScreenProps(() => setShowKleioOverlay(false))}
-            />
+            <KleioScreen {...kleioScreenProps(() => setShowKleioOverlay(false))} />
           </div>
         )}
         <Toaster />
@@ -2875,12 +2950,7 @@ function App(): React.ReactElement {
           resetForChosenProject();
           setDraftPending(draft ?? null);
         }),
-      onClose: () =>
-        withViewTransition(() => {
-          setShowPicker(false);
-          setNeedsProject(true);
-          setEntryView("home" as const);
-        }),
+      nav: roomNav,
     };
     return (
       <div className="app" style={{ background: theme.background }}>
@@ -2897,7 +2967,9 @@ function App(): React.ReactElement {
             <GoalList {...pickerProps} />
           </Suspense>
         ) : (
-          <ProjectPicker initialProjectPath={state?.cwd ?? null} {...pickerProps} />
+          <Suspense fallback={null}>
+            <ProjectPicker initialProjectPath={state?.cwd ?? null} markCurrent {...pickerProps} />
+          </Suspense>
         )}
         <UpdateBanner update={appUpdate} />
         <NewPairingNotice key="new-pairing-notice" active={kleioRemote.status?.active ?? null} />
@@ -2908,804 +2980,544 @@ function App(): React.ReactElement {
     );
   }
 
+  const startTrouble = startTroubleOf(status);
   // A chat is titled by the first message typed into it. One sent as a chip
   // ("Introduce yourself") is passed over: its prompt is never shown.
   const firstUserItem = items.find(
     (item): item is Extract<Item, { kind: "user" }> => item.kind === "user" && !item.label,
   );
-  const helperLocked = running || kenRunning || autopilotReviewing;
-  const changeModelTab = (tab: ModelTab | null): void => {
-    setModelTab(tab);
-    setThinkingPreview(undefined);
-  };
-  if (
-    modelTab &&
-    (running || (modelTab === "helper" && (helperLocked || workspaceMode !== "code")))
-  ) {
-    changeModelTab(null);
-  }
-  const closeModelPanel = (): void => {
-    changeModelTab(null);
-    modelTriggerRef.current?.focus({ preventScroll: true });
-  };
-  // More holds only what this session has: the Code checklist, and on the
-  // phone the header's tools.
-  const showMoreRow = workspaceMode === "code";
-  // The checklist takes the whole session, so More does not wait under it.
-  if (showChecklist && morePanelOpen) setMorePanelOpen(false);
-  const closeMorePanel = (): void => {
-    setMorePanelOpen(false);
-    moreTriggerRef.current?.focus({ preventScroll: true });
-  };
-  const toggleMorePanel = (): void => {
-    if (morePanelOpen) return closeMorePanel();
-    // One panel at a time: More takes the Model panel's place.
-    changeModelTab(null);
-    setBranchPanelOpen(false);
-    setMorePanelOpen(true);
-  };
-  // The phone's header keeps Back, Autopilot and New: its other tools are here.
-  const openTaskCount = projectTasks.filter((t) => t.status !== "done").length;
-  const morePhoneTools: MorePanelPhoneTools = {
-    onNotes: () => {
-      setMorePanelOpen(false);
-      setShowNotes(true);
-    },
-    tasksLabel: openTaskCount > 0 ? `Tasks (${openTaskCount})` : "Tasks",
-    onTasks: () => {
-      setMorePanelOpen(false);
-      openTasks();
-    },
-    commit: needsGitInit
-      ? {
-          label: "Initialize Git",
-          disabled: running,
-          onClick: () => {
-            setMorePanelOpen(false);
-            setShowInitGit(true);
-          },
-        }
-      : commitCommand && {
-          label: `/${commitCommand}`,
-          disabled: running,
-          onClick: () => {
-            setMorePanelOpen(false);
-            submitText(
-              `/${commitCommand}`,
-              hasCommit ? "Committing\u2026" : "Setting up commits\u2026",
-            );
-          },
-        },
-    onHelp: () => {
-      setMorePanelOpen(false);
-      setShowSessionHelp(true);
-    },
-  };
-  // Branch holds only what the session's state carries, and all of it hangs
-  // off the branch and its GitHub repository: without both there is no trigger.
-  const branchName = state?.gitBranch || null;
-  const branchRepoUrl = state?.gitHubRepoUrl || null;
-  const showBranchEntry = showMoreRow && branchName !== null && branchRepoUrl !== null;
-  if (branchPanelOpen && (showChecklist || !showBranchEntry)) setBranchPanelOpen(false);
-  const closeBranchPanel = (): void => {
-    setBranchPanelOpen(false);
-    branchTriggerRef.current?.focus({ preventScroll: true });
-  };
-  const toggleBranchPanel = (): void => {
-    if (branchPanelOpen) return closeBranchPanel();
-    changeModelTab(null);
-    setMorePanelOpen(false);
-    setBranchPanelOpen(true);
-  };
   const activeRemote = kleioRemote.status?.active ?? null;
-  // The subscription usage bar, on the title row.
-  const usageMeter = <TitleUsageMeter currentProvider={state?.provider ?? ""} />;
-  // The activity row. A code session swaps it for Ken's own bar while Ken
-  // answers an @Ken on his own; when both run, both bars show.
-  const showTaskBar = workspaceMode !== "code" || running || autopilotReviewing || !kenRunning;
-  // Kleio Chat's one tool.
-  const brainButton = workspaceMode === "chat" && (
-    <button
-      className="btn btn-sm btn-ghost"
-      title="View and curate chat memories and Jiwa"
-      onClick={() => setShowMemories(true)}
-    >
-      Brain
-    </button>
-  );
-  const backButton = (
-    <BackButton
-      label={
-        showChecklist
-          ? "Back to chat"
-          : workspaceMode === "chat"
-            ? "Back to chats"
-            : workspaceMode === "motion"
-              ? "Back to motion sessions"
-              : "Back to this project's sessions"
-      }
-      onClick={() => {
-        const goBack = (): void => (showChecklist ? setShowChecklist(false) : setShowPicker(true));
-        // Leaving a goal for the goal list skips the screen crossfade: WebKit's
-        // snapshot of a goal workspace flashed a line along the header's edge.
-        if (state?.goal && !showChecklist) goBack();
-        else withViewTransition(goBack);
-      }}
-    />
-  );
-  const checklistButton = (
-    <button
-      className="btn btn-sm btn-ghost"
-      title="Check this project's health: tests, CI, security, design and more"
-      onClick={openChecklist}
-      aria-pressed={showChecklist}
-    >
-      Checklist
-    </button>
-  );
-  const newSessionButton =
-    workspaceMode === "code" ? (
-      // Quiet here on purpose: in a project the header's one accent is the
-      // commit action, so New sits with the other tools.
-      <button
-        className="btn btn-sm btn-ghost"
-        disabled={running}
-        title="Start a new session for this project"
-        onClick={() => setConfirmNewSession(true)}
-      >
-        <PlusIcon size={14} aria-hidden="true" />
-        New
-      </button>
-    ) : (
-      <MetalButton
-        windowFocused={windowFocused}
-        className="btn btn-primary btn-sm"
-        disabled={running}
-        title={workspaceMode === "motion" ? "Start a new video session" : "Start a new chat"}
-        onClick={() => setConfirmNewSession(true)}
-      >
-        <PlusIcon size={14} aria-hidden="true" />
-        New
-      </MetalButton>
-    );
-
-  // The session guide.
-  const helpButton = (
-    <button
-      type="button"
-      className="btn btn-ghost btn-sm btn-nav-icon"
-      aria-label="Help"
-      title="Help"
-      onClick={() => setShowSessionHelp(true)}
-    >
-      <QuestionIcon size={16} aria-hidden="true" />
-    </button>
-  );
+  // What is being done, at the end of the chat. A code session shows only the
+  // Helper's own line while it answers you by itself; when both run, both show.
+  const showWorking = workspaceMode !== "code" || running || autopilotReviewing || !kenRunning;
+  const helperLocked = running || kenRunning || autopilotReviewing;
+  const composerTools: ComposerTools = {
+    commands: menuCommands,
+    onCommand: pickCommand,
+    onHelper: () => fillComposer(kenActive ? input : `${HELPER_MENTION} ${input}`),
+    onFile: mentionFile,
+    model: {
+      models,
+      currentModel: state?.model ?? "",
+      thinkingLevel,
+      thinkingLevels: state?.supportedThinkingLevels ?? [],
+      requiresThinking: state?.requiresThinking,
+      busy: running,
+      onUseModel: onSelectModel,
+      onThinking: setThinkingLevel,
+      helper:
+        workspaceMode === "code"
+          ? {
+              model: state?.kenModel ?? state?.model ?? "",
+              pinned: Boolean(state?.kenModelOverride),
+              locked: helperLocked,
+              onUseModel: onSelectKenModel,
+            }
+          : undefined,
+    },
+    strip: {
+      mode: workspaceMode,
+      ready: hydrated,
+      switches: sessionSwitches,
+      behind: { tasks, schedules, onStopSchedule: stopSchedule },
+      planMode: workspaceMode === "code" && Boolean(state?.planMode),
+      kind: {
+        value: state?.chatAgent,
+        started: items.length > 0,
+        busy: running,
+        onPick: (kind) => void startChatOfKind(kind),
+      },
+      destination:
+        workspaceMode === "chat" && canHostHere() && state?.provider
+          ? state.provider === "local"
+            ? (models.find((m) => m.id === state.model && m.provider === "local")?.endpoint ?? null)
+            : providerLabel(state.provider)
+          : null,
+      memory: { percent: contextPct, used: contextTokens, size: state?.contextWindow ?? 0 },
+      provider: state?.provider ?? "",
+      specialists: Boolean(activeRemote),
+      onGuide: () => setShowSessionHelp(true),
+    },
+  };
+  const askingYou = planReview !== null || firstOpenAskId(items) !== null;
+  const working = running || kenRunning || autopilotReviewing;
+  const directory = state?.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? "";
+  const project: WorkPageProps["project"] =
+    workspaceMode === "motion" || !state
+      ? null
+      : {
+          mode: workspaceMode,
+          goal: Boolean(state.goal),
+          name: state.goal?.name ?? directory,
+          cwd: state.cwd,
+          running: working,
+          branch: state.gitBranch || null,
+          repoUrl: state.gitHubRepoUrl ?? null,
+          dirty: workspaceMode === "code" ? (state.gitDirtyFileCount ?? 0) : 0,
+          issueCount: state.gitHubIssues ?? null,
+          pullCount: state.gitHubPRs ?? null,
+          ci: state.gitHubCI ?? null,
+          fill: fillComposer,
+          open: (url) => void openUrl(url),
+          onFolder: () => void openProjectPath(state.cwd),
+          start: needsGitInit && (
+            <button
+              type="button"
+              className="rf-go"
+              disabled={running}
+              onClick={() => setShowInitGit(true)}
+            >
+              Set up Git
+            </button>
+          ),
+          notes,
+          onNotes: handleNotesChange,
+          tasks: projectTasks,
+          onTasks: readTasks,
+          onRunTask: handleRunTask,
+          onRunAll: handleRunAllTasks,
+          onDeleteTask: handleDeleteTask,
+          checklist: {
+            load: checklistLoad,
+            running: running || checklistRunId !== null,
+            activeId: checklistRunId,
+            notice: checklistNotice,
+            onRun: handleRunChecklistItem,
+            onRetry: () => {
+              setChecklistLoad({ kind: "loading" });
+              void refreshChecklist();
+            },
+          },
+          onChecklist: lookAtChecklist,
+        };
 
   return (
-    <div
-      className={`app app-session${isFileDragOver ? " app-file-dragover" : ""}${windowFocused ? " window-focused" : ""}`}
-      data-glow={glowState}
-      style={{ background: theme.background, ...glowStyle }}
-      onDragEnter={handleWindowDragEnter}
-      onDragOver={handleWindowDragOver}
-      onDragLeave={handleWindowDragLeave}
-      onDrop={handleWindowDrop}
-    >
-      {confettiNonce && <Confetti key={confettiNonce} />}
-
-      <WorkspaceHeader
-        workspaceMode={workspaceMode}
-        onOpenChats={
-          workspaceMode === "chat" ? () => withViewTransition(() => setShowPicker(true)) : undefined
+    <>
+      <WorkPage
+        mode={workspaceMode}
+        goal={state?.goal ?? null}
+        onGoalName={(name) => setState((s) => (s?.goal ? { ...s, goal: { ...s.goal, name } } : s))}
+        cwd={state?.cwd ?? null}
+        first={firstUserItem?.text}
+        unread={
+          items.length > 0
+            ? null
+            : !hydrated || (startTrouble && hostWasSilent(startTrouble))
+              ? "Opening…"
+              : startTrouble && "Didn't open"
         }
-        sessionTitle={firstUserItem?.text}
-        cwd={state?.cwd}
-        gitBranch={state?.gitBranch}
-        gitDirtyFileCount={state?.gitDirtyFileCount}
-        gitHubIssues={state?.gitHubIssues}
-        gitHubPRs={state?.gitHubPRs}
-        gitHubRepoUrl={state?.gitHubRepoUrl}
-        gitHubCI={state?.gitHubCI}
-        additionalRoots={state?.additionalRoots}
-        navHidden={navHidden}
-        onToggleNav={toggleNav}
-        connection={
-          activeRemote && (
-            <KleioBadge active={activeRemote} onClick={() => setShowKleioRemote(true)} />
-          )
-        }
-        stripExtras={
-          <>
-            {activeRemote && (
-              <button
-                type="button"
-                className="kleio-badge kleio-open"
-                onClick={() => setShowKleioOverlay(true)}
-                title="Specialists and group chats · ⌘⇧L"
-                aria-label="Open specialists and groups"
-              >
-                Specialists
-              </button>
-            )}
-            {usageMeter}
-            {windowTotal > 1 && windowIndex !== null && (
-              <span
-                className={`window-index${isThisFocused ? "" : " dim"}`}
-                data-tauri-drag-region
-                title={`Window ${windowIndex} of ${windowTotal} · ⌘\` to cycle`}
-              >
-                {windowIndex}/{windowTotal}
-              </span>
-            )}
-          </>
-        }
+        stamp={hydrateNonce + runsEnded}
+        live={askingYou ? "you" : working ? "working" : null}
+        back={{
+          label: state?.goal
+            ? "Back to goals"
+            : workspaceMode === "chat"
+              ? "Back to chats"
+              : workspaceMode === "motion"
+                ? "Back to videos"
+                : "Back to this project's sessions",
+          run: () => withViewTransition(() => setShowPicker(true)),
+        }}
+        menu={{
+          onSave: items.length > 0 ? () => void exportTranscript() : null,
+          saving: exporting,
+          fresh: {
+            label:
+              workspaceMode === "chat"
+                ? "New chat"
+                : workspaceMode === "motion"
+                  ? "New video"
+                  : "New session",
+            run: () => setConfirmNewSession(true),
+            disabled: running,
+          },
+          ...(state?.cwd && workspaceMode !== "chat" && !isPhone()
+            ? { onFolder: () => void openProjectPath(state.cwd) }
+            : {}),
+          roots: state?.additionalRoots ?? [],
+          progress,
+          onRank: () => setShowScorecard(true),
+        }}
+        chips={xpChips}
+        celebrate={rankCelebrateNonce}
+        {...(windowTotal > 1 && windowIndex !== null
+          ? { windows: { index: windowIndex, total: windowTotal, focused: isThisFocused } }
+          : {})}
+        nav={roomNav}
+        onChosen={(_cwd, draft) => onProjectChosen(_cwd, draft)}
+        remote={activeRemote}
+        onHost={() => setShowKleioRemote(true)}
+        onArrange={() => setToolsHiddenPersisted(true)}
+        project={project}
+        className={`${isFileDragOver ? "app-file-dragover" : ""}${windowFocused ? " window-focused" : ""}`}
+        data-glow={glowState}
+        style={glowStyle}
+        onDragEnter={handleWindowDragEnter}
+        onDragOver={handleWindowDragOver}
+        onDragLeave={handleWindowDragLeave}
+        onDrop={handleWindowDrop}
       >
-        {backButton}
-        <WorkspaceHeaderActions
-          progress={progress}
-          rankCelebrateNonce={rankCelebrateNonce}
-          setShowScorecard={setShowScorecard}
-          xpChips={xpChips}
-          workspaceMode={workspaceMode}
-          newSessionButton={newSessionButton}
-          brainButton={brainButton}
-          helpButton={helpButton}
-          checklistButton={checklistButton}
-          state={state}
-          running={running}
-          autopilotReviewing={autopilotReviewing}
-          setState={setState}
-          setKenPowerBanner={setKenPowerBanner}
-          setShowNotes={setShowNotes}
-          openTasks={openTasks}
-          projectTasks={projectTasks}
-          setNavHiddenPersisted={setNavHiddenPersisted}
-          setToolsHiddenPersisted={setToolsHiddenPersisted}
-          needsGitInit={needsGitInit}
-          setShowInitGit={setShowInitGit}
-          commitCommand={commitCommand}
-          windowFocused={windowFocused}
-          hasCommit={hasCommit}
-          submitText={submitText}
-          phone={isPhone()}
-        />
-      </WorkspaceHeader>
+        {confettiNonce && <Confetti key={confettiNonce} />}
 
-      {workspaceMode === "code" && showChecklist && (
-        <ChecklistView
-          load={checklistLoad}
-          running={running || checklistRunId !== null}
-          activeId={checklistRunId}
-          notice={checklistNotice}
-          onRun={handleRunChecklistItem}
-          onRetry={() => {
-            setChecklistLoad({ kind: "loading" });
-            void refreshChecklist();
-          }}
-        />
-      )}
+        {state?.goal && (
+          <Suspense fallback={null}>
+            <GoalPanel
+              goal={state.goal}
+              view={activeGoalId ? (goalWorkersOpen ? "workers" : "chat") : null}
+              onViewChange={(view) => setGoalChatFor(view === "chat" ? activeGoalId : null)}
+              needsAnswer={goalWaitingOnUser}
+              models={models}
+              onSelectWorkerModel={onSelectCritterModel}
+              items={items}
+              groups={goalGroups}
+              running={running}
+              liveTools={liveToolFeed}
+              transcriptEpoch={transcriptEpoch}
+              runs={goalRuns}
+              onFinish={setGoalFinish}
+              onPauseChange={activeGoalId ? setGoalPaused : undefined}
+              onSaved={(next) => {
+                setState((s) => (s?.goal ? { ...s, goal: { ...s.goal, ...next } } : s));
+                // Newly attached repos bring their own slash commands.
+                refreshCommands();
+              }}
+            />
+          </Suspense>
+        )}
+        {goalWorkersOpen && (
+          <Suspense fallback={null}>
+            <WorkerList
+              groups={goalGroups}
+              running={running}
+              liveTools={liveToolFeed}
+              waitingOnUser={goalWaitingOnUser}
+              finish={goalFinish}
+              onShowChat={() => setGoalChatFor(activeGoalId)}
+            />
+          </Suspense>
+        )}
 
-      {state?.goal && !showChecklist && (
-        <Suspense fallback={null}>
-          <GoalPanel
-            goal={state.goal}
-            view={activeGoalId ? (goalWorkersOpen ? "workers" : "chat") : null}
-            onViewChange={(view) => setGoalChatFor(view === "chat" ? activeGoalId : null)}
-            needsAnswer={goalWaitingOnUser}
-            models={models}
-            onSelectWorkerModel={onSelectCritterModel}
-            items={items}
-            groups={goalGroups}
-            running={running}
-            liveTools={liveToolFeed}
-            transcriptEpoch={transcriptEpoch}
-            runs={goalRuns}
-            onFinish={setGoalFinish}
-            onPauseChange={activeGoalId ? setGoalPaused : undefined}
-            onSaved={(next) => {
-              setState((s) => (s?.goal ? { ...s, goal: { ...s.goal, ...next } } : s));
-              // Newly attached repos bring their own slash commands.
-              refreshCommands();
-            }}
-          />
-        </Suspense>
-      )}
-      {goalWorkersOpen && !showChecklist && (
-        <Suspense fallback={null}>
-          <WorkerList
-            groups={goalGroups}
-            running={running}
-            liveTools={liveToolFeed}
-            waitingOnUser={goalWaitingOnUser}
-            finish={goalFinish}
-            onShowChat={() => setGoalChatFor(activeGoalId)}
-          />
-        </Suspense>
-      )}
-
-      {/* React owns chat visibility rather than a stylesheet override. Activity
+        {/* React owns chat visibility rather than a stylesheet override. Activity
           keeps the draft and transcript state, and suspends hidden child effects. */}
-      <Activity mode={showChecklist || goalWorkersOpen ? "hidden" : "visible"}>
-        {/* Non-scrolling frame the same size as the chat viewport. The banner
+        <Activity mode={goalWorkersOpen ? "hidden" : "visible"}>
+          {/* Non-scrolling frame the same size as the chat viewport. The banner
           lives HERE, not inside `.transcript` — `.transcript` scrolls, and an
           absolutely positioned child of a scrolling container is pinned to the
           top of the scrolled CONTENT, not the visible viewport, so in an
           existing session scrolled down it rendered far above what's on
           screen. Anchoring to this non-scrolling sibling keeps it pinned to
           what the user is actually looking at, at any scroll position. */}
-        <div
-          className="transcript-frame"
-          onMouseEnter={() => setChatHovered(true)}
-          onMouseLeave={() => setChatHovered(false)}
-        >
-          {workspaceMode === "code" && kenPowerBanner && (
-            <KenPowerBanner mode={kenPowerBanner} onDone={() => setKenPowerBanner(null)} />
-          )}
-          <div
-            className="transcript"
-            ref={attachTranscript}
-            onScroll={onTranscriptScroll}
-            onWheel={onTranscriptWheel}
-            onTouchStart={onTranscriptTouchStart}
-            onTouchMove={onTranscriptTouchMove}
-            onTouchEnd={onTranscriptTouchEnd}
-            onTouchCancel={onTranscriptTouchEnd}
-          >
-            {!hydrated && items.length === 0 ? (
-              <TranscriptSkeleton />
-            ) : (
-              <>
-                {items.length === 0 &&
-                  (status === "ready" ? (
-                    <WakeScreen
-                      chat={workspaceMode === "chat"}
-                      motion={workspaceMode === "motion"}
-                    />
-                  ) : emptyTranscriptStatus(status) ? (
-                    <div className="line transcript-reveal" style={{ color: theme.textDim }}>
-                      {`\u273b ${emptyTranscriptStatus(status)}`}
-                      {status.startsWith("agent failed") && (
-                        <>
-                          {" "}
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            onClick={() => {
-                              // Restart the failed start first so the re-hydrate
-                              // waits on a fresh attempt, not the recorded failure.
-                              void retryWindowSession()
-                                .catch((e: unknown) =>
-                                  toast(
-                                    `Couldn't restart the agent: ${e instanceof Error ? e.message : String(e)}`,
-                                    "error",
-                                  ),
-                                )
-                                .finally(() => setHydrateNonce((n) => n + 1));
-                            }}
-                          >
-                            Try again
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  ) : null)}
-                <PromptSendProvider value={sendKenRecommendedPrompt}>
-                  <HistoryImagesProvider>
-                    <WorkspaceFilesProvider
-                      cwd={kleioRemote.status?.active ? (state?.cwd ?? null) : null}
-                    >
-                      <LiveTextContext.Provider value={liveText}>
-                        {visibleItems.flatMap((it) => {
-                          const row = (
-                            <TranscriptRow
-                              key={it.id}
-                              item={it}
-                              animateIn={it.id >= liveFromId}
-                              errorActive={it.id === currentErrorId}
-                              errorModelPicker={
-                                it.kind === "error" && it.id === currentErrorId ? (
-                                  <ModelSelect
-                                    models={models}
-                                    currentModel={
-                                      it.scope === "ken_error" || it.scope === "autopilot_error"
-                                        ? (state?.kenModel ?? state?.model ?? "")
-                                        : (state?.model ?? "")
-                                    }
-                                    onSelect={
-                                      it.scope === "ken_error" || it.scope === "autopilot_error"
-                                        ? onSelectKenModel
-                                        : onSelectModel
-                                    }
-                                    // The Helper never runs on a paid model; the main chat asks first.
-                                    offerPaid={
-                                      it.scope !== "ken_error" && it.scope !== "autopilot_error"
-                                    }
-                                    disabled={running || kenRunning || autopilotReviewing}
-                                    title={
-                                      it.scope === "ken_error" || it.scope === "autopilot_error"
-                                        ? "Switch Helper's model"
-                                        : "Switch model"
-                                    }
-                                    label={
-                                      it.reason === "usage_limit"
-                                        ? "Switch provider"
-                                        : "Choose model"
-                                    }
-                                  />
-                                ) : undefined
-                              }
-                              onFixProvider={fixInProviders}
-                              onContentGrow={maybeScrollToBottom}
-                              onAskAnswer={answerAsk}
-                              onAskType={typeAskInstead}
-                            />
-                          );
-                          // Zero-height landing spot for "You have new chats". A flat
-                          // keyed list, so rows never remount when it comes and goes.
-                          return it.id === firstNewId
-                            ? [
+          <div className="transcript-frame">
+            {workspaceMode === "code" && kenPowerBanner && (
+              <KenPowerBanner mode={kenPowerBanner} onDone={() => setKenPowerBanner(null)} />
+            )}
+            <div
+              className="transcript"
+              ref={attachTranscript}
+              onScroll={onTranscriptScroll}
+              onWheel={onTranscriptWheel}
+              onTouchStart={onTranscriptTouchStart}
+              onTouchMove={onTranscriptTouchMove}
+              onTouchEnd={onTranscriptTouchEnd}
+              onTouchCancel={onTranscriptTouchEnd}
+            >
+              {!hydrated && items.length === 0 ? (
+                <TranscriptSkeleton />
+              ) : (
+                <>
+                  {items.length === 0 &&
+                    (status === "ready" ? (
+                      <WakeScreen
+                        chat={workspaceMode === "chat"}
+                        motion={workspaceMode === "motion"}
+                        onPick={fillComposer}
+                      />
+                    ) : startTrouble ? (
+                      <StartTrouble reason={startTrouble} fails={startFails} onRetry={startAgain} />
+                    ) : null)}
+                  <PromptSendProvider value={sendKenRecommendedPrompt}>
+                    <HistoryImagesProvider>
+                      <WorkspaceFilesProvider
+                        cwd={kleioRemote.status?.active ? (state?.cwd ?? null) : null}
+                      >
+                        <LiveTextContext.Provider value={liveText}>
+                          {visibleItems.flatMap((it) => {
+                            const who = story.turns.names.get(it.id);
+                            const steps = story.steps(it.id);
+                            const row = (
+                              <TranscriptRow
+                                key={it.id}
+                                item={it}
+                                who={who}
+                                note={who && story.note(it.id, who)}
+                                more={who && story.more(it.id, who)}
+                                animateIn={it.id >= liveFromId}
+                                errorActive={it.id === currentErrorId}
+                                errorModelPicker={
+                                  it.kind === "error" && it.id === currentErrorId ? (
+                                    <ModelSelect
+                                      models={models}
+                                      currentModel={
+                                        it.scope === "ken_error" || it.scope === "autopilot_error"
+                                          ? (state?.kenModel ?? state?.model ?? "")
+                                          : (state?.model ?? "")
+                                      }
+                                      onSelect={
+                                        it.scope === "ken_error" || it.scope === "autopilot_error"
+                                          ? onSelectKenModel
+                                          : onSelectModel
+                                      }
+                                      // The Helper never runs on a paid model; the main chat asks first.
+                                      offerPaid={
+                                        it.scope !== "ken_error" && it.scope !== "autopilot_error"
+                                      }
+                                      disabled={running || kenRunning || autopilotReviewing}
+                                      title={
+                                        it.scope === "ken_error" || it.scope === "autopilot_error"
+                                          ? "Switch Helper's model"
+                                          : "Switch model"
+                                      }
+                                      label={
+                                        it.reason === "usage_limit"
+                                          ? "Switch provider"
+                                          : "Choose model"
+                                      }
+                                    />
+                                  ) : undefined
+                                }
+                                onFixProvider={fixInProviders}
+                                onContentGrow={maybeScrollToBottom}
+                                onAskAnswer={answerAsk}
+                                onAskType={typeAskInstead}
+                              />
+                            );
+                            // Zero-height landing spot for "You have new chats". A flat
+                            // keyed list, so rows never remount when it comes and goes.
+                            return [
+                              it.id === firstNewId && (
                                 <div
                                   key="new-marker"
                                   ref={newMarkerRef}
                                   className="transcript-new-marker"
                                   aria-hidden="true"
-                                />,
-                                row,
-                              ]
-                            : [row];
-                        })}
-                      </LiveTextContext.Provider>
-                    </WorkspaceFilesProvider>
-                  </HistoryImagesProvider>
-                </PromptSendProvider>
-              </>
+                                />
+                              ),
+                              row,
+                              steps && <HowItGotThere key={`how-${it.id}`} steps={steps} />,
+                            ];
+                          })}
+                        </LiveTextContext.Provider>
+                      </WorkspaceFilesProvider>
+                    </HistoryImagesProvider>
+                  </PromptSendProvider>
+                  {workspaceMode === "code" && kenRunning && (
+                    <HelperWorking
+                      named={story.turns.last === "helper"}
+                      startedAt={kenRunStartTs}
+                      tokens={kenTokens}
+                      isThinking={kenIsThinking}
+                      onStop={() => void cancelKen()}
+                      onGrow={maybeScrollToBottom}
+                    />
+                  )}
+                  {showWorking && (
+                    <Working
+                      who={story.turns.last === speaking ? undefined : speaking}
+                      note={speaking === "kleio" ? `${modelSays}, working` : undefined}
+                      running={running}
+                      runStartedAt={runStartedAt}
+                      activity={barActivity}
+                      cancelling={cancelling}
+                      steps={liveToolFeed}
+                      planTotal={workspaceMode === "code" ? planTotal : 0}
+                      planDone={workspaceMode === "code" ? Math.min(planDone.size, planTotal) : 0}
+                      open={!toolsHidden}
+                      onOpenChange={toggleTools}
+                      onGrow={maybeScrollToBottom}
+                      // The message box's Stop turns to Send while a draft waits on the iPhone.
+                      onStop={composerAction === "stop" ? undefined : requestCancel}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+            {items.length > 0 && (
+              <TranscriptJump
+                away={!following}
+                hasNew={firstNewId !== null}
+                askAt={askPlace === "above" || askPlace === "below" ? askPlace : null}
+                onScrollToBottom={jumpToBottom}
+                onJumpToNew={jumpToNew}
+                onJumpToAsk={jumpToAsk}
+              />
             )}
           </div>
-          {items.length > 0 && (
-            <ExportChatButton
-              visible={chatHovered || exporting}
-              busy={exporting}
-              onExport={() => void exportTranscript()}
-            />
-          )}
-          {items.length > 0 && (
-            <TranscriptJump
-              away={!following}
-              hasNew={firstNewId !== null}
-              askAt={askPlace === "above" || askPlace === "below" ? askPlace : null}
-              onScrollToBottom={jumpToBottom}
-              onJumpToNew={jumpToNew}
-              onJumpToAsk={jumpToAsk}
-            />
-          )}
-        </div>
 
-        <div className="liveregion">
-          {/* Motion's starting points sit just above the activity bar and go away
-            once the conversation has its first message. */}
-          {workspaceMode === "motion" && hydrated && items.length === 0 && !running && (
-            <Suspense fallback={null}>
-              <MotionStarters onPick={fillComposer} />
-            </Suspense>
-          )}
-          {workspaceMode === "code" && kenRunning && (
-            <KenActivityBar
-              runStartTs={kenRunStartTs}
-              tokens={kenTokens}
-              isThinking={kenIsThinking}
-              thinkingStartTs={kenThinkingStartTs}
-              thinkingAccumMs={kenThinkingAccumMs}
-              onCancel={() => void cancelKen()}
-            />
-          )}
-          {!toolsHidden && <LiveToolPanel entries={liveToolFeed} />}
-          {/* Olympus: the subagents at work as gods. */}
-          <LaneMount items={items} />
-          {/* Automatic review stays in the same task row; manual @Ken keeps its own bar. */}
-          {showTaskBar && (
-            <ActivityBar
-              running={running}
-              runStartedAt={runStartedAt}
-              activity={barActivity}
-              cancelling={cancelling}
-              tokens={tokens}
-              doneStatus={doneStatus}
-              idleLine={items.length > 0 ? "Ready for your next message" : undefined}
-              isThinking={isThinking}
-              thinkingStartTs={thinkingStartTs}
-              thinkingAccumMs={thinkingAccumMs}
-              planTotal={workspaceMode !== "code" ? 0 : planTotal}
-              planDone={workspaceMode !== "code" ? 0 : Math.min(planDone.size, planTotal)}
-              onCancel={requestCancel}
-              toolsHidden={toolsHidden}
-              hasToolFeed={liveToolFeed.length > 0}
-              onToggleTools={toggleTools}
-            />
-          )}
-        </div>
-
-        {modelTab && !running && (
-          <ModelPanel
-            id="model-panel"
-            models={models}
-            currentModel={state?.model ?? ""}
-            thinkingLevel={state?.thinkingLevel ?? null}
-            requiresThinking={state?.requiresThinking}
-            thinkingLevels={state?.supportedThinkingLevels ?? []}
-            onUseModel={onSelectModel}
-            onApplyThinking={(level) => {
-              void applyThinkingLevel(level, state?.thinkingLevel ?? null).then((reached) => {
-                if (!reached) toast("That thinking level could not be set for this model", "error");
-              });
+          <Composer
+            isFileDragOver={isFileDragOver}
+            scheduleInvalid={scheduleInvalid}
+            running={running}
+            kenRunning={kenRunning}
+            autopilotReviewing={autopilotReviewing}
+            scheduleDraft={scheduleDraft}
+            input={input}
+            caret={caret}
+            fillScheduleInterval={fillScheduleInterval}
+            slashOpen={slashOpen}
+            slashMatches={slashMatches}
+            clampedSlashIndex={clampedSlashIndex}
+            pickSlashCommand={pickSlashCommand}
+            setSlashIndex={setSlashIndex}
+            mentionOpen={mentionOpen}
+            fileMatches={fileMatches}
+            clampedFileIndex={clampedFileIndex}
+            mention={mention}
+            pickMentionFile={pickMentionFile}
+            setFileIndex={setFileIndex}
+            attachments={attachments}
+            removeAttachment={removeAttachment}
+            mentionedPaths={mentionedPaths}
+            removeMentionChip={removeMentionChip}
+            visibleQueuedMessages={visibleQueuedMessages}
+            handleCancelQueued={handleCancelQueued}
+            fileInputRef={fileInputRef}
+            addFiles={addFiles}
+            phoneComposer={phoneComposer}
+            workspaceMode={workspaceMode}
+            enhanceAnim={enhanceAnim}
+            onEnhanceAnimDone={onEnhanceAnimDone}
+            kenActive={kenActive}
+            kenInputParts={kenInputParts}
+            attachInput={attachInput}
+            displayPlaceholder={displayPlaceholder}
+            setInput={setInput}
+            onKeystroke={() => {
+              const now = Date.now();
+              if (!running && now - lastKeystrokeAtRef.current > 4 * 60_000) {
+                void prewarmCache();
+              }
+              lastKeystrokeAtRef.current = now;
             }}
-            onPreviewThinking={setThinkingPreview}
-            onClose={closeModelPanel}
-            helper={
-              workspaceMode === "code"
-                ? {
-                    active: modelTab === "helper",
-                    model: state?.kenModel ?? state?.model ?? "",
-                    pinned: Boolean(state?.kenModelOverride),
-                    locked: helperLocked,
-                    onTabChange: changeModelTab,
-                    onUseModel: onSelectKenModel,
-                  }
-                : undefined
-            }
+            setCaret={setCaret}
+            historyIndex={historyIndex}
+            setHistoryIndex={setHistoryIndex}
+            enhancement={enhancement}
+            setEnhancement={setEnhancement}
+            updateMention={updateMention}
+            setMention={setMention}
+            navigateHistory={navigateHistory}
+            submit={submit}
+            cancelling={cancelling}
+            requestCancel={requestCancel}
+            showDictation={showDictation}
+            dictation={dictation}
+            sendDisabled={sendDisabled}
+            attachmentsLoading={attachmentsLoading}
+            composerAction={composerAction}
+            enhanceHintVisible={enhanceHintVisible}
+            dictating={dictating}
+            enhancing={enhancing}
+            runEnhance={runEnhance}
+            onDictated={onDictated}
+            setDictation={setDictation}
+            tools={composerTools}
           />
-        )}
-        {morePanelOpen && showMoreRow && (
-          <MorePanel
-            id="more-panel"
-            onChecklist={() => {
-              setMorePanelOpen(false);
-              openChecklist();
+        </Activity>
+
+        <UpdateBanner update={appUpdate} />
+        <NewPairingNotice key="new-pairing-notice" active={kleioRemote.status?.active ?? null} />
+      </WorkPage>
+
+      {/* Over the whole window: outside the session, so the sides are under it too. */}
+      <div className="app app-session rf-over">
+        {workspaceMode === "code" && showInitGit && (
+          <InitGitModal
+            defaultName={defaultRepoName}
+            onClose={() => setShowInitGit(false)}
+            onInitialize={(prompt) => {
+              setShowInitGit(false);
+              submitText(prompt, "Initializing Git\u2026");
             }}
-            onClose={closeMorePanel}
-            phoneTools={isPhone() ? morePhoneTools : undefined}
-          />
-        )}
-        {branchPanelOpen && showMoreRow && branchName && branchRepoUrl && (
-          <BranchPanel
-            id="branch-panel"
-            branch={branchName}
-            uncommitted={state?.gitDirtyFileCount ?? 0}
-            pullRequests={state?.gitHubPRs ?? null}
-            issues={state?.gitHubIssues ?? null}
-            repoUrl={branchRepoUrl}
-            onOpen={(url) => void openUrl(url)}
-            onClose={closeBranchPanel}
           />
         )}
 
-        <Composer
-          isFileDragOver={isFileDragOver}
-          scheduleInvalid={scheduleInvalid}
-          running={running}
-          kenRunning={kenRunning}
-          autopilotReviewing={autopilotReviewing}
-          scheduleDraft={scheduleDraft}
-          input={input}
-          caret={caret}
-          fillScheduleInterval={fillScheduleInterval}
-          slashOpen={slashOpen}
-          slashMatches={slashMatches}
-          clampedSlashIndex={clampedSlashIndex}
-          pickSlashCommand={pickSlashCommand}
-          setSlashIndex={setSlashIndex}
-          mentionOpen={mentionOpen}
-          fileMatches={fileMatches}
-          clampedFileIndex={clampedFileIndex}
-          mention={mention}
-          pickMentionFile={pickMentionFile}
-          setFileIndex={setFileIndex}
-          attachments={attachments}
-          removeAttachment={removeAttachment}
-          mentionedPaths={mentionedPaths}
-          removeMentionChip={removeMentionChip}
-          visibleQueuedMessages={visibleQueuedMessages}
-          handleCancelQueued={handleCancelQueued}
-          fileInputRef={fileInputRef}
-          addFiles={addFiles}
-          phoneComposer={phoneComposer}
-          workspaceMode={workspaceMode}
-          enhanceAnim={enhanceAnim}
-          onEnhanceAnimDone={onEnhanceAnimDone}
-          kenActive={kenActive}
-          kenInputParts={kenInputParts}
-          attachInput={attachInput}
-          displayPlaceholder={displayPlaceholder}
-          setInput={setInput}
-          onKeystroke={() => {
-            const now = Date.now();
-            if (!running && now - lastKeystrokeAtRef.current > 4 * 60_000) {
-              void prewarmCache();
-            }
-            lastKeystrokeAtRef.current = now;
-          }}
-          setCaret={setCaret}
-          historyIndex={historyIndex}
-          setHistoryIndex={setHistoryIndex}
-          enhancement={enhancement}
-          setEnhancement={setEnhancement}
-          updateMention={updateMention}
-          setMention={setMention}
-          navigateHistory={navigateHistory}
-          submit={submit}
-          cancelling={cancelling}
-          requestCancel={requestCancel}
-          showDictation={showDictation}
-          dictation={dictation}
-          sendDisabled={sendDisabled}
-          attachmentsLoading={attachmentsLoading}
-          windowFocused={windowFocused}
-          composerAction={composerAction}
-          enhanceHintVisible={enhanceHintVisible}
-          dictating={dictating}
-          enhancing={enhancing}
-          runEnhance={runEnhance}
-          onDictated={onDictated}
-          setDictation={setDictation}
-          panelEntries={
-            showMoreRow && (
-              <PanelEntryBar
-                moreOpen={morePanelOpen}
-                morePanelId="more-panel"
-                onToggleMore={toggleMorePanel}
-                moreRef={moreTriggerRef}
-                branchName={showBranchEntry ? branchName : null}
-                branchOpen={branchPanelOpen}
-                branchPanelId="branch-panel"
-                onToggleBranch={toggleBranchPanel}
-                branchRef={branchTriggerRef}
-              />
-            )
-          }
-        />
+        {confirmNewSession && (
+          <ConfirmModal
+            title={workspaceMode === "chat" ? "New Chat" : "New Session"}
+            // Nothing is cleared: `newSession()` writes a NEW session file and
+            // leaves the old one on disk, still listed and re-openable. Saying
+            // "will be cleared" made a safe action read as destructive.
+            message="Start fresh? This conversation stays saved."
+            confirmLabel={workspaceMode === "chat" ? "New Chat" : "New Session"}
+            busy={newSessionBusy}
+            onConfirm={() => void startNewSession()}
+            onClose={() => setConfirmNewSession(false)}
+          />
+        )}
 
-        <AppFooter
-          workspaceMode={workspaceMode}
-          hydrated={hydrated}
-          state={state}
-          runningTaskCount={runningTaskCount}
-          tasks={tasks}
-          schedules={schedules}
-          stopSchedule={stopSchedule}
-          contextPct={contextPct}
-          running={running}
-          models={models}
-          helperLocked={helperLocked}
-          modelPanel={{
-            tab: modelTab,
-            panelId: "model-panel",
-            onToggle: (tab, trigger) => {
-              if (modelTab === tab) return closeModelPanel();
-              modelTriggerRef.current = trigger;
-              setMorePanelOpen(false);
-              setBranchPanelOpen(false);
-              changeModelTab(tab);
-            },
-            previewLevel: thinkingPreview,
-          }}
-        />
-      </Activity>
+        {dirPicker === "add-dir" && activeRemote && (
+          <HostFoldersModal
+            host={activeRemote.host}
+            onClose={() => setDirPicker(null)}
+            onPick={(folder) => {
+              setDirPicker(null);
+              submitText(`/add-dir ${folder.path}`, "/add-dir");
+            }}
+          />
+        )}
+        {dirPicker === "remove-dir" && (
+          <RemoveDirModal
+            roots={state?.additionalRoots ?? []}
+            onClose={() => setDirPicker(null)}
+            onPick={(root) => {
+              setDirPicker(null);
+              submitText(`/remove-dir ${root}`, "/remove-dir");
+            }}
+          />
+        )}
 
-      <UpdateBanner update={appUpdate} />
-      <NewPairingNotice key="new-pairing-notice" active={kleioRemote.status?.active ?? null} />
-
-      {workspaceMode === "code" && showInitGit && (
-        <InitGitModal
-          defaultName={defaultRepoName}
-          onClose={() => setShowInitGit(false)}
-          onInitialize={(prompt) => {
-            setShowInitGit(false);
-            submitText(prompt, "Initializing Git\u2026");
-          }}
-        />
-      )}
-
-      {confirmNewSession && (
-        <ConfirmModal
-          title={workspaceMode === "chat" ? "New Chat" : "New Session"}
-          // Nothing is cleared: `newSession()` writes a NEW session file and
-          // leaves the old one on disk, still listed and re-openable. Saying
-          // "will be cleared" made a safe action read as destructive.
-          message="Start fresh? This conversation stays saved."
-          confirmLabel={workspaceMode === "chat" ? "New Chat" : "New Session"}
-          busy={newSessionBusy}
-          onConfirm={() => void startNewSession()}
-          onClose={() => setConfirmNewSession(false)}
-        />
-      )}
-
-      {dirPicker === "add-dir" && activeRemote && (
-        <HostFoldersModal
-          host={activeRemote.host}
-          onClose={() => setDirPicker(null)}
-          onPick={(folder) => {
-            setDirPicker(null);
-            submitText(`/add-dir ${folder.path}`, "/add-dir");
-          }}
-        />
-      )}
-      {dirPicker === "remove-dir" && (
-        <RemoveDirModal
-          roots={state?.additionalRoots ?? []}
-          onClose={() => setDirPicker(null)}
-          onPick={(root) => {
-            setDirPicker(null);
-            submitText(`/remove-dir ${root}`, "/remove-dir");
-          }}
-        />
-      )}
-
-      {/* Always mounted: an MCP server can ask for input at any moment, in any
+        {/* Always mounted: an MCP server can ask for input at any moment, in any
           workspace mode, and its tool call stays blocked until we answer. */}
-      <McpElicitModal />
+        <McpElicitModal />
 
-      {workspaceMode === "code" && planReview !== null && (
-        <PlanReviewModal
-          key={planReviewAttempt}
-          content={planReview}
-          // Autopilot Ken reviews submitted plans himself; the indicator tells
-          // the user, but manual Accept/Reject stays live and always wins.
-          kenReviewing={autopilotReviewing}
-          onAccept={acceptPlan}
-          onFeedback={sendPlanFeedback}
-          onReject={rejectPlan}
-        />
-      )}
-
-      {showSessionHelp && (
-        <Suspense fallback={null}>
-          <SessionHelp mode={workspaceMode} onClose={() => setShowSessionHelp(false)} />
-        </Suspense>
-      )}
-      {workspaceMode === "chat" && showMemories && (
-        <MemoryModal onClose={() => setShowMemories(false)} />
-      )}
-
-      {workspaceMode === "code" && showNotes && (
-        <NotesModal
-          value={notes}
-          onChange={handleNotesChange}
-          onClose={() => setShowNotes(false)}
-        />
-      )}
-
-      {showKleioRemote && <RemoteHostModal onClose={() => setShowKleioRemote(false)} />}
-      {showKleioOverlay && kleioRemote.status?.active && (
-        <div className="kleio-overlay">
-          <KleioScreen
-            key={kleioOpen?.key}
-            {...kleioScreenProps(() => setShowKleioOverlay(false))}
+        {workspaceMode === "code" && planReview !== null && (
+          <PlanReviewModal
+            key={planReviewAttempt}
+            content={planReview}
+            // Autopilot Ken reviews submitted plans himself; the indicator tells
+            // the user, but manual Accept/Reject stays live and always wins.
+            kenReviewing={autopilotReviewing}
+            onAccept={acceptPlan}
+            onFeedback={sendPlanFeedback}
+            onReject={rejectPlan}
           />
-        </div>
-      )}
-      {showScorecard && progress && (
-        <ScorecardModal snapshot={progress} onClose={() => setShowScorecard(false)} />
-      )}
+        )}
 
-      {/* Settings reached from the menu-bar tray. Rendered in every view branch
+        {showSessionHelp && (
+          <Suspense fallback={null}>
+            <SessionHelp mode={workspaceMode} onClose={() => setShowSessionHelp(false)} />
+          </Suspense>
+        )}
+        {showKleioRemote && <RemoteHostModal onClose={() => setShowKleioRemote(false)} />}
+        {showKleioOverlay && kleioRemote.status?.active && (
+          <div className="kleio-overlay">
+            <KleioScreen {...kleioScreenProps(() => setShowKleioOverlay(false))} />
+          </div>
+        )}
+        {showScorecard && progress && (
+          <ScorecardModal snapshot={progress} onClose={() => setShowScorecard(false)} />
+        )}
+
+        {/* Settings reached from the menu-bar tray. Rendered in every view branch
           (Home, picker, workspace) because the tray targets a WINDOW and can't
           know which of the three it is showing. */}
-      {showTraySettings && <SettingsModal onClose={closeTraySettings} />}
+        {showTraySettings && <SettingsModal onClose={closeTraySettings} />}
 
-      {workspaceMode === "code" && showTasks && (
-        <TasksModal
-          tasks={projectTasks}
-          running={running}
-          onRun={handleRunTask}
-          onRunAll={handleRunAllTasks}
-          onDelete={handleDeleteTask}
-          onClose={() => setShowTasks(false)}
-        />
-      )}
-      {/* Workspace toasts (saved transcript, Remote on/off, a failed restart)
+        {/* Workspace toasts (saved transcript, Remote on/off, a failed restart)
           need their own host: the one in the Home/Settings branch isn't mounted here. */}
-      <Toaster />
-    </div>
+        <Toaster />
+      </div>
+    </>
   );
 }
 

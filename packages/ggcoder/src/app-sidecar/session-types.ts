@@ -21,6 +21,8 @@ export interface SessionContext {
   mode: WorkspaceMode;
   chatAgent: ChatAgentId;
   cwd: string;
+  /** Folders its work can change: its own, a goal's, added ones. None during a Git change. */
+  workFolders: () => string[];
   sessionPath?: string;
   session: AgentSession;
   clients: Set<SseClient>;

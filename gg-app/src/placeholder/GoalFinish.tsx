@@ -1,6 +1,7 @@
-import { formatElapsed, formatTokenCount } from "../ActivityBar";
+import { formatElapsed, formatTokenCount } from "../activity-words";
 import type { GoalFinish as GoalFinishScore } from "./goal-finish";
-import "./placeholder.css";
+import "../kleio/refined/refined.css";
+import "../kleio/refined/work/goal.css";
 
 const TITLE: Readonly<Record<GoalFinishScore["outcome"], string>> = {
   done: "Job done",
@@ -9,7 +10,7 @@ const TITLE: Readonly<Record<GoalFinishScore["outcome"], string>> = {
 };
 
 /**
- * Placeholder (the fork owns the desktop design) for upstream's GoalFinishCard:
+ * The fork's take on upstream's GoalFinishCard:
  * a stretch of goal work has finished, with its score (time, workers, turns,
  * tokens) and the way to the coordinator's summary in the chat. Announced
  * once; never takes focus; the caller takes it down.
@@ -37,29 +38,28 @@ export function GoalFinish({
   ];
   return (
     <section
-      className="placeholder-notice placeholder-bar goal-finish"
+      className="rf-goal-finish"
       role="status"
       aria-label={TITLE[finish.outcome]}
       data-outcome={finish.outcome}
     >
-      <div className="placeholder-notice-body">
+      <div>
         <p>
-          <span className="placeholder-notice-headline">{TITLE[finish.outcome]}.</span>{" "}
-          {finish.line}
+          <span className="rf-goal-finish-title">{TITLE[finish.outcome]}.</span> {finish.line}
         </p>
-        <dl className="placeholder-list">
+        <dl className="rf-goal-facts">
           {stats.map((stat) => (
             <div key={stat.label}>
-              <dt className="placeholder-muted">{stat.label}</dt>
+              <dt>{stat.label}</dt>
               <dd>{stat.value}</dd>
             </div>
           ))}
         </dl>
-        <span className="goal-finish-actions">
-          <button type="button" onClick={onClose}>
+        <span className="rf-goal-finish-acts">
+          <button type="button" className="rf-text" onClick={onClose}>
             Close
           </button>{" "}
-          <button type="button" onClick={onShowChat}>
+          <button type="button" className="rf-quiet" onClick={onShowChat}>
             Read summary in Chat
           </button>
         </span>

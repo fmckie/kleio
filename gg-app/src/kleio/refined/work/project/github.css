@@ -1,0 +1,104 @@
+/* ── Branches, issues and pull requests ── */
+.rf-item:disabled {
+  color: var(--rf-muted);
+  cursor: default;
+}
+html:not(.platform-ios) :is(button.rf-item:disabled, li.rf-branch-here):hover {
+  background: transparent;
+}
+.rf-branch-here:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+.rf-tag.rf-branch-tag {
+  flex: none;
+  max-width: none;
+}
+.rf-view-note.is-warn {
+  color: var(--rf-warn);
+}
+
+/* ── A new branch ── */
+.rf-branch-new {
+  padding: 8px 10px;
+}
+.rf-branch-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rf-branch-line input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: var(--rf-tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--rf-r);
+  outline: none;
+  background: var(--rf-wash);
+  box-shadow: inset 0 0 0 1px var(--rf-rule);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-branch-line input:focus {
+  box-shadow: inset 0 0 0 1px var(--rf-edge);
+}
+.rf-branch-line input:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 1px;
+}
+.rf-branch-line input::placeholder {
+  color: var(--rf-muted);
+  opacity: 1;
+}
+html.platform-ios .rf-branch-line input {
+  font-size: 16px;
+}
+.rf-view .rf-branch-new p {
+  margin-top: 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.rf-view .rf-branch-new .rf-branch-no {
+  color: var(--rf-warn);
+}
+
+/* ── What was written on GitHub, in plain words ── */
+.rf-plain {
+  color: var(--rf-soft);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.rf-view .rf-plain p + p {
+  margin-top: 8px;
+}
+.rf-pull {
+  padding: 0 10px;
+}
+.rf-item-body > .rf-pull {
+  padding: 0;
+}
+.rf-pull > .rf-pull-all {
+  margin-left: -10px;
+}
+.rf-pull-checks,
+.rf-pull-why {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-wrap: pretty;
+}
+.rf-view .rf-pull > * + :is(.rf-pull-checks, .rf-pull-why) {
+  margin-top: 6px;
+}
+.rf-pull-checks.is-warn {
+  color: var(--rf-warn);
+}
+.rf-pull > .rf-ask {
+  margin-inline: 0;
+}
+.rf-pull > .rf-acts {
+  margin-top: 14px;
+}

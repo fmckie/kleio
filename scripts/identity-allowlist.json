@@ -205,6 +205,42 @@
       "removeWhen": "Only after the engine's SessionSource identifier is migrated."
     },
     {
+      "id": "app-picker-row-sources-test",
+      "path": "gg-app/src/ProjectPicker.test.tsx",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "sources: [\"ggcoder\", \"claude-code\"]"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio framework maintainers",
+      "reason": "Fixture for the persisted SessionSource identifiers that an opened project row names as Kleio and Claude Code.",
+      "removeWhen": "Only after the engine's SessionSource identifier is migrated."
+    },
+    {
+      "id": "app-project-side-sources-test",
+      "path": "gg-app/src/App.project-side.test.tsx",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "sources: [\"ggcoder\"]"
+      },
+      "expectedOccurrences": {
+        "tracked": 1
+      },
+      "bucket": "compatibility",
+      "owner": "Kleio framework maintainers",
+      "reason": "Fixture for the persisted SessionSource identifier of the project the side is shown for.",
+      "removeWhen": "Only after the engine's SessionSource identifier is migrated."
+    },
+    {
       "id": "app-sidecar-legacy-login-translation",
       "path": "packages/ggcoder/src/app-sidecar.ts",
       "scope": "content",
@@ -234,7 +270,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1198,
+        "tracked": 1153,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -447,7 +483,7 @@
         "literal": "ggcoder"
       },
       "expectedOccurrences": {
-        "tracked": 1609,
+        "tracked": 1621,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -2582,25 +2618,6 @@
       "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
     },
     {
-      "id": "upstream-20260911-07c27fb329ef",
-      "path": "gg-app/src/AppFooter.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:// Thinking-tier color, mirroring the ggcoder TUI footer's getThinkingColor:)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
       "id": "upstream-20260911-612f911eca42",
       "path": "gg-app/src/TranscriptRow.tsx",
       "scope": "content",
@@ -2658,63 +2675,6 @@
       "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
     },
     {
-      "id": "upstream-20260911-8ab6bea09e1b",
-      "path": "gg-app/src/AutopilotReviewBar.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\* transcript\\) while Ken is silently auto-reviewing GG Coder's just-finished)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-36034b0d3e8b",
-      "path": "gg-app/src/AutopilotToggle.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\* accent so the \"on\" track/thumb read as gg-coder purple, not the original teal\\.|/\\*\\* True while GG Coder \\(or an autopilot review/injected run\\) is active —)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 2
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-50fd53ffde5a",
-      "path": "gg-app/src/BackgroundTasksButton.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\* ggcoder TUI's BackgroundTasksBar\\. Shows a running count; clicking opens an)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
       "id": "upstream-20260911-e50012bcf5c8",
       "path": "gg-app/src/ContextMeter.tsx",
       "scope": "content",
@@ -2742,44 +2702,6 @@
       ],
       "match": {
         "regex": "(?:\\* App entry screen: the shimmering GG Coder banner over the primary actions\\.)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-03021a6ec3ac",
-      "path": "gg-app/src/KenActivityBar.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\* Ken Kai's activity bar\\. A 1:1 mirror of the GG Coder ActivityBar's running row)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-07819943cc50",
-      "path": "gg-app/src/LiveToolPanel.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:/\\*\\* A single tool action in the pinned feed — mirrors ggcoder's LiveToolEntry\\. \\*/)",
         "flags": "gu"
       },
       "expectedOccurrences": {
@@ -2935,7 +2857,7 @@
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 4
+        "tracked": 3
       },
       "bucket": "provenance",
       "owner": "Kleio framework maintainers",
@@ -2993,25 +2915,6 @@
       },
       "expectedOccurrences": {
         "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned imported app labels, app-specific mentor wording, source references, and fixtures. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260911-a295b0f4ccae",
-      "path": "gg-app/src/WorkspaceHeader.test.tsx",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:const folder = screen\\.getByRole\\(\"button\", \\{ name: \"gg-coder\" \\}\\);|cwd=\"/work/gg-coder\"|cwd=\"C:\\\\\\\\work\\\\\\\\gg-coder\"|expect\\(branch\\.getAttribute\\(\"title\"\\)\\)\\.toContain\\(\"github\\.com/kenkaiiii/gg-coder\"\\);|expect\\(folder\\.getAttribute\\(\"title\"\\)\\)\\.toBe\\(\"/work/gg-coder — open folder\"\\);|expect\\(formatWorkspaceTitle\\(\"/work/app\", \"main\", \"GG Coder\"\\)\\)\\.toBe\\(\"app │ ⎇ main\"\\);|expect\\(formatWorkspaceTitle\\(\"/work/app\", \"main\", \"GG Coder\", 0, 3, 0\\)\\)\\.toBe\\(|expect\\(formatWorkspaceTitle\\(\"/work/app\", \"main\", \"GG Coder\", 0, 4, 1\\)\\)\\.toBe\\(|expect\\(formatWorkspaceTitle\\(\"/work/app\", \"main\", \"GG Coder\", 3\\)\\)\\.toBe\\(|expect\\(formatWorkspaceTitle\\(\"/work/app\", null, \"GG Coder\", 1\\)\\)\\.toBe\\(\"app │ 1 uncommitted\"\\);|expect\\(screen\\.getByText\\(\"gg-coder\"\\)\\)\\.toBeDefined\\(\\);|expect\\(screen\\.getByTitle\\(\"gg-coder │ ⎇ feature/titlebar │ 3 uncommitted\"\\)\\)\\.toBeDefined\\(\\);|expect\\(screen\\.queryByText\\(\"GG Coder\"\\)\\)\\.toBeNull\\(\\);|formatWorkspaceTitle\\(\"/work/app\", \"main\", \"GG Coder\", 0, null, null, \\[\"/work/sdk\"\\]\\),|gitHubRepoUrl=\"https://github\\.com/kenkaiiii/gg-coder\")",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 26
       },
       "bucket": "provenance",
       "owner": "Kleio framework maintainers",
@@ -5372,25 +5275,6 @@
       "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
-      "id": "packed-20260911-0dd6984a139b",
-      "path": "packages/ggcoder/dist/core/api-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"You are GG Coder — a coding agent that works directly in the user's codebase\\.\",|`Make sure you're logged in: run \\\\`ggcoder login\\\\` and choose \\$\\{provider\\}\\.\\\\n` \\+)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 2
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
       "id": "packed-20260911-f574079dea96",
       "path": "packages/ggcoder/dist/core/autopilot-cycle.d.ts",
       "scope": "content",
@@ -5505,63 +5389,6 @@
       "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
-      "id": "packed-20260911-0bf346a26869",
-      "path": "packages/ggcoder/dist/core/cache-warm-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"You are GG Coder — a coding agent that works directly in the user's codebase\\.\",)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-ad50ce2f164f",
-      "path": "packages/ggcoder/dist/core/fast-apply-benchmark.d.ts",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\*   BASELINE \\(what ggcoder does today\\): the frontier model emits full)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-6fd990a21d19",
-      "path": "packages/ggcoder/dist/core/fast-apply-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\*   BASELINE \\(what ggcoder does today\\): the frontier model emits full)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
       "id": "packed-20260911-f596140939e3",
       "path": "packages/ggcoder/dist/core/foreign-session-import.d.ts",
       "scope": "content",
@@ -5593,44 +5420,6 @@
       },
       "expectedOccurrences": {
         "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-03b7c5ebfec5",
-      "path": "packages/ggcoder/dist/core/hashline-edit-benchmark.d.ts",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\*   BASELINE \\(what ggcoder does today\\): the model emits \\{ old_text, new_text \\}|\\* The BASELINE apply path runs ggcoder's REAL edit ladder \\(fuzzy match \\+|\\* ggcoder's REAL apply ladder, mirroring tools/edit\\.ts:)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 3
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-4027067c7b42",
-      "path": "packages/ggcoder/dist/core/hashline-edit-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\\*   BASELINE \\(what ggcoder does today\\): the model emits \\{ old_text, new_text \\}|\\* The BASELINE apply path runs ggcoder's REAL edit ladder \\(fuzzy match \\+|\\* ggcoder's REAL apply ladder, mirroring tools/edit\\.ts:)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 3
       },
       "bucket": "provenance",
       "owner": "Kleio framework maintainers",
@@ -5980,25 +5769,6 @@
       "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
-      "id": "packed-20260911-816a9f3d6980",
-      "path": "packages/ggcoder/dist/core/semantic-search-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:const SRC = path\\.resolve\\(HERE, \"\\.\\.\"\\); // packages/ggcoder/src)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
       "id": "packed-20260911-ebc0cd7fd327",
       "path": "packages/ggcoder/dist/core/session-manager.d.ts",
       "scope": "content",
@@ -6045,25 +5815,6 @@
       ],
       "match": {
         "regex": "(?:// Bundled defaults ship with GG Coder\\. Global and project definitions with)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-31e9bc5195e2",
-      "path": "packages/ggcoder/dist/core/speed-benchmark.js",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"You are GG Coder — a coding agent that works directly in the user's codebase\\.\",)",
         "flags": "gu"
       },
       "expectedOccurrences": {
@@ -6273,25 +6024,6 @@
       ],
       "match": {
         "regex": "(?:const motionBundleSource = join\\(repoRoot, \"packages\", \"ggcoder\", \"assets\", \"motion\"\\);)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned upstream text imported by the 2026-09-30 sync (3f2bb6bc): GG Coder app labels, changelog copy and Motion-mode assets. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260930-f4fd734276d2",
-      "path": "gg-app/src/App.css",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\\/\\* A project's sources \\(gg-coder, Claude Code, Codex, Folder\\) as tinted pills)",
         "flags": "gu"
       },
       "expectedOccurrences": {

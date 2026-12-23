@@ -2,6 +2,8 @@ import { daemonReadBody, daemonJson } from "./http.js";
 import path from "node:path";
 import {
   deleteChatSession,
+  peekSession,
+  renameSession,
   parseStoredSessionKind,
   listStoredSessions,
   readStoredSession,
@@ -65,6 +67,52 @@ export function handleStoredSessionRoutes(
         daemonJson(res, 500, { error: "The chat could not be deleted." });
       }
     });
+    return true;
+  }
+
+  // Name a saved session: POST /sessions/rename { path, name }. An empty name gives
+  // it back its own title. The conversation's file is never touched (session-names.ts).
+  if (method === "POST" && url === "/sessions/rename") {
+    void daemonReadBody(req, res).then(async (raw) => {
+      if (raw === null) return;
+      let body: { path?: unknown; name?: unknown } = {};
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        if (typeof parsed === "object" && parsed !== null) body = parsed as typeof body;
+      } catch {
+        /* invalid body → no such session below */
+      }
+      try {
+        const renamed = await renameSession({
+          path: body.path,
+          name: body.name,
+          coderSessionsDir: daemon.paths.sessionsDir,
+        });
+        if (renamed) daemonJson(res, 200, { ok: true });
+        else daemonJson(res, 404, { error: "That conversation isn't here any more." });
+      } catch (err) {
+        log("ERROR", "app-sidecar", "session rename failed", {
+          error: err instanceof Error ? err.name : "unknown",
+        });
+        daemonJson(res, 500, { error: "The new name could not be saved." });
+      }
+    });
+    return true;
+  }
+
+  // The last thing said in a saved session: GET /sessions/peek?path=…
+  if (method === "GET" && url.startsWith("/sessions/peek?")) {
+    void peekSession({
+      path: new URL(url, `http://${daemon.host}`).searchParams.get("path"),
+      coderSessionsDir: daemon.paths.sessionsDir,
+    })
+      .then((last) => daemonJson(res, 200, { last }))
+      .catch((err: unknown) => {
+        log("ERROR", "app-sidecar", "session peek failed", {
+          error: err instanceof Error ? err.name : "unknown",
+        });
+        daemonJson(res, 500, { error: "The conversation could not be read." });
+      });
     return true;
   }
 

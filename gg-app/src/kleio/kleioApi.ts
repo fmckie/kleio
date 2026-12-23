@@ -93,7 +93,18 @@ export interface Run {
   outcome: "ok" | "error" | "skipped";
   summary?: string;
   error?: string;
+  /** It found nothing to report, so nobody was told. */
+  quiet?: boolean;
 }
+
+/** How hard a specialist thinks. A model lists the ones it can do. */
+export const BLOB_THINKING = ["off", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
+export type BlobThinking = (typeof BLOB_THINKING)[number];
+
+/** What a specialist needs from you before it can go on. */
+export type BlobWaiting =
+  | { kind: "question"; text: string; since: string }
+  | { kind: "app"; toolkit: string; name: string; since: string };
 
 /** BlobView: the stored Blob minus sessionPath, plus live state. */
 export interface Blob {
@@ -114,6 +125,12 @@ export interface Blob {
   schedules: Schedule[];
   running: boolean;
   lastRun?: Run;
+  /** null = the model's own. Absent on hosts that can't set it. */
+  thinking?: BlobThinking | null;
+  /** Scheduled runs that find nothing stay quiet. Absent on hosts that can't. */
+  onlyWhenItMatters?: boolean;
+  /** Set by the host, never sent. */
+  waiting?: BlobWaiting;
 }
 
 export interface BlobInput {
@@ -128,6 +145,10 @@ export interface BlobInput {
   timezone?: string;
   /** Default true on the host. */
   autoSchedule?: boolean;
+  /** Only when the model lists `thinking`; null = the model's own. */
+  thinking?: BlobThinking | null;
+  /** Only when the host offers it (`ModelList.onlyWhenItMatters`). */
+  onlyWhenItMatters?: boolean;
 }
 
 export type BlobPatch = Partial<BlobInput>;
@@ -150,11 +171,15 @@ export interface KleioModel {
   label: string;
   /** Runs on a private provider (Tinfoil/Ollama). Listed first by the host. */
   private: boolean;
+  /** How hard it can be told to think. Absent or empty: it can't be told. */
+  thinking?: BlobThinking[];
 }
 
 export interface ModelList {
   models: KleioModel[];
   defaultBlobModel: string;
+  /** The host can keep a specialist quiet when it finds nothing. */
+  onlyWhenItMatters?: boolean;
 }
 
 export interface GroupMessage {
@@ -326,6 +351,8 @@ export class KleioApiError extends Error {
 
 /** A failed call, in words for the page. */
 export function errorText(e: unknown): string {
+  if (e instanceof KleioApiError && e.message.startsWith("model unavailable"))
+    return "The model it thinks with isn’t available on your host. Choose another one.";
   if (e instanceof KleioApiError) return e.detail ? `${e.message}: ${e.detail}` : e.message;
   return e instanceof Error ? e.message : String(e);
 }

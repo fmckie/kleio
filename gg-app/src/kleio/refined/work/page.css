@@ -1,0 +1,76 @@
+/* ── The working page: one page between two quiet sides ── */
+.rf-work {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  height: 100%;
+  padding: 8px;
+  /* Not hidden: that can still be scrolled, and its glow reaches past every edge. */
+  overflow: clip;
+  background: var(--rf-bg);
+  color: var(--rf-text);
+}
+.rf-work::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 44% 52% at 6% 10%, var(--rf-ember), transparent),
+    radial-gradient(ellipse 46% 56% at 98% 96%, var(--rf-ember), transparent);
+  pointer-events: none;
+}
+html:root .rf-work > :is(.app.app-session, .rf-crew) {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  overflow: clip;
+  border-radius: var(--rf-r-big);
+  background: radial-gradient(ellipse 90% 46% at 50% 0%, var(--rf-ember-low), transparent)
+    var(--rf-deck);
+  box-shadow:
+    0 0 0 1px var(--rf-hair),
+    inset 0 1px 0 var(--rf-sheen),
+    0 18px 60px var(--rf-shade);
+}
+/* macOS draws the window's own buttons 30px down, and this row is centred on them. */
+html.platform-macos .rf-work :is(.rf-top, .rf-side-head) {
+  height: 44px;
+}
+html.platform-macos .rf-work .rf-top {
+  margin-bottom: 4px;
+}
+.rf-start-trouble {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 72px 20px 40px;
+  color: var(--rf-soft);
+  text-align: center;
+}
+.rf-start-trouble p {
+  max-width: 44ch;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* What opens over the whole window, outside the page so the sides are under it too. */
+.rf-over.app.app-session {
+  display: contents;
+}
+.rf-over.app.app-session::before {
+  content: none;
+}
+
+html.platform-ios .rf-work {
+  display: block;
+  padding: 0;
+}
+html.platform-ios:root .rf-work > :is(.app.app-session, .rf-crew) {
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}

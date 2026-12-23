@@ -1,5 +1,5 @@
 import { theme } from "./theme";
-import { formatTokenCount } from "./ActivityBar";
+import { formatTokenCount } from "./activity-words";
 
 // BLACK_CIRCLE — ⏺, matching the rest of the app's status figures.
 const DOT = "\u23FA";

@@ -1,0 +1,379 @@
+/* ── The conversation: who said what, what is being done, and the helpers ── */
+
+/* ── The name above what each speaker says ── */
+.rf-by {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 6px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(.assistant-msg, .rf-working, .img-grid, .plan-step-done, .rf-after) + .rf-by,
+.row-enter + .rf-by {
+  margin-top: 28px;
+}
+.rf-by-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.rf-by strong {
+  color: var(--rf-text);
+  font: 400 17px/22px var(--rf-didot);
+  letter-spacing: 0.02em;
+}
+.rf-by.is-helper :is(strong, .rf-by-mark) {
+  color: var(--kleio-help);
+}
+.rf-by-note {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── What is being done, and how it got there ── */
+.rf-working {
+  margin-top: 20px;
+  border-block: 1px solid var(--rf-hair);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+/* The Mac is out of reach: nothing here is moving. */
+.rf-working.is-away {
+  opacity: 0.6;
+}
+.rf-working.is-away .rf-shimmer {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+}
+.rf-heard {
+  position: relative; /* holds its words for screen readers inside the thread */
+}
+.rf-by + .rf-working {
+  margin-top: 0;
+}
+.rf-working + .rf-working {
+  margin-top: 0;
+  border-top: 0;
+}
+/* The helpers' line sits among what was said; what is being done now joins on under it. */
+.rf-helpers {
+  margin-block: 20px;
+}
+.rf-by + :is(.rf-helpers, .row-enter > .rf-helpers) {
+  margin-top: 4px;
+}
+:is(.rf-helpers, .row-enter:has(> .rf-helpers)) + .rf-working {
+  margin-top: -20px;
+  border-top: 0;
+}
+.rf-line-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rf-line {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+}
+button.rf-line {
+  cursor: pointer;
+}
+button.rf-line:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+  border-radius: var(--rf-r);
+}
+.rf-line > .rf-fold-arrow {
+  color: var(--rf-muted);
+}
+.rf-line-say {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-line-say.is-good {
+  color: var(--rf-done);
+}
+:is(.rf-line-say, .rf-working-foot).is-warn {
+  color: var(--rf-warn);
+}
+.rf-line-say.is-bad {
+  color: var(--error);
+}
+.rf-line-note {
+  flex: none;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+}
+.rf-line-stop {
+  flex: none;
+}
+.rf-working-foot {
+  margin: 0;
+  padding: 0 4px 16px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-wrap: pretty;
+}
+/* A light goes through the words while the work goes on. */
+.rf-shimmer {
+  background: linear-gradient(
+    100deg,
+    currentColor 0 40%,
+    color-mix(in srgb, currentColor 45%, transparent) 50%,
+    currentColor 60% 100%
+  );
+  background-size: 300% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: rf-shimmer 2.6s linear infinite;
+}
+@keyframes rf-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+.app:not(.window-focused) .rf-shimmer {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-shimmer {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .rf-shimmer {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+.rf-steps {
+  margin: 0;
+  padding: 2px 4px 16px;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+  list-style: none;
+}
+.rf-steps li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.rf-steps strong {
+  color: var(--rf-soft);
+  font-weight: 600;
+}
+.rf-steps .is-running,
+.rf-steps .is-running strong {
+  color: var(--rf-text);
+}
+.rf-steps .rf-step-bad {
+  color: var(--rf-accent);
+}
+.rf-steps .is-warn {
+  color: var(--rf-warn);
+}
+
+/* ── The helpers ── */
+.rf-heads {
+  display: flex;
+  flex: none;
+}
+.rf-heads img {
+  width: 24px;
+  height: 32px;
+  margin-right: -7px;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: brightness(0.72);
+}
+.rf-heads img:last-child {
+  margin-right: 0;
+}
+.rf-heads img.is-on {
+  position: relative;
+  outline: 1px solid var(--rf-accent);
+  filter: none;
+}
+.rf-helpers.is-settled > .rf-fold > .rf-fold-in {
+  overflow: visible;
+}
+.rf-helpers .oly-rows {
+  margin: 0;
+  padding: 14px 4px 18px;
+}
+.rf-helpers .oly-line {
+  color: var(--rf-soft);
+  font-size: 14px;
+}
+/* The stage has no margin here, so a god's card is counted from its rule alone. */
+.rf-helpers .oly-card-anchor {
+  margin: 0;
+}
+.rf-helpers .oly-card {
+  bottom: calc(-1px - var(--oly-ty, 0px));
+}
+.rf-helpers .oly-god {
+  color: var(--rf-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── A new conversation ── */
+.wake-ideas {
+  position: relative;
+  z-index: 1;
+  width: min(440px, 100%);
+  text-align: center;
+}
+.rf-ideas {
+  margin: 10px 0 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--rf-r-big);
+  background: var(--rf-surface);
+  list-style: none;
+}
+.rf-ideas li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-idea {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.rf-idea:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+  border-radius: var(--rf-r-soft);
+}
+html:not(.platform-ios) .rf-idea:hover {
+  background: var(--rf-wash);
+}
+.rf-idea > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-idea-say {
+  flex: 1;
+  min-width: 0;
+}
+.rf-idea-say small {
+  display: block;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-idea-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+/* ── A question (AskBand.tsx): its words, then answers to press ── */
+html:root .ask-band:not(.is-done, .is-closed) {
+  width: min(460px, 100%);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+html:root .ask-band .ask-subq-q {
+  margin: 0 0 10px;
+  color: var(--rf-text);
+  font: 600 15px/23px var(--sans);
+}
+html:root .ask-band :is(.ask-detail, .ask-row-hint) {
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+html:root .ask-band .ask-subq + .ask-subq {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top-color: var(--rf-hair);
+}
+html:root .ask-band .ask-options {
+  gap: 8px;
+}
+html:root .ask-band .ask-options .btn {
+  min-height: var(--rf-tap);
+  padding: 10px 14px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+html:root .ask-band .ask-options .btn:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+html:root .ask-band .ask-options .btn.btn-primary {
+  border-color: transparent;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+}
+html:not(.platform-ios) .ask-band .ask-options .btn:not(.btn-primary):hover:not(:disabled) {
+  border-color: var(--rf-muted);
+  background: var(--rf-wash);
+}
+html:root .ask-band .ask-options .ask-num {
+  margin: 0 4px 0 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  line-height: inherit;
+}
+html:root .ask-band .ask-options .badge {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--rf-done) !important;
+  font: var(--rf-small);
+  line-height: inherit;
+  letter-spacing: 0;
+}
+html:root .ask-band .ask-options .btn-primary :is(.ask-num, .ask-row-hint, .badge) {
+  color: rgb(255 255 255 / 0.8) !important;
+}

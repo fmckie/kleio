@@ -20,7 +20,7 @@ import { useAgentEvents, type AgentEventsDeps } from "./useAgentEvents";
 import { createLiveTextStore } from "./live-text";
 import type { Item } from "./App";
 import type { AgentState, SidecarEvent } from "./agent";
-import type { LiveToolEntry } from "./LiveToolPanel";
+import type { LiveToolEntry } from "./live-tools";
 
 const ev = (type: string, data: Record<string, unknown> = {}): SidecarEvent =>
   ({ type, data }) as SidecarEvent;
@@ -54,7 +54,6 @@ function setup(
     },
   ) as unknown as AgentEventsDeps["setLiveToolFeed"];
   const setRunning = vi.fn() as unknown as AgentEventsDeps["setRunning"];
-  const setTokens = vi.fn() as unknown as AgentEventsDeps["setTokens"];
 
   // Real reducer-style state holder so functional setState updates (used by
   // model_change / ken_model_change spreads) apply against a base state.
@@ -91,12 +90,8 @@ function setup(
     setStatus: vi.fn<AgentEventsDeps["setStatus"]>(),
     setRunning,
     setLiveToolFeed,
-    setTokens,
     setContextTokens: noop as unknown as AgentEventsDeps["setContextTokens"],
     setDoneStatus: vi.fn<AgentEventsDeps["setDoneStatus"]>(),
-    setIsThinking: noop as unknown as AgentEventsDeps["setIsThinking"],
-    setThinkingStartTs: noop as unknown as AgentEventsDeps["setThinkingStartTs"],
-    setThinkingAccumMs: noop as unknown as AgentEventsDeps["setThinkingAccumMs"],
     setPlanTotal: noop as unknown as AgentEventsDeps["setPlanTotal"],
     setPlanDone: noop as unknown as AgentEventsDeps["setPlanDone"],
     setPlanReview: ((u: string | null | ((p: string | null) => string | null)) => {
@@ -129,7 +124,6 @@ function setup(
     getState: () => agentState,
     getModels: () => models,
     setRunning,
-    setTokens,
   };
 }
 
@@ -1020,17 +1014,15 @@ describe("useAgentEvents", () => {
     expect(getItems().filter((it) => it.kind === "generating_image")).toHaveLength(0);
   });
 
-  it("turn_end accumulates output tokens across turns", () => {
-    const { hook, setTokens } = setup();
+  it("adds up the tokens written across turns", () => {
+    const { hook, deps } = setup();
     act(() => {
+      hook.result.current.handleEvent(ev("run_start"));
       hook.result.current.handleEvent(ev("turn_end", { usage: { outputTokens: 10 } }));
-    });
-    expect(setTokens).toHaveBeenLastCalledWith(10);
-    act(() => {
       hook.result.current.handleEvent(ev("turn_end", { usage: { outputTokens: 5 } }));
+      hook.result.current.handleEvent(ev("run_end", {}));
     });
-    // Accumulates (tokensRef is internal): 10 + 5 = 15.
-    expect(setTokens).toHaveBeenLastCalledWith(15);
+    expect(deps.setDoneStatus).toHaveBeenLastCalledWith(expect.stringContaining("15 tokens"));
   });
 
   it("updates the active chat agent after a handoff", () => {

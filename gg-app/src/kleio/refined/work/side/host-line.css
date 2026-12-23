@@ -1,0 +1,35 @@
+.rf-side-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rf-r-soft);
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  white-space: nowrap;
+}
+.rf-side-host > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not(.platform-ios) button.rf-side-host:hover {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+.rf-side-host-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rf-done);
+}
+.rf-side-host.is-away {
+  color: var(--rf-warn);
+}
+.rf-side-host.is-away > .rf-side-host-dot {
+  background: var(--rf-warn);
+}

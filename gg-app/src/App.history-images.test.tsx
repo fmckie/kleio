@@ -90,7 +90,8 @@ async function openChat(byRef: boolean): Promise<{
     }
   });
   render(<App />);
-  await screen.findByText("Make a poster");
+  // In the conversation: the page's title says it too.
+  await screen.findByText("Make a poster", { selector: ".user-msg" });
   return { history, images };
 }
 

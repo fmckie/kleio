@@ -134,29 +134,30 @@ describe("the week in the form", () => {
     expect(markName("Thursdays with Ann", 4)).toBe("Thursdays with Ann");
   });
 
-  it("draws Chef's week: the top-up selected on Thursday, the dinners dashed on Sunday", async () => {
+  it("draws Chef's week: the top-up selected on Thursday, the dinners on Sunday", async () => {
     await draw(chef());
-    const card = screen.getByRole("region", { name: /^Schedules/ });
-    expect(within(card).getByRole("heading").textContent).toBe("Schedules2");
-    expect(within(card).getByText(systemTimezone())).toBeTruthy();
+    const heading = `2 schedules, times in ${systemTimezone()}`;
+    const card = screen.getByRole("region", { name: heading });
+    expect(within(card).getByRole("heading").textContent).toBe(heading);
     const days = within(screen.getByRole("list", { name: "This week" })).getAllByRole("listitem");
-    expect(days.map((d) => d.querySelector(".cast-wd")?.textContent)).toEqual(
+    expect(days.map((d) => d.firstElementChild?.textContent)).toEqual(
       "Mon Tue Wed Thu Fri Sat Sun".split(" "),
     );
-    expect(days.map((d) => d.querySelectorAll(".cast-mark").length)).toEqual([0, 0, 0, 1, 0, 0, 1]);
+    expect(days.map((d) => d.querySelectorAll(".rf-week-mark").length)).toEqual([
+      0, 0, 0, 1, 0, 0, 1,
+    ]);
 
     const topUp = mark(/^Thursday top-up, Thursday 18:30$/);
     expect(topUp.getAttribute("aria-pressed")).toBe("true");
-    expect(topUp.className).toBe("cast-mark is-sel");
+    expect(topUp.className).toBe("rf-week-mark");
     // Under its own day the name drops the day; its tooltip keeps the whole name.
     expect(topUp.textContent).toBe("18:30Top-up");
     expect(topUp.title).toBe("Thursday top-up");
     const dinners = mark(/^Sunday dinners, Sunday 17:00, read from the job$/);
     expect(dinners.getAttribute("aria-pressed")).toBe("false");
-    expect(dinners.className).toBe("cast-mark is-auto");
+    expect(dinners.className).toBe("rf-week-mark");
     expect(dinners.textContent).toBe("17:00Dinners");
     expect(dinners.title).toBe("Read from the job");
-    expect(screen.getByText(/^Dashed: read from the job/)).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Not on a day this week" })).toBeNull();
 
     // The selected one is open underneath, as the host holds it.
@@ -167,34 +168,39 @@ describe("the week in the form", () => {
     expect((within(open).getByLabelText("What to do") as HTMLTextAreaElement).value).toBe(
       "Check what’s left from Sunday’s list and suggest a top-up shop.",
     );
-    expect(within(open).getByText("next Thu 12 Nov 18:30")).toBeTruthy();
+    expect(within(open).getByText("Next Thu 12 Nov 18:30")).toBeTruthy();
     expect((within(open).getByLabelText("Thursday top-up on") as HTMLInputElement).checked).toBe(
       true,
     );
-    expect(
-      (within(open).getByLabelText("Notify me with the result") as HTMLInputElement).checked,
-    ).toBe(true);
-    expect(within(open).queryByText("Auto")).toBeNull();
+    expect((within(open).getByLabelText("Tell me the result") as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(within(open).queryByText(/^Read from the job/)).toBeNull();
 
     // Another mark opens that one instead.
     fireEvent.click(dinners);
-    expect(mark(/^Sunday dinners/).className).toBe("cast-mark is-auto is-sel");
-    expect(within(editor("Sunday dinners")).getByText("Auto").title).toBe("Read from the job");
-    expect(within(editor("Sunday dinners")).getByText("next Sun 15 Nov 17:00")).toBeTruthy();
+    expect(mark(/^Sunday dinners/).getAttribute("aria-pressed")).toBe("true");
+    expect(mark(/^Thursday top-up/).getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(editor("Sunday dinners")).getByText(
+        "Read from the job, so it follows the job when you change it.",
+      ),
+    ).toBeTruthy();
+    expect(within(editor("Sunday dinners")).getByText("Next Sun 15 Nov 17:00")).toBeTruthy();
   });
 
-  it("says so when there are none, and shows no editor or legend", async () => {
+  it("says so when there are none, and shows no editor", async () => {
     await draw(withSchedules([]));
-    expect(screen.getByText(/^No schedules\. Mention timing in the job/)).toBeTruthy();
-    expect(document.querySelector(".cast-se, .cast-legend, .cast-mark")).toBeNull();
-    expect(screen.getByRole("heading").textContent).toBe("Schedules0");
+    expect(screen.getByText(/^It runs only when you ask\. Say a time in the job/)).toBeTruthy();
+    expect(document.querySelector(".rf-week-edit, .rf-week-mark")).toBeNull();
+    expect(screen.getByRole("heading").textContent).toBe(`This week, times in ${systemTimezone()}`);
+    expect(screen.getByRole("button", { name: "Add a time" })).toBeTruthy();
   });
 
   it("on a new specialist shows the empty week and the zone, with nothing to add yet", async () => {
     await draw();
-    expect(screen.getByRole("heading").textContent).toBe("Schedules");
+    expect(screen.getByRole("heading").textContent).toBe(`This week, times in ${systemTimezone()}`);
     expect(screen.getAllByRole("listitem")).toHaveLength(7);
-    expect(screen.getByText(`Times are in ${systemTimezone()}.`)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
@@ -216,7 +222,7 @@ describe("a schedule's kinds", () => {
 
   it("Daily: a time and no days, on every day of the week", async () => {
     await draw(withSchedules([KINDS.daily as Schedule]));
-    expect(document.querySelectorAll(".cast-week .cast-mark")).toHaveLength(7);
+    expect(document.querySelectorAll(".rf-week-days .rf-week-mark")).toHaveLength(7);
     expect(mark(/^Stock check, Wednesday 09:15$/).getAttribute("aria-pressed")).toBe("true");
     const open = editor("Stock check");
     expect(kindOf(open)).toBe("Daily");
@@ -226,7 +232,7 @@ describe("a schedule's kinds", () => {
 
   it("Repeat: how often, under the week since it has no day", async () => {
     await draw(withSchedules([KINDS.interval as Schedule]));
-    expect(document.querySelector(".cast-week .cast-mark")).toBeNull();
+    expect(document.querySelector(".rf-week-days .rf-week-mark")).toBeNull();
     const loose = screen.getByRole("group", { name: "Not on a day this week" });
     expect(within(loose).getByRole("button").textContent).toBe("Every 2 hoursMarket prices");
     const open = editor("Market prices");
@@ -305,7 +311,7 @@ describe("editing a schedule in the form", () => {
     expect(within(open()).queryByRole("button", { name: "Save schedule" })).toBeNull();
 
     type(within(open()).getByLabelText("Schedule name"), "Friday top-up");
-    fireEvent.click(within(open()).getByLabelText("Notify me with the result"));
+    fireEvent.click(within(open()).getByLabelText("Tell me the result"));
     // A changed schedule is saved or put back before it can be run.
     expect(within(open()).queryByRole("button", { name: "Run now" })).toBeNull();
     expect(within(open()).getByRole("button", { name: "Save schedule" })).toBeTruthy();
@@ -315,9 +321,9 @@ describe("editing a schedule in the form", () => {
     expect((within(open()).getByLabelText("Schedule name") as HTMLInputElement).value).toBe(
       "Thursday top-up",
     );
-    expect(
-      (within(open()).getByLabelText("Notify me with the result") as HTMLInputElement).checked,
-    ).toBe(true);
+    expect((within(open()).getByLabelText("Tell me the result") as HTMLInputElement).checked).toBe(
+      true,
+    );
     expect(within(open()).getByRole("button", { name: "Run now" })).toBeTruthy();
     expect(updateSchedule).not.toHaveBeenCalled();
   });
@@ -357,7 +363,7 @@ describe("editing a schedule in the form", () => {
     redraw(saved);
     const now = editor("Friday top-up");
     expect(mark(/^Friday top-up, Friday 18:30$/).getAttribute("aria-pressed")).toBe("true");
-    expect(within(now).getByText("next Fri 13 Nov 18:30")).toBeTruthy();
+    expect(within(now).getByText("Next Fri 13 Nov 18:30")).toBeTruthy();
     expect(within(now).getByRole("button", { name: "Run now" })).toBeTruthy();
   });
 
@@ -404,8 +410,9 @@ describe("editing a schedule in the form", () => {
     off.schedules[1] = one({ enabled: false, nextRunAt: null });
     redraw(off);
     fireEvent.click(mark(/^Thursday top-up, Thursday 18:30, off$/));
-    expect(mark(/^Thursday top-up/).className).toBe("cast-mark is-sel is-off");
-    expect(within(editor("Thursday top-up")).getByText("off")).toBeTruthy();
+    expect(mark(/^Thursday top-up/).className).toBe("rf-week-mark is-off");
+    expect(mark(/^Thursday top-up/).getAttribute("aria-pressed")).toBe("true");
+    expect(within(editor("Thursday top-up")).getByText("Off")).toBeTruthy();
     expect((screen.getByLabelText("Thursday top-up on") as HTMLInputElement).checked).toBe(false);
   });
 
@@ -416,7 +423,7 @@ describe("editing a schedule in the form", () => {
       fireEvent.click(screen.getByRole("button", { name: "Run now" }));
     });
     expect(runScheduleNow).toHaveBeenCalledWith("chef", "chef-s2");
-    expect(screen.getByText("Started — the result will show in Recent activity.")).toBeTruthy();
+    expect(screen.getByText("Started. The result comes in its chat.")).toBeTruthy();
     act(() => {
       vi.advanceTimersByTime(3000);
     });
@@ -449,21 +456,21 @@ describe("editing a schedule in the form", () => {
 
   it("adds a new one: daily at 08:00 until you say otherwise", async () => {
     const redraw = await draw(chef());
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a time" }));
     const fresh = editor("New schedule");
-    expect(within(fresh).getByText("New schedule")).toBeTruthy();
+    expect(within(fresh).getByText("New")).toBeTruthy();
     expect(kindOf(fresh)).toBe("Daily");
     expect((within(fresh).getByLabelText("Time") as HTMLInputElement).value).toBe("08:00");
     // Nothing on the host yet to switch, run or delete; no mark is selected.
     expect(within(fresh).queryByRole("button", { name: /^(Run now|Delete)/ })).toBeNull();
     expect(within(fresh).queryByLabelText(/ on$/)).toBeNull();
-    expect(document.querySelector(".cast-mark.is-sel")).toBeNull();
+    expect(document.querySelector('.rf-week-mark[aria-pressed="true"]')).toBeNull();
     const save = within(fresh).getByRole<HTMLButtonElement>("button", { name: "Save schedule" });
     expect(save.disabled).toBe(true);
 
     type(within(fresh).getByLabelText("Schedule name"), "Stock check");
     type(within(fresh).getByLabelText("What to do"), "List what is running low.");
-    fireEvent.click(within(fresh).getByLabelText("Notify me with the result"));
+    fireEvent.click(within(fresh).getByLabelText("Tell me the result"));
     await act(async () => {
       fireEvent.click(save);
     });
@@ -491,7 +498,7 @@ describe("editing a schedule in the form", () => {
 
   it("drops a new one on Cancel, back to the one that was open", async () => {
     await draw(chef());
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a time" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel new schedule" }));
     await settle();
     expect(screen.queryByRole("group", { name: "New schedule" })).toBeNull();

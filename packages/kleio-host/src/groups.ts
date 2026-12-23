@@ -17,6 +17,11 @@
  * State: groups.json (atomic), messages in group-<id>.jsonl (last 500); a new
  * session moves the log aside to group-<id>.<time>.jsonl. The conductor's
  * queue is in memory only: after a restart the log is the truth.
+ *
+ * Optional, and absent on older records: `aim` (what the group is for, told to
+ * its members) and `answers` (who answers a message that @mentions nobody:
+ * "best" is one member, "everyone" is each in turn, and then the group stops).
+ * `waiting` in a group's view is worked out, never stored.
  */
 import { appendFile, readdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -51,12 +56,20 @@ export interface GroupSession {
   readonly updatedAt: string;
 }
 
+/** Who answers a message that @mentions nobody. */
+export const GROUP_ANSWERS = ["best", "everyone"] as const;
+export type GroupAnswers = (typeof GROUP_ANSWERS)[number];
+
 export interface Group {
   readonly id: string;
   readonly name: string;
   readonly emoji: string;
   readonly color: BlobColor;
   readonly members: string[];
+  /** What the group is for. */
+  readonly aim?: string;
+  /** Absent: the router picks who starts, then who carries on until the work is done. */
+  readonly answers?: GroupAnswers;
   readonly createdAt: string;
   readonly updatedAt: string;
   /**
@@ -80,7 +93,11 @@ export interface GroupMessage {
   readonly at: string;
 }
 
-export type GroupView = Omit<Group, "sessions"> & {
+export type GroupView = Omit<Group, "sessions" | "aim" | "answers"> & {
+  aim: string | null;
+  answers: GroupAnswers | null;
+  /** A member's question is open for the user, or the last turn failed. */
+  waiting: boolean;
   typing: string[];
   lastMessage?: GroupMessage;
 };
@@ -181,6 +198,7 @@ export type GroupRouter = (req: RouteRequest, signal: AbortSignal) => Promise<Ro
 
 const MAX_GROUPS = 20;
 const MAX_MEMBERS = 8;
+const AIM_CHARS = 300;
 /**
  * The stall guard: the group pauses after this many member turns in a row with
  * no tool call, however each ended (a reply, PASS, a failure, a timeout). It
@@ -243,6 +261,9 @@ const PAUSES: Readonly<Record<Pause, { log: string; reason: string; line: string
  */
 export type TurnOutcomeKind =
   "replied" | "passed" | "timed_out" | "failed" | "unavailable" | "budget_exhausted";
+
+/** The outcomes that leave the group needing the user. */
+const TROUBLE: ReadonlySet<TurnOutcomeKind> = new Set(["timed_out", "failed", "unavailable"]);
 
 export interface TurnOutcome {
   readonly kind: TurnOutcomeKind;
@@ -352,6 +373,12 @@ interface Conductor {
   epoch: number;
   /** Why the router last stopped the group, if it did. */
   stopWhy: "done" | "waiting" | null;
+  /** The group's `answers` when the user's latest message named nobody, else null. */
+  answers: GroupAnswers | null;
+  /** Someone has replied to the user's latest message. */
+  answered: boolean;
+  /** The member whose turn ended the work by failing, if one did. */
+  stuck: string | null;
 }
 
 const clip = (s: string, n: number): string => {
@@ -418,12 +445,17 @@ export function byRelevance(said: string, members: readonly Blob[]): string[] {
 }
 
 /** A Blob's persona instructions in a group: its job plus the group addendum. */
-export function groupInstructions(g: Pick<Group, "name">, self: Blob, others: Blob[]): string {
+export function groupInstructions(
+  g: Pick<Group, "name" | "aim">,
+  self: Blob,
+  others: Blob[],
+): string {
   const roster = others.length
     ? others.map((o) => `${o.name} — ${clip(o.job.replace(/\s+/g, " "), 80)}`).join("; ")
     : "nobody else yet";
   const addendum =
     `\n\nYou are also in the group chat "${g.name}" with: ${roster}. The user is "you". ` +
+    (g.aim ? `What the group is for: ${g.aim.replace(/\s+/g, " ")}\n` : "") +
     "Reply with your message only: short (1–4 sentences unless asked for more), in your own " +
     "voice. To ask another member to act, mention them as @Name. If you have nothing useful " +
     "to add, reply exactly PASS.";
@@ -437,6 +469,20 @@ export function promptFor(unseen: readonly GroupMessage[]): string {
   let total = lines.reduce((n, l) => n + l.length + 1, 0);
   while (lines.length > 1 && total > PROMPT_CHARS) total -= lines.shift()!.length + 1;
   return lines.join("\n");
+}
+
+/** Null, or an empty text, clears it. */
+function aim(v: unknown): string | null {
+  if (v === null || (typeof v === "string" && !v.trim())) return null;
+  if (typeof v !== "string") throw new Invalid("aim must be text");
+  return text(v, "aim", AIM_CHARS);
+}
+
+function answers(v: unknown): GroupAnswers | null {
+  if (v === null) return null;
+  if (!GROUP_ANSWERS.includes(v as GroupAnswers))
+    throw new Invalid(`answers must be null or one of ${GROUP_ANSWERS.join(", ")}`);
+  return v as GroupAnswers;
 }
 
 const isPass = (s: string): boolean => /^pass[.!]?$/i.test(s.trim());
@@ -459,7 +505,13 @@ export function createGroups(options: GroupsOptions): Groups {
 
   let groups: Group[] = [];
   let loading: Promise<void> | null = null;
+  /** groups.json is there but can't be read: it is never written over. */
+  let unreadable = false;
+  /** What else groups.json holds, kept as it is. */
+  let extra: Record<string, unknown> = {};
   let writes: Promise<void> = Promise.resolve();
+  /** The groups.json save that has not started yet. */
+  let waitingSave: Promise<void> | null = null;
   const logs = new Map<string, GroupMessage[]>();
   const threads = new Map<string, PinnedThread>();
   const conductors = new Map<string, Conductor>();
@@ -477,12 +529,19 @@ export function createGroups(options: GroupsOptions): Groups {
   function loaded(): Promise<void> {
     loading ??= (async () => {
       try {
-        const raw = JSON.parse(await readFile(options.statePath, "utf8")) as { groups?: unknown };
-        groups = Array.isArray(raw.groups) ? (raw.groups as Group[]) : [];
+        const { groups: list, ...rest } = object(
+          JSON.parse(await readFile(options.statePath, "utf8")),
+        );
+        if (!Array.isArray(list)) throw new Error("it holds no list of groups");
+        groups = list as Group[];
+        extra = rest;
+        unreadable = false;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT")
-          log(`[groups] reading ${options.statePath} failed: ${String(e)}`);
-        groups = [];
+        unreadable = (e as NodeJS.ErrnoException).code !== "ENOENT";
+        if (!unreadable) return; // first start
+        log(`[groups] ${options.statePath} can't be read, so it is left alone: ${String(e)}`);
+        // Read again at the next request: it may have been put right.
+        loading = null;
       }
     })();
     return loading;
@@ -494,10 +553,17 @@ export function createGroups(options: GroupsOptions): Groups {
   }
 
   function save(): Promise<void> {
-    return queueWrite(
-      () => atomicWrite(options.statePath, JSON.stringify({ version: 1, groups }, null, 2), 0o600),
-      "groups.json",
-    );
+    if (unreadable) return Promise.resolve();
+    // It writes what is true when its turn comes, so one waiting save is enough.
+    waitingSave ??= queueWrite(() => {
+      waitingSave = null;
+      return atomicWrite(
+        options.statePath,
+        JSON.stringify({ version: 1, ...extra, groups }, null, 2),
+        0o600,
+      );
+    }, "groups.json");
+    return waitingSave;
   }
 
   const find = (gid: string): Group | undefined => groups.find((g) => g.id === gid);
@@ -603,7 +669,9 @@ export function createGroups(options: GroupsOptions): Groups {
           const g = find(gid);
           if (!g) return;
           const prev = g.sessions[bid];
+          const { sessionId: _old, ...kept } = prev ?? {};
           const next: GroupSession = {
+            ...kept,
             seenSeq: prev?.seenSeq ?? 0,
             createdAt: prev?.createdAt ?? rec.createdAt,
             updatedAt: rec.updatedAt,
@@ -730,6 +798,9 @@ export function createGroups(options: GroupsOptions): Groups {
         nudge: null,
         epoch: 0,
         stopWhy: null,
+        answers: null,
+        answered: false,
+        stuck: null,
       };
       conductors.set(gid, c);
     }
@@ -803,8 +874,12 @@ export function createGroups(options: GroupsOptions): Groups {
     const pick = decision?.ranked.find((id) => open.some((b) => b.id === id));
     if (!decision || !pick) {
       if (!first) return "stop";
-      log(`[groups] ${gid}: no route; every member replies, most relevant first`);
-      c.queue.push(...byRelevance(ask?.text ?? "", open));
+      const order = byRelevance(ask?.text ?? "", open);
+      const one = c.answers === "best";
+      log(
+        `[groups] ${gid}: no route; ${one ? "the most relevant member replies" : "every member replies, most relevant first"}`,
+      );
+      c.queue.push(...(one ? order.slice(0, 1) : order));
       return "queued";
     }
     if (!first && decision.stop) {
@@ -848,10 +923,12 @@ export function createGroups(options: GroupsOptions): Groups {
     const router = options.router;
     const epoch = c.epoch;
     c.stopWhy = null;
+    c.stuck = null;
+    let stuck: string | null = null;
     let paused: Pause | null = null;
     while (c.working) {
       if (!c.queue.length) {
-        if (!router) break;
+        if (!router || c.answers === "everyone" || (c.answers === "best" && c.answered)) break;
         const routed = await route(gid, c, router);
         if (routed === "stop") break;
         if (routed === "stale") continue;
@@ -864,7 +941,7 @@ export function createGroups(options: GroupsOptions): Groups {
       const nudged = c.nudge === bid;
       c.nudge = null;
       c.turns += 1;
-      const askSeq = c.askSeq;
+      const { askSeq, epoch: began, lastReply } = c;
       let usedTool = false;
       try {
         usedTool = await turn(gid, bid, nudged);
@@ -877,8 +954,15 @@ export function createGroups(options: GroupsOptions): Groups {
       // called no tool is talk however it ended (a reply, PASS, a failure, a
       // timeout, a host error), and one that called a tool is work. A turn a
       // new message overtook counts toward neither.
-      if (c.askSeq === askSeq) c.chatter = usedTool ? 0 : c.chatter + 1;
+      if (c.askSeq === askSeq) {
+        c.chatter = usedTool ? 0 : c.chatter + 1;
+        if (c.lastReply && c.lastReply !== lastReply) c.answered = true;
+      }
+      // A turn the user stopped didn't fail them.
+      const how = activity.get(key(gid, bid))?.outcome?.kind;
+      stuck = c.epoch === began && how && TROUBLE.has(how) ? bid : null;
     }
+    c.stuck = stuck;
     const settled = c.askSeq;
     // Only a pause ends the loop with members still waiting.
     if (paused) {
@@ -1088,6 +1172,8 @@ export function createGroups(options: GroupsOptions): Groups {
     c.working = false;
     c.lastReply = null;
     c.nudge = null;
+    c.stopWhy = null;
+    c.stuck = null;
     const g = find(gid);
     if (!g) return;
     for (const s of Object.values(g.sessions)) {
@@ -1119,6 +1205,7 @@ export function createGroups(options: GroupsOptions): Groups {
     c.chatter = 0;
     c.idle.clear();
     c.stopWhy = null;
+    c.stuck = null;
     const g = find(gid);
     if (!g) return;
     void live(gid, { phase: "stopped", line: "New conversation" });
@@ -1151,12 +1238,28 @@ export function createGroups(options: GroupsOptions): Groups {
 
   // ---------------------------------------------------------------- views
 
+  /** A member's question is open for the user, or the work ended needing them. */
+  function waiting(g: Group): boolean {
+    if ([...actives.values()].some((a) => a.gid === g.id && a.ask)) return true;
+    const c = conductors.get(g.id);
+    if (!c) return false;
+    return c.stopWhy === "waiting" || (c.stuck !== null && g.members.includes(c.stuck));
+  }
+
   async function view(g: Group): Promise<GroupView> {
     const { sessions: _s, ...rest } = g;
     const list = await messages(g.id);
     const last = list[list.length - 1];
     const typing = conductors.get(g.id)?.typing;
-    return { ...rest, typing: typing ? [typing] : [], ...(last ? { lastMessage: last } : {}) };
+    return {
+      ...rest,
+      // Always there, so an app knows this host has them.
+      aim: g.aim ?? null,
+      answers: g.answers ?? null,
+      waiting: waiting(g),
+      typing: typing ? [typing] : [],
+      ...(last ? { lastMessage: last } : {}),
+    };
   }
 
   async function validMembers(v: unknown): Promise<string[]> {
@@ -1196,12 +1299,16 @@ export function createGroups(options: GroupsOptions): Groups {
       if (groups.length >= MAX_GROUPS)
         throw new Invalid(`you can have at most ${MAX_GROUPS} groups`);
       const at = now().toISOString();
+      const goal = o.aim === undefined ? null : aim(o.aim);
+      const who = o.answers === undefined ? null : answers(o.answers);
       const g: Group = {
         id: `g_${hex()}`,
         name: text(o.name, "name", 40),
         emoji: o.emoji === undefined ? "💬" : emoji(o.emoji),
         color: o.color === undefined ? "lilac" : color(o.color),
         members: await validMembers(o.members),
+        ...(goal ? { aim: goal } : {}),
+        ...(who ? { answers: who } : {}),
         createdAt: at,
         updatedAt: at,
         sessions: {},
@@ -1310,7 +1417,21 @@ export function createGroups(options: GroupsOptions): Groups {
       // Mentioned members go first, in the order mentioned. Otherwise the
       // router picks who starts; without one, everyone, most relevant first.
       const hit = mentioned(said, all);
-      enqueue(g.id, hit.length ? hit : options.router ? [] : byRelevance(said, all));
+      c.answers = hit.length ? null : (g.answers ?? null);
+      c.answered = false;
+      const order = byRelevance(said, all);
+      enqueue(
+        g.id,
+        hit.length
+          ? hit
+          : c.answers === "everyone"
+            ? order
+            : options.router
+              ? []
+              : c.answers === "best"
+                ? order.slice(0, 1)
+                : order,
+      );
       return { status: 200, body: { message } };
     }
 
@@ -1318,8 +1439,13 @@ export function createGroups(options: GroupsOptions): Groups {
 
     if (method === "PATCH") {
       const o = await readJson(body);
+      const { aim: _aim, answers: _answers, ...rest } = g;
+      const goal = o.aim === undefined ? g.aim : aim(o.aim);
+      const who = o.answers === undefined ? g.answers : answers(o.answers);
       const next: Group = {
-        ...g,
+        ...rest,
+        ...(goal ? { aim: goal } : {}),
+        ...(who ? { answers: who } : {}),
         ...(o.name !== undefined ? { name: text(o.name, "name", 40) } : {}),
         ...(o.emoji !== undefined ? { emoji: emoji(o.emoji) } : {}),
         ...(o.color !== undefined ? { color: color(o.color) } : {}),
@@ -1328,9 +1454,10 @@ export function createGroups(options: GroupsOptions): Groups {
       };
       const rosterChanged =
         next.name !== g.name ||
+        next.aim !== g.aim ||
         next.members.length !== g.members.length ||
         next.members.some((id, i) => g.members[i] !== id);
-      // Every persona names the group and lists the others: retire them all,
+      // Every persona names the group, says what it is for and lists the others: retire them all,
       // so each resumes its transcript with the new description next turn.
       if (rosterChanged) for (const id of g.members) await retire(g.id, id);
       const sessions = { ...find(g.id)!.sessions };
@@ -1481,6 +1608,9 @@ export function createGroups(options: GroupsOptions): Groups {
           void live(a.gid, { phase: "working", line: `${a.name} is on it` });
         }
         return;
+      case "ask_user_closed":
+        if (a?.ask && Array.isArray(d.ids) && d.ids.includes(a.ask.id)) a.ask = null;
+        return;
       default:
         if (a && typeof f.type === "string" && f.type.startsWith("tool_")) a.stale = true;
     }
@@ -1498,6 +1628,11 @@ export function createGroups(options: GroupsOptions): Groups {
     async route(method, path, query, body) {
       if (path !== "/kleio/groups" && !path.startsWith("/kleio/groups/")) return null;
       await loaded();
+      if (unreadable)
+        return {
+          status: 500,
+          body: { error: "Your host can't read its list of groups, so nothing in it was changed." },
+        };
       try {
         return await handle(method, path, query, body);
       } catch (e) {

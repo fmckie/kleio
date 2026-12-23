@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { updateGoal, type GoalStateInfo, type ModelOption } from "../agent";
 import type { Item } from "../transcript-item";
 import { GoalPanel } from "./GoalPanel";
-import themeCss from "../kleio/kleio-theme.css?raw";
+import goalCss from "../kleio/refined/work/goal.css?raw";
 
 vi.mock("../agent", () => ({ updateGoal: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -281,87 +281,74 @@ describe("GoalPanel", () => {
 
 const PANEL = "html:root .app.app-session > .goal-panel";
 
-/** The stylesheet's section for a goal's session, up to the next one. */
-function goalCss(): string {
-  const from = themeCss.indexOf("/* ── A goal's session ──");
-  return themeCss.slice(from, themeCss.indexOf("/* ── A Chat's title ──", from));
-}
-
 describe("GoalPanel in a desktop session", () => {
-  it("sets the goal out in two lines of the session's column: what it is beside the view switch, then its controls", () => {
+  it("sets the goal out on one line of the session's column: what it is, the view switch, then its controls", () => {
     render(
       <div className="app app-session">
         <GoalPanel {...base} goal={GOAL} needsAnswer onPauseChange={vi.fn()} />
       </div>,
     );
     const bar = screen.getByRole("group", { name: "Goal" });
-    expect(bar.matches(`${PANEL} > .goal-bar`)).toBe(true);
+    expect(bar.matches(`${PANEL} > .rf-goal-bar`)).toBe(true);
     expect([...bar.children].map((el) => el.className)).toEqual([
-      "goal-bar-title",
-      "goal-bar-views",
-      "goal-bar-tools",
+      "rf-goal-title",
+      "rf-seg is-pill rf-goal-views",
+      "rf-goal-tools",
     ]);
 
-    // The first line: name, phase and tally, and the switch.
+    // Name, phase and tally, and the switch.
     const title = screen.getByText("API latency").parentElement;
-    expect(title?.matches(`${PANEL} .goal-bar-title`)).toBe(true);
+    expect(title?.matches(`${PANEL} .rf-goal-title`)).toBe(true);
     expect(title?.contains(screen.getByText("Underway"))).toBe(true);
     expect(title?.contains(screen.getByText("0 working · 0 done"))).toBe(true);
     expect(screen.getByRole("group", { name: "Goal view" }).parentElement).toBe(bar);
-    // A question waiting in the chat marks its tab.
+    // A question waiting in the chat marks its side of the switch, in crimson.
     const chat = screen.getByRole("button", { name: "Chat (waiting for you)" });
+    expect(chat.querySelector(".rf-goal-you")).not.toBeNull();
     expect(
-      chat.matches(`${PANEL} .goal-bar-views > button:is(:hover, :focus-visible, [data-waiting])`),
-    ).toBe(true);
-    expect(screen.getByRole("button", { name: "Workers" }).hasAttribute("data-waiting")).toBe(
-      false,
-    );
+      screen.getByRole("button", { name: "Workers" }).querySelector(".rf-goal-you"),
+    ).toBeNull();
+    expect(goalCss).toContain(".rf-goal-you {\n  color: var(--rf-accent);\n}");
 
-    // The second: pause and settings together, the workers' model apart.
+    // Pause and settings together, the workers' model apart.
     const actions = screen.getByRole("button", {
       name: "Not running. Carry the goal on",
     }).parentElement;
-    expect(actions?.className).toBe("goal-bar-actions");
+    expect(actions?.className).toBe("rf-goal-acts");
     expect(screen.getByRole("button", { name: "Goal settings" }).parentElement).toBe(actions);
     const select = screen.getByLabelText("Workers' model");
-    expect(select.matches(`${PANEL} .goal-bar-select > select`)).toBe(true);
-    const model = select.closest(".goal-bar-model");
+    expect(select.matches(`${PANEL} .rf-goal-select > select`)).toBe(true);
+    const model = select.closest(".rf-goal-model");
     expect(model?.contains(screen.getByText("Workers' model"))).toBe(true);
     expect([actions?.parentElement, model?.parentElement]).toEqual([
       bar.lastElementChild,
       bar.lastElementChild,
     ]);
 
-    const css = goalCss();
-    expect(css).toContain(
-      `${PANEL} > .goal-bar {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 10px 16px;\n  padding: 14px var(--kleio-gutter) 12px;\n  border-bottom: 1px solid var(--kleio-rule);\n}`,
-    );
-    // A line that can't hold both groups starts each at the left.
-    expect(css).toContain(
-      `${PANEL} .goal-bar-tools {\n  grid-column: 1 / -1;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;`,
-    );
-    expect(css).toContain(
-      `  > .goal-panel\n  :is(.goal-bar-actions, .goal-ask, .goal-finish-actions)\n  > button {\n  flex: none;\n  height: 28px;\n  padding: 0 12px;\n  border: 1px solid var(--kleio-edge);\n  border-radius: 3px;\n  background: transparent;`,
-    );
+    // A line that can't hold them all starts the controls on a second.
+    expect(goalCss).toContain(".rf-goal-bar {\n  display: flex;\n  flex-wrap: wrap;");
   });
 
-  it("is flat: square corners, no glass, blur, gradient or amber", () => {
-    const css = goalCss();
-    expect(css.length).toBeGreaterThan(2000);
-    expect([...css.matchAll(/border-radius: ([^;]+);/g)].map((m) => m[1])).toEqual(
-      expect.arrayContaining(["3px", "2px"]),
+  it("is flat: no glass, blur, gradient, amber, capitals or mono, and still for less motion", () => {
+    const own = goalCss.slice(0, goalCss.indexOf("/* ── The edit window."));
+    expect(own.length).toBeGreaterThan(2000);
+    expect(own).not.toMatch(/blur\(|gradient\(|var\(--(warning|rf-warn|mono)\)|uppercase/);
+    expect(own).toMatch(/prefers-reduced-motion: reduce\) \{\s+\.rf-goal-mark[^}]+animation: none/);
+    // Only a hover is the desktop's alone.
+    for (const [selector] of goalCss.matchAll(/^html:not\(\.platform-ios\)[^{]*/gm))
+      expect(selector).toContain(":hover");
+  });
+
+  it("says over the chat how the goal stands when it isn't at work", () => {
+    const { rerender } = render(
+      <GoalPanel {...base} view="chat" goal={{ ...GOAL, paused: true }} />,
     );
-    expect(css).not.toMatch(/border-radius: (?!2px;|3px;)/);
-    expect(css).not.toMatch(/blur\(|gradient\(|var\(--warning\)|animation|transition/);
-    // Every rule is the session's own, shared with the iPhone; only a hover
-    // keeps the desktop's scope.
-    for (const rule of css.matchAll(/^(html[^{]*)\{/gm)) {
-      const selector = rule[1] ?? "";
-      expect(selector).toMatch(
-        /^html:(root|not\(\.platform-ios\))\s+\.app\.app-session\s+> (\.goal-panel|\.goal-workers|:is\(\.goal-panel, \.goal-workers\))/,
-      );
-      if (selector.startsWith("html:not")) expect(selector).toContain(":hover");
-    }
+    expect(screen.getByText("Paused")).toBeTruthy();
+    rerender(<GoalPanel {...base} view="chat" goal={GOAL} needsAnswer />);
+    expect(screen.getByText("Waiting for you").className).toBe("rf-goal-you");
+    rerender(<GoalPanel {...base} view="chat" goal={GOAL} running />);
+    expect(screen.queryByText("Thinking")).toBeNull();
+    expect(screen.getByText("Underway").className).toBe("rf-goal-phase");
   });
 
   it("says what the coordinator is doing and what it is waiting on in the column's own rows", () => {
@@ -378,13 +365,13 @@ describe("GoalPanel in a desktop session", () => {
       </div>,
     );
     const pill = screen.getByText("Waiting for you").closest('[role="status"]');
-    expect(pill?.parentElement?.matches(`${PANEL} > .goal-status`)).toBe(true);
+    expect(pill?.parentElement?.matches(`${PANEL} > .rf-goal-status`)).toBe(true);
     const ask = screen.getByText("Ship it?").closest('[role="status"]');
-    expect(ask?.matches(`${PANEL} > .goal-ask`)).toBe(true);
+    expect(ask?.matches(`${PANEL} > .rf-goal-ask`)).toBe(true);
     expect(screen.getByRole("button", { name: "Answer in Chat" }).parentElement).toBe(ask);
-    // Waiting on you is a lapis ring, never amber.
-    expect(goalCss()).toContain(
-      ' .placeholder-dot[data-tone="warning"] {\n  border-color: var(--kleio-lapis);\n}',
+    // Waiting on you is crimson, never amber.
+    expect(goalCss).toContain(
+      '.rf-goal-mark[data-tone="warning"]::before {\n  border-color: var(--rf-accent);\n  background: var(--rf-accent);\n}',
     );
   });
 
@@ -397,7 +384,7 @@ describe("GoalPanel in a desktop session", () => {
     const dialog = screen.getByRole("dialog", { name: "Goal settings" });
     expect(dialog.classList.contains("goal-form-modal")).toBe(true);
     const form = within(dialog).getByRole("form", { name: "Goal settings" });
-    expect(form.className).toBe("goal-form");
+    expect(form.classList.contains("goal-form")).toBe(true);
     expect(within(form).getByRole("button", { name: "Save" }).parentElement?.className).toBe(
       "goal-form-actions",
     );
@@ -416,10 +403,10 @@ describe("GoalPanel on the iPhone", () => {
       </div>,
     );
     const bar = screen.getByRole("group", { name: "Goal" });
-    expect(bar.matches(`${PANEL} > .goal-bar`)).toBe(true);
+    expect(bar.matches(`${PANEL} > .rf-goal-bar`)).toBe(true);
     expect([...bar.children].map((el) => el.className)).toEqual([
-      "goal-bar-title",
-      "goal-bar-views",
+      "rf-goal-title",
+      "rf-seg is-pill rf-goal-views",
       "kleio-menu-wrap",
     ]);
     // Closed, the row holds only its views and the ⋯.
@@ -443,12 +430,14 @@ describe("GoalPanel on the iPhone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Goal settings" }));
     const dialog = screen.getByRole("dialog", { name: "Goal settings" });
     expect(dialog.classList.contains("goal-form-modal")).toBe(true);
-    expect(within(dialog).getByRole("form", { name: "Goal settings" }).className).toBe("goal-form");
+    expect(
+      within(dialog).getByRole("form", { name: "Goal settings" }).classList.contains("goal-form"),
+    ).toBe(true);
     // The model is the ⋯'s, not a second copy in the dialog.
     expect(within(dialog).queryByLabelText("Workers' model")).toBeNull();
   });
 
-  it("keeps the desktop's two lines, with no ⋯", () => {
+  it("keeps the desktop's controls on the bar, with no ⋯", () => {
     render(
       <div className="app app-session">
         <GoalPanel {...base} goal={GOAL} running onPauseChange={vi.fn()} />
@@ -456,9 +445,9 @@ describe("GoalPanel on the iPhone", () => {
     );
     const bar = screen.getByRole("group", { name: "Goal" });
     expect([...bar.children].map((el) => el.className)).toEqual([
-      "goal-bar-title",
-      "goal-bar-views",
-      "goal-bar-tools",
+      "rf-goal-title",
+      "rf-seg is-pill rf-goal-views",
+      "rf-goal-tools",
     ]);
     expect(within(bar).queryByRole("button", { name: "Goal actions" })).toBeNull();
     expect(within(bar).getByRole("button", { name: "Pause the goal" })).toBeTruthy();

@@ -240,5 +240,25 @@ describe("POST /session", () => {
     expect(prefs[path.resolve(tmpProject)]).toMatchObject({ provider: "xai", model: target });
     // The global settings.json is never written on this path.
     expect(await fs.readFile(settingsPath(), "utf-8")).toBe(settingsBefore);
+
+    // It thinks as hard as it is asked to, at a level the model has.
+    const levels = (models.json.models as { id: string; thinkingLevels: string[] }[]).find(
+      (m) => m.id === target,
+    )!.thinkingLevels;
+    expect(levels.length).toBeGreaterThan(1);
+    for (const [thinking, level] of [
+      [levels[0]!, levels[0]!],
+      ["off", null],
+    ] as const) {
+      const made = await request("POST", "/session", {
+        body: { mode: "chat", cwd: tmpProject, model: target, persona, thinking },
+      });
+      const now = await request("GET", "/state", { session: made.json.sessionId as string });
+      expect(now.json.thinkingLevel).toBe(level);
+    }
+    const wrong = await request("POST", "/session", {
+      body: { mode: "chat", cwd: tmpProject, model: target, thinking: "deeply" },
+    });
+    expect(wrong.status).toBe(400);
   }, 90_000);
 });

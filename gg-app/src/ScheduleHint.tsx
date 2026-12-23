@@ -1,20 +1,16 @@
-import { theme } from "./theme";
 import {
   describeSchedule,
   parseScheduleCommand,
   scheduleSlotAtCaret,
   type ScheduleSlot,
 } from "./scheduleCommand";
+import "./kleio/refined/work/popups.css";
 
 /**
  * Argument hint for `/schedule`, rendered in place of the command palette once
  * the user has typed past the command token.
  *
- * Reuses `.slash-menu` chrome so it shares the palette's anchor, surface, and
- * shadow — this reads as the same surface changing contents, not a second
- * popover appearing in the same corner.
- *
- * Two rows:
+ * One quiet line under the words in the message box (popups.css puts it there):
  *  1. The signature, with the slot the caret is in highlighted. This answers
  *     "what do I type next" without the user having to remember the grammar.
  *  2. Either a resolved summary ("Every 15 min · until stopped") or the parser's
@@ -57,30 +53,18 @@ export function ScheduleHint({ input, caret, onPickInterval }: Props): React.Rea
       };
 
   return (
-    <div
-      className="slash-menu schedule-hint"
-      style={{ background: theme.surface2, borderColor: theme.border }}
-    >
-      <div className="slash-menu-title" style={{ color: theme.textMuted }}>
-        schedule
-      </div>
+    <div className="rf-schedule">
+      <div className="rf-sr">schedule</div>
 
-      <div className="schedule-sig">
-        <span className="schedule-sig-cmd" style={{ color: theme.commandColor }}>
-          /schedule
-        </span>
+      <div className="rf-schedule-sig">
+        <span>/schedule</span>
         {SLOTS.map(({ slot, label, hint }, i) => {
           const active = slot === activeSlot;
           return (
-            <span key={slot} className="schedule-sig-slot">
-              {i > 0 && (
-                <span className="schedule-sig-bar" style={{ color: theme.textDim }}>
-                  |
-                </span>
-              )}
+            <span key={slot}>
+              {i > 0 && <span className="rf-schedule-bar">|</span>}
               <span
-                className={`schedule-slot${active ? " active" : ""}`}
-                style={{ color: active ? theme.text : theme.textDim }}
+                className={`rf-schedule-slot${active ? " is-on" : ""}`}
                 data-slot={slot}
                 data-active={active ? "true" : "false"}
                 title={hint}
@@ -93,26 +77,24 @@ export function ScheduleHint({ input, caret, onPickInterval }: Props): React.Rea
       </div>
 
       {!result.ok ? (
-        <div className="schedule-status schedule-status-error">
+        <div className="rf-schedule-status is-wrong">
           {/* The rejected text, underlined in place, so the message and the
               offending characters are read together rather than the user
               having to map an abstract complaint back onto their input. */}
-          {marked && marked.bad.length > 0 && (
-            <div className="schedule-echo" aria-hidden="true">
-              <span style={{ color: theme.textDim }}>{marked.before}</span>
-              <span className="schedule-echo-bad" style={{ color: theme.error }}>
-                {marked.bad}
-              </span>
-              <span style={{ color: theme.textDim }}>{marked.after}</span>
+          {marked && marked.bad.trim().length > 0 && (
+            <div className="rf-schedule-echo" aria-hidden="true">
+              <span>{marked.before}</span>
+              <span className="rf-schedule-bad">{marked.bad}</span>
+              <span>{marked.after}</span>
             </div>
           )}
-          <div className="schedule-msg" style={{ color: theme.error }} role="status">
+          <div className="rf-schedule-msg" role="status">
             {result.error.message}
           </div>
         </div>
       ) : (
-        <div className="schedule-status">
-          <div className="schedule-msg" style={{ color: theme.success }} role="status">
+        <div className="rf-schedule-status">
+          <div className="rf-schedule-msg" role="status">
             {describeSchedule(result.value)}
           </div>
         </div>
@@ -122,17 +104,10 @@ export function ScheduleHint({ input, caret, onPickInterval }: Props): React.Rea
           freeform text so it can't be offered this way, but the interval is a
           closed set of sensible values — and it is exactly where `15s` and
           `15 minutes` come from. */}
-      <div className="schedule-presets">
-        <span className="schedule-presets-label" style={{ color: theme.textMuted }}>
-          every
-        </span>
+      <div className="rf-schedule-picks">
+        <span>every</span>
         {INTERVAL_PRESETS.map((preset) => (
-          <button
-            key={preset}
-            className="schedule-preset"
-            style={{ color: theme.text, borderColor: theme.border }}
-            onClick={() => onPickInterval(preset)}
-          >
+          <button key={preset} className="rf-schedule-pick" onClick={() => onPickInterval(preset)}>
             {preset}
           </button>
         ))}

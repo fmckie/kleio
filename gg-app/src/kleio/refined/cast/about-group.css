@@ -1,0 +1,31 @@
+/* ── The right side of a group's chat (AboutGroup.tsx) ── */
+.rf-about-mate {
+  display: flex;
+  align-items: center;
+}
+.rf-about-mate > .rf-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.rf-about-mate > .rf-icon-btn {
+  transition: opacity 180ms;
+}
+html:not(.platform-ios) .rf-about-mate:not(:hover, :focus-within) > .rf-icon-btn {
+  opacity: 0;
+}
+/* A god's picture is wider than its body: what is beside it is empty and may overlap. */
+.rf-about-god {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 34px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-about-mate > .rf-icon-btn {
+    transition: none;
+  }
+}
+.rf-about-you {
+  color: var(--rf-accent);
+}

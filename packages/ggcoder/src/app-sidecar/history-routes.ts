@@ -33,7 +33,13 @@ export const INTERRUPTED_RUN_MESSAGE =
 export function restoredWorkerRows(
   call: { readonly name: string; readonly args: Record<string, unknown> },
   resultIsError: boolean | null,
-): Array<{ agentName: string | undefined; status: "done" | "error"; toolUseCount: number }> {
+): Array<{
+  agentName: string | undefined;
+  agentType?: string;
+  task?: string;
+  status: "done" | "error";
+  toolUseCount: number;
+}> {
   const status = resultIsError ? ("error" as const) : ("done" as const);
   if (call.name === "spawn_agent") {
     // A refused call started no worker (live bug: a spawn blocked during a
@@ -43,6 +49,8 @@ export function restoredWorkerRows(
     // One row per child: a batch call starts several.
     return spawnedTasks(call.args).map((spawn) => ({
       agentName: spawn.task_name ?? spawn.agent,
+      ...(spawn.agent ? { agentType: spawn.agent } : {}),
+      ...(spawn.task_name ? { task: spawn.task_name } : {}),
       status,
       toolUseCount: 0,
     }));

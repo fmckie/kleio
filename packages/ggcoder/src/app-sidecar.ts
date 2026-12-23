@@ -141,6 +141,8 @@ import {
   firstLocalChatModel,
   discoverLocalModelForPin,
   probeLocalModelBlocker,
+  isThinkingChoice,
+  THINKING_CHOICES,
 } from "./app-sidecar/start-model.js";
 import {
   loadProjectModelPrefs,
@@ -189,6 +191,7 @@ import { handlePromptRoutes } from "./app-sidecar/prompt-routes.js";
 import { handleTranscribeRoutes } from "./app-sidecar/transcribe-routes.js";
 import { handleTaskRoutes } from "./app-sidecar/task-routes.js";
 import { handleRunControlRoutes } from "./app-sidecar/run-control-routes.js";
+import { handleGitRoutes, heldForGit } from "./app-sidecar/git-routes.js";
 import { handleAuthRoutes } from "./app-sidecar/auth-routes.js";
 import { handleIntegrationRoutes } from "./app-sidecar/integration-routes.js";
 import { handleMcpRoutes } from "./app-sidecar/mcp-routes.js";
@@ -331,6 +334,11 @@ async function main(): Promise<void> {
     const target = path.resolve(cwd);
     return [...sessions.values()].some((ctx) => path.resolve(ctx.cwd) === target && ctx.isBusy());
   };
+  /** Every folder that window sessions other than `id` are working in right now. */
+  const busyFolders = (id: string): string[] =>
+    [...sessions.values()]
+      .filter((ctx) => ctx.id !== id && ctx.isBusy())
+      .flatMap((ctx) => ctx.workFolders());
 
   // Every window's sign-in in progress, by provider. Daemon-level so a newer
   // sign-in can stop another window's older one for the same provider: two
@@ -371,6 +379,7 @@ async function main(): Promise<void> {
           dictation,
           sessionIdsAt,
           busyAt,
+          busyFolders,
         },
         {
           id,
@@ -517,6 +526,7 @@ async function main(): Promise<void> {
           sessionPath?: unknown;
           persona?: unknown;
           model?: unknown;
+          thinking?: unknown;
         } = {};
         try {
           body = raw ? (JSON.parse(raw) as typeof body) : {};
@@ -543,6 +553,11 @@ async function main(): Promise<void> {
           return;
         }
         const requestedModel = body.model;
+        if (body.thinking !== undefined && !isThinkingChoice(body.thinking)) {
+          daemonJson(res, 400, { error: `thinking must be one of ${THINKING_CHOICES.join(", ")}` });
+          return;
+        }
+        const thinking = body.thinking;
         const sessionCwd =
           typeof body.cwd === "string" && body.cwd
             ? body.cwd
@@ -564,6 +579,7 @@ async function main(): Promise<void> {
               dictation,
               sessionIdsAt,
               busyAt,
+              busyFolders,
             },
             {
               id,
@@ -573,6 +589,7 @@ async function main(): Promise<void> {
               sessionPath,
               persona,
               model: requestedModel,
+              thinking,
             },
           );
           sessions.set(id, ctx);
@@ -770,6 +787,8 @@ async function createSession(
     sessionIdsAt: (cwd: string) => string[];
     /** Whether any live window session in `cwd` is working right now. */
     busyAt: (cwd: string) => boolean;
+    /** Folders that live window sessions other than `id` are working in right now. */
+    busyFolders: (id: string) => string[];
   },
   opts: {
     id: string;
@@ -781,6 +800,8 @@ async function createSession(
     persona?: ChatPersona;
     /** Start on this model (fail closed: throws ModelUnavailableError, never falls back). */
     model?: string;
+    /** Start thinking this hard, whatever was saved. A level the model lacks is fitted to it. */
+    thinking?: ThinkingLevel | "off";
   },
 ): Promise<SessionContext> {
   const {
@@ -793,6 +814,7 @@ async function createSession(
     dictation,
     sessionIdsAt,
     busyAt,
+    busyFolders,
   } = deps;
   const paths = deps.paths;
   const mode = opts.mode;
@@ -872,11 +894,17 @@ async function createSession(
   // Kimi K3 on the OAuth coding endpoint starts at its declared default (high),
   // matching the official kimi-code CLI's plan-usage profile.
   const thinkEnabled = projectPrefs?.thinkingEnabled ?? saved.thinkingEnabled;
-  const requestedThinking: ThinkingLevel | undefined = thinkEnabled
+  const savedThinking: ThinkingLevel | undefined = thinkEnabled
     ? (projectPrefs?.thinkingLevel ??
       saved.thinkingLevel ??
       getDefaultThinkingLevel(model, { baseUrl: auth.getStoredBaseUrl(provider) }))
     : undefined;
+  const requestedThinking =
+    opts.thinking === undefined
+      ? savedThinking
+      : opts.thinking === "off"
+        ? undefined
+        : opts.thinking;
   const thinkingLevel = resolveThinkingLevel(
     provider,
     model,
@@ -2715,6 +2743,11 @@ async function createSession(
     sessionId: opts.id,
     sessionIdsAt,
     busyAt,
+    busyFolders: () => busyFolders(opts.id),
+    get gitCwd() {
+      return gitCwd;
+    },
+    retargetGit,
     startGoalFromMessage,
     get goal() {
       return goal;
@@ -2898,6 +2931,7 @@ async function createSession(
     if (handleTranscribeRoutes(routeCtx, req, res, url, method)) return;
     if (handleTaskRoutes(routeCtx, req, res, url, method)) return;
     if (handleRunControlRoutes(routeCtx, req, res, url, method)) return;
+    if (handleGitRoutes(routeCtx, req, res, url, method)) return;
     if (handleAuthRoutes(routeCtx, req, res, url, method)) return;
     if (handleIntegrationRoutes(routeCtx, req, res, url, method)) return;
     if (handleMcpRoutes(routeCtx, req, res, url, method)) return;
@@ -2948,6 +2982,17 @@ async function createSession(
       return chatAgent;
     },
     cwd,
+    workFolders: () => {
+      // Two windows changing Git at once would otherwise each refuse because of the other.
+      if (heldForGit(runClaim)) return [];
+      const goalFolders = (goal?.record.context ?? []).filter((item) => item.kind === "folder");
+      return [
+        cwd,
+        gitCwd,
+        ...goalFolders.map((item) => item.path),
+        ...session.getAdditionalRoots(),
+      ];
+    },
     sessionPath: opts.sessionPath,
     session,
     clients,

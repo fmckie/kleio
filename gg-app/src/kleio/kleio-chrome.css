@@ -9,8 +9,8 @@
    <body>, so its rules follow it from every screen, a session included. So
    do the guide a screen's ? opens, the scorecard its rank box opens and Code's
    notes. At the foot of this sheet, what was still glass once those were
-   done: every other dialog, toasts, the update banner, the bar's status pills
-   and the lists' last glass buttons.
+   done: every other dialog, toasts, the update banner and the bar's status
+   pills.
 
    Loaded after kleio-settings.css (main.tsx). The iPhone draws the same bar
    and dialogs (it has no radio): a rule is under `html:root`, the weight
@@ -407,71 +407,6 @@ html:root .scorecard-modal .scorecard-footer b {
   font-weight: 400;
 }
 
-/* ── Notes ── the notebook Code's Notes opens (NotesModal.tsx): the same flat
-   panel and close around one flat page, the goal form's field. The page is
-   focused for as long as the dialog is open, so focus is a quiet lapis edge
-   and not a ring. !important on the page's fill: glass.css has none here, but
-   NotesModal.tsx sets it inline. */
-html:root .modal.notes-modal {
-  border-color: var(--kleio-edge) !important;
-  border-radius: 6px;
-  background: var(--kleio-surface) !important;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html:root .notes-modal .modal-title {
-  font: 500 16px var(--sans);
-  letter-spacing: 0;
-}
-html:root .notes-modal .modal-close {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  color: var(--kleio-muted);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html:root .notes-modal .modal-close:focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .notes-modal .modal-close:hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .notes-modal .modal-close:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-html:root .notes-modal .notes-input {
-  border-color: var(--kleio-edge);
-  border-radius: 3px;
-  background: rgb(0 0 0 / 0.18) !important;
-  box-shadow: none;
-  color: var(--kleio-ink);
-  caret-color: var(--kleio-lapis);
-}
-html:root .notes-modal .notes-input:focus {
-  border-color: var(--kleio-lapis);
-}
-html:root .notes-modal .notes-input::selection {
-  background: color-mix(in srgb, var(--kleio-lapis) 35%, transparent);
-}
-/* Long notes scroll inside the page: the session's thin, trackless bar. */
-html:root .notes-modal .notes-input::-webkit-scrollbar {
-  width: 8px;
-}
-html:root .notes-modal .notes-input::-webkit-scrollbar-track {
-  background: none;
-}
-html:root .notes-modal .notes-input::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: var(--kleio-rule-strong);
-}
-
 /* ── Every other dialog ── the shared Modal (Modal.tsx) wherever it opens:
    confirms, New project, Tasks, Initialize Git, a host's folders, Kleio host,
    Brain, a provider's sign-in, local models and the rest. One flat panel for
@@ -862,10 +797,7 @@ html:root .update-banner .update-banner-fill {
    waits in lapis. !important twice: a coloured badge sets its gradient and
    its shadow inline (Badge.tsx). The project list's count keeps its square
    well (kleio-theme.css). */
-html:root
-  :not(.settings-screen, .project-picker)
-  > .picker-head
-  :is(.badge, .settings-head-status .badge) {
+html:root :not(.settings-screen) > .picker-head :is(.badge, .settings-head-status .badge) {
   --success: var(--kleio-done);
   --warning: var(--kleio-lapis);
   padding: 1px 9px 2px;
@@ -876,73 +808,6 @@ html:root
   backdrop-filter: none;
   font-size: 12px;
   font-weight: 500;
-}
-
-/* ── The lists' last glass ── a Chats or Motion row's delete, its confirm,
-   and the buttons an empty Chats, Motion or project list offers. The delete
-   is the project list's X; the rest are the browser's New button. */
-html:root .chat-browser .picker-hide {
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--kleio-muted);
-}
-html:root .chat-browser .picker-hide:focus-visible {
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .chat-browser .picker-hide:hover {
-  color: var(--kleio-lapis);
-}
-html:root .chat-browser .picker-hide.picker-delete-confirm,
-html:root .chat-browser .picker-hide.picker-delete-confirm:focus-visible {
-  border: 1px solid color-mix(in srgb, var(--error) 45%, var(--kleio-edge));
-  background: var(--kleio-surface);
-  color: var(--error);
-}
-html:not(.platform-ios) .chat-browser .picker-hide.picker-delete-confirm:hover {
-  border: 1px solid color-mix(in srgb, var(--error) 45%, var(--kleio-edge));
-  background: var(--kleio-surface);
-  color: var(--error);
-}
-html:root .chat-browser .picker-hide:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  filter: none;
-  color: var(--kleio-text);
-  font: 12px var(--sans);
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn:focus-visible:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  :is(.chat-browser, .project-picker)
-  .picker-empty
-  .btn:hover:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:root :is(.chat-browser, .project-picker) .picker-empty .btn:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
 }
 
 /* ── Switches ── every one on the desktop, in a dialog or on a page: Settings'
@@ -1019,63 +884,20 @@ html:root .cl-switch > input:focus-visible + span::before {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 3px;
 }
-/* A specialist's form has a switch of its own make (CastForm.tsx): the same
-   track and thumb. Its span is the track, inside whose edge the thumb sits. */
-html:root .cast-switch {
-  width: 26px;
-  height: 14px;
-}
-html:root .cast-switch input + span {
-  box-sizing: border-box;
-  border: 1px solid var(--kleio-muted);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-html:root .cast-switch input + span::after {
-  top: 2px;
-  left: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 0;
-  background: var(--kleio-text-2);
-  box-shadow: none;
-  transition: transform var(--t-fast);
-}
-html:root .cast-switch input:checked + span {
-  border-color: var(--kleio-text-2);
-  background: none;
-}
-html:root .cast-switch input:checked + span::after {
-  background: var(--kleio-ink);
-  transform: translateX(12px);
-}
-html:not(.platform-ios) .cast-switch:hover input:not(:disabled) + span {
-  border-color: var(--kleio-lapis);
-}
-html:root .cast-switch input:focus-visible + span {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 3px;
-  box-shadow: none;
-}
 /* Windows high-contrast mode: system colours, as glass.css gave its switch. */
 @media (forced-colors: active) {
   html:root .cl-switch > input + span::before,
-  html:root .cl-switch > input:checked + span::before,
-  html:root .cast-switch input + span,
-  html:root .cast-switch input:checked + span {
+  html:root .cl-switch > input:checked + span::before {
     border-color: CanvasText;
   }
   html:root .cl-switch > input + span::after,
-  html:root .cl-switch > input:active:not(:disabled) + span::after,
-  html:root .cast-switch input + span::after {
+  html:root .cl-switch > input:active:not(:disabled) + span::after {
     background: CanvasText;
   }
   html:not(.platform-ios) .cl-switch:hover > input:not(:disabled) + span::after {
     background: CanvasText;
   }
-  html:root .cl-switch > input:checked + span::after,
-  html:root .cast-switch input:checked + span::after {
+  html:root .cl-switch > input:checked + span::after {
     background: Highlight;
   }
   html:not(.platform-ios) .cl-switch:hover > input:checked:not(:disabled) + span::after {
@@ -1084,70 +906,7 @@ html:root .cast-switch input:focus-visible + span {
 }
 
 /* ── Specialists and Groups ── the last glass on Kleio's own screen
-   (KleioScreen.tsx). A profile's actions, a first group's button and a
-   specialist's Delete: the dialogs' bounded button, the one that opens the
-   chat or makes the group in crimson. No metal sheen over any of them. */
-html:root .kleio-screen .cast-p-actions .btn,
-html:root .kleio-screen .cast-btn-lg,
-html:root .kleio-screen .kleio-danger-btn {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  filter: none;
-  color: var(--kleio-text);
-  font-weight: 500;
-}
-html:root .kleio-screen .cast-p-actions .btn:focus-visible:not(:disabled),
-html:root .kleio-screen .cast-btn-lg:focus-visible:not(:disabled),
-html:root .kleio-screen .kleio-danger-btn:focus-visible:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .kleio-screen .cast-p-actions .btn:hover:not(:disabled),
-html:not(.platform-ios) .kleio-screen .cast-btn-lg:hover:not(:disabled),
-html:not(.platform-ios) .kleio-screen .kleio-danger-btn:hover:not(:disabled) {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  filter: none;
-  color: var(--kleio-lapis);
-}
-html:root .kleio-screen .kleio-danger-btn:focus-visible:not(:disabled) {
-  color: var(--error);
-}
-html:not(.platform-ios) .kleio-screen .kleio-danger-btn:hover:not(:disabled) {
-  color: var(--error);
-}
-html:root .kleio-screen .cast-p-actions .btn-primary,
-html:root .kleio-screen .btn-primary.cast-btn-lg {
-  border-color: transparent;
-  background: var(--kleio-crimson);
-  color: #fff;
-}
-html:root .kleio-screen .cast-p-actions .btn-primary:focus-visible:not(:disabled),
-html:root .kleio-screen .btn-primary.cast-btn-lg:focus-visible:not(:disabled) {
-  border-color: transparent;
-  background: var(--kleio-crimson-hi);
-  color: #fff;
-}
-html:not(.platform-ios) .kleio-screen .cast-p-actions .btn-primary:hover:not(:disabled),
-html:not(.platform-ios) .kleio-screen .btn-primary.cast-btn-lg:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--kleio-crimson-hi);
-  color: #fff;
-}
-html:root .kleio-screen .cast-p-actions .btn:focus-visible,
-html:root .kleio-screen .cast-btn-lg:focus-visible,
-html:root .kleio-screen .kleio-danger-btn:focus-visible {
-  outline: 2px solid var(--kleio-lapis);
-  outline-offset: 2px;
-}
+   (KleioScreen.tsx). No metal sheen over any of its buttons. */
 html:root .kleio-screen .metal-button > .action-metal {
   display: none;
 }
@@ -1180,50 +939,6 @@ html:root .kleio-screen .settings-tab.is-active {
 html:root .kleio-screen .settings-tab:focus-visible {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 1px;
-}
-/* A specialist's form: its weekdays and its shuffle are square, as a
-   schedule's dialog has its days. A chosen day lifts inside a lapis edge. */
-html:root .kleio-screen .cast-days button {
-  border-color: var(--kleio-edge);
-  border-radius: 3px;
-  color: var(--kleio-muted);
-}
-html:root .kleio-screen .cast-days button:focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .kleio-screen .cast-days button:hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .kleio-screen .cast-days button[aria-pressed="true"] {
-  border-color: var(--kleio-lapis);
-  background: var(--kleio-raised);
-  color: var(--kleio-ink);
-}
-html:root .kleio-screen .cast-shuffle {
-  border-color: var(--kleio-edge);
-  border-radius: 3px;
-  background: none;
-  color: var(--kleio-muted);
-}
-html:root .kleio-screen .cast-shuffle:focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .kleio-screen .cast-shuffle:hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-/* A group's form: a member's tick is the dialogs' square box, lapis when in. */
-html:root .kleio-screen .kleio-check {
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--kleio-edge);
-  color: var(--kleio-surface);
-}
-html:root .kleio-screen .kleio-member-pick[aria-pressed="true"] .kleio-check {
-  background: var(--kleio-lapis);
-  box-shadow: none;
 }
 /* A specialist's own page (ThreadChat.tsx). Its side cards: a flat panel on a
    hairline, no blur behind and no rim. */
@@ -1296,76 +1011,4 @@ html:not(.platform-ios) .kleio-screen .kleio-composer .icon-circle-primary:hover
 html:root .kleio-screen .kleio-composer .icon-circle:focus-visible {
   outline: 2px solid var(--kleio-lapis);
   outline-offset: 2px;
-}
-/* A group's room (CastRoom.tsx): its message box, the mic, Send and the
-   @mention chips are square like the session's. No pill, no blur. */
-html:root .kleio-screen .cast-input {
-  border-color: var(--kleio-rule-strong);
-  border-radius: 12px;
-  background: var(--kleio-surface);
-}
-html:root .kleio-screen .cast-input:focus-within {
-  border-color: rgb(255 255 255 / 0.22);
-}
-html:root .kleio-screen .cast-input .dictate-btn {
-  --glass-hover-scale: 1;
-  --glass-press-scale: 1;
-  border-radius: 3px;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html:root .kleio-screen .cast-input .dictate-btn:not(.is-recording) {
-  color: var(--kleio-muted);
-}
-html:root .kleio-screen .cast-input .dictate-btn:not(.is-recording):focus-visible:not(:disabled) {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios)
-  .kleio-screen
-  .cast-input
-  .dictate-btn:not(.is-recording):hover:not(:disabled) {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:root .kleio-screen .cast-send {
-  border-radius: 3px;
-}
-html:root .kleio-screen .cast-send:focus-visible:not(:disabled) {
-  background: var(--kleio-crimson-hi);
-}
-html:not(.platform-ios) .kleio-screen .cast-send:hover:not(:disabled) {
-  background: var(--kleio-crimson-hi);
-}
-html:root .kleio-screen .cast-mentions button {
-  border-color: var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-}
-html:root .kleio-screen .cast-mentions button:focus-visible {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .kleio-screen .cast-mentions button:hover {
-  border-color: var(--kleio-edge);
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-/* A new specialist's three jobs to try: bounded chips, not pills. */
-html:root .kleio-screen .kleio-example {
-  border: 1px solid var(--kleio-edge);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--kleio-text-2);
-  font-weight: 500;
-}
-html:root .kleio-screen .kleio-example:focus-visible {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
-}
-html:not(.platform-ios) .kleio-screen .kleio-example:hover {
-  background: var(--kleio-raised);
-  color: var(--kleio-lapis);
 }

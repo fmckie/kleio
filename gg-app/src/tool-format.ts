@@ -68,6 +68,7 @@ const VERBS: Record<string, VerbPair> = {
   bash: { running: "Running", done: "Ran" },
   web_fetch: { running: "Fetching", done: "Fetched" },
   web_search: { running: "Searching web", done: "Searched web" },
+  tool_search: { running: "Finding a tool", done: "Found a tool" },
   subagent: { running: "Delegating", done: "Delegated" },
   skill: { running: "Loading skill", done: "Loaded skill" },
   source_path: { running: "Resolving", done: "Resolved" },

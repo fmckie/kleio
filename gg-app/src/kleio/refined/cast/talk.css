@@ -1,0 +1,585 @@
+/* A specialist's chat (ThreadChat.tsx, Talk*.tsx). */
+.rf-talk {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--rf-text);
+  font: var(--rf-body);
+}
+.rf-talk > .kleio-transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  outline: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 20px calc(100% - 28px), transparent);
+}
+.rf-talk-column,
+.rf-talk > .kleio-composer {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding-inline: 20px;
+}
+.rf-talk-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 100%;
+  padding-block: 28px;
+}
+.rf-talk-column > * + * {
+  margin-top: 28px;
+}
+.rf-talk-hint,
+.rf-talk-note {
+  margin-block: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-align: center;
+}
+
+/* ── What you said ── */
+html:root .kleio-screen .rf-talk .kleio-transcript .user-msg {
+  box-sizing: border-box;
+  align-self: flex-end;
+  width: fit-content;
+  max-width: 80%;
+  margin-bottom: 0;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 18px 18px 6px;
+  background: color-mix(in oklab, var(--rf-crimson) 26%, var(--rf-deck));
+  color: var(--rf-bone);
+  font: var(--rf-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.rf-talk-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rf-talk-pictures > img {
+  max-width: 200px;
+  max-height: 200px;
+  border-radius: var(--rf-r-soft);
+}
+.rf-talk-pictures + span:not(:empty) {
+  display: block;
+  margin-top: 8px;
+}
+
+/* ── What it said ── */
+.rf-talk-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font: 400 17px/22px var(--rf-didot);
+  letter-spacing: 0.02em;
+}
+.rf-talk-by > .rf-god {
+  margin: -8px -8px -3px -14px;
+}
+.rf-talk .assistant-text {
+  min-width: 0;
+  color: var(--rf-soft);
+  font: var(--rf-body);
+  white-space: normal;
+}
+.rf-talk .assistant-text .markdown {
+  color: var(--rf-soft);
+  font-size: 16px;
+  line-height: 26px;
+}
+.rf-talk .assistant-text .markdown :is(h1, h2, h3) {
+  color: var(--rf-text);
+  font: var(--rf-display);
+  text-wrap: balance;
+}
+
+/* ── Its steps ── */
+.rf-talk-steps {
+  border-block: 1px solid var(--rf-hair);
+}
+.assistant-text + .rf-talk-steps {
+  margin-top: 18px;
+}
+.rf-talk-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-talk-line-say {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-talk-time {
+  flex: none;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+}
+.rf-talk-steps ol {
+  margin: 0;
+  padding: 2px 4px 14px;
+  list-style: none;
+}
+
+/* While it works: plain lines (TalkNow). The rows carry their own colours inline. */
+.rf-talk-now ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-talk-now .rf-fold ol {
+  padding: 4px 0 10px;
+}
+.rf-talk-now .tool-row {
+  padding: 0;
+  color: var(--rf-muted);
+  font: 400 14px/28px var(--sans);
+}
+.rf-talk-now .tool-dot {
+  display: none;
+}
+.rf-talk-now .tool-line > span {
+  color: inherit !important;
+}
+.rf-talk-now .tool-line > span:first-child,
+.rf-talk-now .tool-row:has(.is-live) .tool-line > span {
+  color: var(--rf-text) !important;
+}
+html:not(.platform-ios)
+  .rf-talk-now
+  > ol
+  > .tool-row:not(:hover)
+  > .kleio-activity-time:not(.is-error) {
+  opacity: 0;
+}
+
+/* ── Its runs (TalkRuns.tsx) ── */
+.rf-talk-run + * {
+  margin-top: 14px;
+}
+.rf-talk-when,
+.rf-talk-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.rf-talk-when {
+  gap: 14px;
+  width: 100%;
+}
+.rf-talk-when.is-now {
+  color: var(--rf-accent);
+}
+.rf-talk-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--rf-hair);
+}
+html:not(.platform-ios)
+  .rf-talk-when:not(:hover, :focus-visible, [aria-expanded="true"])
+  > .rf-fold-arrow {
+  display: none;
+}
+html:not(.platform-ios) :is(.rf-talk-when:not(.is-now), .rf-talk-more):hover {
+  background: transparent;
+  color: var(--rf-text);
+}
+.rf-talk-sent {
+  padding: 6px 0 8px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-talk-sent > strong {
+  color: var(--rf-soft);
+  font-weight: 500;
+}
+.rf-talk-sent > p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rf-talk-quiet ul {
+  margin: 4px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--rf-hair);
+  list-style: none;
+}
+.rf-talk-quiet li + li {
+  margin-top: 4px;
+}
+.rf-talk-quiet li .assistant-text {
+  padding-top: 4px;
+}
+
+/* ── Standing on the message box ── */
+.rf-talk > .kleio-composer {
+  flex: none;
+  padding-bottom: 16px;
+}
+.rf-talk-perch {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 74px;
+  margin-bottom: -4px;
+  padding: 0 4px 0 2px;
+  pointer-events: none;
+}
+.rf-talk-perch > :is(p, button) {
+  pointer-events: auto;
+}
+.rf-talk-perch.is-hello {
+  min-height: 46px;
+}
+.rf-talk-perch > .rf-god {
+  margin: 0 -10px 0 -12px;
+}
+.rf-talk-state {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 18px 10px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-talk-state > span:first-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rf-talk-state.is-you {
+  color: var(--rf-accent);
+}
+.rf-talk-perch > .rf-quiet {
+  flex: none;
+  margin-bottom: 14px;
+  background: var(--rf-raised);
+  color: var(--rf-text);
+  box-shadow: none;
+}
+.rf-talk-perch > .rf-signin {
+  align-items: flex-end;
+  padding: 0 0 14px 10px;
+  pointer-events: auto;
+}
+.rf-talk-perch > .rf-signin > p {
+  padding-bottom: 4px;
+}
+.rf-talk-error {
+  margin: 0 0 12px;
+  color: var(--rf-accent);
+  font: var(--rf-small);
+}
+
+/* ── The message box ── */
+@property --rf-talk-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.rf-talk-box {
+  position: relative;
+  display: grid;
+  grid-template: "files files" "text text" "attach end" "heard heard" / auto 1fr;
+  align-items: center;
+  border-radius: 18px;
+  background: var(--rf-surface);
+  color: var(--rf-text);
+  box-shadow:
+    0 0 0 1px var(--rf-hair),
+    0 10px 40px var(--rf-shade);
+  transition: box-shadow 260ms;
+}
+.rf-talk-box:focus-within {
+  box-shadow:
+    0 0 0 1px var(--rf-edge),
+    0 14px 48px var(--rf-shade);
+}
+.rf-talk-box.is-busy::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: 19px;
+  background: conic-gradient(
+    from var(--rf-talk-turn),
+    transparent 0 54%,
+    var(--rf-crimson) 68%,
+    var(--rf-accent) 88%,
+    transparent
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.rf-talk-files {
+  grid-area: files;
+  min-width: 0;
+  padding: 12px 14px 0;
+}
+.rf-talk-box > textarea {
+  grid-area: text;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  margin: 0;
+  padding: 16px 18px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: 400 16px/24px var(--sans);
+  resize: none;
+  caret-color: var(--rf-accent);
+}
+.rf-talk-box > textarea::placeholder {
+  color: var(--rf-muted);
+}
+.rf-talk-attach {
+  grid-area: attach;
+  margin: 6px 0 10px 10px;
+}
+.rf-talk-end {
+  grid-area: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+.rf-talk-box > .dictation-status {
+  grid-area: heard;
+}
+.rf-talk-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-talk-model > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+span.rf-talk-model {
+  display: inline-flex;
+  padding: 0 10px;
+}
+html:root .kleio-screen .rf-talk .kleio-composer .rf-talk-end > .dictate-btn {
+  width: var(--rf-tap);
+  height: var(--rf-tap);
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-soft);
+  box-shadow: none;
+}
+html:root .kleio-screen .rf-talk .kleio-composer .rf-talk-end > .dictate-btn.is-recording {
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+}
+.rf-talk-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  cursor: pointer;
+}
+.rf-talk-send:disabled {
+  background: var(--rf-raised);
+  color: var(--rf-muted);
+  cursor: default;
+}
+html:not(.platform-ios) .rf-talk-send:hover:not(:disabled) {
+  background: var(--rf-crimson-hi);
+  color: var(--rf-text);
+}
+:is(.rf-talk-send, .rf-talk-line, .rf-talk-when, .rf-talk-more, .rf-talk-try):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: 2px;
+}
+
+/* ── Nothing said yet ── */
+.rf-talk-hello {
+  display: grid;
+  justify-items: center;
+  margin-block: auto;
+  text-align: center;
+}
+.rf-talk-hello > h2 {
+  margin: 10px 0 0;
+  font: 400 34px/44px var(--rf-didot);
+}
+.rf-talk-job {
+  max-width: 44ch;
+  margin: 4px 0 0;
+  color: var(--rf-soft);
+  font: var(--rf-body);
+}
+.rf-talk-hello > ul {
+  width: min(460px, 100%);
+  margin: 24px 0 16px;
+  padding: 0;
+  border-block: 1px solid var(--rf-hair);
+  list-style: none;
+}
+.rf-talk-hello li + li {
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-talk-try {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-body);
+  text-align: left;
+  cursor: pointer;
+}
+.rf-talk-try > svg {
+  flex: none;
+  color: var(--rf-muted);
+}
+html:not(.platform-ios) .rf-talk-try:hover {
+  background: var(--rf-wash);
+  color: var(--rf-text);
+}
+
+/* ── iPhone: one row ── */
+html.platform-ios .rf-talk > .kleio-composer {
+  padding-inline: 12px;
+}
+html.platform-ios:root .kleio-screen .rf-talk .kleio-transcript .user-msg {
+  max-width: 90%;
+}
+html.platform-ios .rf-talk-column {
+  padding-inline: 16px;
+}
+html.platform-ios :is(.rf-talk-when, .rf-talk-more) {
+  min-height: 44px;
+}
+html.platform-ios .rf-talk-run + * {
+  margin-top: 4px;
+}
+html.platform-ios .rf-talk-sent {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html.platform-ios .rf-talk-hello > h2 {
+  font-size: 28px;
+  line-height: 36px;
+}
+html.platform-ios .rf-talk-box {
+  grid-template: "files files files" "attach text end" "heard heard heard" / auto 1fr auto;
+  align-items: end;
+  border-radius: 27px;
+}
+html.platform-ios .rf-talk-box.is-busy::before {
+  border-radius: 28px;
+}
+html.platform-ios .rf-talk-box > textarea {
+  padding: 15px 4px;
+}
+html.platform-ios .rf-talk-attach {
+  margin: 5px 0 5px 5px;
+}
+html.platform-ios .rf-talk-end {
+  gap: 0;
+  padding: 5px;
+}
+html.platform-ios .rf-talk > .kleio-composer > .rf-talk-model {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0 auto;
+}
+html.platform-ios .rf-talk-send {
+  width: 44px;
+  height: 44px;
+}
+html.platform-ios .rf-talk-box.is-empty .rf-talk-send {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-talk-box.is-busy::before {
+    animation: rf-talk-round 3.6s linear infinite;
+  }
+  .rf-talk-working {
+    animation: rf-talk-breathe 1.8s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-talk-box {
+    transition: none;
+  }
+}
+@keyframes rf-talk-round {
+  to {
+    --rf-talk-turn: 360deg;
+  }
+}
+@keyframes rf-talk-breathe {
+  from {
+    color: var(--rf-muted);
+  }
+  to {
+    color: var(--rf-text);
+  }
+}

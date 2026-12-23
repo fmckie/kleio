@@ -9,10 +9,19 @@
 // tsconfig.json, which has no excludes. Only emit is narrowed.
 // Declaration maps point to src/, which is not published. Keep the declarations
 // and runtime source maps, without shipping unusable editor navigation metadata.
+// Benchmarks run from src through tsx, and test support only from tests, so neither ships.
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "declarationMap": false
   },
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/__fixtures__/**"]
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/__fixtures__/**",
+    "src/core/*-benchmark.ts",
+    "src/test-support/**",
+    "src/core/lsp/test-support.ts",
+    "src/ui/testing/**"
+  ]
 }

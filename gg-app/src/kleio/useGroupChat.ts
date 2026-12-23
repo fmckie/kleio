@@ -1,7 +1,6 @@
 // One group's conversation as the host holds it: its messages (polled), who is
 // replying, what they are doing and how their turns ended, their questions, and
-// sending, stopping and starting over. The iPhone's chat (GroupsPage.tsx) and
-// the desktop's room (CastRoom.tsx) both draw from it, so they act the same.
+// sending, stopping and starting over. The room (CastRoom.tsx) draws it.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isAskUserPrompt, type AskAnswers, type AskUserPrompt } from "../ask-user";
@@ -12,6 +11,7 @@ import { toast } from "../toast";
 import { useDictation } from "../useDictation";
 import { collectAssets } from "./AssetsPanel";
 import { typedAnswer } from "./ChatAsk";
+import { useKeptDraft } from "./draft";
 import { isSitePath } from "./filePaths";
 import { fileErrorText, fileOwner, ownerFilePath, siteErrorText } from "./kleioFiles";
 import { startLiveActivity } from "./liveActivity";
@@ -64,7 +64,7 @@ function sameAsks(
   return same ? cur : next;
 }
 
-/** Everything a group's chat holds and does; today's chat and the Cast's room draw it. */
+/** Everything a group's chat holds and does. */
 export function useGroupChat(group: Group, blobs: readonly Blob[]) {
   const [messages, setMessages] = useState<GroupMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -74,10 +74,8 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
   /** Members' questions waiting on you, by member id. */
   const [asks, setAsks] = useState<Record<string, AskUserPrompt>>({});
   const [polledAt, setPolledAt] = useState(0);
-  /** Members whose activity is expanded. */
-  const [openActivity, setOpenActivity] = useState<ReadonlySet<string>>(() => new Set());
-  const wasTyping = useRef<readonly string[]>([]);
   const [draft, setDraft] = useState("");
+  useKeptDraft(`group ${group.id}`, draft, setDraft);
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,8 +122,6 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
     setActivity({});
     setOutcomes({});
     setAsks({});
-    setOpenActivity(new Set());
-    wasTyping.current = [];
     setLoaded(false);
     follow();
     const tick = async (): Promise<void> => {
@@ -203,7 +199,6 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
       setActivity({});
       setOutcomes({});
       setAsks({});
-      setOpenActivity(new Set());
       follow();
     } catch (e) {
       setError(errorText(e));
@@ -213,28 +208,12 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
     }
   }
 
-  // A member that starts replying opens its activity; it stays open after, to
-  // show how the turn ended, until the user closes it.
-  useEffect(() => {
-    const started = typing.filter((id) => !wasTyping.current.includes(id));
-    wasTyping.current = typing;
-    if (started.length) setOpenActivity((cur) => new Set([...cur, ...started]));
-  }, [typing]);
-
-  const toggleActivity = useCallback((id: string) => {
-    setOpenActivity((cur) => {
-      const next = new Set(cur);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }, []);
-
   useLayoutEffect(() => {
     autosizeComposer(inputRef.current, logRef.current, following());
   }, [draft, following]);
 
-  async function send(): Promise<void> {
-    const text = draft.trim();
+  async function send(words = draft): Promise<void> {
+    const text = words.trim();
     if (!text || sending) return;
     // A member's question is waiting: what's typed answers it (its turn is
     // blocked on it), rather than going in as a new message.
@@ -286,7 +265,6 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
     inputRef.current?.focus();
   }
 
-  const typingNames = typing.map((id) => byId.get(id)?.name ?? "Someone");
   const busy = typing.length > 0;
 
   return {
@@ -297,8 +275,6 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
     outcomes,
     asks,
     polledAt,
-    openActivity,
-    toggleActivity,
     draft,
     setDraft,
     sending,
@@ -322,7 +298,6 @@ export function useGroupChat(group: Group, blobs: readonly Blob[]) {
     send,
     stop,
     mention,
-    typingNames,
     busy,
   };
 }

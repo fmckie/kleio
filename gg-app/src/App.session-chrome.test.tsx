@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentState, RestoreTarget } from "./agent";
@@ -26,8 +26,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearMocks();
+  // What the closed app still asks for is never answered.
+  mockWindows("main");
+  mockIPC(() => new Promise(() => {}));
   vi.restoreAllMocks();
   localStorage.clear();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   if (scrollToDescriptor)
     Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
   else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
@@ -37,9 +41,12 @@ function open(
   restore: RestoreTarget | null,
   history: unknown[] = [],
   state: AgentState = STATE,
+  more: Record<string, (args: unknown) => unknown> = {},
 ): HTMLElement {
   mockWindows("main");
-  mockIPC((command) => {
+  mockIPC((command, args) => {
+    const own = more[command];
+    if (own) return own(args);
     switch (command) {
       case "window_restore_target":
         return restore;
@@ -82,7 +89,7 @@ describe("session chrome scope", () => {
 
     expect(screen.queryByRole("button", { name: "TLDR" })).toBeNull();
     fireEvent.click(back);
-    await waitFor(() => expect(container.querySelector(".chat-head")).toBeNull());
+    await waitFor(() => expect(container.querySelector(".rf-top")).toBeNull());
     expect(root(container).classList.contains("app-session")).toBe(false);
   });
 
@@ -93,21 +100,36 @@ describe("session chrome scope", () => {
   });
 });
 
-describe("a Chat's title", () => {
-  it("reads Chats / Untitled chat before a first message, and Chats opens the browser", async () => {
-    const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
-    const chats = await screen.findByRole("button", { name: "Chats" });
-    expect(screen.getByRole("navigation", { name: "Chat identity" }).textContent).toBe(
-      "Chats/Untitled chat",
-    );
+/** Opens the menu behind the session's title. */
+async function openMenu(title: string): Promise<HTMLElement> {
+  fireEvent.click(within(await screen.findByRole("heading", { name: title })).getByRole("button"));
+  return screen.findByRole("dialog", { name: title });
+}
+const row = (menu: HTMLElement, name: RegExp): HTMLButtonElement =>
+  within(menu).getByRole<HTMLButtonElement>("button", { name });
 
-    fireEvent.click(chats);
-    await waitFor(() => expect(container.querySelector(".chat-browser")).toBeTruthy());
-    expect(container.querySelector(".chat-head")).toBeNull();
+describe("the session's title", () => {
+  it("reads New chat before a first message, and Back opens the chats", async () => {
+    const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
+    expect(await screen.findByRole("heading", { name: "New chat" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Back to chats" }));
+    await waitFor(() => expect(container.querySelector(".rf-room")).toBeTruthy());
+    expect(container.querySelector(".rf-top")).toBeNull();
   });
 
-  it("takes the title from the chat's first message", async () => {
-    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
+  it("doesn't call a chat new while its messages are still on their way", async () => {
+    let arrive = (_: unknown): void => {};
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [], undefined, {
+      agent_history: () => new Promise((r) => (arrive = r)),
+    });
+    expect(await screen.findByRole("heading", { name: "Opening…" })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "New chat" })).toBeNull();
+    arrive({ history: [{ role: "user", text: "Plan my week" }] });
+    expect(await screen.findByRole("heading", { name: "Plan my week" })).toBeDefined();
+  });
+
+  it.each(["chat", "code"] as const)("is the first message of a %s session", async (mode) => {
+    open({ mode, cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
       { role: "user", text: "Plan my week" },
       { role: "assistant", text: "Gladly." },
       { role: "user", text: "And the weekend" },
@@ -115,36 +137,109 @@ describe("a Chat's title", () => {
     expect(await screen.findByRole("heading", { name: "Plan my week" })).toBeDefined();
   });
 
-  it("leaves a Code session's title as its folder", async () => {
-    open({ mode: "code", cwd: STATE.cwd, sessionPath: null });
-    await screen.findByRole("button", { name: "Back to this project's sessions" });
-    // The folder comes with the agent's state, which lands after the chrome is up.
-    expect(await screen.findByText("chrome")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Chats" })).toBeNull();
+  it.each([STATE.cwd, "C:\\Users\\x\\chrome"])(
+    "leaves the folder's name to the project side: %s",
+    async (cwd) => {
+      open({ mode: "code", cwd, sessionPath: null }, [], { ...STATE, cwd });
+      expect(await screen.findByRole("heading", { name: "New session" })).toBeDefined();
+      fireEvent.click(await screen.findByRole("button", { name: "Show project" }));
+      const name = await screen.findByRole("button", { name: "chrome" });
+      expect(name.title).toBe(`Open ${cwd}`);
+    },
+  );
+});
+
+describe("the title's menu", () => {
+  it("asks before a new session, and starts it only on yes", async () => {
+    const fresh = vi.fn(() => null);
+    open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], STATE, {
+      agent_new_session: fresh,
+    });
+    await screen.findByRole("button", { name: "Show project" });
+    fireEvent.click(row(await openMenu("New session"), /^New session/));
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
+    let ask = await screen.findByRole("dialog", { name: "New Session" });
+    expect(within(ask).getByText("Start fresh? This conversation stays saved.")).toBeDefined();
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New Session" })).toBeNull());
+    expect(fresh).not.toHaveBeenCalled();
+
+    fireEvent.click(row(await openMenu("New session"), /^New session/));
+    ask = await screen.findByRole("dialog", { name: "New Session" });
+    fireEvent.click(within(ask).getByRole("button", { name: "New Session" }));
+    await waitFor(() => expect(fresh).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New Session" })).toBeNull());
   });
 
-  it("names the folder of a Windows path too", async () => {
-    const cwd = "C:\\Users\\x\\chrome";
-    open({ mode: "code", cwd, sessionPath: null }, [], { ...STATE, cwd });
-    expect((await screen.findByText("chrome")).title).toBe(`${cwd} — open folder`);
+  it("can't start a new session during a run", async () => {
+    open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], { ...STATE, running: true });
+    const menu = await openMenu("New session");
+    await waitFor(() => expect(row(menu, /^New session/).disabled).toBe(true));
+  });
+
+  it("saves as a document only once there is something to save", async () => {
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
+    expect(row(await openMenu("New chat"), /^Save as a document/).disabled).toBe(true);
+    cleanup();
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
+      { role: "user", text: "Plan my week" },
+      { role: "assistant", text: "Gladly." },
+    ]);
+    expect(row(await openMenu("Plan my week"), /^Save as a document/).disabled).toBe(false);
+  });
+
+  it("doesn't offer to save on the iPhone, which has nowhere to save to", async () => {
+    document.documentElement.classList.add("platform-ios");
+    try {
+      open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
+        { role: "user", text: "Plan my week" },
+      ]);
+      const menu = await openMenu("Plan my week");
+      expect(row(menu, /^New chat/)).toBeDefined();
+      expect(within(menu).queryByRole("button", { name: /^Save as a document/ })).toBeNull();
+    } finally {
+      document.documentElement.classList.remove("platform-ios");
+    }
+  });
+
+  it.each([
+    ["code", "New session", true],
+    ["motion", "New video", true],
+    ["chat", "New chat", false],
+  ] as const)("opens the folder of what has one: %s", async (mode, title, has) => {
+    open({ mode, cwd: STATE.cwd, sessionPath: null }, [], { ...STATE, mode });
+    const menu = await openMenu(title);
+    await waitFor(() =>
+      expect(within(menu).queryAllByRole("button", { name: "Open its folder" })).toHaveLength(
+        has ? 1 : 0,
+      ),
+    );
+  });
+
+  it("closes on Escape with the draft kept, and gives its button the focus back", async () => {
+    const container = open({ mode: "code", cwd: STATE.cwd, sessionPath: null });
+    await screen.findByRole("button", { name: "Show project" });
+    const title = container.querySelector<HTMLButtonElement>(".rf-title")!;
+    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(draft, { target: { value: "half a thought" } });
+    title.focus();
+    await openMenu("New session");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull());
+    expect(document.activeElement).toBe(title);
+    expect(draft.value).toBe("half a thought");
   });
 });
 
-describe("the composer's trigger row and More", () => {
-  const openCode = async (): Promise<HTMLElement> => {
-    const container = open({ mode: "code", cwd: STATE.cwd, sessionPath: null });
-    await screen.findByRole("button", { name: "Back to this project's sessions" });
-    return container;
-  };
-
-  it("keeps the composer ready even when an older host reports an expired 159K prompt", async () => {
+describe("the message box", () => {
+  it("is ready even when an older host reports an expired 159K prompt", async () => {
     const legacy = {
       ...STATE,
       cacheExpiry: { expired: true, prefixTokens: 159_000, minTokens: 40_000, reason: "idle" },
     };
-    const container = open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], legacy);
-    await screen.findByText("chrome");
-    const draft = container.querySelector<HTMLTextAreaElement>(".inputwrap textarea")!;
+    open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], legacy);
+    await screen.findByRole("button", { name: "Show project" });
+    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(draft, { target: { value: "Continue where we left off" } });
     expect(draft.value).toBe("Continue where we left off");
     expect(screen.queryByRole("status", { name: "Prompt cache expired" })).toBeNull();
@@ -152,136 +247,93 @@ describe("the composer's trigger row and More", () => {
     expect(screen.queryByRole("button", { name: "Send anyway" })).toBeNull();
   });
 
-  it("ends the composer of a Code session with one trigger, More", async () => {
-    const container = await openCode();
-    const row = screen.getByRole("navigation", { name: "Composer panel entries" });
-    expect(container.querySelector(".inputwrap")?.lastElementChild).toBe(row);
-    expect([...row.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-      "More ···",
-    ]);
-    expect(container.querySelector(".more-panel")).toBeNull();
-  });
-
-  it("puts More in the composer's place with the draft kept, and Escape gives it back", async () => {
-    const container = await openCode();
-    const draft = container.querySelector<HTMLTextAreaElement>(".inputwrap textarea")!;
-    fireEvent.change(draft, { target: { value: "half a thought" } });
-    const more = screen.getByRole("button", { name: "More" });
-
-    fireEvent.click(more);
-    const panel = screen.getByRole("region", { name: "More" });
-    // The same mechanism as the Model panel: a sibling just above the composer.
-    expect(panel.nextElementSibling).toBe(container.querySelector(".inputwrap"));
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    expect(more.getAttribute("aria-controls")).toBe(panel.id);
-    expect(screen.queryByText("Project Health")).toBeNull();
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(container.querySelector(".more-panel")).toBeNull();
-    expect(container.querySelector(".inputwrap textarea")).toBe(draft);
-    expect(draft.value).toBe("half a thought");
-    expect(document.activeElement).toBe(more);
-
-    fireEvent.click(more);
-    fireEvent.click(more);
-    expect(container.querySelector(".more-panel")).toBeNull();
-    expect(draft.value).toBe("half a thought");
-  });
-
-  it("opens the app's checklist from More, and is closed on the way back", async () => {
-    const container = await openCode();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    const panel = screen.getByRole("region", { name: "More" });
-    fireEvent.click(panel.querySelector<HTMLButtonElement>(".priority-action")!);
-    await screen.findByRole("button", { name: "Back to chat" });
-    expect(container.querySelector(".more-panel")).toBeNull();
-  });
-
-  it("shows no trigger row in a Chat, where More would hold nothing", async () => {
-    open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
-    await screen.findByRole("button", { name: "Chats" });
-    expect(screen.queryByRole("navigation", { name: "Composer panel entries" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-  });
-
-  it("opens Helper directly and keeps unconfirmed choices separate across tabs", async () => {
-    const container = await openCode();
-    const trigger = await waitFor(() => {
-      const buttons = container.querySelectorAll<HTMLButtonElement>(
-        ".model-trigger:not(:disabled)",
-      );
-      expect(buttons).toHaveLength(2);
-      return buttons[1]!;
+  it("has /commit in its / menu, and not the older /setup-commit beside it", async () => {
+    open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], STATE, {
+      agent_commands: () => ({
+        commands: [
+          { name: "commit", aliases: [], description: "Commit the work" },
+          { name: "setup-commit", aliases: [], description: "Set up commits" },
+        ],
+      }),
     });
-    fireEvent.click(trigger);
-    const helper = screen.getByRole("tab", { name: "Helper" });
-    const kleio = screen.getByRole("tab", { name: "Kleio" });
-    expect(helper.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tabpanel", { name: "Helper" }).id).toBe(
-      helper.getAttribute("aria-controls"),
-    );
-    fireEvent.click(container.querySelector("[data-model]")!);
-    expect(container.querySelector(".model-use:enabled")).not.toBeNull();
-    fireEvent.keyDown(helper, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(kleio);
-    expect(kleio.getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector(".model-use:disabled")).not.toBeNull();
-    fireEvent.keyDown(kleio, { key: "End" });
-    expect(document.activeElement).toBe(helper);
-    expect(container.querySelector(".model-use:disabled")).not.toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it("shows one panel at a time: Model puts More away, and More puts Model away", async () => {
-    const container = await openCode();
-    const more = screen.getByRole("button", { name: "More" });
-    const model = await waitFor(() => {
-      const trigger = container.querySelector<HTMLButtonElement>(".model-trigger:not(:disabled)");
-      if (!trigger) throw new Error("no model trigger yet");
-      return trigger;
-    });
-    fireEvent.click(more);
-    fireEvent.click(model);
-    expect(container.querySelector(".more-panel")).toBeNull();
-    expect(container.querySelector(".model-panel")).not.toBeNull();
-    fireEvent.click(more);
-    expect(container.querySelector(".model-panel")).toBeNull();
-    expect(container.querySelector(".more-panel")).not.toBeNull();
+    await screen.findByRole("button", { name: "Show project" });
+    const draft = screen.getByRole<HTMLTextAreaElement>("textbox");
+    // jsdom has no layout, so no scrollIntoView: the open menu calls it.
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.change(draft, { target: { value: "/" } });
+    expect(await screen.findByRole("button", { name: /^\/commit/ })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^\/setup-commit/ })).toBeNull();
   });
 });
 
-describe("the empty chat and the idle line", () => {
-  const idleLine = (container: HTMLElement) =>
-    container.querySelector(".task-activity .activity-label-reveal")?.textContent;
-
-  it("reads Ready for your next message under a reopened chat's messages", async () => {
-    const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
+describe("an empty chat", () => {
+  it("has its second line, which a chat with messages doesn't", async () => {
+    const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
+    await waitFor(() =>
+      expect(container.querySelector(".wake-screen > .wake-sub")?.textContent).toBe(
+        "A new conversation.",
+      ),
+    );
+    cleanup();
+    const filled = open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [
       { role: "user", text: "Plan my week" },
       { role: "assistant", text: "Gladly." },
     ]);
     await screen.findByRole("heading", { name: "Plan my week" });
-    await waitFor(() => expect(idleLine(container)).toBe("Ready for your next message"));
-    expect(container.querySelector(".wake-screen")).toBeNull();
-  });
-
-  it("shows the second line in a chat with no messages, over a rotating idle line", async () => {
-    const container = open({ mode: "chat", cwd: STATE.cwd, sessionPath: null });
-    await screen.findByRole("button", { name: "Chats" });
-    await waitFor(() =>
-      expect(container.querySelector(".wake-screen > .wake-sub")?.textContent).toBe(
-        "A new conversation in this project.",
-      ),
-    );
-    expect(idleLine(container)).toBeTruthy();
-    expect(idleLine(container)).not.toBe("Ready for your next message");
+    await waitFor(() => expect(filled.querySelector(".wake-screen")).toBeNull());
   });
 });
 
 it.each([true, false])("updates TLDR only if saved (initial %s)", async (tldr) => {
   open({ mode: "code", cwd: STATE.cwd, sessionPath: null }, [], { ...STATE, tldr });
-  const button = await screen.findByRole("button", { name: "TLDR", pressed: tldr });
+  const button = await screen.findByRole("switch", { name: "TLDR", checked: tldr });
   fireEvent.click(button);
   if (tldr) await screen.findByText(/Couldn't save TLDR/, { selector: ".toast-msg" });
-  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+  await waitFor(() => expect(button.getAttribute("aria-checked")).toBe("true"));
+});
+
+describe("a session that didn't open", () => {
+  const start = (reason: string, sidecar: () => string): { retried: () => number } => {
+    let failing = true;
+    let retried = 0;
+    open({ mode: "chat", cwd: STATE.cwd, sessionPath: "/sessions/a.jsonl" }, [], undefined, {
+      sidecar_port: () => {
+        if (failing) throw new Error(reason);
+        return 12345;
+      },
+      kleio_api: () => ({ status: 200, body: { sidecar: sidecar(), devices: 1 } }),
+      retry_window_session: () => {
+        retried += 1;
+        failing = false;
+      },
+    });
+    return { retried: () => retried };
+  };
+
+  it("opens by itself once the host answers, and not before", async () => {
+    let up = "down";
+    const { retried } = start(
+      "error sending request for url (http://127.0.0.1:1/session)",
+      () => up,
+    );
+    expect(await screen.findByText(/^Your host isn't answering/)).toBeDefined();
+    expect(screen.queryByText(/127\.0\.0\.1/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Opening…" })).toBeDefined();
+    await new Promise((r) => setTimeout(r, 2_300));
+    expect(retried()).toBe(0);
+    up = "up";
+    await waitFor(() => expect(retried()).toBe(1), { timeout: 6_000 });
+    await waitFor(() => expect(screen.queryByText(/^Your host isn't answering/)).toBeNull());
+    expect(await screen.findByRole("heading", { name: "New chat" })).toBeDefined();
+  }, 12_000);
+
+  it("says what else went wrong, and leaves trying again to you", async () => {
+    const { retried } = start("the folder is gone", () => "up");
+    expect(await screen.findByText("This didn't open: the folder is gone")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Didn't open" })).toBeDefined();
+    await new Promise((r) => setTimeout(r, 2_300));
+    expect(retried()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(retried()).toBe(1));
+  });
 });

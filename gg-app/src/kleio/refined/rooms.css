@@ -1,0 +1,777 @@
+/* ── A section's page (RoomPage.tsx) ── */
+.rf-room {
+  position: relative;
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden auto;
+  background: var(--rf-desk);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-room .rf-band-scene,
+.rf-pocket .rf-band-scene {
+  view-transition-name: room-scene;
+}
+.rf-room .rf-band-plate {
+  view-transition-name: room-plate;
+}
+/* Its window holds both of them now. */
+.rf-room.is-covered .rf-band-scene,
+.rf-room.is-covered .rf-band-plate,
+.rf-pocket.is-covered .rf-band-scene {
+  view-transition-name: none;
+}
+.rf-room:focus-visible,
+.rf-pocket-list:focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+/* Once the scene has gone, the way back stays, and the window can still be dragged from here. */
+.rf-room {
+  --rf-bar-tall: 58px;
+}
+html.platform-macos .rf-room {
+  --rf-bar-tall: 84px;
+}
+.rf-room.is-under .rf-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--rf-bar-tall);
+}
+@media (max-width: 1000px) {
+  .rf-room.is-under .rf-bar::before {
+    background: var(--rf-desk);
+  }
+  .rf-room-find {
+    top: var(--rf-bar-tall);
+  }
+}
+.rf-column {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 0 20px 40px;
+}
+.rf-room-find {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0 14px;
+  background: var(--rf-desk);
+  color: var(--rf-text);
+}
+.rf-field {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--rf-rule);
+  border-radius: var(--rf-r);
+  color: var(--rf-muted);
+}
+.rf-field:focus-within {
+  border-color: var(--rf-text);
+}
+:is(.rf-field, .rf-dock-find, .rf-rename) input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+:is(.rf-field, .rf-dock-find, .rf-rename) input::placeholder {
+  color: var(--rf-muted);
+  opacity: 1;
+}
+.rf-field input::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(1.7);
+}
+.rf-field > svg,
+.rf-dock-find > svg {
+  flex: none;
+}
+
+/* ── Rows ── */
+.rf-rows,
+.rf-pgroup ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rf-row {
+  border-bottom: 1px solid var(--rf-rule);
+}
+.rf-row.is-leaving,
+.rf-prow.is-leaving {
+  opacity: 0.45;
+}
+.rf-row-line {
+  display: flex;
+  align-items: center;
+}
+.rf-row-open {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rf-r);
+  background: transparent;
+  color: var(--rf-text);
+  font: var(--rf-ui);
+  text-align: left;
+  cursor: pointer;
+}
+html:not(.platform-ios) .rf-row-line:hover > .rf-row-open:not(:disabled) {
+  background: var(--rf-surface);
+  color: var(--rf-text);
+}
+:is(.rf-row-open, .rf-prow-open, .rf-pproj-open):disabled {
+  cursor: default;
+}
+.rf-row-title {
+  overflow: hidden;
+  flex: 0 1 auto;
+  font-size: 16px;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-row-note {
+  flex: none;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-row-note.is-you,
+.rf-pocket .rf-row-note.is-live {
+  color: var(--rf-accent);
+}
+:is(.rf-room, .rf-pocket) .rf-when {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rf-peek {
+  padding: 0 8px 14px;
+  color: var(--rf-soft);
+}
+.rf-peek p {
+  margin: 0;
+}
+.rf-peek-said {
+  display: -webkit-box;
+  max-width: 62ch;
+  overflow: hidden;
+  color: var(--rf-soft);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.rf-peek-wait {
+  width: 46%;
+  height: 12px;
+  margin: 5px 0 !important;
+  border-radius: 3px;
+  background: var(--rf-wash);
+}
+.rf-peek-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+}
+.rf-peek-foot > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-peek-acts {
+  display: flex;
+  flex: none;
+}
+.rf-text.is-you {
+  color: var(--rf-accent);
+}
+.rf-ask-once {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+.rf-ask-once > p {
+  flex: 1 1 28ch;
+  max-width: 62ch;
+  color: var(--rf-text);
+  line-height: 20px;
+}
+.rf-rename {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px;
+}
+.rf-rename input {
+  flex: 1 1 200px;
+  min-height: 36px;
+  font-size: 16px;
+  line-height: 24px;
+  box-shadow: 0 1px 0 var(--rf-text);
+}
+.rf-problem {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 8px;
+  color: var(--rf-accent);
+  font: var(--rf-ui);
+  overflow-wrap: anywhere;
+}
+.rf-older {
+  margin: 8px 0;
+}
+:is(.rf-room, .rf-pocket) .rf-none {
+  padding: 24px 8px;
+}
+.rf-empty {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 72px 20px 40px;
+  color: var(--rf-soft);
+  text-align: center;
+}
+.rf-empty p {
+  max-width: 44ch;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+:is(.rf-row-open, .rf-prow-open, .rf-pproj-open):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+
+/* ── One project's sessions ── */
+.rf-project {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 8px;
+  color: var(--rf-accent);
+}
+.rf-project > div {
+  flex: 1;
+  min-width: 0;
+}
+.rf-project h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--rf-text);
+  font: 400 24px/30px var(--rf-didot);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-project p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--rf-muted);
+  font: var(--rf-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── On the iPhone ── */
+html.platform-ios .app > .rf-pocket {
+  height: calc(100% + var(--safe-top) + var(--safe-bottom));
+  margin: calc(-1 * var(--safe-top)) 0 calc(-1 * var(--safe-bottom));
+}
+html.platform-ios.bottom-covered .app > .rf-pocket {
+  height: calc(100% + var(--safe-top));
+  margin-bottom: 0;
+}
+.rf-pocket {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 100%;
+  background: radial-gradient(ellipse 90% 60% at 100% 62%, var(--rf-ember-low), transparent)
+    var(--rf-bg);
+  color: var(--rf-text);
+  font: var(--rf-ui);
+}
+.rf-pocket-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 2px) 8px 4px;
+}
+.rf-pocket-top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1px solid var(--rf-hair);
+  background: var(--rf-bg);
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.rf-pocket.is-under .rf-pocket-top::before {
+  opacity: 1;
+}
+.rf-pocket-top .rf-icon-btn {
+  color: var(--rf-text);
+}
+.rf-pocket-top .rf-icon-btn:first-child {
+  color: var(--rf-accent);
+}
+.rf-pocket-name {
+  font: 400 20px/28px var(--rf-didot);
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 200ms,
+    translate 320ms var(--rf-glide);
+}
+.rf-pocket.is-under .rf-pocket-name {
+  opacity: 1;
+  translate: 0 0;
+}
+.rf-pocket-list {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 20px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  mask-image: linear-gradient(var(--rf-bg) calc(100% - 24px), transparent);
+}
+.rf-pocket-hero {
+  position: relative;
+  margin-bottom: 6px;
+}
+.rf-pocket.is-covered .rf-pocket-hero {
+  visibility: hidden;
+}
+html.platform-ios .rf-pocket .rf-band-scene {
+  height: calc(var(--safe-top) + 156px);
+  background: transparent;
+  mask-image: linear-gradient(transparent 24px, var(--rf-bg) 96px 62%, transparent 97%);
+}
+.rf-pocket .rf-band-scene > canvas {
+  bottom: 26px;
+}
+.rf-pocket-head {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 22px;
+}
+.rf-pocket-head h1 {
+  margin: 0;
+  color: var(--rf-text);
+  font: 400 34px/44px var(--rf-didot);
+  letter-spacing: 0;
+  text-shadow: 0 1px 12px var(--rf-bg);
+}
+.rf-pocket-head .rf-text {
+  justify-content: center;
+  min-width: 60px;
+  color: var(--rf-accent);
+  font: 500 16px/20px var(--sans);
+}
+.rf-pocket-body {
+  padding: 0 12px;
+}
+.rf-pgroup {
+  margin-top: 14px;
+}
+.rf-pgroup:first-child {
+  margin-top: 0;
+}
+.rf-pgroup h2 {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+  letter-spacing: 0;
+}
+.rf-prow,
+.rf-pproj {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.rf-prow.is-on::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--rf-accent);
+}
+.rf-pocket .rf-prow-open {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--rf-soft);
+  font: 400 16px/22px var(--sans);
+  text-align: left;
+  transform: translateX(var(--x, 0));
+}
+.rf-prow.is-on .rf-prow-open {
+  color: var(--rf-text);
+}
+.rf-prow.is-soft :is(.rf-prow-open, .rf-prow-acts) {
+  transition: transform 320ms var(--rf-glide);
+}
+.rf-prow-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-pocket .rf-prow-open.is-tale {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  min-height: 68px;
+  padding: 8px 10px;
+}
+.rf-prow-art {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  color: var(--rf-muted);
+}
+.is-tale > .rf-prow-name {
+  color: var(--rf-text);
+  font-weight: 500;
+}
+.rf-prow-end {
+  display: flex;
+  grid-area: 1 / 3;
+  gap: 8px;
+}
+.rf-prow-sub {
+  grid-area: 2 / 2 / 3 / 4;
+  overflow: hidden;
+  color: var(--rf-muted);
+  font: var(--rf-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-prow-acts {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  transform: translateX(calc(100% + var(--x, 0px)));
+}
+.rf-prow-acts button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 76px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--rf-hair);
+  background: var(--rf-raised);
+  color: var(--rf-text);
+  font: 500 12px/16px var(--sans);
+}
+.rf-prow-acts .is-more {
+  background: var(--rf-edge);
+  color: var(--rf-text);
+}
+.rf-prow-dots {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
+}
+:is(.rf-prow, .rf-pproj):has(> .rf-prow-dots) :is(.rf-prow-open, .rf-pproj-open) {
+  padding-right: 52px;
+}
+.rf-prow:has(> .rf-prow-dots) > .rf-prow-open:not(.is-tale) .rf-when {
+  display: none;
+}
+
+/* Projects, each with its sessions under it (CodeTree.tsx). */
+.rf-pgroup.is-project {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rf-hair);
+}
+.rf-pgroup.is-project:first-child {
+  border-top: 0;
+}
+.rf-pocket .rf-pproj-open {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 14px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--rf-text);
+  font: 600 16px/22px var(--sans);
+  text-align: left;
+}
+.rf-pproj-open > :is(.rf-emblem, .rf-fold-arrow) {
+  flex: none;
+  color: var(--rf-muted);
+}
+.rf-pproj-open > .rf-fold-arrow {
+  rotate: -90deg;
+}
+.rf-pproj-open[aria-expanded="true"] > .rf-fold-arrow {
+  rotate: 0deg;
+}
+.rf-pproj-name {
+  flex: 1;
+  min-width: 0;
+  margin-right: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-pproj-new {
+  position: absolute;
+  top: calc(50% - var(--rf-tap) / 2);
+  right: 34px;
+  color: var(--rf-muted);
+}
+.rf-pproj:has(> .rf-prow-dots) .rf-pproj-new {
+  right: 72px;
+}
+:is(.rf-pproj-open, .rf-pproj-new) {
+  transform: translateX(var(--x, 0));
+}
+.rf-pproj.is-soft :is(.rf-pproj-open, .rf-pproj-new, .rf-prow-acts) {
+  transition: transform 320ms var(--rf-glide);
+}
+.rf-pocket .is-project .rf-prow-open {
+  padding-left: 46px;
+}
+.is-project :is(.rf-none, .rf-problem) {
+  padding: 8px 10px 12px 46px;
+}
+.is-project .rf-waiting {
+  padding-left: 46px;
+}
+.rf-pocket .rf-add {
+  min-height: 52px;
+  margin-top: 10px;
+  font-size: 16px;
+}
+
+.rf-column .welcome-waiting,
+.rf-pocket .welcome-waiting {
+  margin: 0 8px 8px;
+}
+.rf-pocket > .rf-problem {
+  flex: none;
+  padding: 10px 22px;
+}
+@keyframes rf-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.rf-turning {
+  animation: rf-turn 1.4s linear infinite;
+}
+
+/* Finding and making, just above the places. */
+.rf-dock {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 10px;
+}
+.rf-dock-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: var(--rf-wash-on);
+  color: var(--rf-muted);
+}
+.rf-dock-find:focus-within {
+  box-shadow: inset 0 0 0 1px var(--rf-edge);
+}
+.rf-dock-find input {
+  font-size: 16px;
+}
+.rf-dock-find input::-webkit-search-cancel-button {
+  display: none;
+}
+.rf-dock-find .rf-dock-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  margin-right: -14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rf-muted);
+}
+.rf-dock-new {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--rf-crimson);
+  color: var(--rf-bone);
+  box-shadow: inset 0 1px 0 var(--rf-sheen);
+}
+.rf-dock-new:disabled {
+  background: var(--rf-raised);
+  color: var(--rf-muted);
+  box-shadow: none;
+}
+.rf-dock-new:active:not(:disabled) {
+  background: var(--rf-crimson-hi);
+  color: var(--rf-bone);
+}
+
+/* The six places (Places.tsx). */
+.rf-places {
+  view-transition-name: rf-places;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  padding: 0 4px max(var(--safe-bottom, 0px), 8px);
+  border-top: 1px solid var(--rf-hair);
+  background: var(--rf-bg);
+  color: var(--rf-text);
+}
+.rf-places button {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: 54px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rf-muted);
+  font: 500 11px/13px var(--sans);
+  transition: color 200ms;
+}
+.rf-places button::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  width: 28px;
+  height: 2px;
+  background: var(--rf-accent);
+  scale: 0 1;
+}
+.rf-places button[aria-current] {
+  color: var(--rf-text);
+}
+.rf-places button[aria-current]::before {
+  scale: 1;
+}
+:is(.rf-places button, .rf-dock-new, .rf-prow-acts button):focus-visible {
+  outline: 2px solid var(--rf-text);
+  outline-offset: -2px;
+}
+html.platform-ios.keyboard-open .rf-places {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-turning {
+    animation: none;
+  }
+  :is(
+    .rf-pocket-top::before,
+    .rf-pocket-name,
+    .rf-prow-open,
+    .rf-prow-acts,
+    .rf-pproj-open,
+    .rf-pproj-new
+  ) {
+    transition: none !important;
+  }
+}

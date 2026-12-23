@@ -72,6 +72,12 @@ export interface SessionRouteContext {
   readonly sessionIdsAt: (cwd: string) => string[];
   /** Whether any live window session in `cwd` is working right now (see goal list status). */
   readonly busyAt: (cwd: string) => boolean;
+  /** The folders that live window sessions other than this one are working in right now. */
+  readonly busyFolders: () => string[];
+  /** The folder whose git state this window shows (see resolveGitCwd). */
+  readonly gitCwd: string;
+  /** Point the window's git state at the right folder; `reread` reads the same one afresh. */
+  readonly retargetGit: (options?: { reread?: boolean; timeoutMs?: number }) => Promise<void>;
   /** Set when this session's cwd is a Goal folder; null for every other session. */
   goal: { dir: string; record: GoalRecord } | null;
   readonly broadcast: (type: string, data: unknown) => void;

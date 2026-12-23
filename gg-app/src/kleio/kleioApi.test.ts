@@ -714,12 +714,27 @@ describe("blobFormat", () => {
 
   it("words the auto-schedule result and tolerates an older host", () => {
     expect(describeAutoSchedules(undefined)).toBeNull();
-    expect(describeAutoSchedules({ status: "ok", count: 2 })).toMatch(/Added 2 schedules/);
-    expect(describeAutoSchedules({ status: "ok", count: 1 })).toMatch(/Added 1 schedule\b/);
-    expect(describeAutoSchedules({ status: "none", count: 0 })).toMatch(/No timing/);
-    expect(describeAutoSchedules({ status: "failed", count: 0, error: "timeout" })).toMatch(
-      /timeout/,
+    expect(describeAutoSchedules({ status: "ok", count: 2 })).toMatch(
+      /^Its 2 times come from the job/,
     );
+    expect(describeAutoSchedules({ status: "ok", count: 1 })).toMatch(
+      /^Its time comes from the job/,
+    );
+    expect(describeAutoSchedules({ status: "none", count: 0 })).toBeNull();
+    // What the host said is for its log, not for you.
+    const failed = describeAutoSchedules({ status: "failed", count: 0, error: "HTTP 409" });
+    expect(failed).toMatch(/add a time under Setup/);
+    expect(failed).not.toContain("409");
+  });
+
+  it("says plainly that a model isn't there", () => {
+    expect(api.errorText(new api.KleioApiError(409, "model unavailable", "local/kimi"))).toBe(
+      "The model it thinks with isn’t available on your host. Choose another one.",
+    );
+    expect(api.errorText(new api.KleioApiError(400, "bad", "why"))).toBe("bad: why");
+  });
+
+  it("finds this Mac's time zone", () => {
     // A zone the host can schedule in: "Europe/London" here, plain "UTC" on
     // CI machines.
     const zone = systemTimezone();

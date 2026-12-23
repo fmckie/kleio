@@ -505,6 +505,8 @@ export interface DiscoveredProject {
   name: string;
   path: string;
   lastActiveDisplay: string;
+  /** Absent from an older host. */
+  lastActiveMs?: number;
   sources: string[];
 }
 
@@ -516,6 +518,14 @@ export interface RecentSession {
   path: string;
   preview: string;
   lastActiveDisplay: string;
+  /** Absent from an older host. */
+  lastActiveMs?: number;
+  /** Whose message is its newest; absent from an older host, and mid-turn. */
+  lastFrom?: "user" | "assistant";
+  /** Stays the same as the conversation grows; absent from an older host. */
+  conversationId?: string;
+  /** `preview` is a name the person gave it. */
+  named?: true;
   messageCount: number;
   chatAgent?: ChatAgentId;
   /**
@@ -918,7 +928,8 @@ export async function setTldr(enabled: boolean): Promise<boolean> {
 }
 
 /** Toggle autopilot (auto-review) for this window's project. Persisted
- *  server-side (~/.gg/gg-app.json, keyed by cwd). Returns the new value. */
+ *  server-side (~/.gg/gg-app.json, keyed by cwd). Returns the value now in
+ *  force: the old one when the change didn't save. */
 export async function setAutopilot(enabled: boolean): Promise<boolean> {
   try {
     await waitForReady();
@@ -926,7 +937,7 @@ export async function setAutopilot(enabled: boolean): Promise<boolean> {
     return res.autopilot ?? enabled;
   } catch (e) {
     await logError(`agent_autopilot_set failed: ${String(e)}`);
-    return enabled;
+    return !enabled;
   }
 }
 
@@ -1009,6 +1020,9 @@ export interface HistoryEntry {
   /** Sub-agent delegation group (same as live `subagent_group` items). */
   subagentGroup?: Array<{
     agentName?: string;
+    /** Absent on older sidecars, and for a worker with no name of its own. */
+    agentType?: string;
+    task?: string;
     status: "done" | "error";
     toolUseCount: number;
   }>;
@@ -1981,6 +1995,21 @@ export async function restoreTarget(): Promise<RestoreTarget | null> {
     await logError(`window_restore_target failed: ${String(e)}`);
     return null;
   }
+}
+
+/**
+ * Where this window's open session is saved. The restore target learns a new session's
+ * path only when the host is next checked, so the session itself is asked first; null
+ * until it has one.
+ */
+export async function openSessionPath(): Promise<string | null> {
+  try {
+    const { sessionPath } = await invoke<{ sessionPath?: unknown }>("agent_state");
+    if (typeof sessionPath === "string") return sessionPath || null;
+  } catch {
+    // Between sessions or away: what the window last had is still the best answer.
+  }
+  return (await restoreTarget())?.sessionPath ?? null;
 }
 
 /**

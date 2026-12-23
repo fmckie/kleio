@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentsAt, MOCK_RUN } from "./olympus/fixtures";
@@ -29,13 +29,19 @@ describe("a turn's subagents", () => {
     agents: agentsAt(MOCK_RUN, 12_000),
   };
 
-  it("on the desktop: today's feed while the rows load, then a row for each agent", async () => {
+  /** Opens the turn's helpers, once they have loaded. */
+  async function openHelpers(): Promise<void> {
+    fireEvent.click(await screen.findByRole("button", { name: /^4 helpers/ }));
+  }
+
+  it("on the desktop: a plain feed while they load, then one line that opens to a row each", async () => {
     document.documentElement.classList.add("platform-macos");
     const { container } = render(<TranscriptRow item={group} />);
     expect(container.querySelector(".subagents-head")?.textContent).toContain("4 agents running");
     expect(container.querySelectorAll(".subagent")).toHaveLength(4);
     expect(container.querySelector(".oly-rows")).toBeNull();
-    await waitFor(() => expect(container.querySelector(".oly-rows")).not.toBeNull());
+    await openHelpers();
+    expect(container.querySelector(".oly-rows")).not.toBeNull();
     expect(rowsChunk.loads).toBe(1);
     expect(container.querySelector(".subagents")).toBeNull();
     expect([...container.querySelectorAll(".oly-god")].map((god) => god.textContent)).toEqual([
@@ -49,7 +55,8 @@ describe("a turn's subagents", () => {
   it("on the iPhone: the same rows, from the same chunk", async () => {
     document.documentElement.classList.add("platform-ios");
     const { container } = render(<TranscriptRow item={group} />);
-    await waitFor(() => expect(container.querySelectorAll(".oly-row")).toHaveLength(4));
+    await openHelpers();
+    expect(container.querySelectorAll(".oly-row")).toHaveLength(4);
     expect(rowsChunk.loads).toBe(1);
     expect(container.querySelector(".subagents")).toBeNull();
     expect([...container.querySelectorAll(".oly-god")].map((god) => god.textContent)).toEqual([
@@ -63,7 +70,9 @@ describe("a turn's subagents", () => {
   it("on the desktop: a stopped run reaches the rows as stopped", async () => {
     document.documentElement.classList.add("platform-macos");
     const { container } = render(<TranscriptRow item={{ ...group, aborted: true }} />);
-    await waitFor(() => expect(container.querySelectorAll(".oly-row.is-stop")).toHaveLength(4));
+    expect(await screen.findByRole("button", { name: "4 helpers, 4 stopped" })).toBeTruthy();
+    await openHelpers();
+    expect(container.querySelectorAll(".oly-row.is-stop")).toHaveLength(4);
   });
 });
 

@@ -1,7 +1,34 @@
 import { useEffect, useState } from "react";
-import { StatusDot, type StatusTone } from "./StatusDot";
+import { CheckIcon, PauseIcon } from "@phosphor-icons/react";
 import { LONG_THINK_MS, type GoalStatus } from "./goal-status";
-import "./placeholder.css";
+import "../kleio/refined/refined.css";
+import "../kleio/refined/work/thread.css";
+import "../kleio/refined/work/goal.css";
+
+export type GoalMarkTone = "active" | "warning" | "paused" | "error" | "done" | "neutral";
+
+/** How it stands, as a small mark: turning at work, crimson when it waits on you. */
+export function GoalMark({
+  tone,
+  label,
+}: {
+  tone: GoalMarkTone;
+  /** Its name for screen readers. Without one, the words beside it say it. */
+  label?: string;
+}): React.ReactElement {
+  return (
+    <span
+      className="rf-goal-mark"
+      data-tone={tone}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {tone === "done" && <CheckIcon size={12} weight="bold" />}
+      {tone === "paused" && <PauseIcon size={12} weight="fill" />}
+    </span>
+  );
+}
 
 /** Seconds, then minutes and seconds, then whole minutes from ten on. */
 export function formatFor(ms: number): string {
@@ -12,17 +39,17 @@ export function formatFor(ms: number): string {
   return `${m}m ${String(s % 60).padStart(2, "0")}s`;
 }
 
-const DOT: Readonly<Record<GoalStatus["tone"], StatusTone>> = {
+export const MARK_OF: Readonly<Record<GoalStatus["tone"], GoalMarkTone>> = {
   work: "active",
   ask: "warning",
-  paused: "neutral",
+  paused: "paused",
   error: "error",
-  done: "neutral",
+  done: "done",
   idle: "neutral",
 };
 
 /**
- * Placeholder (the fork owns the desktop design) for upstream's KenStatus pill:
+ * The fork's take on upstream's KenStatus pill, as one live line:
  * what the coordinator is doing now, how long that step has taken, and the
  * line the headline doesn't say. A problem shows its line by itself; a long
  * think gets a reassuring note. Polite live region, never takes focus.
@@ -43,21 +70,21 @@ export function StatusPill({ status }: { status: GoalStatus }): React.ReactEleme
   const since = moment.key === status.key ? moment.since : now;
   const slow = status.thinking && now - since >= LONG_THINK_MS;
   return (
-    <span className="placeholder-notice" role="status" aria-live="polite" data-tone={status.tone}>
-      <StatusDot tone={DOT[status.tone]} label={status.headline} />
-      <span className="placeholder-notice-body">
-        <span className="placeholder-notice-headline">{status.headline}</span>
-        {status.timed && (
-          <span className="placeholder-muted goal-status-time"> {formatFor(now - since)}</span>
-        )}
+    <span className="rf-goal-live" role="status" aria-live="polite" data-tone={status.tone}>
+      <GoalMark tone={MARK_OF[status.tone]} label={status.headline} />
+      <span className="rf-goal-live-say">
+        <span className={`rf-goal-live-now${status.tone === "work" ? " rf-shimmer" : ""}`}>
+          {status.headline}
+        </span>
         {status.detail && (
-          <span className={status.opens ? "placeholder-attention" : "placeholder-muted"}>
+          <span className={status.opens ? "rf-goal-live-bad" : "rf-goal-live-more"}>
             {" "}
             {status.detail}
           </span>
         )}
-        {slow && <span className="placeholder-muted"> Long think. Normal for a big step.</span>}
+        {slow && <span className="rf-goal-live-more"> Long think. Normal for a big step.</span>}
       </span>
+      {status.timed && <span className="rf-line-note"> {formatFor(now - since)}</span>}
     </span>
   );
 }

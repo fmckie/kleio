@@ -1,4 +1,4 @@
-// "Forget host…" and its confirm, in Settings → Connection's Host card and
+// "Forget host…" and its confirm, in Settings → Devices's Host card and
 // the ⌘⇧K pane (RemoteHostModal.tsx), so both ask the same way. Forgetting
 // asks the host to remove this device first (`kleio_forget`), then forgets
 // the pairing here whatever the host said, and a toast says what that was.

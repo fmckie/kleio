@@ -92,9 +92,9 @@ it("focuses the paired Mac's real composer once and preserves typing across prov
   connected = true;
   noteFirstPairing();
   render(<App />);
-  const field = await screen.findByPlaceholderText("Ask anything…");
+  const field = await screen.findByPlaceholderText("Tell Kleio what you want");
   await waitFor(() => expect(document.activeElement).toBe(field));
-  expect(await screen.findByText("Messages to OpenAI")).toBeTruthy();
+  expect(await screen.findByText("Messages go to OpenAI")).toBeTruthy();
   expect(screen.getByText("What shall we create?")).toBeTruthy();
   expect(shouldOpenSetup(localStorage, false)).toBe(false);
   fireEvent.change(field, { target: { value: "A seaside hotel in Margate opens in May" } });

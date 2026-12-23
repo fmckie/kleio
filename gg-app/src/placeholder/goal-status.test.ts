@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LiveToolEntry } from "../LiveToolPanel";
+import type { LiveToolEntry } from "../live-tools";
 import type { Item } from "../transcript-item";
 import type { GoalRun } from "./goal-finish";
 import { commandLabel, goalStatusOf, lastRunOf, type GoalStatusInput } from "./goal-status";

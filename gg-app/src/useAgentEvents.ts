@@ -24,8 +24,8 @@ import {
   parseOpenAskPrompts,
   withOpenAsks,
 } from "./ask-user";
-import { formatTokenCount } from "./ActivityBar";
-import { type LiveToolEntry, LIVE_TOOL_PANEL_ROWS } from "./LiveToolPanel";
+import { formatTokenCount } from "./activity-words";
+import { type LiveToolEntry, RUN_STEPS_KEPT } from "./live-tools";
 import { firstLine, type SubAgentLine } from "./SubAgentFeed";
 import { playSound } from "./sounds";
 import { takeNewSecurityNotices, withSecurityRow } from "./security-notices";
@@ -125,12 +125,8 @@ export interface AgentEventsDeps {
   setStatus: Dispatch<SetStateAction<string>>;
   setRunning: Dispatch<SetStateAction<boolean>>;
   setLiveToolFeed: Dispatch<SetStateAction<LiveToolEntry[]>>;
-  setTokens: Dispatch<SetStateAction<number>>;
   setContextTokens: Dispatch<SetStateAction<number>>;
   setDoneStatus: Dispatch<SetStateAction<string | null>>;
-  setIsThinking: Dispatch<SetStateAction<boolean>>;
-  setThinkingStartTs: Dispatch<SetStateAction<number | null>>;
-  setThinkingAccumMs: Dispatch<SetStateAction<number>>;
   setPlanTotal: Dispatch<SetStateAction<number>>;
   setPlanDone: Dispatch<SetStateAction<Set<number>>>;
   setPlanReview: Dispatch<SetStateAction<string | null>>;
@@ -177,12 +173,8 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
     setStatus,
     setRunning,
     setLiveToolFeed,
-    setTokens,
     setContextTokens,
     setDoneStatus,
-    setIsThinking,
-    setThinkingStartTs,
-    setThinkingAccumMs,
     setPlanTotal,
     setPlanDone,
     setPlanReview,
@@ -242,8 +234,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
   // Thinking spans: start timestamp of the active span (or null), plus the sum
   // of completed spans this run. Refs are the source of truth; state mirrors
   // them for render. Finalizing a span happens outside setState updaters.
-  const thinkingStartRef = useRef<number | null>(null);
-  const thinkingAccumRef = useRef<number>(0);
   // Submitted plan content retained until approval. Current sidecars provide the
   // canonical live-file count on session_reset; this content supplies the fallback
   // count when connected to an older sidecar.
@@ -541,20 +531,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
     [],
   );
 
-  // End the active thinking span (if any), folding its duration into the
-  // accumulator. Called when text/tools begin or the run ends. Side effects on
-  // refs happen here, outside any setState updater, keeping updaters pure.
-  const finalizeThinking = useCallback(() => {
-    const start = thinkingStartRef.current;
-    if (start !== null) {
-      thinkingAccumRef.current += Date.now() - start;
-      thinkingStartRef.current = null;
-      setThinkingAccumMs(thinkingAccumRef.current);
-      setThinkingStartTs(null);
-    }
-    setIsThinking(false);
-  }, [setThinkingAccumMs, setThinkingStartTs, setIsThinking]);
-
   // Open the human plan-review box from a sidecar `{ planPath, content }`
   // payload (plan_review, or ready.pendingPlan on reconnect). Anything else
   // (null/absent) leaves the box as it is.
@@ -639,27 +615,11 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           // live and let hook_armed hold text back once a gate is crossed.
           armedHooksRef.current.clear();
           heldTextRef.current = "";
-          thinkingStartRef.current = null;
-          thinkingAccumRef.current = 0;
           setLiveToolFeed([]);
-          setTokens(0);
           setDoneStatus(null);
-          setIsThinking(false);
-          setThinkingStartTs(null);
-          setThinkingAccumMs(0);
           setStatus("thinking\u2026");
           break;
-        case "thinking_delta": {
-          if (thinkingStartRef.current === null) {
-            const now = Date.now();
-            thinkingStartRef.current = now;
-            setThinkingStartTs(now);
-            setIsThinking(true);
-          }
-          break;
-        }
         case "text_delta": {
-          finalizeThinking();
           const chunk = String(d.text ?? "");
           appendAssistant(chunk);
           // Track plan-step completion for the activity bar. Accumulate the
@@ -684,7 +644,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           // before and after them within the SAME turn. End the current
           // assistant bubble so the post-tool text starts a fresh paragraph
           // instead of gluing onto the pre-tool text ("…command.Let me pull…").
-          finalizeThinking();
           releaseHeldText();
           endStreamingText();
           assistantTextRef.current = "";
@@ -706,7 +665,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           break;
         }
         case "tool_call_start": {
-          finalizeThinking();
           // Text followed by a tool call is narration, not a review draft.
           releaseHeldText();
           endStreamingText();
@@ -714,12 +672,11 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           const name = String(d.name ?? "tool");
           const args = (d.args as Record<string, unknown>) ?? {};
 
-          // Tools live ONLY in the pinned panel, never in the transcript. Keep a
-          // bounded tail so memory stays flat across long sessions; the panel
-          // itself renders just the last LIVE_TOOL_PANEL_ROWS.
+          // Tools live only under "what it is doing", never as rows of their own. A
+          // bounded tail keeps memory flat across long runs.
           setLiveToolFeed((prev) =>
             [...prev, { toolCallId, name, args, status: "running" as const }].slice(
-              -(LIVE_TOOL_PANEL_ROWS * 2),
+              -RUN_STEPS_KEPT,
             ),
           );
           // Sub-agents also get a persistent, live feed in the transcript so the
@@ -877,7 +834,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             | undefined;
           if (usage && typeof usage.outputTokens === "number") {
             tokensRef.current += usage.outputTokens;
-            setTokens(tokensRef.current);
           }
           // Context-window usage (footer meter). Mirrors ggcoder: Anthropic has
           // separate input/output limits so only the input side counts; every
@@ -900,7 +856,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             // double-counting the per-turn accumulation above.
             if (usage.outputTokens > tokensRef.current) {
               tokensRef.current = usage.outputTokens;
-              setTokens(tokensRef.current);
             }
           }
           break;
@@ -972,7 +927,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             previous ? { ...previous, running: false, runState: "idle" } : previous,
           );
           endStreamingText();
-          finalizeThinking();
           // The queue drained into this run — un-dim any messages that were
           // waiting, since the agent has now consumed them.
           //
@@ -1419,7 +1373,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           // run's status (for example "cancelled").
           setStatus("ready");
           setLiveToolFeed([]);
-          setTokens(0);
           setDoneStatus(null);
           setContextTokens(0);
           setPlanReview(null);
@@ -1500,7 +1453,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
       handleActivityEvent,
       appendAssistant,
       pushItem,
-      finalizeThinking,
       endStreamingText,
       discardStreamingDraft,
       releaseHeldText,
@@ -1515,12 +1467,8 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
       setStatus,
       setRunning,
       setLiveToolFeed,
-      setTokens,
       setContextTokens,
       setDoneStatus,
-      setIsThinking,
-      setThinkingStartTs,
-      setThinkingAccumMs,
       setPlanTotal,
       setPlanDone,
       setPlanReview,

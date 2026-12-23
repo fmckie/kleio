@@ -57,4 +57,27 @@ describe("withViewTransition", () => {
     expect(update).toHaveBeenCalledOnce();
     await expect(skipped).rejects.toThrow("skipped");
   });
+
+  it("keeps the way of the newest change when it cuts an older one short", async () => {
+    const root = document.documentElement;
+    root.classList.add("platform-ios");
+    const ends: (() => void)[] = [];
+    stubStart((cb) => {
+      cb();
+      return {
+        ready: Promise.resolve(),
+        finished: new Promise<void>((resolve) => ends.push(resolve)),
+      };
+    });
+    stubReducedMotion(false);
+    withViewTransition(() => {}, "in");
+    withViewTransition(() => {}, "out");
+    ends[0]?.();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(root.dataset.way).toBe("out");
+    ends[1]?.();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(root.dataset.way).toBeUndefined();
+    root.classList.remove("platform-ios");
+  });
 });

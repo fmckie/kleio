@@ -218,7 +218,7 @@ export function HeadButton({
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-sm voice-show-open"
+      className="rf-text voice-show-open"
       onClick={() => onClick()}
       title={label}
     >
@@ -231,7 +231,7 @@ export function HeadButton({
 export function OpenInBrowser({ url }: { readonly url: string }): React.ReactElement {
   return (
     <HeadButton label="Open in browser" onClick={() => openExternal(url)}>
-      <ArrowSquareOutIcon size={16} weight="bold" aria-hidden="true" />
+      <ArrowSquareOutIcon size={17} aria-hidden="true" />
     </HeadButton>
   );
 }

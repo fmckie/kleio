@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Overview's moments: the welcome, a step done, the finish. Fake timers throughout.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   authStatusWithError,
   getLocalModels,
@@ -147,6 +147,12 @@ const pass = (ms: number): Promise<void> =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
+/** The rows that work are built when their fold is opened. */
+const freshDots = (): Element[] => {
+  const fold = document.querySelector('.rf-set-fold[aria-expanded="false"]');
+  if (fold) fireEvent.click(fold);
+  return [...document.querySelectorAll(".rf-set-light.is-fresh")];
+};
 const welcome = (): HTMLElement | null => document.querySelector<HTMLElement>(".ov-welcome");
 const region = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>(".ov-said");
@@ -156,7 +162,8 @@ const region = (): HTMLElement => {
 const lines = (): string[] =>
   [...region().querySelectorAll(".ov-said-line")].map((p) => p.textContent ?? "");
 const headline = (): string => screen.getByRole("heading", { level: 2 }).textContent ?? "";
-const sub = (): string | null => document.querySelector(".ov-sub")?.textContent ?? null;
+const sub = (): string | null =>
+  document.querySelector(".ov-sub, .rf-set-lead")?.textContent ?? null;
 const record = (): unknown => JSON.parse(localStorage.getItem(STEPS_KEY) ?? "null");
 const overviewKeys = (): Record<string, string> =>
   Object.fromEntries(
@@ -226,7 +233,7 @@ describe("Overview's welcome", () => {
     expect(
       screen.getByRole("button", { name: "More settings" }).getAttribute("aria-expanded"),
     ).toBe("false");
-    expect(document.querySelector(".ov-rows")?.hasAttribute("hidden")).toBe(true);
+    expect(document.querySelector("#ov-areas")?.hasAttribute("hidden")).toBe(true);
   });
 
   it("drops the clause when the host has no name", async () => {
@@ -390,10 +397,10 @@ describe("Overview when a step is done", () => {
     host({ models: true, voice: true });
     motion(true);
     await open();
+    expect(freshDots()).toHaveLength(1);
     expect(
-      document.querySelector('.ov-row[data-row="voice"] .ov-dot.is-ok.is-fresh'),
+      document.querySelector('[data-row="voice"] .rf-set-light.is-ok.is-fresh'),
     ).not.toBeNull();
-    expect(document.querySelectorAll(".ov-dot.is-fresh")).toHaveLength(1);
     expect(screen.queryByRole("progressbar")).toBeNull();
     leave();
 
@@ -493,7 +500,7 @@ describe("Overview when a step is done", () => {
     motion(true);
     await open();
     expect(lines()).toEqual(["Kleio can think with you now.", "Kleio can hear you now."]);
-    expect(document.querySelectorAll(".ov-dot.is-fresh")).toHaveLength(2);
+    expect(freshDots()).toHaveLength(2);
     expect(document.querySelectorAll(".ov-seg.is-fresh")).toHaveLength(1);
     await pass(LINE_MS + LINE_MORE_MS - 100);
     expect(region().classList.contains("is-leaving")).toBe(false);
@@ -533,7 +540,7 @@ describe("Overview when a step is done", () => {
       { name: "github", scope: "global", ok: false, toolCount: 0, kind: "stdio", summary: "npx x" },
     ]);
     await open();
-    expect(headline()).toBe("One of your tools needs a look.");
+    expect(headline()).toBe("Kleio is ready");
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(lines()).toEqual(["Kleio can think with you now."]);
   });
@@ -558,7 +565,7 @@ describe("Overview's finish", () => {
     expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("2 of 2 ready");
     expect(document.querySelectorAll(".ov-seg.is-done")).toHaveLength(2);
     expect(document.querySelector(".ov-hero")).toBeNull();
-    expect(document.querySelector(".btn-primary")).toBeNull();
+    expect(document.querySelector(".rf-go, .btn-primary")).toBeNull();
     expect(lines()).toEqual(["Kleio can think with you now."]);
     expect(overviewKeys()).toEqual({
       [FINISHED_KEY]: "1",
@@ -587,7 +594,7 @@ describe("Overview's finish", () => {
     await open();
     expect(headline()).toBe("Kleio's ready.");
     expect(sub()).toBe("Ask me anything.");
-    expect(document.querySelector(".ov-memory")).toBeNull();
+    expect(document.querySelector(".rf-set-memory")).toBeNull();
   });
 
   it("moves nothing of its own: only the last step's dot and segment are fresh", async () => {
@@ -595,7 +602,7 @@ describe("Overview's finish", () => {
     host(ALL);
     motion(true);
     await open();
-    expect(document.querySelectorAll(".ov-dot.is-fresh")).toHaveLength(1);
+    expect(freshDots()).toHaveLength(1);
     expect(document.querySelectorAll(".ov-seg.is-fresh")).toHaveLength(1);
     expect(document.querySelector(".ov-page.is-arriving")).toBeNull();
   });
@@ -610,7 +617,7 @@ describe("Overview's finish", () => {
     expect(headline()).toBe("Good evening.");
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(lines()).toEqual([]);
-    expect(document.querySelector(".ov-memory")).not.toBeNull();
+    expect(document.querySelector(".rf-set-memory")).not.toBeNull();
   });
 
   it("is never shown to someone already set up; the flag is set without a word", async () => {
@@ -635,7 +642,7 @@ describe("Overview's finish", () => {
       { name: "github", scope: "global", ok: false, toolCount: 0, kind: "stdio", summary: "npx x" },
     ]);
     await open();
-    expect(headline()).toBe("One of your tools needs a look.");
+    expect(headline()).toBe("Kleio is ready");
     expect(lines()).toEqual(["Kleio can think with you now."]);
     expect(localStorage.getItem(FINISHED_KEY)).toBeNull();
     leave();
@@ -662,7 +669,7 @@ describe("Overview's finish", () => {
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
-    expect(headline()).toBe("One of your tools needs a look.");
+    expect(headline()).toBe("Kleio is ready");
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 

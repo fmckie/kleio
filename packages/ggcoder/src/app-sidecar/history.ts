@@ -53,6 +53,9 @@ export interface HistoryEntryForWire {
   >;
   subagentGroup?: Array<{
     agentName?: string;
+    /** Which of the named agents it was, and what it was sent to do. */
+    agentType?: string;
+    task?: string;
     status: "done" | "error";
     toolUseCount: number;
   }>;

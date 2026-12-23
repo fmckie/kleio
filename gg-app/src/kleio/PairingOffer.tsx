@@ -1,5 +1,5 @@
 // The admin's "Pair a device": a pair code just minted, shown for the device
-// that's to pair, in Settings → Connection and in the ⌘⇧K pane's Devices tab.
+// that's to pair, in Settings → Devices and in the ⌘⇧K pane's Devices tab.
 //
 // Over Kleio's link it's the host's ticket for the code (POST
 // /kleio/pair/offer's `ticket`), drawn as the QR code an iPhone scans and

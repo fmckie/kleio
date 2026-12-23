@@ -9,6 +9,7 @@ import {
   goalResumePrompt,
   goalSettingsNote,
   goalWasInterrupted,
+  isGoalDir,
   setGoalCritterModel,
   setGoalPaused,
   updateGoal,
@@ -118,6 +119,42 @@ export function handleGoalRoutes(
           message: err instanceof Error ? err.message : String(err),
         });
         json(res, 500, { error: "Couldn't create the goal" });
+      }
+    });
+    return true;
+  }
+
+  // Rename a goal from the list. Only its name changes: the folder keeps the one it
+  // was made with, so nothing that points at the goal moves.
+  if (method === "POST" && url === "/goals/rename") {
+    void readBody(req, res).then(async (raw) => {
+      if (raw === null) return;
+      let input: { id?: unknown; name?: unknown };
+      try {
+        input = (JSON.parse(raw) as typeof input | null) ?? {};
+      } catch {
+        json(res, 400, { error: "invalid JSON body" });
+        return;
+      }
+      const root = goalsRoot(ctx.paths.agentDir);
+      const dir = typeof input.id === "string" ? path.join(root, input.id) : root;
+      if (!isGoalDir(root, dir) || typeof input.name !== "string") {
+        json(res, 400, { error: "Missing goal id or name" });
+        return;
+      }
+      try {
+        const updated = await updateGoal(dir, { name: input.name });
+        if (!updated.ok) {
+          json(res, 400, { error: updated.error });
+          return;
+        }
+        if (ctx.goal?.dir === dir) ctx.goal = { dir, record: updated.value };
+        json(res, 200, { name: updated.value.name });
+      } catch (err) {
+        log("ERROR", "app-sidecar", "rename goal failed", {
+          message: err instanceof Error ? err.message : String(err),
+        });
+        json(res, 500, { error: "Couldn't rename the goal" });
       }
     });
     return true;
