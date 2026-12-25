@@ -48,10 +48,11 @@
   📱 <strong>Kleio for iPhone is releasing soon.</strong> <a href="#kleio-for-iphone-releasing-soon">Take a look</a>
 </p>
 
-Everybody uses AI. If you want to be ahead of everybody, you use Kleio.
-
-I'm a developer and I use AI every day. Kleio is the app I wanted: more out of every token, and
-the job done faster and done right.
+Right now you need one AI app to chat, another to code and another to make videos, and you start
+from scratch in each one. **Kleio is an AI harness that does it all from one Mac app.** Bring your
+own AI, connect it up and tell Kleio what you need. It can research a question, build an app, make a
+video or run a team of AI helpers, like Grok Bot. It remembers you, and you can switch AI whenever
+you like. Free and open source.
 
 ## Why Kleio
 

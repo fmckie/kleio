@@ -50,11 +50,12 @@
   📱 <strong>Kleio pour iPhone arrive bientôt.</strong> <a href="#kleio-pour-iphone-bientôt-disponible">Jetez-y un œil</a>
 </p>
 
-Tout le monde utilise l'IA. Si vous voulez une longueur d'avance sur tout le monde, vous utilisez
-Kleio.
-
-Je développe des logiciels et j'utilise l'IA tous les jours. Kleio est l'application que je voulais :
-elle tire plus de chaque token, et le travail est fait plus vite et bien fait.
+Aujourd'hui, il vous faut une application d'IA pour discuter, une autre pour coder et une autre pour
+faire des vidéos, et vous repartez de zéro dans chacune. **Kleio est un harness d'IA qui fait tout
+cela depuis une seule application Mac.** Apportez votre propre IA, connectez-la et dites à Kleio ce
+qu'il vous faut. Kleio peut faire des recherches, créer une application, réaliser une vidéo ou faire
+travailler une équipe d'assistants IA, comme Grok Bot. Kleio se souvient de vous, et vous pouvez
+changer d'IA quand vous voulez. Gratuit et open source.
 
 ## Pourquoi Kleio
 

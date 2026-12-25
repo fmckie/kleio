@@ -50,10 +50,12 @@
   📱 <strong>Kleio fürs iPhone erscheint bald.</strong> <a href="#kleio-fürs-iphone-erscheint-bald">Schau schon mal rein</a>
 </p>
 
-Alle nutzen KI. Wenn du allen voraus sein willst, nutzt du Kleio.
-
-Ich entwickle Software und nutze jeden Tag KI. Kleio ist die App, die ich selbst haben wollte: Sie
-holt mehr aus jedem Token heraus und erledigt die Arbeit schneller und richtig.
+Im Moment brauchst du eine KI-App zum Chatten, eine zum Programmieren und noch eine für Videos, und
+in jeder fängst du wieder bei null an. **Kleio ist ein KI-Harness, das all das in einer einzigen
+Mac-App erledigt.** Bring deine eigene KI mit, verbinde sie und sag Kleio, was du brauchst. Kleio
+kann eine Frage recherchieren, eine App bauen, ein Video machen oder ein Team von KI-Helfern für
+dich arbeiten lassen, wie Grok Bot. Kleio merkt sich, was dir wichtig ist, und du kannst die KI
+jederzeit wechseln. Kostenlos und Open Source.
 
 ## Warum Kleio
 
