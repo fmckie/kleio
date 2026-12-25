@@ -60,8 +60,8 @@ holt mehr aus jedem Token heraus und erledigt die Arbeit schneller und richtig.
 Mit der App von Claude bekommst du Claude. Mit Codex bekommst du OpenAI. Du musst mit deren
 Design leben, und dein Kontingent ist schnell aufgebraucht. **Mit Kleio sitzt du wieder am Steuer.**
 
-- **Nutze die Abos, für die du schon zahlst.** Melde dich mit Claude, ChatGPT, Grok oder Kimi an,
-  füge einen API-Schlüssel hinzu oder lass ein Modell auf deinem eigenen Mac laufen.
+- **Verbinde die KI, die du willst.** Melde dich mit einem unterstützten Konto an, füge einen
+  API-Schlüssel hinzu oder lass ein Modell auf deinem eigenen Mac laufen.
 - **Wähle für jede Aufgabe die richtige KI.** Jeder Chat, jede Coding-Sitzung und jeder Spezialist
   kann eine andere nutzen. Wechsle, wann immer du willst.
 - **Bekomm fertige Ergebnisse.** Kleio ändert den Code und führt die Tests aus, rendert das Video, legt
@@ -205,17 +205,17 @@ neben dem Chat.
 
 Verbinde so viele, wie du willst, unter **Settings → AI providers** (Einstellungen → KI-Anbieter).
 
-| Verbinden                                                             | So geht es                                                                     |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Claude (Anthropic)                                                    | Anmelden. Nutzt dein bestehendes Abo                                           |
-| ChatGPT (OpenAI)                                                      | Anmelden. Nutzt dein bestehendes Abo                                           |
-| Grok (xAI)                                                            | Mit SuperGrok oder X Premium anmelden oder einen API-Schlüssel hinzufügen      |
-| Kimi (Moonshot)                                                       | Mit einem Abo für Kimi For Coding anmelden oder einen API-Schlüssel hinzufügen |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face       | Einen API-Schlüssel hinzufügen                                                 |
-| Xiaomi MiMo                                                           | Einen Schlüssel für Token Plan oder API Credits hinzufügen                     |
-| Ollama                                                                | Läuft auf deinem eigenen Mac. Kein Schlüssel nötig                             |
-| LM Studio, llama.cpp, vLLM oder jeder andere OpenAI-kompatible Server | Die Adresse hinzufügen                                                         |
-| Tinfoil                                                               | Von Hand auf dem Mac einrichten, auf dem Kleio läuft                           |
+| Verbinden                                                             | So geht es                                                                                                  |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                                    | Anmelden. Lies vorher die [Bedingungen von Anthropic](https://code.claude.com/docs/en/legal-and-compliance) |
+| ChatGPT (OpenAI)                                                      | Anmelden. Nutzt dein bestehendes Abo                                                                        |
+| Grok (xAI)                                                            | Mit SuperGrok oder X Premium anmelden oder einen API-Schlüssel hinzufügen                                   |
+| Kimi (Moonshot)                                                       | Mit einem Abo für Kimi For Coding anmelden oder einen API-Schlüssel hinzufügen                              |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face       | Einen API-Schlüssel hinzufügen                                                                              |
+| Xiaomi MiMo                                                           | Einen Schlüssel für Token Plan oder API Credits hinzufügen                                                  |
+| Ollama                                                                | Läuft auf deinem eigenen Mac. Kein Schlüssel nötig                                                          |
+| LM Studio, llama.cpp, vLLM oder jeder andere OpenAI-kompatible Server | Die Adresse hinzufügen                                                                                      |
+| Tinfoil                                                               | Von Hand auf dem Mac einrichten, auf dem Kleio läuft                                                        |
 
 ### Machst du dir Sorgen um deine Privatsphäre?
 
