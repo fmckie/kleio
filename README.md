@@ -58,8 +58,8 @@ the job done faster and done right.
 Use Claude's app and you get Claude. Use Codex and you get OpenAI. You live inside their design,
 and your usage runs out fast. **Kleio puts you back in the front seat.**
 
-- **Use the plans you already pay for.** Sign in with Claude, ChatGPT, Grok or Kimi, add an API key,
-  or run a model on your own Mac.
+- **Connect the AI you want.** Sign in to a supported account, add an API key or run a model on your
+  own Mac.
 - **Pick the right AI for each job.** Every chat, coding session and specialist can use a different
   one. Switch whenever you like.
 - **Get finished work.** Kleio edits the code and runs the tests, renders the video, files the
@@ -196,17 +196,17 @@ you. You can see everything it remembers, right beside the chat.
 
 Connect as many as you like in **Settings → AI providers**.
 
-| Connect                                                         | How                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------ |
-| Claude (Anthropic)                                              | Sign in. Uses your existing plan                       |
-| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                       |
-| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key |
-| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                         |
-| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                    |
-| Ollama                                                          | Runs on your own Mac. No key                           |
-| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                        |
-| Tinfoil                                                         | Set up by hand on the Mac that runs Kleio              |
+| Connect                                                         | How                                                                                            |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                              | Sign in. [Check Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) first |
+| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                                                               |
+| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key                                         |
+| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key                                         |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                                                                 |
+| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                                                            |
+| Ollama                                                          | Runs on your own Mac. No key                                                                   |
+| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                                                                |
+| Tinfoil                                                         | Set up by hand on the Mac that runs Kleio                                                      |
 
 ### Worried about privacy?
 

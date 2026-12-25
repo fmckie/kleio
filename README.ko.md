@@ -60,8 +60,8 @@ AI는 누구나 써요. 남들보다 앞서가고 싶다면 Kleio를 쓰세요.
 Claude 앱에서는 Claude를, Codex에서는 OpenAI를 쓰게 돼요. 그 회사가 짜 놓은 틀 안에서 지내야 하고,
 사용량은 금방 바닥나요. **Kleio를 쓰면 다시 내가 운전석에 앉아요.**
 
-- **이미 결제 중인 요금제를 쓰세요.** Claude, ChatGPT, Grok, Kimi 계정으로 로그인하거나, API 키를
-  추가하거나, 내 Mac에서 모델을 직접 실행할 수 있어요.
+- **원하는 AI를 연결하세요.** 지원되는 계정으로 로그인하거나, API 키를 추가하거나, 내 Mac에서 모델을
+  직접 실행할 수 있어요.
 - **일마다 알맞은 AI를 고르세요.** 채팅, 코딩 세션, 전문가마다 서로 다른 AI를 쓸 수 있어요. 언제든
   바꿔도 돼요.
 - **완성된 결과를 받으세요.** Kleio가 코드를 고치고 테스트를 돌려요. 영상을 렌더링하고, 보고서를
@@ -195,17 +195,17 @@ Kleio에게 프로젝트를 알려 주고 원하는 것을 말하세요. 코드�
 
 **Settings → AI providers**(설정 → AI 제공업체)에서 원하는 만큼 연결하세요.
 
-| 연결할 AI                                                       | 방법                                                         |
-| --------------------------------------------------------------- | ------------------------------------------------------------ |
-| Claude (Anthropic)                                              | 로그인하세요. 기존 요금제를 써요                             |
-| ChatGPT (OpenAI)                                                | 로그인하세요. 기존 요금제를 써요                             |
-| Grok (xAI)                                                      | SuperGrok이나 X Premium으로 로그인하거나 API 키를 추가하세요 |
-| Kimi (Moonshot)                                                 | Kimi For Coding 요금제로 로그인하거나 API 키를 추가하세요    |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | API 키를 추가하세요                                          |
-| Xiaomi MiMo                                                     | Token Plan 또는 API Credits 키를 추가하세요                  |
-| Ollama                                                          | 내 Mac에서 돌아가요. 키가 필요 없어요                        |
-| LM Studio, llama.cpp, vLLM 또는 OpenAI 호환 서버                | 서버 주소를 추가하세요                                       |
-| Tinfoil                                                         | Kleio가 돌아가는 Mac에서 수동으로 설정하세요                 |
+| 연결할 AI                                                       | 방법                                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Claude (Anthropic)                                              | 로그인하세요. 먼저 [Anthropic 약관](https://code.claude.com/docs/en/legal-and-compliance)을 확인하세요 |
+| ChatGPT (OpenAI)                                                | 로그인하세요. 기존 요금제를 써요                                                                       |
+| Grok (xAI)                                                      | SuperGrok이나 X Premium으로 로그인하거나 API 키를 추가하세요                                           |
+| Kimi (Moonshot)                                                 | Kimi For Coding 요금제로 로그인하거나 API 키를 추가하세요                                              |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | API 키를 추가하세요                                                                                    |
+| Xiaomi MiMo                                                     | Token Plan 또는 API Credits 키를 추가하세요                                                            |
+| Ollama                                                          | 내 Mac에서 돌아가요. 키가 필요 없어요                                                                  |
+| LM Studio, llama.cpp, vLLM 또는 OpenAI 호환 서버                | 서버 주소를 추가하세요                                                                                 |
+| Tinfoil                                                         | Kleio가 돌아가는 Mac에서 수동으로 설정하세요                                                           |
 
 ### 개인정보가 걱정되나요?
 

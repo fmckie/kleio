@@ -61,8 +61,8 @@ elle tire plus de chaque token, et le travail est fait plus vite et bien fait.
 Avec l'application de Claude, vous avez Claude. Avec Codex, vous avez OpenAI. Vous vivez dans le
 cadre qu'ils ont choisi, et votre quota s'épuise vite. **Kleio vous remet au volant.**
 
-- **Utilisez les abonnements que vous payez déjà.** Connectez-vous avec Claude, ChatGPT, Grok ou Kimi,
-  ajoutez une clé API ou faites tourner un modèle sur votre propre Mac.
+- **Connectez l'IA de votre choix.** Connectez-vous avec un compte pris en charge, ajoutez une clé API
+  ou faites tourner un modèle sur votre propre Mac.
 - **Choisissez la bonne IA pour chaque tâche.** Chaque discussion, chaque session de code et chaque
   spécialiste peut utiliser une IA différente. Changez quand vous voulez.
 - **Obtenez un travail terminé.** Kleio modifie le code et lance les tests, produit la vidéo, remet le
@@ -206,17 +206,17 @@ discussion.
 
 Connectez-en autant que vous voulez dans **Settings → AI providers** (réglages → fournisseurs d'IA).
 
-| À connecter                                                       | Comment                                                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Claude (Anthropic)                                                | Connectez-vous. Utilise votre abonnement actuel                           |
-| ChatGPT (OpenAI)                                                  | Connectez-vous. Utilise votre abonnement actuel                           |
-| Grok (xAI)                                                        | Connectez-vous avec SuperGrok ou X Premium, ou ajoutez une clé API        |
-| Kimi (Moonshot)                                                   | Connectez-vous avec un abonnement Kimi For Coding, ou ajoutez une clé API |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face   | Ajoutez une clé API                                                       |
-| Xiaomi MiMo                                                       | Ajoutez une clé Token Plan ou API Credits                                 |
-| Ollama                                                            | Tourne sur votre propre Mac. Aucune clé                                   |
-| LM Studio, llama.cpp, vLLM ou tout serveur compatible avec OpenAI | Ajoutez son adresse                                                       |
-| Tinfoil                                                           | À configurer à la main sur le Mac qui fait tourner Kleio                  |
+| À connecter                                                       | Comment                                                                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                                | Connectez-vous. Consultez d'abord les [conditions d'Anthropic](https://code.claude.com/docs/en/legal-and-compliance) |
+| ChatGPT (OpenAI)                                                  | Connectez-vous. Utilise votre abonnement actuel                                                                      |
+| Grok (xAI)                                                        | Connectez-vous avec SuperGrok ou X Premium, ou ajoutez une clé API                                                   |
+| Kimi (Moonshot)                                                   | Connectez-vous avec un abonnement Kimi For Coding, ou ajoutez une clé API                                            |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face   | Ajoutez une clé API                                                                                                  |
+| Xiaomi MiMo                                                       | Ajoutez une clé Token Plan ou API Credits                                                                            |
+| Ollama                                                            | Tourne sur votre propre Mac. Aucune clé                                                                              |
+| LM Studio, llama.cpp, vLLM ou tout serveur compatible avec OpenAI | Ajoutez son adresse                                                                                                  |
+| Tinfoil                                                           | À configurer à la main sur le Mac qui fait tourner Kleio                                                             |
 
 ### Et la confidentialité ?
 
