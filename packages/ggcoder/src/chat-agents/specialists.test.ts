@@ -1,13 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { AgentTool } from "@kleio/agent";
 import type { AgentSessionOptions } from "../core/agent-session.js";
+import { GENERAL_CHAT_SYSTEM_PROMPT } from "./general.js";
 import { createChatAgent, parseChatAgentId } from "./index.js";
 import { RESEARCH_CHAT_SYSTEM_PROMPT } from "./research.js";
 import { THERAPIST_CHAT_SYSTEM_PROMPT } from "./therapist.js";
 import path from "node:path";
 
-function optionsFor(agentId: "therapist" | "research"): AgentSessionOptions {
+function optionsFor(agentId: "general" | "therapist" | "research"): AgentSessionOptions {
   const agent = createChatAgent(agentId, {
     provider: "anthropic",
     model: "claude-test",
@@ -16,6 +17,65 @@ function optionsFor(agentId: "therapist" | "research"): AgentSessionOptions {
   });
   return (agent as unknown as { opts: AgentSessionOptions }).opts;
 }
+
+describe("chat agent prompts", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("speaks only of Kleio, and points bigger jobs at Kleio's own features", () => {
+    const shared = String(optionsFor("research").systemPrompt);
+    for (const prompt of [GENERAL_CHAT_SYSTEM_PROMPT, THERAPIST_CHAT_SYSTEM_PROMPT, shared]) {
+      expect(prompt).not.toMatch(/\bGG\b|Ken Kai/);
+    }
+    expect(GENERAL_CHAT_SYSTEM_PROMPT).toContain("suggest Code; for a finished video, Motion;");
+  });
+
+  it.each(["general", "therapist", "research"] as const)(
+    "keeps web search live in %s and says when to use it",
+    (agentId) => {
+      const options = optionsFor(agentId);
+      expect(options.coreTools).toEqual(["web_search"]);
+      expect(options.systemPrompt).toContain(
+        "Use web search for current information, recent events, and facts that may have changed. Verify before answering rather than relying on memory.",
+      );
+    },
+  );
+
+  it("sends current information to Research in both the prompt and the handoff tool", () => {
+    const options = optionsFor("therapist");
+    const handoff = options.additionalTools?.find((tool) => tool.name === "delegate_to_agent");
+    expect(options.systemPrompt).toContain(
+      "- Research: evidence gathering, source verification, current information, comparisons, or deep analysis.",
+    );
+    expect(handoff?.description).toContain("current information");
+  });
+
+  it("looks for a tool before saying something can't be done", () => {
+    expect(optionsFor("therapist").systemPrompt).toContain("call tool_search");
+  });
+
+  it("gives Therapist crisis numbers by country and holds back sensitive memories", () => {
+    // Checked 2026-12-29 against each service's site or findahelpline.com.
+    for (const line of [
+      "988 in the US and Canada",
+      "Samaritans 116 123 in the UK and Ireland",
+      "Lifeline 13 11 14 in Australia",
+      "1737 in New Zealand",
+      "Tele-MANAS 14416 in India",
+      "findahelpline.com",
+    ]) {
+      expect(THERAPIST_CHAT_SYSTEM_PROMPT).toContain(line);
+    }
+    expect(THERAPIST_CHAT_SYSTEM_PROMPT).toContain("out of memory unless the user agrees");
+  });
+
+  it.each([
+    [new Date(2026, 0, 5, 0, 30), "2026-01-05"],
+    [new Date(2026, 0, 5, 23, 30), "2026-01-05"],
+  ])("dates the chat by the user's own day at %s", (now, day) => {
+    vi.useFakeTimers({ now });
+    expect(optionsFor("research").systemPrompt).toContain(`- Current date: ${day}`);
+  });
+});
 
 describe("specialist chat agents", () => {
   it("configures Therapist with a cached isolated prompt and the full toolset", () => {

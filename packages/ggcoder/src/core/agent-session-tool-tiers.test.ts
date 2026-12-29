@@ -130,6 +130,31 @@ describe("AgentSession built-in tool tiering", () => {
     }
   }, 20_000);
 
+  it.each(["general", "research", "therapist"] as const)(
+    "gives the %s chat web search from the first turn, with no tool_search step",
+    async (agentId) => {
+      const { createChatAgent } = await import("../chat-agents/index.js");
+      const session = createChatAgent(agentId, {
+        provider: "anthropic",
+        model: "claude-test",
+        cwd: tempProject,
+        sessionsDir: path.join(tempHome, ".gg", "sessions"),
+        transient: true,
+      });
+      await session.initialize();
+      try {
+        const live = liveToolNames(session);
+        expect(live).toContain("web_search");
+        expect(live).toContain("tool_search");
+        expect(live).not.toContain("web_fetch");
+        expect(String(session.getMessages()[0]?.content ?? "")).not.toContain("- **web_search**:");
+      } finally {
+        await session.dispose();
+      }
+    },
+    20_000,
+  );
+
   it("never creates .gg folders in a sub-agent worker's folder", async () => {
     // Regression: Kleio Goals' workers left empty .gg/agents, commands and
     // skills folders in the user's attached folders.

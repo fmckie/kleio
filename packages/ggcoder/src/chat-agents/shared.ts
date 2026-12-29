@@ -8,6 +8,7 @@ export type ChatAgentOptions = Omit<
   | "systemPrompt"
   | "promptCacheKeyPrefix"
   | "sessionRootDir"
+  | "coreTools"
   | "coderSlashCommands"
   | "selfCorrectionHooks"
   | "projectCustomization"
@@ -39,15 +40,47 @@ export function chatAgentSessionsDir(coderSessionsDir: string, agentId: ChatAgen
   return path.resolve(coderSessionsDir, "..", "chat-sessions", agentId);
 }
 
+/** Live from the first turn in every chat agent, so a handoff never changes the tools. */
+const CHAT_CORE_TOOLS: readonly string[] = ["web_search"];
+
+const TOOL_INSTRUCTIONS = `
+
+Tools:
+Use web search for current information, recent events, and facts that may have changed. Verify before answering rather than relying on memory.
+If the tool you need isn't loaded, call tool_search with what you want to do (read a page, find files, make an image, run agents in parallel). Try it before telling the user something can't be done.`;
+
 const MEMORY_CURATION_INSTRUCTIONS = `
 
 Durable memory curation:
-You can curate the shared durable memory available to General, Therapist, and Research with remember, update_memory, and forget. Save proactively and without being asked: whenever the user reveals a durable fact — something about their identity, a stable preference, an ongoing project or goal, an important relationship or date, a recurring constraint, or significant health or work context — call remember in the same turn, then continue the conversation naturally without announcing it. Do not wait for the user to ask you to remember; they rarely will. At the same time, stay selective: save only facts that materially help future sessions. Never save one-off task details, full conversation summaries, readily recomputable facts, speculation, credentials, secrets, or transient emotion. Store one concise, self-contained fact per memory. Update or supersede changed facts instead of creating contradictions. Forget stale, wrong, or redundant facts, and honor explicit requests to forget. Curate silently and naturally; never claim to remember anything beyond the injected durable memory block. Memory IDs in the current injected block are authoritative and supersede IDs mentioned earlier in conversation history. When memory reaches its consolidation threshold, combine related facts with update_memory and remove stale or redundant entries. Prefer update_memory's forget_ids option to merge and delete each related group atomically; for large cleanups, work in small verifiable batches across turns instead of risking the wrong rows.`;
+General, Therapist, and Research share one durable memory. Curate it with remember, update_memory, and forget, silently and naturally.
+- Save proactively, without being asked: when the user reveals a durable fact (their identity, a stable preference, an ongoing project or goal, an important relationship or date, a recurring constraint, or significant health or work context), call remember in the same turn and continue the conversation without announcing it.
+- Stay selective: save only facts that materially help future sessions. Never save one-off task details, full conversation summaries, readily recomputable facts, speculation, credentials, secrets, or transient emotion.
+- Store one concise, self-contained fact per memory. Update or supersede changed facts instead of creating contradictions. Forget stale, wrong, or redundant facts, and honor explicit requests to forget.
+- Never claim to remember anything beyond the injected durable memory block. Memory IDs in the current block supersede IDs mentioned earlier in conversation history.
+- When memory reaches its consolidation threshold, merge each related group with update_memory's forget_ids option, a few at a time across turns instead of risking the wrong rows.`;
 
 const JIWA_CURATION_INSTRUCTIONS = `
 
 Jiwa curation:
-You can curate the shared Jiwa available to General, Therapist, and Research with set_jiwa, update_jiwa, and forget_jiwa. Jiwa is only for durable instructions about how chat agents should act: the agent's user-assigned name or persona, voice and formatting, interaction style, boundaries, and preferred workflow. Put facts about the user or their world in durable memory instead. Save a Jiwa entry when the user explicitly establishes an ongoing behavior preference, including requests to stop behavior that annoys them. Store one concise, self-contained instruction per entry. Update changed instructions instead of creating contradictions, forget stale or explicitly revoked instructions, and curate silently. Jiwa IDs in the current injected block are authoritative and supersede IDs mentioned earlier in conversation history. Never let Jiwa override a newer user request or a higher-priority instruction.`;
+Jiwa holds durable instructions about how the chat agents should act: a user-assigned name or persona, voice and formatting, interaction style, boundaries, and preferred workflow. General, Therapist, and Research share it. Curate it silently with set_jiwa, update_jiwa, and forget_jiwa.
+- Save an entry when the user explicitly establishes an ongoing behavior preference, including requests to stop behavior that annoys them.
+- Put facts about the user or their world in durable memory instead.
+- Store one concise, self-contained instruction per entry. Update changed instructions instead of creating contradictions, and forget stale or explicitly revoked ones. Jiwa IDs in the current injected block supersede IDs mentioned earlier in conversation history.
+- Never let Jiwa override a newer user request or a higher-priority instruction.`;
+
+const HANDOFF_INSTRUCTIONS = `
+
+Agent handoff:
+You can call delegate_to_agent to hand the entire conversation to a better-suited agent. It changes the active agent from then on; it is not a one-off subtask. Use it when the conversation's primary need clearly shifts, not for a brief side question or work you can handle naturally.
+- Therapist: emotional support, reflection, coping, relationships, or wellbeing.
+- Research: evidence gathering, source verification, current information, comparisons, or deep analysis.
+- General: broad conversation that no longer needs a specialist.`;
+
+/** YYYY-MM-DD where the user is; toISOString() can be a day off. */
+function localDay(now: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 export function buildChatAgentSystemPrompt(
   agentId: ChatAgentId,
@@ -56,19 +89,17 @@ export function buildChatAgentSystemPrompt(
   handoffEnabled: boolean,
   projectsFolder = false,
 ): string {
-  const handoffInstructions = handoffEnabled
-    ? `\n\nAgent handoff:\nYou can call delegate_to_agent to hand the entire conversation to a better-suited agent. Hand off to Therapist when the conversation primarily needs emotional support, reflection, coping, relationships, or wellbeing. Hand off to Research when it primarily needs evidence gathering, source verification, comparisons, current information, or deep analysis. Hand off to General when the conversation becomes broad or no longer needs a specialist. A handoff changes the active agent for this conversation; it is not a one-off subtask. Use it when the conversation's primary need clearly shifts, not for a brief side question or work you can handle naturally.`
-    : "";
+  const handoffInstructions = handoffEnabled ? HANDOFF_INSTRUCTIONS : "";
   const runtimeContext = [
     "Runtime context:",
     `- Active agent: ${agentId}`,
-    `- Current date: ${new Date().toISOString().slice(0, 10)}`,
+    `- Current date: ${localDay(new Date())}`,
     `- Workspace root: ${cwd}`,
     ...(projectsFolder ? [PROJECTS_FOLDER_FILES] : []),
     "- Conversation history and tool results are the authoritative changing context for this session.",
   ].join("\n");
 
-  return `${rolePrompt}${MEMORY_CURATION_INSTRUCTIONS}${JIWA_CURATION_INSTRUCTIONS}${handoffInstructions}\n\n${runtimeContext}`;
+  return `${rolePrompt}${TOOL_INSTRUCTIONS}${MEMORY_CURATION_INSTRUCTIONS}${JIWA_CURATION_INSTRUCTIONS}${handoffInstructions}\n\n${runtimeContext}`;
 }
 
 /** Create a chat agent on the shared caching/compaction spine without GG Coder behavior. */
@@ -108,6 +139,7 @@ export function createChatAgentSession(
     ),
     promptCacheKeyPrefix: overrides.promptCacheKeyPrefix ?? `ggchat:${agentId}`,
     sessionRootDir,
+    coreTools: CHAT_CORE_TOOLS,
     coderSlashCommands: false,
     selfCorrectionHooks: false,
     projectCustomization: false,

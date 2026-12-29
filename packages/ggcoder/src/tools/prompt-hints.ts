@@ -65,7 +65,7 @@ export const TOOL_STEERING_CLAUSES: ReadonlyArray<{
     // otherwise reaches for GNU `sed -i`, which fails on macOS.
     needs: ["bash"],
     oneCommandChanges: true,
-    text: "Make each change in one `bash` command that writes only what's new: `cat > file <<'EOF'` for a small file that mostly changes, a `python3` replace asserting exactly one match for a few lines of a bigger file, `cat >>` for added tests; end it with the test command.",
+    text: "When implementing: Make each change in one `bash` command that writes only what's new: `cat > file <<'EOF'` for a small file that mostly changes, a `python3` replace asserting exactly one match for a few lines of a bigger file, `cat >>` for added tests; end it with the test command.",
   },
   {
     needs: ["edit", "write"],
@@ -77,7 +77,7 @@ export const TOOL_STEERING_CLAUSES: ReadonlyArray<{
     // A head-to-head against the pi agent found the strict
     // "rather than bash" wording split exploration into one ls/find per turn
     // (~50s per suite); one combined read-only bash command does it in one.
-    text: "To orient, combine `ls`/`find`/`rg`/`cat` in one `bash` call.",
+    text: "To orient, combine `ls`/`find`/`rg`/`cat` in one `bash` call that prints only the lines you need.",
   },
   {
     // A fact, not a rule: the model can't see how calls execute. Told only to
@@ -85,6 +85,11 @@ export const TOOL_STEERING_CLAUSES: ReadonlyArray<{
     // packed reads into bash loops instead (agent-race, 2026-11-03).
     needs: ["bash"],
     text: "Calls in one reply run in parallel, except shell commands and edits (run in listed order); batch independent work.",
+  },
+  {
+    // A plan costs the user a review, so small work skips it.
+    needs: ["enter_plan"],
+    text: "If you aren't planning yet, call `enter_plan` first only for risky, wide or unclear work that needs research and an agreed order; make small, clear changes directly.",
   },
   {
     needs: ["read", "grep"],

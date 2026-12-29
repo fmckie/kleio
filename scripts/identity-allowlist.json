@@ -270,7 +270,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1148,
+        "tracked": 1143,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -6033,44 +6033,6 @@
       "owner": "Kleio framework maintainers",
       "reason": "Pinned upstream text imported by the 2026-09-30 sync (3f2bb6bc): GG Coder app labels, changelog copy and Motion-mode assets. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
       "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "upstream-20260930-bf0e207d5869",
-      "path": "packages/ggcoder/assets/motion/bin/hyperframes.mjs",
-      "scope": "content",
-      "targets": [
-        "tracked"
-      ],
-      "match": {
-        "regex": "(?:\"The HyperFrames CLI bundled with GG is missing\\. Reinstall GG Coder to restore Motion mode\\.\",)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "tracked": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Pinned upstream text imported by the 2026-09-30 sync (3f2bb6bc): GG Coder app labels, changelog copy and Motion-mode assets. The upstream app is distinct from Kleio Desktop; this exception does not cover engine package imports.",
-      "removeWhen": "Only after separately reviewing this exact file and the corresponding compatibility or upstream attribution contract."
-    },
-    {
-      "id": "packed-20260930-bf0e207d5869",
-      "path": "packages/ggcoder/assets/motion/bin/hyperframes.mjs",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:\"The HyperFrames CLI bundled with GG is missing\\. Reinstall GG Coder to restore Motion mode\\.\",)",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 1
-      },
-      "bucket": "provenance",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted contexts from reviewed source: generated implementation comments/declarations, copied upstream skills, unchanged benchmark fixtures, imported app mentor wording, and their source-map fragments. No allowance for new engine dependency names.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
     },
     {
       "id": "upstream-20260930-0dbf2ea38777",

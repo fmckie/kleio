@@ -340,6 +340,9 @@ describe("Kleio Goals agent", () => {
     // end, and an uncollected report made it repeat its whole summary.
     expect(GOALS_SYSTEM_PROMPT).toMatch(/answer them first in a short message/);
     expect(GOALS_SYSTEM_PROMPT).toMatch(/write the summary once, complete/);
+    // The finish is checked against the user's own words, not against the plan.
+    expect(GOALS_SYSTEM_PROMPT).toMatch(/Reread the goal in the user's own words/);
+    expect(GOALS_SYSTEM_PROMPT).toMatch(/add nothing they would need to remove/);
   });
 
   it("never runs workers on a paid tier, even one saved before the refusal", async () => {

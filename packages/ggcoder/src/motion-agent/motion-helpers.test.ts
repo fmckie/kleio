@@ -709,7 +709,8 @@ describe("hyperframes launcher", () => {
     const result = await runHelper("hyperframes.mjs", ["skills", "update"]);
 
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("bundled with GG Motion");
+    expect(result.stderr).toContain("bundled with Kleio Motion");
+    expect(result.stderr).not.toMatch(/GG (?:Coder|Motion)/);
   });
 
   it("runs the pinned CLI version the skills were bundled for", async () => {
