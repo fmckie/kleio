@@ -27,19 +27,18 @@ function harness() {
 
 describe("ask_user", () => {
   // The routing rule is about WHETHER a question exists, not how weighty it is.
-  // Scoping the tool to "blocking decisions" left soft closers ("want me to
-  // also…?") with nowhere legal to go: the system prompt bans a written asking
-  // line whenever this tool is registered, so a narrow description pushed the
-  // model back into prose and the user lost the clickable card. The opposite
-  // failure matters just as much: the description must not read as an
-  // obligation to ask something every turn.
-  it("routes soft follow-up offers through the card, not just blocking decisions", async () => {
+  // Two failures to hold apart: a needed decision written as prose loses the
+  // clickable card, and carding optional offers ("want me to also…?") ended
+  // plain discussion on a question. So a decision the work needs goes on the
+  // card, and offers are not made at all.
+  it("puts needed decisions on the card and keeps offers out of discussion", async () => {
     const { description } = createAskUserTool(vi.fn());
     expect(description).toContain("instead of a prose question");
     // The routing rule now lives in the system prompt (rendered whenever this
     // tool is registered) rather than repeated in the schema.
     const prompt = await buildSystemPrompt(os.tmpdir(), undefined, false, undefined, ["ask_user"]);
-    expect(prompt).toContain('Every question — a blocker or an optional "want me to also…?"');
+    expect(prompt).toContain("no question card, follow-up offer or plan");
+    expect(prompt).toContain("Ask only when the work can't go on without their decision");
     expect(prompt).toContain("is an `ask_user` call");
     // …and never manufactures a question when none exists.
     expect(prompt).toContain("No question? Just end.");

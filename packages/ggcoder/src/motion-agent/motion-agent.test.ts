@@ -78,7 +78,7 @@ describe("Motion agent", () => {
       { skill: "motion" },
       { signal: new AbortController().signal, toolCallId: "motion-skill-test" },
     );
-    expect(result).toContain("GG Motion designs every video itself");
+    expect(result).toContain("Kleio Motion designs every video itself");
     expect(result).not.toContain("## GG Motion scope");
     expect(await fs.readFile(file, "utf8")).toBe(before);
   });
@@ -96,6 +96,9 @@ describe("Motion agent", () => {
     expect(prompt).toContain("No planning documents, draft renders or checking passes");
     expect(prompt).not.toMatch(/motion_check|frame\.md|hold plan|beat sheet/);
     expect(motion).not.toMatch(/motion_check|frame\.md|hold plan|Beats:|continuous-take/);
+    expect(motion).toMatch(
+      /\n## Design it\n\nDecide the visual direction before writing code\. [^\n]+ Use references for direction, not imitation\.\n\n## Build\n/,
+    );
     expect(motion).toContain("## Job skills");
     expect(motion.indexOf("## Job skills")).toBeGreaterThan(motion.indexOf("## Support skills"));
     for (const name of JOB_SKILLS) {
@@ -116,7 +119,7 @@ describe("Motion agent", () => {
     }
     // The idea pitch joins the one upfront card; it is not a second stop.
     expect(motion).toContain('"Which idea should we\ngo with?"');
-    expect(motion).toContain('"Let GG Motion choose"');
+    expect(motion).toContain('"Let Kleio Motion choose"');
     expect(motion).toContain("at most four questions");
     // Real material only, and the build sheet replaces reading the kit's source.
     expect(motion).toContain("never invent UI, facts, prices or claims");
@@ -139,6 +142,15 @@ describe("Motion agent", () => {
     };
     await walk(bundle.root);
     expect(offenders).toEqual([]);
+  });
+
+  it("calls itself Kleio throughout its prompt and skills", async () => {
+    const bundle = await motionBundle();
+    const texts = [
+      buildMotionAgentPrompt(bundle),
+      ...(await loadMotionSkills(bundle)).map((s) => s.content),
+    ];
+    for (const text of texts) expect(text).not.toMatch(/\bGG\b/);
   });
 
   it("discovers future skills without adding a routing table or an adapter", async () => {
@@ -222,6 +234,8 @@ describe("Motion agent", () => {
   it("holds every video to a showcase bar", async () => {
     const prompt = buildMotionAgentPrompt(await motionBundle());
     expect(prompt).toContain("Make every video a showcase piece");
+    expect(prompt).toContain("New words on the same layout are not a new scene");
+    expect(prompt).toContain("only when the user has asked for generated pictures");
     expect(prompt).toContain("every scene different");
     const motion =
       (await loadMotionSkills(await motionBundle())).find((s) => s.name === "motion")?.content ??
@@ -270,8 +284,8 @@ describe("Motion agent", () => {
     expect(motion).toContain("already settles it. Tailor the options to the source");
     expect(motion).toContain('1. "Where will people mostly watch this?"');
     // The music answer can't promise a library that only fits upbeat subjects.
-    expect(motion).toContain("GG's built-in tracks are all upbeat and cheerful.");
-    expect(motion).not.toContain("I'll pick a fitting track from GG's built-in music");
+    expect(motion).toContain("Kleio's built-in tracks are all upbeat and cheerful.");
+    expect(motion).not.toContain("I'll pick a fitting track from Kleio's built-in music");
     // Delivery reports what was actually looked at, in a final message no card can hide.
     expect(motion).toContain("Say what you looked at");
     expect(motion).not.toMatch(/call `ask_user` in the same reply/);
@@ -523,7 +537,7 @@ describe("Motion agent", () => {
       sessionsDir: "/tmp/gg/sessions",
     });
     const options = optionsOf(agent);
-    expect(options.agentPrompt).toContain("You are GG Motion");
+    expect(options.agentPrompt).toContain("You are Kleio Motion");
     expect(options.agentRole).toBe("primary");
     expect(options.agentContext).toBe("none");
     expect(options.promptCacheKeyPrefix).toBe("ggmotion");

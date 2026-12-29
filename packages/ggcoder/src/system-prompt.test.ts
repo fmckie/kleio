@@ -143,7 +143,7 @@ describe("buildSystemPrompt", () => {
     // a `>` in a reply always means "the agent is waiting on you". The rule must
     // not manufacture questions either, so "no question" stays a valid ending.
     expect(prompt).toContain("No question? Just end.");
-    expect(prompt).toContain('Any question — a blocker or an optional "want me to also…?"');
+    expect(prompt).toContain("Ask only when the work can't go on without the user's decision");
     expect(prompt).toContain("is the last line: `> **<question>?** <your next step>`");
     expect(prompt).not.toContain(
       "Do not default to generic tests, scripts, screenshots, benchmarks, or simulations",
@@ -226,8 +226,8 @@ describe("buildSystemPrompt", () => {
   });
 
   it.each([
-    [[], "6d6afd179a5aa52c7b06f957c2eb580eed552e35ad7205f97a965a67543c4ab3"],
-    [["ask_user"], "e073f364f6534f17ffa443772b6a6cd0471ccd78ff8efb69f0ea3dc625d36a3c"],
+    [[], "9bdea1de23dfaf10c10b04cd26cb7d59b2e54156f4d5bf33bf667c2aeb83ad7e"],
+    [["ask_user"], "554bb1af36bf2d8d902cfe09957dc89c355389ddb06d80a0dbf28c65b95ba9e2"],
   ] as const)(
     "preserves the message-aware takeaway policy with tools %j",
     async (toolNames, hash) => {
@@ -242,7 +242,7 @@ describe("buildSystemPrompt", () => {
         // wrote ~170-word reports; answers, reviews and explanations are the
         // deliverable and keep their length.
         "After changing code, keep the reply under ~100 words",
-        'the check result ("Tests pass (7/7)") and any caveat or change you made beyond the request',
+        "the check result and any caveat or change you made beyond the request",
         "Answers and reviews take the length they need",
         "no sub-headings, examples or lists of checks you ran unless asked",
         "Never claim a check you didn't run; say when one couldn't run",
@@ -293,8 +293,8 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain(
       "is an `ask_user` call with your pick marked `recommended`, never prose",
     );
-    // Optional follow-up offers are questions too, so they also go on the card.
-    expect(prompt).toContain('a blocker or an optional "want me to also…?"');
+    // Discussion ends with the answer: optional offers are not questions.
+    expect(prompt).toContain("no question card, follow-up offer or plan");
     expect(prompt).toContain("No question? Just end.");
     expect(prompt).not.toContain("is the last line");
     expect(prompt.match(/`> \*\*/g) ?? []).toHaveLength(0);
@@ -339,6 +339,25 @@ describe("buildSystemPrompt", () => {
     expect(talk).toContain("speak only when the plan changes, in one sentence");
     expect(talk).toContain("don't preview what the final reply will say");
     expect(talk).not.toContain("unless you hit a decision, tradeoff, finding");
+  });
+
+  it("tells an approved plan to mark steps in the reply and ask before changing course", async () => {
+    const cwd = await makeProject({ "plan.md": "# Plan\n\n## Steps\n\n1. Add it\n2. Test it\n" });
+    const prompt = await buildSystemPrompt(cwd, undefined, false, path.join(cwd, "plan.md"));
+    expect(prompt).toContain("ask before changing course");
+    expect(prompt).toContain("write `[DONE:n]` (e.g. `[DONE:1]`) in your reply");
+    expect(prompt).toContain("never inside a tool call");
+  });
+
+  it("names the plan and screenshot tools only when they exist", async () => {
+    const cwd = await makeProject();
+    const build = (tools: string[]) => buildSystemPrompt(cwd, undefined, false, undefined, tools);
+    const full = await build(["read", "bash", "enter_plan", "screenshot"]);
+    expect(full).toContain("call `enter_plan` first only for risky, wide or unclear work");
+    expect(full).toContain("(`screenshot` for a visible web change)");
+    const bare = await build(["read", "bash"]);
+    expect(bare).not.toContain("enter_plan");
+    expect(bare).not.toContain("screenshot");
   });
 
   it("states rule precedence exactly once and renders no language style packs", async () => {
@@ -427,6 +446,11 @@ describe("buildSystemPrompt", () => {
       "web_search` then `web_fetch",
       "say when one couldn't run",
       "A question about code is not permission to edit it",
+      "A bug often sits in every copy of the same logic",
+      "Try the thing the user will use",
+      "chase odd results even when tests pass",
+      "Faster code must give the same output",
+      "Save a new skill as `<name>/SKILL.md`",
       "Never install packages, delete data, commit/push, publish, or touch git config unless asked",
       // Codex head-to-head: fix + regression test together when the cause is
       // clear (7/8 in replay) instead of write → run → fix → re-run.
@@ -497,8 +521,12 @@ describe("buildSystemPrompt", () => {
         if (planMode) {
           expect(prompt).toContain("Research with read/search tools and read-only bash");
           expect(prompt).toContain("Repository indexing needs user approval even in plan mode");
+          expect(prompt).toContain(
+            "Check the installed dependency source and current official documentation before proposing implementation details. Never assume an API, flag, or default from memory.",
+          );
           expect(prompt).toContain("no code edits outside `.gg/plans/`");
           expect(prompt).toContain("End it with a heading exactly `## Steps`");
+          expect(prompt).toContain("keep what you confirmed apart from what you suspect");
         }
       }
     }
@@ -627,8 +655,12 @@ describe("buildSystemPrompt", () => {
     // faster, 19% cheaper; bench/h2h/arena/RESULTS-2026-10-24-haiku55.md).
     // +100 for the light-comments rule (Haiku 5.5 arena 2026-10-28, 160/160 pass:
     // added comment lines −60%, output tokens −5.5%; RESULTS-2026-10-28-haiku55.md).
-    expect(measurements.normal.characters).toBeLessThan(3_200);
-    expect(measurements.planMode.characters).toBeLessThan(3_600);
+    // +~600 normal for the rules on copied bugs, trying the real thing, speedups,
+    // saving skills and ending discussion without a card (2026-12-29); plan mode
+    // +~400 more for tracing callers, confirmed-vs-suspected and expected results,
+    // and +~170 for checking installed source and current docs before planning.
+    expect(measurements.normal.characters).toBeLessThan(3_800);
+    expect(measurements.planMode.characters).toBeLessThan(4_800);
     // +~120 for the parallel-calls fact shown with bash (agent-race, 2026-11-03).
     expect(measurements.typescriptProjectContextToolsSkills.characters).toBeLessThan(4_400);
     expect(measurements.planMode.characters).toBeGreaterThan(measurements.normal.characters);
@@ -666,7 +698,7 @@ describe("buildSystemPrompt", () => {
     console.info(`system prompt audit: ${JSON.stringify(audit)}`);
 
     expect(audit.flags).toEqual([]);
-    expect(audit.size.characters).toBeLessThan(4_200); // ~3,650 after the ~70% shrink + restored security rules; +~50 one-command change clause; +~120 light-comments rule; +~120 parallel-calls fact
+    expect(audit.size.characters).toBeLessThan(4_300); // ~3,650 after the ~70% shrink + restored security rules; +~50 one-command change clause; +~120 light-comments rule; +~120 parallel-calls fact
     expect(prompt.match(/^## .+$/gm)).toEqual([
       "## Replies",
       "## Work",
