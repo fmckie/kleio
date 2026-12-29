@@ -1,4 +1,5 @@
 import { estimateTokens } from "../core/compaction/token-estimator.js";
+import { isError, MAX_BYTES } from "./truncate.js";
 
 /**
  * Content-aware tool-output compression.
@@ -48,7 +49,35 @@ const DEFAULTS = {
 
 /** Lines that must never be dropped from a log. */
 const IMPORTANT =
-  /\b(error|fatal|panic|exception|traceback|fail(?:ed|ure)?|warn(?:ing)?|assert|fault|denied|refused|timeout|unhandled|rejected|✗|✖|❌)\b|^\s*at\s+|Error:|Caused by:/i;
+  /\b(error|fatal|panic|exception|traceback|fail(?:ed|ure)?|warn(?:ing)?|assert|fault|denied|refused|timeout|unhandled|rejected)\b|^\s*at\s+|Error:|Caused by:/i;
+
+/** Failures shown only by a symbol (which `\b` never matches beside), a location or a total. */
+const FAILURE_MARK = /^\s*(?:[✗✘✖❌]|×\s|❯ \S+:\d+:\d+)|\b[1-9]\d* (?:failing|failures|errors)\b/;
+
+/** Shaped like a failure, not just a line that mentions one. */
+function isFailure(line: string): boolean {
+  return FAILURE_MARK.test(line) || isError(line);
+}
+
+function isDiagnostic(line: string): boolean {
+  return IMPORTANT.test(line) || isFailure(line);
+}
+
+/** One line of compressed output and how many original lines it stands for. */
+interface OutputLine {
+  text: string;
+  source: number;
+  /** An omission marker rather than output. */
+  gap?: boolean;
+}
+
+function joinLines(lines: readonly OutputLine[]): string {
+  return lines.map((line) => line.text).join("\n");
+}
+
+function verbatim(text: string): OutputLine[] {
+  return text.split("\n").map((line) => ({ text: line, source: 1 }));
+}
 
 function tokens(text: string): number {
   return estimateTokens(text);
@@ -71,30 +100,40 @@ function result(
  * Compress a tool output string, auto-detecting its content type.
  */
 export function compressOutput(raw: string, opts: CompressOptions = {}): CompressResult {
-  const o = { ...DEFAULTS, ...opts };
-  if (tokens(raw) < o.minTokens) return result(raw, "none", raw);
+  const { lines, strategy } = compressLines(raw, { ...DEFAULTS, ...opts });
+  return result(joinLines(lines), strategy, raw);
+}
+
+function compressLines(
+  raw: string,
+  o: Required<CompressOptions>,
+): { lines: OutputLine[]; strategy: CompressResult["strategy"] } {
+  if (tokens(raw) < o.minTokens) return { lines: verbatim(raw), strategy: "none" };
 
   const trimmed = raw.trim();
   if (trimmed.length > 1 && (trimmed[0] === "{" || trimmed[0] === "[")) {
     const json = tryCompressJson(trimmed, o);
-    if (json !== null) return result(json, "json", raw);
+    if (json !== null) return { lines: verbatim(json), strategy: "json" };
   }
 
   const lines = raw.split("\n");
-  const importantCount = lines.reduce((n, l) => (IMPORTANT.test(l) ? n + 1 : n), 0);
-  // Treat as a log when it's many lines OR carries error signal worth isolating.
-  if (lines.length > o.headLines + o.tailLines + 10 && (importantCount > 0 || lines.length > 200)) {
-    return result(compressLog(lines, o), "log", raw);
+  // Treat as a log when it's many lines OR a head/tail cut would drop a diagnostic.
+  const middle = lines.slice(o.headLines, Math.max(o.headLines, lines.length - o.tailLines));
+  if (
+    middle.some(isDiagnostic) ||
+    (middle.length > 10 && (lines.length > 200 || lines.some(isDiagnostic)))
+  ) {
+    return { lines: compressLog(lines, o), strategy: "log" };
   }
 
-  return result(compressText(lines, o), "text", raw);
+  return { lines: compressText(lines, o), strategy: "text" };
 }
 
 /* ----------------------------------------------------------------------- */
 /* Log: keep error lines + context, collapse repeats, drop the boring middle */
 /* ----------------------------------------------------------------------- */
 
-function compressLog(lines: string[], o: Required<CompressOptions>): string {
+function compressLog(lines: string[], o: Required<CompressOptions>): OutputLine[] {
   // 1. Collapse consecutive identical / near-identical runs into one entry.
   //    `exact` tracks whether every line in the run was byte-identical, so the
   //    emitted marker can be honest: "(×N)" only when truly identical, otherwise
@@ -116,7 +155,7 @@ function compressLog(lines: string[], o: Required<CompressOptions>): string {
   for (let i = 0; i < Math.min(o.headLines, collapsed.length); i++) keep.add(i);
   for (let i = Math.max(0, collapsed.length - o.tailLines); i < collapsed.length; i++) keep.add(i);
   for (let i = 0; i < collapsed.length; i++) {
-    if (IMPORTANT.test(collapsed[i].text)) {
+    if (isDiagnostic(collapsed[i].text)) {
       for (let j = i - o.contextLines; j <= i + o.contextLines; j++) {
         if (j >= 0 && j < collapsed.length) keep.add(j);
       }
@@ -124,12 +163,16 @@ function compressLog(lines: string[], o: Required<CompressOptions>): string {
   }
 
   // 3. Emit, replacing dropped gaps with a single omission marker.
-  const out: string[] = [];
+  const out: OutputLine[] = [];
   let droppedLines = 0;
   let gapStart = -1;
   const flushGap = () => {
     if (droppedLines > 0) {
-      out.push(`… ${droppedLines} line${droppedLines === 1 ? "" : "s"} omitted …`);
+      out.push({
+        text: `… ${droppedLines} line${droppedLines === 1 ? "" : "s"} omitted …`,
+        source: droppedLines,
+        gap: true,
+      });
       droppedLines = 0;
       gapStart = -1;
     }
@@ -138,15 +181,15 @@ function compressLog(lines: string[], o: Required<CompressOptions>): string {
     if (keep.has(i)) {
       flushGap();
       const e = collapsed[i];
-      if (e.count > 1) out.push(`${e.text}  (×${e.count}${e.exact ? "" : " similar"})`);
-      else out.push(e.text);
+      const repeats = e.count > 1 ? `  (×${e.count}${e.exact ? "" : " similar"})` : "";
+      out.push({ text: e.text + repeats, source: e.count });
     } else {
       if (gapStart === -1) gapStart = i;
       droppedLines += collapsed[i].count;
     }
   }
   flushGap();
-  return out.join("\n");
+  return out;
 }
 
 /**
@@ -198,47 +241,114 @@ function shrinkJson(value: unknown, o: Required<CompressOptions>): unknown {
 /* Text: middle-out so both the command/context and the result survive       */
 /* ----------------------------------------------------------------------- */
 
-function compressText(lines: string[], o: Required<CompressOptions>): string {
+function compressText(lines: string[], o: Required<CompressOptions>): OutputLine[] {
   const budget = o.headLines + o.tailLines;
-  if (lines.length <= budget) return lines.join("\n");
-  const head = lines.slice(0, o.headLines);
-  const tail = lines.slice(lines.length - o.tailLines);
+  const all = lines.map((text) => ({ text, source: 1 }));
+  if (lines.length <= budget) return all;
   const dropped = lines.length - budget;
-  return [...head, `… ${dropped} lines omitted …`, ...tail].join("\n");
+  return [
+    ...all.slice(0, o.headLines),
+    { text: `… ${dropped} lines omitted …`, source: dropped, gap: true },
+    ...all.slice(lines.length - o.tailLines),
+  ];
 }
 
 /* ----------------------------------------------------------------------- */
 /* Tool-output integration seam                                              */
 /* ----------------------------------------------------------------------- */
 
-/** Same byte cap the bash / task_output truncation enforces (tools/truncate.ts MAX_BYTES). */
-const TOOL_OUTPUT_MAX_BYTES = 50 * 1024;
 /** Longer lines are minified bundles, base64, or data dumps — never readable as-is. */
 const LONG_LINE_CHARS = 2_000;
 
-function clipLongLines(text: string): string {
-  if (text.length <= LONG_LINE_CHARS) return text;
-  let changed = false;
-  const lines = text.split("\n").map((line) => {
-    if (line.length <= LONG_LINE_CHARS) return line;
-    changed = true;
-    return `${line.slice(0, LONG_LINE_CHARS)}… [${line.length - LONG_LINE_CHARS} more chars on this line]`;
-  });
-  return changed ? lines.join("\n") : text;
+function clipLongLine(line: string): string {
+  if (line.length <= LONG_LINE_CHARS) return line;
+  // Surrogate-safe: never cut an emoji in half.
+  const last = line.charCodeAt(LONG_LINE_CHARS - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? LONG_LINE_CHARS - 1 : LONG_LINE_CHARS;
+  return `${line.slice(0, end)}… [${line.length - end} more chars on this line]`;
 }
 
-function capBytes(text: string): string {
-  if (Buffer.byteLength(text, "utf-8") <= TOOL_OUTPUT_MAX_BYTES) return text;
-  const lines = text.split("\n");
-  let size = 0;
-  let start = lines.length;
-  while (start > 0) {
-    const next = Buffer.byteLength(lines[start - 1]!, "utf-8") + 1;
-    if (size + next > TOOL_OUTPUT_MAX_BYTES) break;
-    size += next;
-    start--;
+/** Closing lines that carry the command's own verdict. */
+const SUMMARY_LINES = 8;
+/** Lines kept after the first failure, so its stack trace or diff stays with it. */
+const FIRST_FAILURE_CONTEXT = 12;
+/** Most the summary, or the context of one early failure, may take from the other failures. */
+const SECTION_MAX_BYTES = MAX_BYTES / 4;
+
+function capMarker(dropped: number, leading: boolean): string {
+  return `… ${dropped} ${leading ? "earlier " : ""}line${dropped === 1 ? "" : "s"} omitted (byte cap) …`;
+}
+
+/**
+ * Hold compressed output to the byte cap, markers included. Space goes to the
+ * first failure, the closing summary, then the other failures (distinct ones
+ * before repeats); what is left extends the tail. Order never changes.
+ */
+function capBytes(lines: readonly OutputLine[]): string {
+  const full = joinLines(lines);
+  if (Buffer.byteLength(full, "utf-8") <= MAX_BYTES) return full;
+
+  const last = lines.length - 1;
+  const total = lines.reduce((sum, line) => sum + line.source, 0);
+  // Every marker is budgeted at the widest it can be, so the total can only shrink.
+  const markerBytes = Buffer.byteLength(capMarker(total, true), "utf-8") + 1;
+  const kept = lines.map(() => false);
+  let used = markerBytes - 1;
+
+  const keep = (i: number, limit = MAX_BYTES): boolean => {
+    if (kept[i]) return true;
+    if (i < 0 || i > last || lines[i]!.gap) return false;
+    const gapsAround = Number(i > 0 && !kept[i - 1]) + Number(i < last && !kept[i + 1]);
+    const cost = Buffer.byteLength(lines[i]!.text, "utf-8") + 1 + (gapsAround - 1) * markerBytes;
+    if (used + cost > limit) return false;
+    kept[i] = true;
+    used += cost;
+    return true;
+  };
+  const keepRun = (from: number, step: 1 | -1, count: number, limit?: number): void => {
+    for (let n = 0; n < count && keep(from + n * step, limit); n++);
+  };
+  const keepContext = (i: number, after: number, limit?: number): void => {
+    keepRun(i - 1, -1, DEFAULTS.contextLines, limit);
+    keepRun(i + 1, 1, after, limit);
+  };
+
+  const indexes = lines.map((_, i) => i).filter((i) => !lines[i]!.gap);
+  const diagnostics = indexes.filter((i) => isDiagnostic(lines[i]!.text));
+  const failures = diagnostics.filter((i) => isFailure(lines[i]!.text));
+  const seen = new Set<string>();
+  const distinct: number[] = [];
+  const repeats: number[] = [];
+  for (const i of failures) {
+    const shape = normalize(lines[i]!.text).replace(/\d+/g, "#");
+    (seen.has(shape) ? repeats : distinct).push(i);
+    seen.add(shape);
   }
-  return [`… ${start} earlier lines omitted (byte cap) …`, ...lines.slice(start)].join("\n");
+
+  // The first diagnostic counts too: the original error may not look like a known failure.
+  const origins = [failures[0], diagnostics[0]].filter((i) => i !== undefined);
+  for (const i of origins) keep(i);
+  keepRun(last, -1, SUMMARY_LINES, used + SECTION_MAX_BYTES);
+  for (const i of origins) keepContext(i, FIRST_FAILURE_CONTEXT, used + SECTION_MAX_BYTES);
+  for (const i of distinct) keep(i);
+  // Line and context together, so repeats form one block instead of a marker per line.
+  for (const i of [...distinct, ...repeats]) if (keep(i)) keepContext(i, DEFAULTS.contextLines);
+  for (const i of diagnostics) keep(i);
+  for (const i of indexes.reverse()) if (!keep(i)) break;
+
+  const out: string[] = [];
+  for (let i = 0; i <= last;) {
+    if (kept[i]) {
+      out.push(lines[i++]!.text);
+      continue;
+    }
+    const start = i;
+    let dropped = 0;
+    while (i <= last && !kept[i]) dropped += lines[i++]!.source;
+    const untouched = i - start === 1 && lines[start]!.gap;
+    out.push(untouched ? lines[start]!.text : capMarker(dropped, start === 0));
+  }
+  return out.join("\n");
 }
 
 export interface ToolOutputCompression {
@@ -259,22 +369,23 @@ export interface ToolOutputCompression {
  * to an overflow file, so this stays fully reversible.
  */
 export function compressToolOutput(raw: string): ToolOutputCompression {
-  const r = compressOutput(raw, { headLines: 12, tailLines: 30, minTokens: 0 });
+  const { lines, strategy } = compressLines(raw, {
+    ...DEFAULTS,
+    headLines: 12,
+    tailLines: 30,
+    minTokens: 0,
+  });
   // Compression is line-based, so a few huge lines survive it intact: one
   // `rg` that hit minified bundles kept 42 lines totalling 245 KB — 135k
   // input tokens in a single result, ~50× a normal trial (bench/h2h/arena
   // opt-arena-full, gg-before explore r3). The caller only gets here because
   // the output was over the byte cap, so hold the compressed text to it too:
-  // clip pathological lines, then keep the tail within the cap.
-  const capped = capBytes(clipLongLines(r.content));
-  if (capped !== r.content) {
-    r.content = capped;
-    r.compressedTokens = tokens(capped);
-  }
-  const saved = r.originalTokens - r.compressedTokens;
+  // clip pathological lines, then spend the cap on failures before the tail.
+  const content = capBytes(lines.map((line) => ({ ...line, text: clipLongLine(line.text) })));
+  const saved = tokens(raw) - tokens(content);
   const notice =
-    r.strategy === "none"
+    strategy === "none"
       ? ""
-      : `Compressed (${r.strategy}): kept errors + head/tail, collapsed repeats — ~${saved} fewer tokens.`;
-  return { content: r.content, notice, strategy: r.strategy };
+      : `Compressed (${strategy}): kept errors + head/tail, collapsed repeats — ~${saved} fewer tokens.`;
+  return { content, notice, strategy };
 }

@@ -56,4 +56,29 @@ describe("compressOutput", () => {
     expect(r.content).toContain("rejects expired token");
     expect(r.content).toContain("Expected 401 but received 200");
   });
+
+  it.each([
+    "✗ checkout › applies the discount",
+    "  × sidebar › remembers its width 9ms",
+    "❌ typecheck",
+    "✖ 2 problems",
+    " ❯ src/cart.test.ts:17:5",
+    "not ok 12 - rounds totals",
+    "npm ERR! code ELIFECYCLE",
+    "thread 'main' panicked at src/main.rs:4",
+    "Found 3 errors in 2 files.",
+    "  2 failing",
+  ])("keeps a failure line that only its marker or total gives away: %s", (failure) => {
+    const lines = Array.from({ length: 2000 }, (_, i) => `✓ case ${i}`);
+    lines[900] = failure;
+    const r = compressOutput(lines.join("\n"));
+    expect(r.content.split("\n")).toContain(failure);
+    expect(r.compressedTokens).toBeLessThan(r.originalTokens * 0.1);
+  });
+
+  it("does not treat a clean total as a failure", () => {
+    const lines = Array.from({ length: 2000 }, (_, i) => `✓ case ${i}`);
+    lines[900] = "Found 0 errors.";
+    expect(compressOutput(lines.join("\n")).content).not.toContain("Found 0 errors.");
+  });
 });

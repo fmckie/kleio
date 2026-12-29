@@ -158,7 +158,7 @@ const FRAME_LINE = new RegExp(
 /** Object-literal / call-argument continuation lines in source code. */
 const CODE_TAIL = /[,{([]\s*$/;
 
-function isError(line: string): boolean {
+export function isError(line: string): boolean {
   return (
     DIAG_PREFILTER.test(line) && !CODE_TAIL.test(line) && ERROR_LINE.some((re) => re.test(line))
   );

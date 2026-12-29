@@ -19,6 +19,7 @@ import { existsSync } from "node:fs";
 import { useFakeHome } from "../test-support/fake-home.js";
 import { keepAliveWhileOwnerLives } from "../test-support/keep-alive.js";
 import { collectVerificationReview } from "./verification-review.js";
+import { createTaskOutputTool } from "./task-output.js";
 
 let restoreHome: (() => void) | undefined;
 let tmpHome: string;
@@ -254,6 +255,72 @@ describe("renderBashOutput", () => {
 
     expect(rendered).not.toContain("Full output saved");
     expect(await listSavedOutputs()).toEqual([]);
+  });
+});
+
+describe("oversized failing command output", { timeout: 60_000 }, () => {
+  const firstError = 'ERROR [db] migration failed: relation "users" does not exist';
+  const frame = "    at runMigration (src/db/migrate.ts:88:13)";
+  const summary = "Tests  1500 failed | 40 passed (1540)";
+
+  async function writeFailingScript(): Promise<string> {
+    const script = path.join(tmpHome, "failing.mjs");
+    const lines = [
+      ...Array.from({ length: 40 }, (_, i) => `ok ${i}`),
+      firstError,
+      frame,
+      ...Array.from({ length: 1500 }, (_, i) => `ERROR request ${i} failed: ${"x".repeat(60)}`),
+      summary,
+    ];
+    await fs.writeFile(
+      script,
+      `process.stdout.write(${JSON.stringify(lines.join("\n"))}, () => process.exit(1));`,
+    );
+    return script;
+  }
+
+  // The bracketed notice samples omitted errors, so only the body proves a line was kept.
+  function expectFailureKept(result: string): void {
+    const start = result.indexOf("[Compressed (log)");
+    expect(start).toBeGreaterThan(-1);
+    const body = result.slice(result.indexOf("\n", start) + 1);
+    const shown = body.split("\n");
+    expect(shown).toContain(firstError);
+    expect(shown[shown.indexOf(firstError) + 1]).toBe(frame);
+    expect(shown.at(-1)).toBe(summary);
+    expect(Buffer.byteLength(body, "utf-8")).toBeLessThanOrEqual(50 * 1024);
+  }
+
+  it("bash keeps the original failure and the final summary", async () => {
+    const script = await writeFailingScript();
+    const manager = newManager();
+    const context = { signal: new AbortController().signal, toolCallId: "oversized-failure" };
+    const result = String(
+      await createBashTool(tmpHome, manager).execute({ command: `node "${script}"` }, context),
+    );
+    expect(result).toMatch(/^Exit code: 1\n/);
+    expectFailureKept(result);
+  });
+
+  it("task_output keeps the original failure and the final summary", async () => {
+    const script = await writeFailingScript();
+    const manager = newManager();
+    const context = { signal: new AbortController().signal, toolCallId: "oversized-failure-bg" };
+    const started = String(
+      await createBashTool(tmpHome, manager).execute(
+        { command: `node "${script}"`, run_in_background: true },
+        context,
+      ),
+    );
+    const id = /^ID: (\S+)$/m.exec(started)![1]!;
+    await vi.waitFor(() => expect(manager.list()[0]!.exitCode).toBe(1), {
+      timeout: 30_000,
+      interval: 50,
+    });
+    expectFailureKept(
+      String(await createTaskOutputTool(manager).execute({ id, from_start: true }, context)),
+    );
+    await shutdownAndWait(manager);
   });
 });
 
