@@ -1,6 +1,7 @@
+import { stripVTControlCharacters } from "node:util";
 import { describe, it, expect } from "vitest";
 import { compressToolOutput } from "./compress.js";
-import { truncateTail, MAX_LINES } from "./truncate.js";
+import { describeCompressed, truncateTail, MAX_LINES } from "./truncate.js";
 
 /**
  * Integration-level guarantees for the live tool path (bash / task_output).
@@ -223,5 +224,135 @@ describe("compressToolOutput byte cap", () => {
   it("returns short output unchanged", () => {
     const raw = "building\nerror: nope\nerror: nope again\n";
     expect(compressToolOutput(raw).content).toBe(raw);
+  });
+});
+
+describe("compressToolOutput with coloured output", () => {
+  const paint = (code: number, text: string) => `\x1b[${code}m${text}\x1b[0m`;
+  const plain = (text: string) => stripVTControlCharacters(text);
+  const passes = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${paint(32, "✓")} case ${i} ${paint(2, "3ms")}`);
+
+  // Captured from `eslint --color` and `rustc --color=always`.
+  const eslint = [
+    "\x1b[4m/repo/src/bad.js\x1b[24m",
+    "  \x1b[2m3:29\x1b[22m  \x1b[31merror\x1b[39m    'missing' is not defined  \x1b[2mno-undef\x1b[22m",
+    "",
+    "\x1b[31m\x1b[1m✖ 1 problem (1 error, 0 warnings)\x1b[22m\x1b[39m",
+  ];
+  const rustc = [
+    "\x1b[1m\x1b[91merror[E0425]\x1b[0m\x1b[1m: cannot find value `totl` in this scope\x1b[0m",
+    " \x1b[1m\x1b[94m--> \x1b[0mbad.rs:3:20",
+    "  \x1b[1m\x1b[94m|\x1b[0m",
+    '\x1b[1m\x1b[94m3\x1b[0m \x1b[1m\x1b[94m|\x1b[0m     println!("{}", totl);',
+    "  \x1b[1m\x1b[94m|\x1b[0m                    \x1b[1m\x1b[91m^^^^\x1b[0m \x1b[1m\x1b[91mnot found in this scope\x1b[0m",
+  ];
+
+  it.each([
+    ["ESLint error", eslint[1]!],
+    ["ESLint total", eslint[3]!],
+    ["Rust error", rustc[0]!],
+    [
+      "Rust error with a linked code",
+      "\x1b[1m\x1b[91merror[\x1b]8;;https://doc.rust-lang.org/error_codes/E0308.html\x07E0308\x1b]8;;\x07]\x1b[0m: mismatched types",
+    ],
+    ["log level", `${paint(90, "12:00:01")} ${paint(31, "ERROR")} database is not ready`],
+    ["failing test", `  ${paint(31, "×")} sidebar › remembers its width`],
+    ["stack frame", `    ${paint(90, "at run (src/db.ts:8:1)")}`],
+  ])("keeps a lone %s as it was printed, with or without colour", (_, line) => {
+    for (const [log, expected] of [
+      [passes(3000), line],
+      [passes(3000).map(plain), plain(line)],
+    ] as const) {
+      const lines = [...log.slice(0, 1200), expected, ...log.slice(1200)];
+      const raw = lines.join("\n");
+      const { content } = compressToolOutput(raw);
+      expect(content.split("\n")).toContain(expected);
+      expectWithinCap(raw, content);
+      expect(
+        accountedLines(
+          content
+            .split("\n")
+            .filter((l) => !l.startsWith("…"))
+            .join("\n"),
+        ),
+      ).toBe(
+        47, // 12 head, 30 tail, the line and two either side
+      );
+    }
+  });
+
+  it("shows the same lines of a mixed log whether or not they are coloured", () => {
+    const lines = passes(6000);
+    lines.splice(900, 0, ...eslint);
+    lines.splice(2000, 0, "src/a.ts(4,7): error TS2322: Type 'string' is not assignable.");
+    lines.splice(3500, 0, ...rustc);
+    lines.splice(4500, 0, `${paint(33, "warning")}: unused import`);
+    lines.splice(5200, 0, "error: linker failed");
+    const coloured = compressToolOutput(lines.join("\n")).content;
+
+    expectInOrder(coloured, [eslint[1]!, rustc[0]!, "error: linker failed"]);
+    expect(plain(coloured)).toBe(compressToolOutput(lines.map(plain).join("\n")).content);
+  });
+
+  it("keeps a coloured first error, its context and the summary over later failures", () => {
+    const summary = [paint(31, "error: could not compile `app` due to 1501 previous errors")];
+    const raw = [
+      ...passes(60),
+      ...rustc,
+      ...Array.from(
+        { length: 1500 },
+        (_, i) => `${paint(31, "ERROR")} request ${i} failed: ${"x".repeat(60)}`,
+      ),
+      ...summary,
+    ].join("\n");
+
+    const { content } = compressToolOutput(raw);
+    expectInOrder(content, [...rustc, ...summary]);
+    expectWithinCap(raw, content);
+  });
+
+  it("keeps coloured errors ahead of the coloured warnings around them", () => {
+    const errors = Array.from({ length: 12 }, (_, i) =>
+      paint(31, `error: target ${"abcdefghijkl"[i]} broke`),
+    );
+    const raw = Array.from({ length: 2400 }, (_, i) =>
+      i % 200 === 100
+        ? errors[(i - 100) / 200]!
+        : `${paint(33, "warning")}: unused import ${i} ${"y".repeat(60)}`,
+    ).join("\n");
+
+    const { content } = compressToolOutput(raw);
+    expectInOrder(content, errors);
+    expectWithinCap(raw, content);
+  });
+
+  it("still collapses coloured repeats that differ only by their time", () => {
+    const retries = Array.from({ length: 3000 }, (_, i) => {
+      const time = new Date(i * 1000).toISOString().slice(11, 19);
+      return `${paint(2, time)} ${paint(33, "WARN")} socket hang up, retrying`;
+    });
+    const raw = ["boot", ...retries, `${paint(31, "ERROR")} gave up`].join("\n");
+
+    const { content } = compressToolOutput(raw);
+    expect(content.split("\n")).toEqual([
+      "boot",
+      `${retries[0]}  (×3000 similar)`,
+      `${paint(31, "ERROR")} gave up`,
+    ]);
+    expect(describeCompressed(raw, content)).toBe("");
+  });
+
+  it("finds one coloured error in a 100,000-line log and nothing else to keep", () => {
+    const lines = passes(100_000);
+    lines[40_000] = eslint[1]!;
+    lines[60_000] = paint(32, "Found 0 errors.");
+    const raw = lines.join("\n");
+
+    const { content } = compressToolOutput(raw);
+    expect(content.split("\n")).toContain(eslint[1]);
+    expect(content).not.toContain("Found 0 errors.");
+    expect(bytes(content)).toBeLessThan(3_000);
+    expectWithinCap(raw, content);
   });
 });

@@ -1,5 +1,5 @@
 import { estimateTokens } from "../core/compaction/token-estimator.js";
-import { isError, MAX_BYTES } from "./truncate.js";
+import { isError, MAX_BYTES, withoutColour } from "./truncate.js";
 
 /**
  * Content-aware tool-output compression.
@@ -56,11 +56,11 @@ const FAILURE_MARK = /^\s*(?:[✗✘✖❌]|×\s|❯ \S+:\d+:\d+)|\b[1-9]\d* (?:
 
 /** Shaped like a failure, not just a line that mentions one. */
 function isFailure(line: string): boolean {
-  return FAILURE_MARK.test(line) || isError(line);
+  return FAILURE_MARK.test(withoutColour(line)) || isError(line);
 }
 
 function isDiagnostic(line: string): boolean {
-  return IMPORTANT.test(line) || isFailure(line);
+  return IMPORTANT.test(withoutColour(line)) || isFailure(line);
 }
 
 /** One line of compressed output and how many original lines it stands for. */
@@ -193,14 +193,14 @@ function compressLog(lines: string[], o: Required<CompressOptions>): OutputLine[
 }
 
 /**
- * Strip only *volatile noise* (timestamps, hex addresses) so lines that differ
+ * Strip only *volatile noise* (timestamps, hex addresses, colour) so lines that differ
  * solely by a leading timestamp collapse as repeats. Deliberately does NOT nuke
  * arbitrary integers: when the number IS the content (`line 5998` vs `line 5999`,
  * a port, an id), the lines must stay distinct so the tail isn't flattened into
  * a single "(×N)" and genuinely different output isn't reported as repetition.
  */
 function normalize(line: string): string {
-  return line
+  return withoutColour(line)
     .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/g, "<ts>")
     .replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, "<ts>")
     .replace(/0x[0-9a-f]+/gi, "<addr>")
