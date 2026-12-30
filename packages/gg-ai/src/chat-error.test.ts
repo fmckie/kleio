@@ -152,7 +152,7 @@ describe("formatChatError", () => {
         "Fast mode unavailable (overage_not_provisioned): Claude usage credits are turned off.",
       reason: "model_access",
       headline: "Claude usage credits are turned off",
-      guidance: /Turn usage credits on at claude\.ai\/settings\/usage/,
+      guidance: /Turn usage credits on at platform\.claude\.com/,
     },
     {
       message: "rate_limit_error: Usage credits are required for fast mode.",

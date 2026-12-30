@@ -21,11 +21,12 @@
  *     `existsSync` probes.
  */
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { getStoredApiKey } from "./auth/api-keys.js";
+import { isRetiredSignIn } from "./auth/index.js";
 import { checkFfmpeg, checkFfprobe } from "./media/ffmpeg.js";
 
 const PROBE_TIMEOUT_MS = 1_000;
@@ -239,9 +240,7 @@ function checkOpenAIKey(): DoctorCheck {
 }
 
 function checkAnthropicKey(): DoctorCheck {
-  // Anthropic auth normally goes through OAuth (~/.gg/auth.json). The env
-  // var only matters for users who prefer raw API keys. We mark it as
-  // info — auth status is what really matters.
+  // Claude's key lives in ~/.gg/auth.json, so the env var is only info.
   const present = !!process.env.ANTHROPIC_API_KEY;
   return {
     id: "anthropic-key",
@@ -249,7 +248,7 @@ function checkAnthropicKey(): DoctorCheck {
     status: present ? "ok" : "missing",
     severity: "info",
     detail: present ? "set" : "not set",
-    unlocks: "Direct Anthropic API auth without OAuth. Most users should `ggeditor login` instead.",
+    unlocks: "Nothing here: run `ggeditor login` to add an Anthropic API key for Claude.",
     fix: undefined,
   };
 }
@@ -432,6 +431,22 @@ function whisperxFixHint(): string {
   );
 }
 
+/** True when nothing in the file can be used and an old Claude sign-in is why. */
+function onlyRetiredSignIn(path: string): boolean {
+  try {
+    const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    const usable = Object.entries(data).some(
+      ([key, entry]) =>
+        !key.startsWith("refused:") &&
+        typeof (entry as { accessToken?: unknown } | null)?.accessToken === "string" &&
+        !(key === "anthropic" && isRetiredSignIn(entry)),
+    );
+    return !usable && isRetiredSignIn(data.anthropic);
+  } catch {
+    return false;
+  }
+}
+
 function checkAuthFile(home: string): DoctorCheck {
   const path = join(home, ".gg", "auth.json");
   const exists = (() => {
@@ -441,17 +456,23 @@ function checkAuthFile(home: string): DoctorCheck {
       return false;
     }
   })();
+  const retired = exists && onlyRetiredSignIn(path);
   return {
     id: "auth",
     label: "Auth",
-    status: exists ? "ok" : "missing",
+    status: retired ? "warn" : exists ? "ok" : "missing",
     severity: "required",
-    detail: exists ? "signed in" : "not configured",
+    detail: retired
+      ? "only an old Claude sign-in, no longer used"
+      : exists
+        ? "signed in"
+        : "not configured",
     unlocks: "The agent itself. Without auth, ggeditor can't talk to a model provider.",
-    fix: exists
-      ? undefined
-      : "Run `ggeditor login` and pick a provider (Anthropic OAuth recommended; OpenAI / GLM / " +
-        "Moonshot also supported). Auth is shared with Kleio Coder via ~/.gg/auth.json — log in once.",
+    fix:
+      exists && !retired
+        ? undefined
+        : "Run `ggeditor login` and pick a provider (Anthropic with an API key; OpenAI / GLM / " +
+          "Moonshot also supported). Auth is shared with Kleio Coder via ~/.gg/auth.json — log in once.",
   };
 }
 

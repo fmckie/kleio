@@ -46,7 +46,7 @@ vi.mock("./useKleioRemote", () => ({
 vi.mock("../provider-logos", () => ({ providerLogo: () => undefined }));
 
 const CLOUD: { value: string; label: string; methods: AuthMethod[] }[] = [
-  { value: "anthropic", label: "Anthropic", methods: ["oauth"] },
+  { value: "anthropic", label: "Anthropic", methods: ["apikey"] },
   { value: "xai", label: "xAI (Grok)", methods: ["oauth", "apikey"] },
   { value: "glm", label: "Z.AI (GLM)", methods: ["apikey"] },
 ];
@@ -155,7 +155,7 @@ describe("ProvidersPage after the host restarts", () => {
     expect(within(addSection()).getByText("Reconnecting to mac-mini-1…")).toBeDefined();
     expect(screen.queryByText(/unknown session/)).toBeNull();
 
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await act(async () => announceSessionRenewed());
 
     await waitFor(() => expect(connectedList()).not.toBeNull());
@@ -193,17 +193,17 @@ describe("ProvidersPage across windows", () => {
     expect(screen.getByText("0 connected")).toBeTruthy();
     expect(connectedList()).toBeNull();
 
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await emit("auth_change", { provider: "anthropic" });
 
     expect(screen.getByText("1 connected")).toBeTruthy();
     expect(names(connectedList() as HTMLElement)).toEqual([
-      "Anthropic: connected with OAuth. Manage",
+      "Anthropic: connected with API key. Manage",
     ]);
   });
 
   it("follows a sign-out in another window", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     expect(screen.getByText("1 connected")).toBeTruthy();
 
@@ -243,7 +243,7 @@ describe("ProvidersPage across windows", () => {
 
 describe("ProvidersPage", () => {
   it("reads the private models first, then the connected providers, the caption, and Add a provider", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     const page = document.querySelector(".pv-page");
     const order = [
@@ -269,7 +269,7 @@ describe("ProvidersPage", () => {
   });
 
   it("labels the ring Private, and never claims the models are on your hardware", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     expect(screen.getByText("Private")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/on your hardware/i);
@@ -277,7 +277,7 @@ describe("ProvidersPage", () => {
   });
 
   it("shows Tinfoil only once the host has a Tinfoil endpoint, running or not", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     native.getLocalModels.mockResolvedValue({
       endpoints: [
         endpoint({
@@ -391,12 +391,12 @@ describe("ProvidersPage", () => {
 
   it("puts a connected provider outside the ring, with how it is signed in, and not under Add", async () => {
     native.authStatusWithError.mockResolvedValue(
-      status({ anthropic: ["oauth"], xai: ["oauth", "apikey"] }),
+      status({ anthropic: ["apikey"], xai: ["oauth", "apikey"] }),
     );
     await renderPage();
     const outside = connectedList() as HTMLElement;
     expect(names(outside)).toEqual([
-      "Anthropic: connected with OAuth. Manage",
+      "Anthropic: connected with API key. Manage",
       "xAI (Grok): connected with OAuth and API key. Manage",
     ]);
     expect(privateList().contains(outside)).toBe(false);
@@ -406,7 +406,7 @@ describe("ProvidersPage", () => {
         .getAllByTitle(/ — connected, /)
         .map((el) => [el.textContent, el.getAttribute("title")]),
     ).toEqual([
-      ["OAuth", "OAuth — connected, in use"],
+      ["API key", "API key — connected, in use"],
       ["OAuth", "OAuth — connected, in use"],
       ["API key", "API key — connected, standby"],
     ]);
@@ -416,7 +416,7 @@ describe("ProvidersPage", () => {
   });
 
   it("shows a key nobody has confirmed, without counting it as connected", async () => {
-    const list = providers({ anthropic: ["oauth"], glm: ["apikey"] }).map((p) =>
+    const list = providers({ anthropic: ["apikey"], glm: ["apikey"] }).map((p) =>
       p.value === "glm" ? { ...p, keyState: "unchecked" as const } : p,
     );
     native.authStatusWithError.mockResolvedValue({ providers: list, error: null });
@@ -424,7 +424,7 @@ describe("ProvidersPage", () => {
 
     const outside = connectedList() as HTMLElement;
     expect(names(outside)).toEqual([
-      "Anthropic: connected with OAuth. Manage",
+      "Anthropic: connected with API key. Manage",
       "Z.AI (GLM): key saved, not checked yet. Manage",
     ]);
     expect(within(outside).getByText("Key saved, not checked yet")).toBeTruthy();
@@ -452,7 +452,7 @@ describe("ProvidersPage", () => {
   });
 
   it("keeps a provider whose key was refused on the page, marked, and out of the count", async () => {
-    const list = providers({ anthropic: ["oauth"] }).map((p) =>
+    const list = providers({ anthropic: ["apikey"] }).map((p) =>
       p.value === "glm" ? { ...p, keyState: "refused" as const, keyRefusedAt: 1 } : p,
     );
     native.authStatusWithError.mockResolvedValue({ providers: list, error: null });
@@ -460,7 +460,7 @@ describe("ProvidersPage", () => {
 
     const outside = connectedList() as HTMLElement;
     expect(names(outside)).toEqual([
-      "Anthropic: connected with OAuth. Manage",
+      "Anthropic: connected with API key. Manage",
       "Z.AI (GLM): key refused. Fix",
     ]);
     expect(within(outside).getByText("Key refused")).toBeTruthy();
@@ -475,6 +475,40 @@ describe("ProvidersPage", () => {
     // The tile opens that provider's window, on the refused key.
     fireEvent.click(within(outside).getByRole("button", { name: "Z.AI (GLM): key refused. Fix" }));
     expect(screen.getByRole("group", { name: "Refused API key" })).toBeTruthy();
+  });
+
+  it("keeps Claude on the page, marked, when an old sign-in is all it has", async () => {
+    const list = providers({ glm: ["apikey"] }).map((p) =>
+      p.value === "anthropic" ? { ...p, signInRetired: true } : p,
+    );
+    native.authStatusWithError.mockResolvedValue({ providers: list, error: null });
+    await renderPage();
+
+    const outside = connectedList() as HTMLElement;
+    expect(names(outside)).toEqual([
+      "Anthropic: needs an api key. Fix",
+      "Z.AI (GLM): connected with API key. Manage",
+    ]);
+    expect(within(outside).getByText("Needs an API key")).toBeTruthy();
+    expect(screen.getByText("1 connected")).toBeTruthy();
+    expect(names(addSection())).toEqual(["Add xAI (Grok), with OAuth or API key"]);
+
+    fireEvent.click(
+      within(outside).getByRole("button", { name: "Anthropic: needs an api key. Fix" }),
+    );
+    expect(screen.getByRole("group", { name: "Old Claude sign-in" })).toBeTruthy();
+    expect(screen.getByPlaceholderText("Paste your API key")).toBeTruthy();
+  });
+
+  it("shows Claude as connected once a key is saved beside the old sign-in", async () => {
+    const list = providers({ anthropic: ["apikey"] }).map((p) =>
+      p.value === "anthropic" ? { ...p, signInRetired: true } : p,
+    );
+    native.authStatusWithError.mockResolvedValue({ providers: list, error: null });
+    await renderPage();
+    expect(names(connectedList() as HTMLElement)).toEqual([
+      "Anthropic: connected with API key. Manage",
+    ]);
   });
 
   it("leaves a provider that is still signed in by account as connected, refused key or not", async () => {
@@ -514,7 +548,7 @@ describe("ProvidersPage", () => {
     });
     await renderPage();
     expect(names(addSection())).toEqual([
-      "Add Anthropic, with OAuth",
+      "Add Anthropic, with API key",
       "Add xAI (Grok), with OAuth or API key",
       "Add Z.AI (GLM), with API key",
     ]);
@@ -522,7 +556,7 @@ describe("ProvidersPage", () => {
   });
 
   it("says where messages go once a cloud provider is connected", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     expect(
       screen.getByText(`${PRIVATE_LINE} Outside it, your messages go to the company you picked.`),
@@ -531,7 +565,7 @@ describe("ProvidersPage", () => {
 
   it("says every cloud provider is connected when there is none left to add", async () => {
     native.authStatusWithError.mockResolvedValue(
-      status({ anthropic: ["oauth"], xai: ["apikey"], glm: ["apikey"] }),
+      status({ anthropic: ["apikey"], xai: ["apikey"], glm: ["apikey"] }),
     );
     await renderPage();
     expect(within(addSection()).getByText("Every cloud provider is connected.")).toBeTruthy();
@@ -567,10 +601,10 @@ describe("ProvidersPage", () => {
   });
 
   it("opens each cloud provider's own dialog, connected or not", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     for (const [name, title] of [
-      ["Anthropic: connected with OAuth. Manage", "Connect Anthropic"],
+      ["Anthropic: connected with API key. Manage", "Connect Anthropic"],
       ["Add xAI (Grok), with OAuth or API key", "Connect xAI (Grok)"],
     ] as const) {
       const button = screen.getByRole("button", { name });
@@ -584,7 +618,7 @@ describe("ProvidersPage", () => {
   });
 
   it("loads the local-model and download forms only when chosen, without scanning or downloading", async () => {
-    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["oauth"] }));
+    native.authStatusWithError.mockResolvedValue(status({ anthropic: ["apikey"] }));
     await renderPage();
     const local = screen.getByRole("button", { name: /^Ollama/ });
     // The ring shows the last scan (a cheap read); probing waits for the form.
@@ -637,12 +671,13 @@ describe("ProvidersPage on a first run, with nothing connected", () => {
       local.compareDocumentPosition(section(QUICK)) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(within(section(QUICK)).getByText(/OAuth/)).toBeTruthy();
-    expect(names(section(QUICK))).toEqual(["Sign in to Claude", "Sign in to Grok"]);
+    expect(names(section(QUICK))).toEqual(["Sign in to Grok"]);
     expect(screen.getByText(KEYS).closest("details")?.open).toBe(false);
     fireEvent.click(screen.getByText(KEYS));
-    expect(names(section(QUICK))).toEqual(["Sign in to Claude", "Sign in to Grok"]);
+    expect(names(section(QUICK))).toEqual(["Sign in to Grok"]);
     expect(within(section(QUICK)).getByText(/paid plan/)).toBeTruthy();
     expect(names(section(KEYS))).toEqual([
+      "Paste an API key for Anthropic",
       "Paste an API key for xAI (Grok)",
       "Paste an API key for Z.AI",
       "Get a key from Z.AI",

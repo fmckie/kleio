@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { onSessionRenewed } from "../session-renewal";
-import { keyRefused } from "../provider-state";
+import { keyNeeded, keyRefused } from "../provider-state";
 import { kleio } from "./useKleioRemote";
 import {
   CaretRightIcon,
@@ -267,8 +267,17 @@ export function FirstChat({
   };
   const accounts = providers.filter((p) => p.methods?.includes("oauth"));
   const keys = providers.filter((p) => p.methods?.includes("apikey"));
-  const preferred = ["openai", "anthropic"].flatMap((id) => accounts.filter((p) => p.value === id));
-  const signIns = [...preferred, ...accounts.filter((p) => !preferred.includes(p))];
+  // ChatGPT first: it's the account most people already have.
+  const signIns = [
+    ...accounts.filter((p) => p.value === "openai"),
+    ...accounts.filter((p) => p.value !== "openai"),
+  ];
+  const claudeNote = providers.some(keyNeeded) && (
+    <p role="note">
+      Kleio no longer uses Claude sign-ins. To keep using Claude, add an Anthropic API key, which is
+      billed separately from any Claude plan. Or choose another AI below.
+    </p>
+  );
   const here = hostLabel === THIS_MAC;
   const running = ollamaRunning(ollamaState(local));
   const openSearch = () => setStep("search");
@@ -417,6 +426,7 @@ export function FirstChat({
             <div className="fr-steel fr-connection">Connected to {hostLabel}</div>
             <KleioMark small />
             <h1>Choose your AI</h1>
+            {claudeNote}
             {signIns.length > 0 && <p>Sign in with an existing account. No API key needed.</p>}
             {launch.length > 0 && (
               <div className="fc-accounts">
@@ -497,13 +507,7 @@ export function FirstChat({
                     ))}
                   </div>
                   <h3>With an online account</h3>
-                  <p>
-                    Use{" "}
-                    {preferred.length === 2
-                      ? "ChatGPT, Claude or another provider"
-                      : `${accountName(accounts[0])} or another provider`}
-                    . No model download.
-                  </p>
+                  <p>Use {accountName(signIns[0])} or another provider. No model download.</p>
                   <button type="button" className="fc-action" onClick={() => setStep("oauth")}>
                     Choose a provider
                   </button>

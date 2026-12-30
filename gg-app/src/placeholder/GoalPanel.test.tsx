@@ -24,7 +24,7 @@ const MODELS: ModelOption[] = [
     name: "Claude Opus 5.5 Fast",
     provider: "anthropic",
     billing: {
-      label: "bills usage credits",
+      label: "bills a premium rate",
       detail: "",
       paid: true,
       standardModel: "claude-opus-5-5",

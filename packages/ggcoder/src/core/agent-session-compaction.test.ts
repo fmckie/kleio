@@ -88,7 +88,7 @@ beforeEach(async () => {
   agentLoopMock.mockReset();
 
   const authProviders = [
-    "anthropic",
+    "anthropic-api",
     "openai",
     "sakana",
     "xai",
@@ -181,7 +181,7 @@ describe("AgentSession worker auto-compaction", () => {
       expect.objectContaining({
         provider: "anthropic",
         model: "claude-test",
-        apiKey: "test-anthropic-token",
+        apiKey: "test-anthropic-api-token",
         targetTokens: 20_000,
         approvedPlanPath: "/tmp/approved-plan.md",
       }),
@@ -1618,8 +1618,8 @@ describe("load-time auto-compaction deferral (deferLoadCompaction)", () => {
 
     await creator.prompt("canonical progress");
     shouldCompactMock.mockReturnValue(true);
-    await creator.compact({ accessToken: "test-anthropic-token" }, "automatic");
-    await stale.compact({ accessToken: "test-anthropic-token" }, "automatic");
+    await creator.compact({ accessToken: "test-anthropic-api-token" }, "automatic");
+    await stale.compact({ accessToken: "test-anthropic-api-token" }, "automatic");
 
     const staleCompactionInput = compactMock.mock.calls[1]?.[0] as Message[];
     expect(staleCompactionInput).toEqual(
@@ -1679,7 +1679,7 @@ describe("load-time auto-compaction deferral (deferLoadCompaction)", () => {
       deferLoadCompaction: true,
     });
     await creator.initialize();
-    await creator.compact({ accessToken: "test-anthropic-token" }, "automatic");
+    await creator.compact({ accessToken: "test-anthropic-api-token" }, "automatic");
     const checkpointPath = creator.getState().sessionPath;
     await creator.dispose();
 

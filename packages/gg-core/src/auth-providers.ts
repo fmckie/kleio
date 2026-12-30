@@ -4,6 +4,7 @@
 // (plus live connection status) from the sidecar's /auth/status endpoint.
 
 import {
+  ANTHROPIC_API_KEY,
   GEMINI_API_KEY,
   GEMINI_API_KEY_BASE_URL,
   XIAOMI_CREDITS_KEY,
@@ -92,7 +93,26 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
     value: "anthropic",
     label: "Anthropic",
     description: "Claude Fable 5.2, Opus 5.6, Opus 5.5 Fast, Sonnet 5.6, Haiku 5.5",
-    methods: ["oauth"],
+    methods: ["apikey"],
+    apiKeyLabel: "Anthropic",
+    apiKeyUrl: "https://platform.claude.com/keys/api-keys",
+    // Its own key: the `anthropic` entry may hold an old sign-in or another app's record.
+    apiKeyVariants: [
+      {
+        key: ANTHROPIC_API_KEY,
+        label: "Claude Console",
+        apiKeyUrl: "https://platform.claude.com/keys/api-keys",
+      },
+    ],
+    methodDetails: {
+      apikey: {
+        method: "apikey",
+        label: "Anthropic API key",
+        billing:
+          "Anthropic bills this key per token on your Claude Console account, separately from any Claude plan.",
+        when: "",
+      },
+    },
   },
   {
     value: "openai",

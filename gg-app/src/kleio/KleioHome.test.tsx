@@ -575,6 +575,26 @@ describe("KleioHome", () => {
     expect(p.onSettings.mock.calls).toEqual([["providers"]]);
   });
 
+  it("with only an old Claude sign-in, Chat says Claude needs a key and where to add it", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({
+      providers: [
+        { value: "anthropic", label: "Anthropic", connected: false, signInRetired: true },
+        { value: "openai", label: "OpenAI", connected: false },
+      ],
+      error: null,
+    } as never);
+    const p = renderHome();
+    const code = screen.getByRole("button", { name: /Code/ });
+    await waitFor(() => expect(code.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(p.onChat).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      "Claude needs an Anthropic API key. Fix it in AI Providers.",
+      "warning",
+    );
+    expect(p.onSettings.mock.calls).toEqual([["providers"]]);
+  });
+
   it("only offers chat setup when nothing is configured", async () => {
     vi.mocked(authStatusWithError).mockResolvedValue({ providers: [], error: null });
     const p = renderHome();

@@ -41,9 +41,9 @@ beforeEach(async () => {
   await fs.writeFile(
     path.join(tmpHome, ".gg", "auth.json"),
     JSON.stringify({
-      anthropic: {
+      "anthropic-api": {
         accessToken: "test-access",
-        refreshToken: "test-refresh",
+        refreshToken: "",
         expiresAt: Date.now() + 3_600_000,
       },
     }),

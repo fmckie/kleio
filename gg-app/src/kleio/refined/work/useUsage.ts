@@ -9,7 +9,7 @@ import {
 } from "../../../agent";
 
 const supported = (provider: string): provider is SubscriptionUsageProvider =>
-  provider === "anthropic" || provider === "openai" || provider === "moonshot";
+  provider === "openai" || provider === "moonshot";
 
 export interface Usage {
   snapshot: SubscriptionUsageProviderSnapshot;

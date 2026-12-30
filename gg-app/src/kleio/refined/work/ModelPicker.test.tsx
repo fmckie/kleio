@@ -18,8 +18,8 @@ const MODELS: ModelOption[] = [
     name: "Claude Opus 5 Fast",
     provider: "anthropic",
     billing: {
-      label: "bills usage credits",
-      detail: "Fast mode bills your Claude usage credits, never your plan's included usage.",
+      label: "bills a premium rate",
+      detail: "Fast mode bills your Anthropic API account at a premium rate.",
       paid: true,
       standardModel: "claude-sonnet-5",
     },
@@ -198,7 +198,7 @@ describe("ModelPicker, choosing", () => {
 
   it("shows a billing note only for a model the app holds one for", () => {
     const { row } = open();
-    expect(row(/Opus 5 Fast/).textContent).toContain("bills usage credits");
+    expect(row(/Opus 5 Fast/).textContent).toContain("bills a premium rate");
     expect(row(/Opus 5 Fast/).querySelector(".rf-tag.is-warn")).not.toBeNull();
     expect(row(/Sol/).textContent).toBe("GPT-6.1 Sol");
   });
@@ -208,7 +208,7 @@ describe("ModelPicker, choosing", () => {
     fireEvent.click(row(/Opus 5 Fast/));
     expect(props.onUseModel).not.toHaveBeenCalled();
     expect(pay()!.textContent).toContain("Claude Opus 5 Fast spends real money.");
-    expect(pay()!.textContent).toContain("Fast mode bills your Claude usage credits");
+    expect(pay()!.textContent).toContain("Fast mode bills your Anthropic API account");
     expect(pay()!.textContent).toContain("go back to Claude Sonnet 5");
     const cancel = within(pay()!).getByRole("button", { name: "Cancel" });
     expect(document.activeElement).toBe(cancel);
@@ -415,7 +415,7 @@ describe("ModelButton", () => {
     const el = button({ currentModel: "claude-opus-5-fast" });
     expect(el.getAttribute("aria-label")).toContain("Opus 5 Fast, paid");
     expect(el.textContent).toContain(", paid");
-    expect(el.title).toContain("bills your Claude usage credits");
+    expect(el.title).toContain("bills your Anthropic API account");
   });
 
   it("waits, and says why, until there are models", () => {

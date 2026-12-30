@@ -102,7 +102,6 @@ import {
   getContextWindow,
   getDefaultModel,
   getDefaultThinkingLevel,
-  resolveSavedModel,
   modelAccessProblem,
   getModelsForProvider,
   isPaidModel,
@@ -112,6 +111,7 @@ import { headlessDefaultModel, resolveHeadlessDefault } from "./core/resolve-sta
 import { runPixel } from "./cli/pixel.js";
 import { runLogin, runLogout, runDoctor } from "./cli/auth.js";
 import { runMcp } from "./cli/mcp.js";
+import { resolveActiveProvider } from "./cli/active-provider.js";
 import {
   CLI_VERSION,
   clearVisibleScreen,
@@ -494,7 +494,10 @@ async function runInkTUI(opts: {
     provider: preferredProvider,
     model: preferredModel,
     loggedInProviders,
-  } = await resolveActiveProvider(authStorage, opts.provider, opts.model);
+  } = await resolveActiveProvider(authStorage, opts.provider, opts.model, {
+    attended: true,
+    claudePicked: savedSettings.model !== undefined,
+  });
 
   // Preload every logged-in provider's credentials for the model switcher.
   // Resolve each one BEFORE picking the active provider, so a dead OAuth
@@ -1285,6 +1288,7 @@ async function runServe(): Promise<void> {
     authStorage,
     preferredProvider,
     serveValues.model ?? saved3.model,
+    serveValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = saved3.thinkingEnabled
@@ -1342,6 +1346,7 @@ async function runAcp(): Promise<void> {
     authStorage,
     preferredProvider,
     acpValues.model ?? savedAcp.model,
+    acpValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = savedAcp.thinkingEnabled
@@ -1498,6 +1503,7 @@ async function runAgentHome(): Promise<void> {
     authStorage,
     preferredProvider,
     ahValues.model ?? saved4.model,
+    ahValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = saved4.thinkingEnabled
@@ -1526,59 +1532,6 @@ async function runAgentHome(): Promise<void> {
 // ── Pixel ──────────────────────────────────────────────────
 
 // ── Helpers ────────────────────────────────────────────────
-
-/**
- * Pick the provider/model to start with. If the preferred provider isn't
- * one the user is logged into, fall back to the first provider they ARE
- * logged into (in `allProviders` order). Throws if nothing is logged in.
- *
- * This prevents the CLI from crashing with "Not logged in" on startup just
- * because settings.json remembers a provider the user later logged out of.
- */
-async function resolveActiveProvider(
-  authStorage: AuthStorage,
-  preferred: Provider,
-  savedModel: string | undefined,
-): Promise<{ provider: Provider; model: string; loggedInProviders: Provider[] }> {
-  const allProviders: Provider[] = [
-    "anthropic",
-    "xiaomi",
-    "openai",
-    "gemini",
-    "glm",
-    "moonshot",
-    "minimax",
-    "deepseek",
-    "openrouter",
-    "huggingface",
-    "sakana",
-    "xai",
-  ];
-  const loggedInProviders: Provider[] = [];
-  for (const p of allProviders) {
-    if (await authStorage.hasProviderAuth(p)) loggedInProviders.push(p);
-  }
-
-  if (loggedInProviders.length === 0) {
-    throw new Error(`Not logged in to any provider. Run "${CODER_COMMAND} login" to authenticate.`);
-  }
-
-  const access = authStorage.getModelAccess();
-  if (loggedInProviders.includes(preferred)) {
-    const saved = resolveSavedModel(preferred, savedModel, access);
-    return {
-      provider: preferred,
-      model: saved?.id ?? getDefaultModel(preferred, access).id,
-      loggedInProviders,
-    };
-  }
-
-  // Preferred provider isn't authenticated — fall back to the first one
-  // that is, and use that provider's default model (the saved model
-  // belonged to a provider the user can no longer reach).
-  const provider = loggedInProviders[0]!;
-  return { provider, model: getDefaultModel(provider, access).id, loggedInProviders };
-}
 
 function extractText(content: string | Array<{ type: string; text?: string }>): string {
   if (typeof content === "string") return content;

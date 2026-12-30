@@ -618,7 +618,7 @@ export function buildSystemPrompt() {}
       files["dist/models.d.ts"] =
         "export declare const getModel: (id: string)=>unknown; export declare const getDefaultModel: (provider:string)=>unknown; export declare const getModelsForProvider:(provider:string)=>unknown;";
       files["dist/auth.js"] =
-        "export class AuthStorage {} export class NotLoggedInError extends Error {} export function loginAnthropic() {} export function loginOpenAI() {} export function refreshAnthropicToken() {} export function refreshOpenAIToken() {}";
+        "export class AuthStorage {} export class NotLoggedInError extends Error {} export function loginOpenAI() {} export function refreshOpenAIToken() {}";
       files["dist/auth.d.ts"] =
         "export declare class AuthStorage {} export interface OAuthCredentials { access: string; }";
     }

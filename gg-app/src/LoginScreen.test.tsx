@@ -20,7 +20,7 @@ vi.mock("./provider-logos", () => ({ providerLogo: () => null }));
 
 function providers(connected: string[]): AuthProvider[] {
   return [
-    { value: "anthropic", label: "Anthropic", description: "", methods: ["oauth"] },
+    { value: "anthropic", label: "Anthropic", description: "", methods: ["apikey"] },
     { value: "xai", label: "xAI (Grok)", description: "", methods: ["apikey"] },
   ].map((p) => ({ ...p, connected: connected.includes(p.value) })) as AuthProvider[];
 }

@@ -16,9 +16,10 @@ import { useTerminalSize } from "@kleio/coder/ui/hooks/terminal-size";
 import { useAgentLoop } from "@kleio/coder/ui/hooks/agent-loop";
 import { useDoublePress } from "@kleio/coder/ui/hooks/double-press";
 import { useTheme } from "@kleio/coder/ui/theme";
-import type { Message, Provider } from "@kleio/ai";
+import type { Message, Provider, ProviderError } from "@kleio/ai";
 import { getMaxThinkingLevel } from "@kleio/coder/models";
 import type { AgentTool } from "@kleio/agent";
+import type { LiveCredential } from "../core/auth/credentials.js";
 import { Banner } from "./components/Banner.js";
 import type { LazyHost } from "../core/hosts/lazy.js";
 import { saveSession } from "../core/sessions.js";
@@ -47,7 +48,9 @@ export interface AppProps {
   resolveCredentials?: (
     provider: Provider,
     opts?: { forceRefresh?: boolean },
-  ) => Promise<{ apiKey: string; accountId?: string }>;
+  ) => Promise<LiveCredential>;
+  /** Anthropic refused the API key that was sent: stop using it. */
+  onKeyRefused?: (error: ProviderError, rejectedToken: string | undefined) => Promise<void>;
   tools: AgentTool[];
   systemPrompt: string;
   /**
@@ -311,11 +314,12 @@ export function App(props: AppProps) {
       accountId: props.accountId,
       thinking: thinkingEnabled ? getMaxThinkingLevel(currentModel) : undefined,
       // Pull fresh creds before each turn so OAuth refresh + provider swaps
-      // via /model both flow through. Without this, an 8h Anthropic token
+      // via /model both flow through. Without this, an OAuth token
       // that expires mid-session takes the whole CLI down.
       resolveCredentials: props.resolveCredentials
         ? (opts) => props.resolveCredentials!(currentProvider, opts)
         : undefined,
+      ...(props.onKeyRefused ? { onKeyRefused: props.onKeyRefused } : {}),
     },
     {
       onTurnText: (text, thinking, thinkingMs) => {

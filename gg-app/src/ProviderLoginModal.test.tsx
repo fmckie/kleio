@@ -29,9 +29,9 @@ vi.mock("./agent", () => ({
 
 function provider(over: Partial<AuthProvider> = {}): AuthProvider {
   return {
-    value: "anthropic",
-    label: "Anthropic",
-    description: "Claude",
+    value: "xai",
+    label: "xAI (Grok)",
+    description: "Grok",
     methods: ["oauth"],
     connected: false,
     connectedMethods: [],
@@ -39,6 +39,17 @@ function provider(over: Partial<AuthProvider> = {}): AuthProvider {
   };
 }
 
+const BILLING =
+  "Anthropic bills this key per token on your Claude Console account, separately from any Claude plan.";
+const CLAUDE = provider({
+  value: "anthropic",
+  label: "Anthropic",
+  description: "Claude",
+  methods: ["apikey"],
+  apiKeyLabel: "Anthropic",
+  apiKeyVariants: [{ key: "anthropic-api", label: "Claude Console" }],
+  methodGuidance: [{ method: "apikey", label: "Anthropic API key", billing: BILLING, when: "" }],
+});
 const OPENAI = provider({ value: "openai", label: "OpenAI" });
 
 function emit(type: string, data: Record<string, unknown>): void {
@@ -86,7 +97,7 @@ beforeEach(() => {
   for (const fn of Object.values(native)) fn.mockClear();
   native.authOAuthStart.mockResolvedValue(undefined);
   native.authOAuthCode.mockResolvedValue(undefined);
-  hostSays({ signIn: "anthropic" });
+  hostSays({ signIn: "xai" });
 });
 
 afterEach(() => {
@@ -127,11 +138,11 @@ describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
   it("cancels it on the host when Cancel is pressed", async () => {
     const { onClose } = open();
     await startSignIn();
-    expect(native.authOAuthStart).toHaveBeenCalledWith("anthropic");
+    expect(native.authOAuthStart).toHaveBeenCalledWith("xai");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(native.authOAuthCancel).toHaveBeenCalledTimes(1);
-    expect(native.authOAuthCancel).toHaveBeenCalledWith("anthropic");
+    expect(native.authOAuthCancel).toHaveBeenCalledWith("xai");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -147,7 +158,7 @@ describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
     await startSignIn();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(native.authOAuthCancel).toHaveBeenCalledTimes(1);
-    expect(native.authOAuthCancel).toHaveBeenCalledWith("anthropic");
+    expect(native.authOAuthCancel).toHaveBeenCalledWith("xai");
   });
 
   it("cancels it when the page holding the window goes away", async () => {
@@ -155,7 +166,7 @@ describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
     await startSignIn();
     unmount();
     expect(native.authOAuthCancel).toHaveBeenCalledTimes(1);
-    expect(native.authOAuthCancel).toHaveBeenCalledWith("anthropic");
+    expect(native.authOAuthCancel).toHaveBeenCalledWith("xai");
   });
 
   it("has nothing to cancel before a sign-in starts, or once it has ended", async () => {
@@ -168,7 +179,7 @@ describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
     // Connected: the window closes itself, and must not then cancel anything.
     const done = open();
     await startSignIn();
-    emit("auth_done", { provider: "anthropic" });
+    emit("auth_done", { provider: "xai" });
     expect(done.onClose).toHaveBeenCalledTimes(1);
     expect(done.onChanged).toHaveBeenCalledTimes(1);
     done.unmount();
@@ -177,7 +188,7 @@ describe("ProviderLoginModal: leaving a sign-in that is waiting", () => {
     // Failed on the host: it is already over there.
     const failed = open();
     await startSignIn();
-    emit("auth_error", { provider: "anthropic", reason: "failed", message: "Nope." });
+    emit("auth_error", { provider: "xai", reason: "failed", message: "Nope." });
     failed.unmount();
     expect(native.authOAuthCancel).not.toHaveBeenCalled();
   });
@@ -188,7 +199,7 @@ describe("ProviderLoginModal: a sign-in the host stops", () => {
     open();
     await startSignIn();
     emit("auth_error", {
-      provider: "anthropic",
+      provider: "xai",
       reason: "timeout",
       message: "The sign-in ran out of time. Try again.",
     });
@@ -205,7 +216,7 @@ describe("ProviderLoginModal: a sign-in the host stops", () => {
   it("says another window started it again", async () => {
     open();
     await startSignIn();
-    emit("auth_error", { provider: "anthropic", reason: "replaced", message: "x" });
+    emit("auth_error", { provider: "xai", reason: "replaced", message: "x" });
     expect(screen.getByText("Sign-in was started again in another window.")).toBeTruthy();
   });
 
@@ -306,7 +317,7 @@ describe("ProviderLoginModal: the host restarting mid sign-in", () => {
     hostSays({ signIn: null });
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     // The host's own reason arrives inside the grace period.
-    emit("auth_error", { provider: "anthropic", reason: "timeout", message: "x" });
+    emit("auth_error", { provider: "xai", reason: "timeout", message: "x" });
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(screen.getByText("The sign-in ran out of time. Try again.")).toBeTruthy();
     expect(screen.queryByText(RESTARTED)).toBeNull();
@@ -328,7 +339,7 @@ describe("ProviderLoginModal: the host restarting mid sign-in", () => {
   it("stops asking once the sign-in is over", async () => {
     open();
     await startSignIn();
-    emit("auth_error", { provider: "anthropic", reason: "failed", message: "Nope." });
+    emit("auth_error", { provider: "xai", reason: "failed", message: "Nope." });
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(native.authStatusWithError).not.toHaveBeenCalled();
   });
@@ -338,21 +349,19 @@ describe("ProviderLoginModal: the window's own words", () => {
   it("never shows the host's terminal words", async () => {
     open();
     await startSignIn();
-    expect(screen.getByText("Opening Claude's sign-in page in your browser…")).toBeTruthy();
+    expect(screen.getByText("Opening Grok's sign-in page in your browser…")).toBeTruthy();
     expect(screen.queryByText("Starting login…")).toBeNull();
 
-    emit("auth_url", { provider: "anthropic", url: "https://claude.ai/oauth/authorize?x=1" });
-    expect(native.openUrl).toHaveBeenCalledWith("https://claude.ai/oauth/authorize?x=1");
-    emit("auth_need_code", {
-      provider: "anthropic",
-      message: "Paste the code from the browser (format: code#state):",
+    emit("auth_url", { provider: "xai", url: "https://accounts.x.ai/device" });
+    expect(native.openUrl).toHaveBeenCalledWith("https://accounts.x.ai/device");
+    emit("auth_status", {
+      provider: "xai",
+      message: "Waiting for you to authorize in the browser...",
     });
     expect(
-      screen.getByText(
-        "Sign in to Claude in your browser. It then shows a code: copy it and paste it here.",
-      ),
+      screen.getByText("Waiting for you to finish signing in to Grok in your browser…"),
     ).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/code#state/);
+    expect(document.body.textContent).not.toMatch(/authorize/);
   });
 
   it("tells an OpenAI sign-in on this Mac that Kleio finishes by itself", async () => {
@@ -407,7 +416,7 @@ describe("ProviderLoginModal: the window's own words", () => {
 
     open();
     await startSignIn();
-    emit("auth_need_code", { provider: "anthropic", message: "Paste the code" });
+    emit("auth_need_code", { provider: "xai", message: "Paste the code" });
     native.authOAuthCode.mockRejectedValueOnce(new Error("no login is awaiting a code"));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "abc#def" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -468,6 +477,37 @@ describe("ProviderLoginModal: saving an API key", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("says what an Anthropic key costs on the key form itself, before saving", async () => {
+    open(CLAUDE);
+    expect(screen.getByText(BILLING)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("Paste your API key"), {
+      target: { value: "console-key" },
+    });
+    expect(native.authApiKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(native.authApiKey).toHaveBeenCalledWith("anthropic", "console-key", "anthropic-api");
+    await act(async () => {
+      await Promise.resolve();
+    });
+  });
+
+  it("offers no way to sign in to Claude", () => {
+    open(CLAUDE);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Old Claude sign-in" })).toBeNull();
+    expect(native.authOAuthStart).not.toHaveBeenCalled();
+  });
+
+  it("adds no billing note to another provider's key form", () => {
+    const billing = "Billed to your console account.";
+    open({
+      ...GLM,
+      methodGuidance: [{ method: "apikey", label: "API key", billing, when: "" }],
+    });
+    expect(screen.queryByText(billing)).toBeNull();
+  });
+
   it("says a key on file was never confirmed", () => {
     open({ ...GLM, connected: true, connectedMethods: ["apikey"], keyState: "unchecked" });
     expect(
@@ -478,6 +518,38 @@ describe("ProviderLoginModal: saving an API key", () => {
     cleanup();
     open({ ...GLM, connected: true, connectedMethods: ["apikey"] });
     expect(screen.queryByText(/couldn't be asked about the key/)).toBeNull();
+  });
+});
+
+describe("ProviderLoginModal: an old Claude sign-in still on file", () => {
+  const GROUP = { name: "Old Claude sign-in" };
+
+  it("says it is unused and what Claude needs now, with the key field ready", () => {
+    open({ ...CLAUDE, signInRetired: true }, "mac-mini");
+    const words = screen.getByRole("group", GROUP).textContent;
+    expect(words).toContain(
+      "Kleio no longer uses Claude sign-ins. Your old one is still on mac-mini, unused.",
+    );
+    expect(words).toContain(
+      "To keep using Claude, add an Anthropic API key, or choose another provider.",
+    );
+    expect(screen.getByText(BILLING)).toBeTruthy();
+    expect(screen.getByPlaceholderText("Paste your API key")).toBeTruthy();
+    expect(native.authLogout).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing more once a key is connected", () => {
+    open({ ...CLAUDE, signInRetired: true, connected: true, connectedMethods: ["apikey"] });
+    expect(screen.getByRole("group", GROUP).textContent).not.toContain("add an Anthropic API key");
+  });
+
+  it("removes only the old sign-in, and only when asked", async () => {
+    open({ ...CLAUDE, signInRetired: true, connected: true, connectedMethods: ["apikey"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove old sign-in" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(native.authLogout.mock.calls).toEqual([["anthropic", "oauth"]]);
   });
 });
 
@@ -685,14 +757,7 @@ describe("ProviderLoginModal: where a key comes from", () => {
 
 it("keeps a first-run key masked and does not echo provider failures", async () => {
   native.authApiKey.mockRejectedValueOnce(new Error("Invalid key: private detail"));
-  render(
-    <ProviderLoginModal
-      firstRun
-      provider={provider({ methods: ["apikey"] })}
-      onChanged={vi.fn()}
-      onClose={vi.fn()}
-    />,
-  );
+  render(<ProviderLoginModal firstRun provider={CLAUDE} onChanged={vi.fn()} onClose={vi.fn()} />);
   const field = screen.getByLabelText("Anthropic API key");
   expect(field.getAttribute("type")).toBe("password");
   fireEvent.change(field, { target: { value: "synthetic" } });
@@ -701,4 +766,16 @@ it("keeps a first-run key masked and does not echo provider failures", async () 
   });
   expect(screen.getByRole("alert").textContent).toContain("didn’t accept");
   expect(document.body.textContent).not.toContain("private detail");
+});
+
+it("shows Kleio's own words about the kind of key Claude needs, on a first run too", async () => {
+  const words =
+    "That's an Anthropic admin key, which can't run Claude. Create a regular API key in the Claude Console.";
+  native.authApiKey.mockRejectedValueOnce(new Error(words));
+  render(<ProviderLoginModal firstRun provider={CLAUDE} onChanged={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Anthropic API key"), { target: { value: "synthetic" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain(words);
 });

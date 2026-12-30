@@ -58,7 +58,9 @@ import { AuthStorage } from "./core/auth-storage.js";
 import { cleanupToolOutputs } from "./tools/overflow.js";
 import {
   checkApiKey,
+  ANTHROPIC_API_KEY,
   dualAuthProvider,
+  providerStorageKeys,
   discoverLocalModels,
   findProbedModel,
   isLocalModelId,
@@ -668,7 +670,7 @@ async function main(): Promise<void> {
     if (method === "GET" && (url === "/usage" || url.startsWith("/usage?"))) {
       void (async () => {
         const provider = new URL(url, `http://${host}`).searchParams.get("provider");
-        if (provider !== "anthropic" && provider !== "openai" && provider !== "moonshot") {
+        if (provider !== "openai" && provider !== "moonshot") {
           daemonJson(res, 400, { error: "unsupported usage provider" });
           return;
         }
@@ -880,6 +882,7 @@ async function createSession(
   let start = await resolveStartOrFallback(auth, ALL_PROVIDERS, preferred, savedModel);
   if (
     !start.loggedIn &&
+    !start.needsAnthropicKey &&
     !opts.model &&
     !opts.sessionPath &&
     opts.mode === "chat" &&
@@ -1940,8 +1943,11 @@ async function createSession(
   // stale persisted pin (model dropped from the registry / provider logged
   // out) validates to null so Ken degrades to following instead of erroring.
   const savedKen = await loadKenModelPref(cwd);
+  // A Claude pin that lost its key stays, and asks for one: following would
+  // quietly move his runs onto another provider's bill.
   const kenTarget =
-    savedKen && (await auth.hasProviderAuth(savedKen.provider))
+    savedKen &&
+    (savedKen.provider === "anthropic" || (await auth.hasProviderAuth(savedKen.provider)))
       ? resolveSavedModel(savedKen.provider, savedKen.model, auth.getModelAccess())
       : undefined;
   let kenModelOverride: KenModelPref | null = kenTarget
@@ -1968,7 +1974,8 @@ async function createSession(
 
   async function syncKenModel(provider: Provider, requested: string): Promise<void> {
     const model = withoutPaidTier(requested);
-    if (kenRunning) {
+    // A cancelled run may still be unwinding; its end applies this.
+    if (kenRunning || kenSession?.runActive) {
       pendingKenModel = { provider, model };
       return;
     }
@@ -2045,7 +2052,7 @@ async function createSession(
   async function syncKenAutoModel(provider: Provider, requested: string): Promise<void> {
     // The autopilot reviewer runs every turn, unwatched: never on a paid tier.
     const model = withoutPaidTier(requested);
-    if (autopilotReviewing) {
+    if (autopilotReviewing || kenAutoSession?.runActive) {
       pendingKenAutoModel = { provider, model };
       return;
     }
@@ -2484,6 +2491,7 @@ async function createSession(
       keyRefusedAt?: number;
       keyCheckable?: boolean;
       keyRefusedVariant?: string;
+      signInRetired?: true;
     })[];
     localConnected: boolean;
     signIn: string | null;
@@ -2497,12 +2505,16 @@ async function createSession(
         // a per-method disconnect.
         const oauthKey = dual?.oauthKey;
         const hasOAuth = oauthKey ? await auth.hasCredentials(oauthKey) : false;
-        const apiKeyKeys = p.apiKeyVariants?.map((v) => v.key) ?? [p.value];
+        const apiKeyKeys =
+          p.value === "anthropic"
+            ? // An older install keeps its key under `anthropic`; only the one in use counts.
+              [(await auth.pickStorageKey(providerStorageKeys(p.value))) ?? ANTHROPIC_API_KEY]
+            : (p.apiKeyVariants?.map((v) => v.key) ?? [p.value]);
         const hasApiKey = p.methods.includes("apikey")
           ? (await Promise.all(apiKeyKeys.map((k) => auth.hasCredentials(k)))).some(Boolean)
           : false;
         const connectedMethods: AuthMethod[] = [];
-        // OAuth-only providers (Anthropic/OpenAI/Gemini) store under the provider
+        // OAuth-only providers (OpenAI/Gemini) store under the provider
         // id itself, so `hasProviderAuth` is what proves their OAuth connection.
         if (
           p.methods.includes("oauth") &&
@@ -2573,6 +2585,10 @@ async function createSession(
             : keyUnchecked
               ? { keyState: "unchecked" as const }
               : {}),
+          // An old Claude sign-in is on file, unused: the app says what to do now.
+          ...(p.value === "anthropic" && (await auth.hasRetiredSignIn())
+            ? { signInRetired: true as const }
+            : {}),
         };
       }),
     );

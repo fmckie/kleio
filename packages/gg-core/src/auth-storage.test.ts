@@ -175,23 +175,23 @@ describe("AuthStorage — shared-file concurrency", () => {
     const secondSession = new AuthStorage(filePath);
     await Promise.all([firstSession.load(), secondSession.load()]);
 
-    await firstSession.setCredentials("anthropic", oauthCreds("anthropic-token"));
+    await firstSession.setCredentials("glm", oauthCreds("glm-token"));
     await secondSession.setCredentials("openai", oauthCreds("openai-token"));
 
     const reloaded = new AuthStorage(filePath);
-    expect(await reloaded.listProviders()).toEqual(["anthropic", "openai"]);
+    expect(await reloaded.listProviders()).toEqual(["glm", "openai"]);
   });
 
   it("deletes only the requested provider from the latest snapshot", async () => {
     const filePath = await tempAuthFile();
     tmpFiles.push(filePath);
     const staleSession = new AuthStorage(filePath);
-    await staleSession.setCredentials("anthropic", oauthCreds("anthropic-token"));
+    await staleSession.setCredentials("glm", oauthCreds("glm-token"));
     await staleSession.setCredentials("openai", oauthCreds("openai-token"));
 
     const otherSession = new AuthStorage(filePath);
     await otherSession.setCredentials("gemini", oauthCreds("gemini-token"));
-    await staleSession.clearCredentials("anthropic");
+    await staleSession.clearCredentials("glm");
 
     const reloaded = new AuthStorage(filePath);
     expect(await reloaded.listProviders()).toEqual(["openai", "gemini"]);
@@ -218,15 +218,13 @@ describe("AuthStorage — shared-file concurrency", () => {
     const filePath = await tempAuthFile();
     tmpFiles.push(filePath);
     const runningSession = new AuthStorage(filePath);
-    await runningSession.setCredentials("anthropic", oauthCreds("expired-token"));
-    await runningSession.clearCredentials("anthropic");
+    await runningSession.setCredentials("openai", oauthCreds("expired-token"));
+    await runningSession.clearCredentials("openai");
 
     const loginSession = new AuthStorage(filePath);
-    await loginSession.setCredentials("anthropic", oauthCreds("relogged-token"));
+    await loginSession.setCredentials("openai", oauthCreds("relogged-token"));
 
-    expect((await runningSession.resolveCredentials("anthropic")).accessToken).toBe(
-      "relogged-token",
-    );
+    expect((await runningSession.resolveCredentials("openai")).accessToken).toBe("relogged-token");
   });
 
   it("sees a credential another writer added, without waiting for a restart", async () => {
@@ -335,7 +333,7 @@ describe("AuthStorage — shared-file concurrency", () => {
     tmpFiles.push(filePath);
     const session = new AuthStorage(filePath);
     await session.setCredentials("openai", oauthCreds("token-a"));
-    await session.setCredentials("anthropic", oauthCreds("anthropic-token"));
+    await session.setCredentials("glm", oauthCreds("glm-token"));
 
     // While this refresh is in flight, a sibling (which broke the file lock)
     // refreshes the same grant and saves token-b; ours is then rejected as reused.
@@ -353,7 +351,30 @@ describe("AuthStorage — shared-file concurrency", () => {
     expect(recovered.accessToken).toBe("token-b");
     const onDisk = JSON.parse(await fs.readFile(filePath, "utf-8"));
     expect(onDisk.openai.accessToken).toBe("token-b");
-    expect(onDisk.anthropic.accessToken).toBe("anthropic-token");
+    expect(onDisk.glm.accessToken).toBe("glm-token");
+  });
+
+  it("doesn't bring back a key removed in another window while it was refreshing", async () => {
+    const filePath = await tempAuthFile();
+    tmpFiles.push(filePath);
+    const session = new AuthStorage(filePath);
+    await session.setCredentials("openai", oauthCreds("token-a"));
+    await session.setCredentials("anthropic-api", oauthCreds("removed-key"));
+    refreshOpenAIToken.mockImplementation(async () => {
+      const disk = JSON.parse(await fs.readFile(filePath, "utf-8"));
+      delete disk["anthropic-api"];
+      disk.glm = oauthCreds("glm-token");
+      await fs.writeFile(filePath, JSON.stringify(disk));
+      return oauthCreds("token-b");
+    });
+
+    await session.resolveCredentials("openai", { forceRefresh: true });
+
+    const onDisk = JSON.parse(await fs.readFile(filePath, "utf-8"));
+    expect(onDisk.openai.accessToken).toBe("token-b");
+    expect(onDisk["anthropic-api"]).toBeUndefined();
+    expect(onDisk.glm.accessToken).toBe("glm-token");
+    expect(await session.hasProviderAuth("anthropic")).toBe(false);
   });
 
   it("still signs out when the rejected refresh token is the one on disk", async () => {
@@ -361,7 +382,7 @@ describe("AuthStorage — shared-file concurrency", () => {
     tmpFiles.push(filePath);
     const session = new AuthStorage(filePath);
     await session.setCredentials("openai", oauthCreds("token-a"));
-    await session.setCredentials("anthropic", oauthCreds("anthropic-token"));
+    await session.setCredentials("glm", oauthCreds("glm-token"));
     refreshOpenAIToken.mockRejectedValue(
       new Error("OpenAI token refresh failed (400): invalid_grant"),
     );
@@ -371,7 +392,7 @@ describe("AuthStorage — shared-file concurrency", () => {
     );
     const onDisk = JSON.parse(await fs.readFile(filePath, "utf-8"));
     expect(onDisk.openai).toBeUndefined();
-    expect(onDisk.anthropic.accessToken).toBe("anthropic-token");
+    expect(onDisk.glm.accessToken).toBe("glm-token");
   });
 });
 
@@ -882,7 +903,9 @@ describe("AuthStorage — xAI dual credential (Grok OAuth vs. API key)", () => {
     expect(providerStorageKeys("xai")).toEqual([XAI_OAUTH_KEY, "xai"]);
     expect(providerStorageKeys("moonshot")).toEqual([MOONSHOT_OAUTH_KEY, "moonshot"]);
     // Single-method providers are unaffected.
-    expect(providerStorageKeys("anthropic")).toEqual(["anthropic"]);
+    expect(providerStorageKeys("openai")).toEqual(["openai"]);
+    // Anthropic has two places for a key, and no sign-in.
+    expect(providerStorageKeys("anthropic")).toEqual(["anthropic-api", "anthropic"]);
     expect(dualAuthProvider("anthropic")).toBeUndefined();
   });
 });
@@ -973,15 +996,15 @@ describe("AuthStorage — a key the provider refused", () => {
   it("reads as signed out everywhere once the key is set aside", async () => {
     const storage = await makeStorage();
     await storage.setCredentials("glm", key("the-key"));
-    await storage.setCredentials("anthropic", oauthCreds("oauth"));
+    await storage.setCredentials("openai", oauthCreds("oauth"));
     await storage.setAsideRejectedApiKey("glm", { status: 401 });
 
-    expect(await storage.listProviders()).toEqual(["anthropic"]);
+    expect(await storage.listProviders()).toEqual(["openai"]);
     expect(await storage.hasCredentials("glm")).toBe(false);
     expect(await storage.hasProviderAuth("glm")).toBe(false);
     expect(await storage.pickStorageKey(["glm"])).toBeUndefined();
     await expect(storage.resolveCredentials("glm")).rejects.toBeInstanceOf(NotLoggedInError);
-    expect(await storage.refusedKey("anthropic")).toBeUndefined();
+    expect(await storage.refusedKey("openai")).toBeUndefined();
   });
 
   it("keeps a local endpoint's key in use, and has nothing to set aside twice", async () => {

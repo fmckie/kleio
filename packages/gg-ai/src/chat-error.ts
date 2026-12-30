@@ -173,7 +173,19 @@ export function formatChatError(error: unknown, display?: ErrorDisplayOptions): 
       "Check the endpoint's key under Local models in AI Providers settings.",
     );
   }
-  if (base.source === "auth" || base.statusCode === 401) {
+  const needsAuth = base.source === "auth" || base.statusCode === 401;
+  if (
+    /not logged in to anthropic/i.test(raw) ||
+    (base.provider === "anthropic" &&
+      (needsAuth || (error instanceof ProviderError && error.source === "auth")))
+  ) {
+    return present(
+      "auth",
+      "Claude needs an Anthropic API key",
+      "Add one in AI Providers, or choose another provider. Anthropic bills it separately from any Claude plan.",
+    );
+  }
+  if (needsAuth) {
     return present(
       "auth",
       `${provider} sign-in needs attention`,

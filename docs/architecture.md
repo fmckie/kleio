@@ -81,7 +81,7 @@ packages/
           ├── session.ts     # Session management
           ├── system-prompt.ts # System prompt generation
           ├── core/          # Auth, OAuth, settings, sessions, extensions
-          │   ├── oauth/     # PKCE OAuth flows (anthropic, openai)
+          │   ├── oauth/     # OAuth sign-ins (openai, gemini, kimi, xai)
           │   ├── compaction/ # Context compaction & token estimation
           │   ├── mcp/       # Model Context Protocol client
           │   └── extensions/ # Extension system

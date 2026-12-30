@@ -1,8 +1,8 @@
 import { AuthStorage } from "@kleio/coder";
 import type { Provider } from "@kleio/ai";
 /**
- * Credential loader for the bench. Uses the CLI's own `AuthStorage` so OAuth
- * tokens are refreshed on demand (the raw `~/.gg/auth.json` accessToken can be
+ * Credential loader for the bench. Uses the CLI's own `AuthStorage` so
+ * OpenAI tokens are refreshed on demand (the raw `~/.gg/auth.json` accessToken can be
  * invalidated mid-run, especially for the OpenAI/ChatGPT codex backend).
  */
 export interface BenchAuth {
@@ -17,7 +17,7 @@ export interface ModelTarget {
   label: string;
   provider: Provider;
   model: string;
-  /** OAuth provider key in auth.json (usually === provider). */
+  /** Provider key in auth.json (usually === provider). */
   authKey: string;
 }
 

@@ -232,14 +232,15 @@ describe("Tools", () => {
     cleanup();
 
     vi.mocked(getSubscriptionUsage).mockResolvedValue({
-      provider: "anthropic",
-      displayName: "Claude",
+      provider: "openai",
+      displayName: "ChatGPT",
       connected: true,
       windows: [{ kind: "current", label: "5-hour", usedPercent: 22 }],
       fetchedAt: 0,
     });
     const { tools } = show({
       strip: {
+        provider: "openai",
         behind: {
           tasks: [{ id: "t1", pid: 1, command: "pnpm dev", startedAt: 0, exitCode: null }],
           schedules: [
@@ -257,7 +258,7 @@ describe("Tools", () => {
       },
     });
     fireEvent.click(await openTools().findByRole("button", { name: /^Usage\s?22%$/ }));
-    expect(await screen.findByText("Your Claude plan.")).toBeDefined();
+    expect(await screen.findByText("Your ChatGPT plan.")).toBeDefined();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 

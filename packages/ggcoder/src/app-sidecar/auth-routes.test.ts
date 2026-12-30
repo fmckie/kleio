@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthStorage, type KeyCheckResult } from "@kleio/core";
+import { AuthStorage, checkApiKey as realCheck, type KeyCheckResult } from "@kleio/core";
+import { blockNetwork } from "../test-support/block-network.js";
 import { handleAuthRoutes } from "./auth-routes.js";
 import { createSignIn, signInCallbacks } from "./sign-in.js";
 import type { SessionRouteContext } from "./route-context.js";
@@ -132,7 +133,7 @@ describe("POST /auth/apikey", () => {
   });
 
   it("asks nobody about a request it refuses itself", async () => {
-    expect((await saveKey({ provider: "anthropic", key: "x" })).status).toBe(400);
+    expect((await saveKey({ provider: "openai", key: "x" })).status).toBe(400);
     expect((await saveKey({ provider: "glm", key: "   " })).status).toBe(400);
     expect(checkApiKey).not.toHaveBeenCalled();
   });
@@ -222,7 +223,7 @@ describe("a key the provider refused, set aside on the host", () => {
 
   it("only acts on a provider that takes a key, never on a name from the request", async () => {
     await setAside("glm");
-    expect((await post("/auth/key/remove", { provider: "anthropic" })).status).toBe(400);
+    expect((await post("/auth/key/remove", { provider: "openai" })).status).toBe(400);
     expect((await post("/auth/key/remove", { provider: "refused:glm" })).status).toBe(400);
     // A variant that isn't this provider's is ignored, not looked up.
     expect(
@@ -252,4 +253,68 @@ it("delivers a desktop ChatGPT callback only to its own sign-in and only once", 
   expect(await deliver("current")).toBe(200);
   expect(await waiting).toContain("code=test&state=current");
   expect(await deliver("current")).toBe(409);
+});
+
+describe("Anthropic", () => {
+  const token = (kind: string, name = "synthetic"): string => ["sk", "ant", kind, name].join("-");
+  const signIn = { accessToken: token("oat01"), refreshToken: token("ort01"), expiresAt: 1 };
+  const post = async (route: string, body: Record<string, unknown>) => {
+    const res = await fetch(`${base}${route}`, { method: "POST", body: JSON.stringify(body) });
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  };
+
+  it("has no sign-in to start", async () => {
+    expect(await post("/auth/oauth/start", { provider: "anthropic" })).toEqual({
+      status: 400,
+      json: { error: "provider does not support OAuth" },
+    });
+    expect(ctx.signIn).toBeFalsy();
+  });
+
+  it("saves a key beside an old sign-in and never writes over it", async () => {
+    await fs.writeFile(authFile, JSON.stringify({ anthropic: signIn }));
+    const res = await saveKey({ provider: "anthropic", key: ` ${token("api03")} ` });
+    expect(res.json).toEqual({ ok: true, checked: true });
+    expect(await onDisk()).toEqual({
+      anthropic: signIn,
+      "anthropic-api": expect.objectContaining({ accessToken: token("api03"), refreshToken: "" }),
+    });
+  });
+
+  it("refuses sign-in tokens and admin keys itself, without asking anyone", async () => {
+    checkApiKey.mockImplementation(realCheck as never);
+    const network = blockNetwork();
+    try {
+      for (const pasted of [
+        token("oat01"),
+        `Bearer ${token("oat01")}`,
+        token("sid01"),
+        JSON.stringify({ claudeAiOauth: { accessToken: token("oat01") } }),
+        token("admin01"),
+      ]) {
+        const res = await saveKey({ provider: "anthropic", key: pasted });
+        expect(res.status).toBe(422);
+        expect(JSON.stringify(res.json)).toMatch(/Claude Console/);
+        expect(JSON.stringify(res.json)).not.toContain("synthetic");
+      }
+      expect(await onDisk()).toEqual({});
+      expect(network.attempts).toEqual([]);
+    } finally {
+      network.restore();
+      checkApiKey.mockImplementation(async () => verdict);
+    }
+  });
+
+  it("disconnects keys and the old sign-in separately, each only when asked", async () => {
+    const other = { accessToken: "other", refreshToken: "", expiresAt: 1 };
+    await fs.writeFile(authFile, JSON.stringify({ anthropic: signIn, deepseek: other }));
+    await saveKey({ provider: "anthropic", key: token("api03") });
+
+    await post("/auth/logout", { provider: "anthropic" });
+    expect(await onDisk()).toEqual({ anthropic: signIn, deepseek: other });
+    expect(await auth.hasProviderAuth("anthropic")).toBe(false);
+
+    await post("/auth/logout", { provider: "anthropic", method: "oauth" });
+    expect(await onDisk()).toEqual({ deepseek: other });
+  });
 });

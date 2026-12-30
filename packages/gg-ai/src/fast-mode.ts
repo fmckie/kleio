@@ -11,8 +11,8 @@ export const FAST_MODE_SUFFIX = "-fast";
 /**
  * Base models that accept a fast speed tier, per provider:
  *  - Anthropic: `speed: "fast"` + `fast-mode-2026-02-01` beta. Opus 5.5 is the
- *    only supported model we register (Sonnet/Haiku/Fable reject it). On a
- *    Claude subscription it bills usage credits, never included plan usage.
+ *    only supported model we register (Sonnet/Haiku/Fable reject it). It
+ *    bills the API account at a premium rate.
  *  - OpenAI: `service_tier: "priority"` (what the Codex CLI sends for Fast mode;
  *    the ChatGPT backend rejects the literal "fast"). Every model listed here
  *    advertises the priority tier in openai/codex models.json; on a ChatGPT
@@ -52,12 +52,10 @@ export function resolveFastModeModel(provider: Provider, model: string): FastMod
 
 // ── Anthropic fast-mode rejections ─────────────────────────
 //
-// On a Claude subscription, fast mode bills usage credits only. When it can't,
-// Anthropic answers HTTP 429 with the same generic body ("Usage credits are
+// Fast mode bills usage credits. When it can't, Anthropic answers HTTP 429 with the same generic body ("Usage credits are
 // required for fast mode.") whatever the cause, plus the real reason in the
 // `anthropic-ratelimit-unified-overage-disabled-reason` header (verified live:
-// `out_of_credits`). The reason codes and their meanings mirror Claude Code's
-// own mapping (claude-code 2.1.288). None of them clear by waiting.
+// `out_of_credits`). None of them clear by waiting.
 
 /** Header carrying why usage credits couldn't pay for a fast-mode request. */
 export const FAST_MODE_REJECTION_HEADER = "anthropic-ratelimit-unified-overage-disabled-reason";
@@ -65,9 +63,8 @@ export const FAST_MODE_REJECTION_HEADER = "anthropic-ratelimit-unified-overage-d
 /** Canonical message prefix gg-ai stamps on fast-mode rejections; matched downstream. */
 const FAST_MODE_REJECTION_PREFIX = "Fast mode unavailable";
 
-const USAGE_PAGE = "claude.ai/settings/usage";
-const STANDARD_SPEED_FALLBACK =
-  "or switch to Claude Opus 5.5 (standard speed), which uses your plan";
+const USAGE_PAGE = "platform.claude.com";
+const STANDARD_SPEED_FALLBACK = "or switch to Claude Opus 5.5 (standard speed)";
 
 export interface FastModeRejection {
   /** Anthropic's reason code (`unknown` when it sent none). */
@@ -93,13 +90,13 @@ export function describeFastModeRejection(reason: string | undefined): FastModeR
     case "no_limits_configured":
       return of(
         "Claude usage credits are turned off",
-        `Fast mode bills your Claude usage credits, never your plan. Turn usage credits on at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
+        `Fast mode bills your Claude usage credits. Turn usage credits on at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
         "access",
       );
     case "out_of_credits":
       return of(
         "Your Claude usage credits have run out",
-        `Fast mode bills your Claude usage credits, never your plan, and the balance is empty. Add funds or turn on auto-reload at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
+        `Fast mode bills your Claude usage credits, and the balance is empty. Add funds or turn on auto-reload at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
         "billing",
       );
     case "org_level_disabled_until":
@@ -127,8 +124,8 @@ export function describeFastModeRejection(reason: string | undefined): FastModeR
     case "member_zero_credit_limit":
     case "group_zero_credit_limit":
       return of(
-        "Claude usage credits aren't available on your plan",
-        `Fast mode needs usage credits, which your seat doesn't include. Ask your admin about access, ${STANDARD_SPEED_FALLBACK}.`,
+        "Claude usage credits aren't available to you",
+        `Fast mode needs usage credits, which your account doesn't include. Ask your admin about access, ${STANDARD_SPEED_FALLBACK}.`,
         "access",
       );
     case "fast_mode_org_disabled":
@@ -140,7 +137,7 @@ export function describeFastModeRejection(reason: string | undefined): FastModeR
     default:
       return of(
         "Fast mode needs Claude usage credits",
-        `Fast mode bills your Claude usage credits, never your plan, and Anthropic couldn't charge them. Check usage credits at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
+        `Fast mode bills your Claude usage credits, and Anthropic couldn't charge them. Check usage credits at ${USAGE_PAGE}, ${STANDARD_SPEED_FALLBACK}.`,
         "billing",
       );
   }

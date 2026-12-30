@@ -21,7 +21,6 @@ export type SideWebSearch = (request: SideSearchRequest) => Promise<SideSearchRe
 export interface SideSearchCredentials {
   apiKey: string;
   baseUrl?: string;
-  userAgent?: string;
 }
 
 // Anthropic's server search runs in its own small request so the result pages
@@ -105,7 +104,6 @@ export async function runSideWebSearch(
     maxTokens: 1_024,
     apiKey: credentials.apiKey,
     ...(credentials.baseUrl ? { baseUrl: credentials.baseUrl } : {}),
-    ...(credentials.userAgent ? { userAgent: credentials.userAgent } : {}),
     signal: request.signal,
   });
   const response = await result.response;

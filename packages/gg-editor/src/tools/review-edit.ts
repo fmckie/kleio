@@ -24,6 +24,8 @@ export interface ReviewEditConfig {
   provider: "anthropic" | "openai" | "glm" | "moonshot";
   model: string;
   apiKey: string;
+  /** The credential in use now, when it may have changed since `apiKey` was read. */
+  resolveCredential?: () => Promise<{ apiKey: string; baseUrl?: string | undefined }>;
   maxTurns?: number;
 }
 
@@ -42,12 +44,17 @@ export function createReviewEditTool(
     parameters: ReviewEditParams,
     async execute({ intent, focus }, ctx) {
       try {
+        const live = await config.resolveCredential?.();
         const r = await runReview({
           intent,
           focus,
           host,
           cwd,
-          config,
+          config: {
+            ...config,
+            apiKey: live?.apiKey ?? config.apiKey,
+            ...(live?.baseUrl ? { baseUrl: live.baseUrl } : {}),
+          },
           signal: ctx.signal,
         });
         return compact({

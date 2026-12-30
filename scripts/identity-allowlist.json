@@ -270,7 +270,7 @@
         "flags": "giu"
       },
       "expectedOccurrences": {
-        "tracked": 1143,
+        "tracked": 1142,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -444,7 +444,7 @@
         "literal": "ggcoder"
       },
       "expectedOccurrences": {
-        "tracked": 1627,
+        "tracked": 1633,
         "packed": 0
       },
       "bucket": "compatibility",
@@ -1271,6 +1271,25 @@
       ],
       "match": {
         "literal": "\"@kenkaiiii/gg-editor\": patch"
+      },
+      "expectedOccurrences": {
+        "tracked": 1,
+        "packed": 0
+      },
+      "bucket": "compatibility",
+      "owner": "Dependency owners",
+      "reason": "This pending changeset must name the package it bumps, and gg-editor still publishes under its upstream npm scope.",
+      "removeWhen": "A release consumes this changeset (the file is deleted), or gg-editor publishes under an owned @kleio name."
+    },
+    {
+      "id": "pending-changeset-upstream-package-coordinates-anthropic-key",
+      "path": ".changeset/anthropic-api-key-editor.md",
+      "scope": "content",
+      "targets": [
+        "tracked"
+      ],
+      "match": {
+        "literal": "\"@kenkaiiii/gg-editor\": minor"
       },
       "expectedOccurrences": {
         "tracked": 1,
@@ -3291,7 +3310,7 @@
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "tracked": 3
+        "tracked": 2
       },
       "bucket": "compatibility",
       "owner": "Kleio framework maintainers",
@@ -4792,7 +4811,7 @@
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "packed": 3
+        "packed": 2
       },
       "bucket": "compatibility",
       "owner": "Kleio framework maintainers",
@@ -4807,11 +4826,11 @@
         "packed"
       ],
       "match": {
-        "regex": "(?:-grok-cli\\\\\",\\\\n    \\\\\"x-grok-client-version\\\\\": grokCliVersion\\(\\),\\\\n    \\\\\"x-grok-client-identifier\\\\\": \\\\\"ggcoder\\\\\",\\\\n    \\.\\.\\.\\(modelId \\? \\{ \\\\\"x-grok-model-override\\\\\": modelId \\} : \\{\\}\\),\\\\n  \\};\\\\n\\}\\\\n\\\\n/\\*\\*\\\\n \\* True if `ba|ersion\\\\\": \\\\\"2023-06-01\\\\\",\\\\n      \\\\\"anthropic-beta\\\\\": \\\\\"oauth-2025-04-20\\\\\",\\\\n      \\\\\"User-Agent\\\\\": \\\\\"ggcoder\\\\\",\\\\n    \\},\\\\n  \\}\\);\\\\n  const data = \\(await readUsageResponse\\(response, now\\(\\)\\)\\) as AnthropicUsageRespo)",
+        "regex": "(?:-grok-cli\\\\\",\\\\n    \\\\\"x-grok-client-version\\\\\": grokCliVersion\\(\\),\\\\n    \\\\\"x-grok-client-identifier\\\\\": \\\\\"ggcoder\\\\\",\\\\n    \\.\\.\\.\\(modelId \\? \\{ \\\\\"x-grok-model-override\\\\\": modelId \\} : \\{\\}\\),\\\\n  \\};\\\\n\\}\\\\n\\\\n/\\*\\*\\\\n \\* True if `ba)",
         "flags": "gu"
       },
       "expectedOccurrences": {
-        "packed": 2
+        "packed": 1
       },
       "bucket": "compatibility",
       "owner": "Kleio framework maintainers",
@@ -4827,25 +4846,6 @@
       ],
       "match": {
         "regex": "(?:\"User-Agent\": \"ggcoder\")",
-        "flags": "gu"
-      },
-      "expectedOccurrences": {
-        "packed": 2
-      },
-      "bucket": "compatibility",
-      "owner": "Kleio framework maintainers",
-      "reason": "Exact emitted OAuth/provider metadata, persisted source/progress/transcript identifiers, and ACP protocol labels from already classified source. These values are compatibility contracts, not a package rename.",
-      "removeWhen": "Review the exact generated artifact against its classified source whenever the build output changes."
-    },
-    {
-      "id": "packed-20260911-ae881277b5b6",
-      "path": "packages/gg-core/dist/index.js.map",
-      "scope": "content",
-      "targets": [
-        "packed"
-      ],
-      "match": {
-        "regex": "(?:ersion\\\\\": \\\\\"2023-06-01\\\\\",\\\\n      \\\\\"anthropic-beta\\\\\": \\\\\"oauth-2025-04-20\\\\\",\\\\n      \\\\\"User-Agent\\\\\": \\\\\"ggcoder\\\\\",\\\\n    \\},\\\\n  \\}\\);\\\\n  const data = \\(await readUsageResponse\\(response, now\\(\\)\\)\\) as AnthropicUsageRespo)",
         "flags": "gu"
       },
       "expectedOccurrences": {

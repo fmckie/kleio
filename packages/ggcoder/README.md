@@ -25,7 +25,7 @@ kleio-coder login    # Pick provider, authenticate
 kleio-coder          # Start coding
 ```
 
-OAuth for Anthropic and OpenAI (log in once, auto-refresh, no key to leak). API keys for the rest. Up and running in seconds either way. Auth lives in `~/.gg/auth.json`.
+Sign in with an OpenAI, xAI or Kimi account, or add an API key. Claude needs an [Anthropic API key, billed separately from any Claude plan](https://github.com/fmckie/kleio/blob/main/docs/claude-api-key.md). Auth lives in `~/.gg/auth.json`.
 
 ---
 
@@ -73,7 +73,7 @@ Switch mid-conversation with `/model`. Not locked to anyone.
 
 | Provider          | Models                                                             | Auth             |
 | ----------------- | ------------------------------------------------------------------ | ---------------- |
-| **Anthropic**     | Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5                    | OAuth            |
+| **Anthropic**     | Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5                    | API key          |
 | **OpenAI**        | GPT-6 Astra, GPT-6.1 Sol, GPT-6 Luna                               | OAuth            |
 | **Moonshot**      | Kimi K3, K2.8 Preview (Kimi sign-in), K2.7 Code                    | OAuth or API key |
 | **Z.AI (GLM)**    | GLM-5.3, GLM-5.3-Flash (image)                                     | API key          |

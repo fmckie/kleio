@@ -32,6 +32,11 @@ function sent(fetch: ReturnType<typeof fakeFetch>): { url: string; auth: string 
 
 /** Each provider with one endpoint: where its key is checked. */
 const SINGLE: { provider: string; variant?: string; url: string }[] = [
+  {
+    provider: "anthropic",
+    variant: "anthropic-api",
+    url: "https://api.anthropic.com/v1/models?limit=1",
+  },
   { provider: "xai", url: "https://api.x.ai/v1/api-key" },
   { provider: "deepseek", url: "https://api.deepseek.com/user/balance" },
   { provider: "openrouter", url: "https://openrouter.ai/api/v1/key" },
@@ -94,6 +99,53 @@ describe("checkApiKey: providers with one endpoint", () => {
     expect((await checkApiKey("deepseek", "a-key", undefined, { fetch: badKey })).verdict).toBe(
       "unknown",
     );
+  });
+});
+
+describe("checkApiKey: Anthropic", () => {
+  it("names the API version, which Anthropic requires", async () => {
+    const fetch = fakeFetch(() => ({ status: 200 }));
+    await checkApiKey("anthropic", "a-key", "anthropic-api", { fetch });
+    const init = fetch.mock.calls[0]?.[1] as { headers: Record<string, string> };
+    expect(init.headers["anthropic-version"]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("refuses a Claude sign-in token or an admin key without sending it anywhere", async () => {
+    const fetch = fakeFetch(() => ({ status: 200 }));
+    for (const pasted of ["sk-ant-oat01-synthetic", "sk-ant-admin01-synthetic"]) {
+      for (const variant of ["anthropic-api", undefined]) {
+        const result = await checkApiKey("anthropic", pasted, variant, { fetch });
+        expect(result.verdict).toBe("refused");
+        expect(result.problem).toMatch(/Claude Console/);
+      }
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("explains a key that needs a workspace, instead of saving it as unchecked", async () => {
+    const fetch = fakeFetch(() => ({
+      status: 400,
+      body: {
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message:
+            "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header.",
+        },
+      },
+    }));
+    const result = await checkApiKey("anthropic", "a-key", "anthropic-api", { fetch });
+    expect(result.verdict).toBe("refused");
+    expect(result.problem).toMatch(/single workspace/);
+  });
+
+  it("keeps a key when Anthropic can't say: another 400, no permission, a limit", async () => {
+    for (const status of [400, 402, 403, 429, 500]) {
+      const fetch = fakeFetch(() => ({ status, body: { error: { message: "spend limit" } } }));
+      expect(await checkApiKey("anthropic", "a-key", "anthropic-api", { fetch })).toEqual({
+        verdict: "unknown",
+      });
+    }
   });
 });
 
@@ -177,7 +229,7 @@ describe("checkApiKey: MiniMax (two regions)", () => {
 describe("checkApiKey: providers with no check", () => {
   it("is unknown for Sakana and for a name it has never heard of, without any request", async () => {
     const fetch = fakeFetch(() => ({ status: 401 }));
-    for (const provider of ["sakana", "gemini", "anthropic", "constructor", "toString"]) {
+    for (const provider of ["sakana", "gemini", "constructor", "toString"]) {
       expect(hasKeyCheck(provider)).toBe(false);
       expect(await checkApiKey(provider, "a-key", undefined, { fetch })).toEqual({
         verdict: "unknown",

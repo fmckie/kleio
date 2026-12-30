@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Provider } from "@kleio/ai";
 import { getListedModels, getModelsForProvider, isHiddenProvider } from "./model-registry.js";
-import { AUTH_PROVIDERS } from "./auth-providers.js";
+import { AUTH_PROVIDERS, authPriorityNote, describeAuthMethods } from "./auth-providers.js";
 
 /**
  * The login screen advertises each provider's models in prose. Nothing else
@@ -71,6 +71,7 @@ describe("where an API key comes from", () => {
   // The site each provider's key page must be on: a link in the key form
   // opens it in the browser, so it can never point anywhere else.
   const SITE: Record<string, string> = {
+    anthropic: "claude.com",
     xai: "x.ai",
     moonshot: "kimi.ai",
     glm: "z.ai",
@@ -114,5 +115,20 @@ describe("where an API key comes from", () => {
     for (const p of AUTH_PROVIDERS.filter((x) => !x.methods.includes("apikey"))) {
       expect(p.apiKeyUrl).toBeUndefined();
     }
+  });
+});
+
+describe("Anthropic", () => {
+  it("takes an API key only, kept in its own place", () => {
+    const anthropic = AUTH_PROVIDERS.find((p) => p.value === "anthropic");
+    expect(anthropic?.methods).toEqual(["apikey"]);
+    expect(anthropic?.apiKeyVariants?.map((v) => v.key)).toEqual(["anthropic-api"]);
+    expect(authPriorityNote("anthropic")).toBeUndefined();
+  });
+
+  it("says the key is billed separately from a Claude plan", () => {
+    const [key, ...rest] = describeAuthMethods("anthropic");
+    expect(rest).toEqual([]);
+    expect(key?.billing).toMatch(/per token.*separately from any Claude plan/);
   });
 });

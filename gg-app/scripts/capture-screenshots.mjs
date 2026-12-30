@@ -82,7 +82,7 @@ const authProviders = [
   value,
   label,
   description,
-  methods: ["oauth", "apikey"],
+  methods: value === "anthropic" ? ["apikey"] : ["oauth", "apikey"],
   connected,
 }));
 
@@ -136,8 +136,8 @@ const progress = {
 };
 
 const usage = {
-  provider: "anthropic",
-  displayName: "Anthropic",
+  provider: "openai",
+  displayName: "ChatGPT",
   connected: true,
   windows: [
     { kind: "current", label: "5-hour", usedPercent: 34, resetsAt: Date.now() + 96 * 60_000 },

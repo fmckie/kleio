@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { ProviderError } from "@kleio/ai";
+import { NotLoggedInError } from "@kleio/core";
 import { describe, expect, it } from "vitest";
 import { formatUserError } from "./error-handler.js";
 
@@ -32,4 +33,11 @@ describe("formatUserError names the provider that refused", () => {
       /^Session expired or invalid\./,
     );
   });
+});
+
+it("says why Claude stopped working and what to do, instead of only to log in", () => {
+  expect(words(new NotLoggedInError("anthropic", { signInRetired: true }))).toMatch(
+    /^Not logged in to anthropic\. Kleio no longer uses Claude sign-ins\. Claude needs an Anthropic API key, billed separately from any Claude plan\. Run ".+ login" to add one, or use another provider\.$/,
+  );
+  expect(words(new NotLoggedInError("openai"))).toMatch(/^Not logged in\. Run /);
 });

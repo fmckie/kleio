@@ -43,7 +43,6 @@ export async function writeCommitMessage(opts: {
   baseUrl?: string;
   accountId?: string;
   projectId?: string;
-  userAgent?: string;
   signal?: AbortSignal;
 }): Promise<string> {
   const { changes, ...call } = opts;

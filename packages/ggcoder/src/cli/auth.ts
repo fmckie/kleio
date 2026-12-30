@@ -5,19 +5,21 @@ import { renderLoginSelector } from "../ui/login.js";
 import { ensureAppDirs } from "../config.js";
 import { initLogger, log, closeLogger } from "../core/logger.js";
 import { AuthStorage } from "../core/auth-storage.js";
-import { loginAnthropic } from "../core/oauth/anthropic.js";
 import { loginOpenAI } from "../core/oauth/openai.js";
 import { loginGemini } from "../core/oauth/gemini.js";
 import { loginKimi } from "../core/oauth/kimi.js";
 import { loginXai } from "../core/oauth/xai.js";
 import {
+  ANTHROPIC_API_KEY,
   GEMINI_API_KEY,
   GEMINI_API_KEY_BASE_URL,
   KLEIO_PRODUCT_PROFILE,
   REFUSED_KEY_PREFIX,
   XIAOMI_CREDITS_KEY,
   dualAuthProvider,
+  isRetiredSignIn,
 } from "@kleio/core";
+import { API_KEY_TTL_MS, askAnthropicKey } from "../core/auth/anthropic-key.js";
 import { getAuthProvider, describeAuthMethods } from "../core/auth-providers.js";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "../core/oauth/types.js";
 import {
@@ -31,6 +33,8 @@ import {
 
 const CODER_DISPLAY_NAME = KLEIO_PRODUCT_PROFILE.coder.displayName;
 const CODER_COMMAND = KLEIO_PRODUCT_PROFILE.coder.preferredCommand;
+
+const ASK_COLOURS = { note: "#6b7280", warn: "#fbbf24", error: "#ef4444" } as const;
 
 export async function runLogin(): Promise<void> {
   requireInteractiveTTY();
@@ -55,7 +59,7 @@ export async function runLogin(): Promise<void> {
       chalk.hex("#60a5fa").bold("...\n"),
   );
 
-  // Phase 2: OAuth flow (readline needed for Anthropic code paste)
+  // Phase 2: OAuth flow or API key (readline for whatever has to be pasted)
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
   try {
@@ -143,13 +147,21 @@ export async function runLogin(): Promise<void> {
       xiaomiCredits = choice === "2";
     }
 
-    let creds;
+    let creds: OAuthCredentials | undefined;
     let storageKey: string = provider;
     if (dual && useOAuth) {
       creds = provider === "moonshot" ? await loginKimi(callbacks) : await loginXai(callbacks);
       storageKey = dual.oauthKey;
     } else if (provider === "gemini" && geminiOAuth) {
       creds = await loginGemini(callbacks);
+    } else if (provider === "anthropic") {
+      creds = await askAnthropicKey({
+        ask: (question) => rl.question(chalk.hex("#60a5fa")(question)),
+        print: (line, tone) => console.log(chalk.hex(ASK_COLOURS[tone])(line)),
+        signInRetired: await authStorage.hasRetiredSignIn(),
+      });
+      if (!creds) return;
+      storageKey = ANTHROPIC_API_KEY;
     } else if (getAuthProvider(provider)?.methods.includes("apikey")) {
       // Key label comes from AUTH_PROVIDERS so the CLI and the desktop app can
       // never drift on what a provider's key is called.
@@ -162,7 +174,7 @@ export async function runLogin(): Promise<void> {
       creds = {
         accessToken: apiKey.trim(),
         refreshToken: "",
-        expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000 * 100, // ~100 years
+        expiresAt: Date.now() + API_KEY_TTL_MS,
         ...(provider === "xiaomi"
           ? {
               baseUrl: xiaomiCredits
@@ -177,12 +189,7 @@ export async function runLogin(): Promise<void> {
       }
       if (provider === "gemini") storageKey = GEMINI_API_KEY;
     } else {
-      creds =
-        provider === "anthropic"
-          ? await loginAnthropic(callbacks)
-          : provider === "gemini"
-            ? await loginGemini(callbacks)
-            : await loginOpenAI(callbacks);
+      creds = provider === "gemini" ? await loginGemini(callbacks) : await loginOpenAI(callbacks);
     }
 
     await authStorage.setCredentials(storageKey, creds);
@@ -192,6 +199,45 @@ export async function runLogin(): Promise<void> {
     rl.close();
     closeLogger();
   }
+}
+
+/**
+ * What doctor says about one auth.json entry. It never removes one: other apps
+ * share the file, and an entry Kleio can't read may be theirs.
+ */
+export function describeStoredCredential(
+  name: string,
+  entry: unknown,
+): { ok: boolean; text: string } {
+  const cred = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+  if (typeof cred.accessToken !== "string" || !cred.accessToken) {
+    return { ok: false, text: `${name}: not a Kleio credential, left as it is` };
+  }
+  if (name === "anthropic" && isRetiredSignIn(cred)) {
+    return {
+      ok: false,
+      text: `anthropic: old Claude sign-in, not used. Add an Anthropic API key with "${CODER_COMMAND} login"`,
+    };
+  }
+  const token = cred.accessToken;
+  const masked = token.slice(0, 8) + "..." + token.slice(-4);
+  if (name.startsWith(REFUSED_KEY_PREFIX)) {
+    const when =
+      typeof cred.refusedAt === "number" ? new Date(cred.refusedAt).toISOString() : "unknown";
+    return {
+      ok: false,
+      text: `${name.slice(REFUSED_KEY_PREFIX.length)}: ${masked}  refused by the provider ${when}, set aside (not in use)`,
+    };
+  }
+  // Used whatever date is stored with it, as in AuthStorage.
+  if (name === "anthropic" || name === ANTHROPIC_API_KEY) {
+    return { ok: true, text: `${name}: ${masked}  API key` };
+  }
+  const expires =
+    typeof cred.expiresAt === "number" ? new Date(cred.expiresAt).toISOString() : "unknown";
+  return typeof cred.expiresAt === "number" && Date.now() > cred.expiresAt
+    ? { ok: false, text: `${name}: ${masked}  expired ${expires}` }
+    : { ok: true, text: `${name}: ${masked}  expires ${expires}` };
 }
 
 export async function runDoctor(): Promise<void> {
@@ -308,7 +354,6 @@ export async function runDoctor(): Promise<void> {
   console.log(accent("  Auth File\n"));
 
   let authData: Record<string, unknown> | null = null;
-  let authNeedsRewrite = false;
 
   try {
     const stat = await fsP.stat(authFile);
@@ -377,54 +422,9 @@ export async function runDoctor(): Promise<void> {
   if (authData && Object.keys(authData).length > 0) {
     console.log(accent("  Credentials\n"));
 
-    for (const p of Object.keys(authData)) {
-      const cred = authData[p] as Record<string, unknown> | undefined;
-      if (!cred || typeof cred !== "object") {
-        console.log(bad(`    ✗ ${p}: invalid entry — removing`));
-        delete authData[p];
-        authNeedsRewrite = true;
-        fixed++;
-        continue;
-      }
-      if (!cred.accessToken || typeof cred.accessToken !== "string") {
-        console.log(bad(`    ✗ ${p}: missing accessToken — removing`));
-        delete authData[p];
-        authNeedsRewrite = true;
-        fixed++;
-        continue;
-      }
-      const token = String(cred.accessToken);
-      const masked = token.slice(0, 8) + "..." + token.slice(-4);
-      if (p.startsWith(REFUSED_KEY_PREFIX)) {
-        const when =
-          typeof cred.refusedAt === "number" ? new Date(cred.refusedAt).toISOString() : "unknown";
-        console.log(
-          warn(
-            `    ⚠ ${p.slice(REFUSED_KEY_PREFIX.length)}: ${masked}  refused by the provider ${when}, set aside (not in use)`,
-          ),
-        );
-        continue;
-      }
-      const expires =
-        typeof cred.expiresAt === "number" ? new Date(cred.expiresAt).toISOString() : "unknown";
-      const expired = typeof cred.expiresAt === "number" && Date.now() > cred.expiresAt;
-      if (expired) {
-        console.log(warn(`    ⚠ ${p}: ${masked}  expired ${expires}`));
-      } else {
-        console.log(good(`    ✓ ${p}: ${masked}  expires ${expires}`));
-      }
-    }
-
-    if (authNeedsRewrite) {
-      try {
-        await fsP.writeFile(authFile, JSON.stringify(authData, null, 2), {
-          encoding: "utf-8",
-          mode: 0o600,
-        });
-        console.log(good("    ✓ Cleaned up auth.json"));
-      } catch {
-        console.log(bad("    ✗ Failed to write cleaned auth.json"));
-      }
+    for (const [name, entry] of Object.entries(authData)) {
+      const { ok, text } = describeStoredCredential(name, entry);
+      console.log(ok ? good(`    ✓ ${text}`) : warn(`    ⚠ ${text}`));
     }
     console.log();
   }

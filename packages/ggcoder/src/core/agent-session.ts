@@ -54,7 +54,6 @@ import { expandPromptCommand } from "./prompt-command-expansion.js";
 import { SettingsManager } from "./settings-manager.js";
 import { AuthStorage } from "./auth-storage.js";
 import { dualAuthProvider, NotLoggedInError, providerStorageKeys } from "@kleio/core";
-import { getClaudeCliUserAgent } from "./claude-code-version.js";
 import {
   runSideWebSearch,
   SIDE_SEARCH_MODEL,
@@ -923,12 +922,6 @@ export class AgentSession {
     // Set model for accurate token estimation
     setEstimatorModel(this.model);
 
-    // The Anthropic transport needs the current Claude Code version for its
-    // User-Agent before the first request. Without a fresh on-disk cache that
-    // is an npm round-trip (~0.3–3s) on the user's first prompt; start it now
-    // so it overlaps session setup and the user's typing instead.
-    if (this.provider === "anthropic") void getClaudeCliUserAgent().catch(() => {});
-
     const paths = await ensureAppDirs();
 
     // Load settings & auth
@@ -1464,7 +1457,6 @@ export class AgentSession {
     return await runSideWebSearch(request, {
       apiKey: creds.accessToken,
       baseUrl: this.baseUrl ?? creds.baseUrl,
-      userAgent: await getClaudeCliUserAgent(),
     });
   }
 
@@ -2048,7 +2040,6 @@ export class AgentSession {
           provider === "moonshot" && isKimiCodingEndpoint(baseUrl)
             ? kimiCodingHeaders()
             : undefined,
-        userAgent: provider === "anthropic" ? await getClaudeCliUserAgent() : undefined,
         supportsImages: true,
       });
       const response = await result.response;
@@ -2415,8 +2406,6 @@ export class AgentSession {
       }
     }
 
-    const userAgent = this.provider === "anthropic" ? await getClaudeCliUserAgent() : undefined;
-
     const loopMessages = await this.prepareDynamicContext();
     // Re-read every run so rule-file edits apply on the next turn; a few small files.
     const streamRules = await loadStreamRules(this.cwd);
@@ -2460,6 +2449,8 @@ export class AgentSession {
             apiKey: live.accessToken,
             ...(live.accountId !== undefined ? { accountId: live.accountId } : {}),
             ...(live.projectId !== undefined ? { projectId: live.projectId } : {}),
+            // A key added mid-run must not go to the replaced key's gateway.
+            ...(this.provider === "anthropic" && !this.baseUrl ? { baseUrl: live.baseUrl } : {}),
           };
         },
         baseUrl: effectiveBaseUrl,
@@ -2513,7 +2504,6 @@ export class AgentSession {
         },
         supportsImages: modelInfo?.supportsImages,
         supportsVideo: modelInfo?.supportsVideo,
-        userAgent,
         // Codex caps each tool output at 10K tokens. Other transports retain the
         // generic 30%-of-context allowance used before this provider policy.
         maxToolResultChars: resolveSessionToolResultCharLimit(this.model, this.provider, accountId),
@@ -2914,6 +2904,12 @@ export class AgentSession {
     // Recording it anyway would write a redundant marker and a redundant
     // history note on every no-op re-selection from the UI.
     const changed = model !== prevModel || (Boolean(provider) && provider !== prevProvider);
+    // The run in progress resolves its key for the live provider, but keeps
+    // sending to the one it started on: switching now would hand one
+    // provider's key to another.
+    if (this.runLoopDepth > 0 && provider && provider !== prevProvider) {
+      throw new Error("Finish or stop the current reply before switching to another AI provider.");
+    }
     if (provider) this.provider = provider as Provider;
     this.model = model;
     this.thinkingLevel = resolveThinkingLevel(
@@ -3347,18 +3343,22 @@ export class AgentSession {
     focus?: string,
   ): Promise<void> {
     this.lastCompactionCompacted = false;
+    // The model may be switched while this waits: the key stays with its own provider.
+    const { provider, model } = this;
+    // An Anthropic key removed or replaced during the run must not pay for the summary.
     const creds =
-      existingCredentials ??
-      (await this.authStorage.resolveCredentials(this.provider, {
-        storageKeys: this.currentAuthStorageKeys(),
-      }));
-    const contextWindow = getContextWindow(this.model, {
-      provider: this.provider,
+      existingCredentials && provider !== "anthropic"
+        ? existingCredentials
+        : await this.authStorage.resolveCredentials(provider, {
+            storageKeys: this.currentAuthStorageKeys(),
+          });
+    const contextWindow = getContextWindow(model, {
+      provider,
       accountId: creds.accountId,
     });
     const policy = resolveCompactionPolicy({
-      provider: this.provider,
-      model: this.model,
+      provider,
+      model,
       contextWindow,
       threshold: this.settingsManager.get("compactThreshold"),
       accountId: creds.accountId,
@@ -3371,8 +3371,8 @@ export class AgentSession {
     let contextSelection: CompactionContextSelection | undefined;
     const runCompactor = async () => {
       const output = await compact(this.messages, {
-        provider: this.provider,
-        model: this.model,
+        provider,
+        model,
         apiKey: creds.accessToken,
         accountId: creds.accountId,
         projectId: creds.projectId,
@@ -4593,7 +4593,6 @@ export class AgentSession {
       model,
       thinking: thinkingLevel,
       maxTokens,
-      userAgent: provider === "anthropic" ? await getClaudeCliUserAgent() : undefined,
       projectId: creds.projectId,
       apiKey: creds.accessToken,
       baseUrl: baseUrl ?? creds.baseUrl,
@@ -4637,6 +4636,10 @@ export class AgentSession {
   }
 
   private runLoopDepth = 0;
+  /** A run is still going, or still unwinding after it was cancelled. */
+  get runActive(): boolean {
+    return this.runLoopDepth > 0;
+  }
   private lastRealRequestAt = 0;
   private lastPrewarmAt = 0;
   private prewarmController: AbortController | null = null;
@@ -4716,10 +4719,11 @@ export class AgentSession {
     this.prewarmController = controller;
     const started = Date.now();
     try {
-      const creds = await this.authStorage.resolveCredentials(this.provider, {
+      const { provider } = this;
+      const creds = await this.authStorage.resolveCredentials(provider, {
         storageKeys: this.currentAuthStorageKeys(),
       });
-      if (controller.signal.aborted || this.runLoopDepth > 0) {
+      if (controller.signal.aborted || this.runLoopDepth > 0 || provider !== this.provider) {
         return { ok: false, reason: "aborted" };
       }
       const modelInfo = getModel(this.model);
@@ -4741,7 +4745,6 @@ export class AgentSession {
         promptCacheKey: this.getPromptCacheKey(),
         supportsImages: modelInfo?.supportsImages,
         supportsVideo: modelInfo?.supportsVideo,
-        userAgent: await getClaudeCliUserAgent(),
         prewarm: true,
         signal: controller.signal,
       });

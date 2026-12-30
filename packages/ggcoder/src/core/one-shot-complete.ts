@@ -5,7 +5,6 @@
  */
 import { stream, type Message, type Provider, type TextContent } from "@kleio/ai";
 import type { AuthStorage } from "./auth-storage.js";
-import { getClaudeCliUserAgent } from "./claude-code-version.js";
 import { getAuthStorageKeys } from "./model-registry.js";
 
 export const COMPLETE_DEFAULT_MAX_TOKENS = 1000;
@@ -130,7 +129,6 @@ export async function completeOnce(opts: {
       baseUrl: creds.baseUrl,
       accountId: creds.accountId,
       projectId: creds.projectId,
-      userAgent: opts.provider === "anthropic" ? await getClaudeCliUserAgent() : undefined,
       signal: controller.signal,
     });
     // Attach a no-op catch immediately so a rejection in the microtask gap

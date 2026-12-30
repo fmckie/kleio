@@ -53,7 +53,7 @@ import {
   stepLine,
   useOverviewMoments,
 } from "./OverviewMoments";
-import { keyNotChecked, refusedProvider } from "../provider-state";
+import { brokenProviderWords, keyNotChecked } from "../provider-state";
 import { usableEndpoint } from "./privateModels";
 import { CHAT_STEPS as REQUIRED } from "./overviewSeen";
 import { leaveSettingsIntent } from "./settingsIntent";
@@ -283,8 +283,8 @@ export function OverviewPage({
       ? []
       : local.endpoints.filter(usableEndpoint).map((e) => e.label);
   const models = [...signedIn, ...privateNames];
-  const lostKey =
-    auth instanceof Error || auth === undefined ? undefined : refusedProvider(auth.providers);
+  const why =
+    auth instanceof Error || auth === undefined ? undefined : brokenProviderWords(auth.providers);
   const readError =
     (auth instanceof Error ? auth : auth?.error) || (local instanceof Error ? local : local?.error);
   const models_: Row = {
@@ -301,11 +301,8 @@ export function OverviewPage({
           ? { mark: "fault", status: "Couldn't read your AI providers", failed: true }
           : models.length > 0
             ? { mark: "ok", status: list(models) }
-            : lostKey
-              ? {
-                  mark: "fault",
-                  status: `${lostKey.apiKeyLabel ?? lostKey.label} refused your key`,
-                }
+            : why
+              ? { mark: "fault", status: why }
               : { mark: "unset", status: "Needs an AI provider" }),
   };
 

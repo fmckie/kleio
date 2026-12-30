@@ -29,7 +29,7 @@ describe("sign-in words", () => {
       "Kimi",
     ]);
     expect(accountName({ value: "glm", label: "Z.AI (GLM)" })).toBe("Z.AI (GLM)");
-    expect(startingWords(ANTHROPIC)).toBe("Opening Claude's sign-in page in your browser…");
+    expect(startingWords(XAI)).toBe("Opening Grok's sign-in page in your browser…");
   });
 
   it("keeps a device code and drops the rest of the host's status line", () => {
@@ -44,18 +44,6 @@ describe("sign-in words", () => {
       expect(words).toBe("Waiting for you to finish signing in to Kimi in your browser…");
       expect(words).not.toMatch(HOST_TERMINAL_WORDS);
     }
-  });
-
-  it("asks Anthropic for its code without the terminal's format", () => {
-    const prompt = codePrompt(
-      ANTHROPIC,
-      "Paste the code from the browser (format: code#state):",
-      true,
-    );
-    expect(prompt.label).toBe(
-      "Sign in to Claude in your browser. It then shows a code: copy it and paste it here.",
-    );
-    expect(prompt.label).not.toMatch(HOST_TERMINAL_WORDS);
   });
 
   it("tells an OpenAI sign-in on this Mac that Kleio finishes by itself", () => {
@@ -90,8 +78,8 @@ describe("sign-in words", () => {
     expect(endedWords("failed", "Kimi device code expired. Please run login again.")).toBe(
       "The sign-in ran out of time. Try again.",
     );
-    expect(endedWords("failed", "Anthropic token exchange failed (500): upstream")).toBe(
-      "Anthropic token exchange failed (500): upstream. Try again.",
+    expect(endedWords("failed", "OpenAI token exchange failed (500): upstream")).toBe(
+      "OpenAI token exchange failed (500): upstream. Try again.",
     );
     expect(endedWords("failed", "")).toBe("The sign-in failed. Try again.");
     expect(isSignInEndReason("timeout")).toBe(true);

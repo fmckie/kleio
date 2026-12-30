@@ -21,6 +21,7 @@ export type SupportedAuthProvider =
 
 /** Providers that use static API keys (no OAuth refresh). */
 export const STATIC_KEY_PROVIDERS = new Set<SupportedAuthProvider>([
+  "anthropic",
   "glm",
   "moonshot",
   "xiaomi",
@@ -30,4 +31,4 @@ export const STATIC_KEY_PROVIDERS = new Set<SupportedAuthProvider>([
 ]);
 
 /** Providers that use OAuth (PKCE). */
-export const OAUTH_PROVIDERS = new Set<SupportedAuthProvider>(["anthropic", "openai"]);
+export const OAUTH_PROVIDERS = new Set<SupportedAuthProvider>(["openai"]);

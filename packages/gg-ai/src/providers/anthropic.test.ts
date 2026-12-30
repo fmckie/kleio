@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ProviderError, formatError, isHardBillingMessage, isUsageLimitError } from "../errors.js";
-import {
-  ANTHROPIC_OAUTH_FALLBACK_USER_AGENT,
-  ANTHROPIC_OAUTH_SYSTEM_IDENTITY,
-  ANTHROPIC_OAUTH_TOKEN_PREFIX,
-  ANTHROPIC_OAUTH_X_APP,
-  streamAnthropic,
-  fineGrainedToolStreamingEnabled,
-} from "./anthropic.js";
+import { streamAnthropic, fineGrainedToolStreamingEnabled } from "./anthropic.js";
 import type { StreamEvent } from "../types.js";
 import { stream as unifiedStream } from "../stream.js";
 
@@ -77,61 +70,6 @@ vi.mock("@anthropic-ai/sdk", () => {
 });
 
 describe("streamAnthropic request shaping", () => {
-  it("preserves the frozen Claude Code OAuth compatibility identity", async () => {
-    expect({
-      tokenPrefix: ANTHROPIC_OAUTH_TOKEN_PREFIX,
-      fallbackUserAgent: ANTHROPIC_OAUTH_FALLBACK_USER_AGENT,
-      xApp: ANTHROPIC_OAUTH_X_APP,
-      systemIdentity: ANTHROPIC_OAUTH_SYSTEM_IDENTITY,
-    }).toEqual({
-      tokenPrefix: "sk-ant-oat",
-      fallbackUserAgent: "claude-cli/2.1.75 (external, cli)",
-      xApp: "cli",
-      systemIdentity: "You are Claude Code, Anthropic's official CLI for Claude.",
-    });
-
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
-    const AnthropicMock = Anthropic as unknown as {
-      nextError: Error | null;
-      nextEvents: unknown[] | null;
-    };
-    AnthropicMock.nextError = null;
-    AnthropicMock.nextEvents = [
-      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 0 } },
-      { type: "message_stop" },
-    ];
-    const oauthToken = `${ANTHROPIC_OAUTH_TOKEN_PREFIX}-test`;
-
-    const result = streamAnthropic({
-      provider: "anthropic",
-      model: "claude-test",
-      messages: [
-        { role: "system", content: "Project instructions" },
-        { role: "user", content: "hi" },
-      ],
-      apiKey: oauthToken,
-    });
-    for await (const _event of result) {
-      /* consume */
-    }
-
-    const clientOptions = clientOptionsMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(clientOptions).toMatchObject({
-      authToken: oauthToken,
-      maxRetries: 0,
-      defaultHeaders: {
-        "user-agent": "claude-cli/2.1.75 (external, cli)",
-        "x-app": "cli",
-      },
-    });
-
-    const params = createMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(params.system).toEqual([
-      { type: "text", text: "You are Claude Code, Anthropic's official CLI for Claude." },
-      expect.objectContaining({ type: "text", text: "Project instructions" }),
-    ]);
-  });
-
   it.each(["active", "settled"] as const)(
     "observes image limiting without changing the existing %s-thinking policy",
     async (trajectory) => {
@@ -363,7 +301,7 @@ describe("streamAnthropic request shaping", () => {
       model: route.model,
       ...(route.baseUrl ? { baseUrl: route.baseUrl } : {}),
       messages: [{ role: "user", content: "hi" }],
-      apiKey: "sk-ant-oat-test",
+      apiKey: "sk-ant-api03-test",
     });
     for await (const _event of result) {
       /* consume */
@@ -588,7 +526,7 @@ describe("streamAnthropic error normalization", () => {
       provider: "anthropic",
       model: "claude-test",
       messages: [{ role: "user", content: "hi" }],
-      apiKey: "sk-ant-oat-test",
+      apiKey: "sk-ant-api03-test",
     });
 
     await expect(result.response).rejects.toMatchObject({
@@ -606,7 +544,7 @@ describe("streamAnthropic error normalization", () => {
     { reason: "member_level_disabled", headline: "Claude usage credits are off for your account" },
     { reason: undefined, headline: "Fast mode needs Claude usage credits" },
   ])(
-    "names the fast-mode usage-credits refusal ($reason), never a plan limit",
+    "names the fast-mode usage-credits refusal ($reason), never a usage limit",
     async ({ reason, headline }) => {
       const { default: Anthropic } = await import("@anthropic-ai/sdk");
       const AnthropicMock = Anthropic as unknown as {
@@ -632,7 +570,7 @@ describe("streamAnthropic error normalization", () => {
         "rate_limit_error",
       );
       // Live Anthropic (2026-10-15) sends this refusal with the reason header and
-      // a far-off unified reset, which alone would read as a spent plan.
+      // a far-off unified reset, which alone would read as a spent usage window.
       Object.assign(err, {
         headers: new Headers({
           "anthropic-ratelimit-unified-reset": String(Math.floor(Date.now() / 1000) + 86_400),
@@ -645,7 +583,7 @@ describe("streamAnthropic error normalization", () => {
         provider: "anthropic",
         model: "claude-opus-5-5-fast",
         messages: [{ role: "user", content: "hi" }],
-        apiKey: "sk-ant-oat-test",
+        apiKey: "sk-ant-api03-test",
       });
 
       const rejection = await result.response.catch((e: unknown) => e);
@@ -660,7 +598,7 @@ describe("streamAnthropic error normalization", () => {
     },
   );
 
-  it("ignores the overage reason header on a standard-speed plan limit", async () => {
+  it("ignores the overage reason header on a standard-speed usage limit", async () => {
     const { default: Anthropic } = await import("@anthropic-ai/sdk");
     const AnthropicMock = Anthropic as unknown as {
       APIError: new (
@@ -730,7 +668,7 @@ describe("streamAnthropic error normalization", () => {
       provider: "anthropic",
       model: "claude-test",
       messages: [{ role: "user", content: "hi" }],
-      apiKey: "sk-ant-oat-test",
+      apiKey: "sk-ant-api03-test",
     });
 
     await expect(result.response).rejects.toMatchObject({

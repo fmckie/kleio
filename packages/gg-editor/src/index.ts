@@ -47,9 +47,7 @@ export type { StaticPromptOptions } from "./system-prompt.js";
 export {
   AuthStorage,
   NotLoggedInError,
-  loginAnthropic,
   loginOpenAI,
-  refreshAnthropicToken,
   refreshOpenAIToken,
   runLogin,
   runLogout,

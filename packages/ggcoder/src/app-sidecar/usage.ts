@@ -73,8 +73,7 @@ export function createUsageService(auth: AuthStorage): {
   }
 
   async function fetchUsageProvider(provider: SubscriptionUsageProvider): Promise<UsageResult> {
-    const displayName =
-      provider === "anthropic" ? "Anthropic" : provider === "openai" ? "Codex" : "Kimi";
+    const displayName = provider === "openai" ? "Codex" : "Kimi";
     // Kimi plan usage is tracked on the OAuth credential specifically — the
     // Moonshot platform API key is metered per-token, not per plan window.
     const authKey = oauthStorageKey(provider) ?? provider;
@@ -176,7 +175,7 @@ export function createUsageService(auth: AuthStorage): {
       if (result.connected && !result.error && !result.stale && result.windows.length > 0) {
         usageLastGood.set(provider, result);
       }
-      // Anthropic can return utilization before it assigns reset timestamps
+      // A provider can return utilization before it assigns reset timestamps
       // (notably before the account's first active request). Retry that partial
       // snapshot quickly; complete snapshots keep the normal one-minute cache.
       const missingReset =

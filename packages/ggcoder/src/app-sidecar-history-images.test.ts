@@ -111,7 +111,11 @@ beforeAll(async () => {
   await fs.writeFile(
     path.join(tmpHome, ".gg", "auth.json"),
     JSON.stringify({
-      anthropic: { accessToken: "test-key", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
+      "anthropic-api": {
+        accessToken: "test-key",
+        refreshToken: "",
+        expiresAt: Date.now() + 3_600_000,
+      },
     }),
   );
   const child = spawn(process.execPath, [SIDECAR], {

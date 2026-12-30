@@ -610,7 +610,7 @@ export async function getProgress(): Promise<ProgressSnapshot> {
   return invoke<ProgressSnapshot>("agent_progress");
 }
 
-export type SubscriptionUsageProvider = "anthropic" | "openai" | "moonshot";
+export type SubscriptionUsageProvider = "openai" | "moonshot";
 
 export interface SubscriptionUsageWindow {
   kind: "current" | "weekly";
@@ -1172,6 +1172,8 @@ export interface AuthProvider {
   keyCheckable?: boolean;
   /** Which kind of key was refused, for a provider with more than one (Xiaomi). */
   keyRefusedVariant?: string;
+  /** Anthropic only: a Claude sign-in from before is on file, and nothing uses it. */
+  signInRetired?: boolean;
 }
 
 /**

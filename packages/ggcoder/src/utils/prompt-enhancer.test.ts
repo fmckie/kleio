@@ -112,7 +112,6 @@ describe("enhancePrompt", () => {
       maxTokens: 128000,
       thinking: "high" as const,
       projectId: "account-project",
-      userAgent: "claude-cli/test",
       baseUrl: "https://provider.example/v1",
       accountId: "account-id",
       signal: new AbortController().signal,

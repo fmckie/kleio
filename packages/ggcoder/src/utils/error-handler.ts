@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { providerName } from "@kleio/ai";
-import { KLEIO_PRODUCT_PROFILE } from "@kleio/core";
+import { KLEIO_PRODUCT_PROFILE, NotLoggedInError } from "@kleio/core";
 
 const LOGIN_COMMAND = `${KLEIO_PRODUCT_PROFILE.coder.preferredCommand} login`;
 
@@ -14,6 +14,11 @@ export function formatUserError(err: unknown): string {
 
   const { message, provider, statusCode } = extractErrorInfo(err);
   const lowerMsg = message.toLowerCase();
+
+  // Its own words say what changed and what to add.
+  if (err instanceof NotLoggedInError && err.provider === "anthropic") {
+    return chalk.red(err.message);
+  }
 
   // Auth: not logged in
   if (

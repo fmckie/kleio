@@ -1,6 +1,8 @@
 // Core entry point
 export { stream, localWireModelId } from "./stream.js";
 export { LOCAL_NO_API_KEY, localBearerKey } from "./local-api-key.js";
+export { anthropicCredentialKind, anthropicCredentialProblem } from "./anthropic-credential.js";
+export type { AnthropicCredentialKind } from "./anthropic-credential.js";
 export {
   FAST_MODE_SUFFIX,
   describeFastModeRejection,

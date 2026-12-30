@@ -1,7 +1,13 @@
 import { createInterface } from "node:readline/promises";
 import chalk from "chalk";
 import { renderLoginSelector } from "@kleio/coder/ui/login";
-import { AuthStorage, loginAnthropic, loginOpenAI, type OAuthCredentials } from "@kleio/coder/auth";
+import {
+  AuthStorage,
+  NotLoggedInError,
+  askAnthropicKey,
+  loginOpenAI,
+  type OAuthCredentials,
+} from "@kleio/coder/auth";
 import { openBrowser } from "@kleio/coder/utils/open-browser";
 import { STATIC_KEY_PROVIDERS, type SupportedAuthProvider } from "./types.js";
 
@@ -63,16 +69,17 @@ export async function runLogin(opts: { provider?: SupportedAuthProvider } = {}):
 
   process.stdout.write(chalk.bold("\nLogging in to ") + pink(displayName(provider)) + "\n\n");
 
-  let creds: OAuthCredentials;
+  const storage = new AuthStorage();
+  let creds: OAuthCredentials | undefined;
   if (provider === "anthropic") {
-    creds = await loginAnthropic(makeCallbacks());
+    creds = await promptAnthropicKey(await storage.hasRetiredSignIn());
+    if (!creds) return;
   } else if (provider === "openai") {
     creds = await loginOpenAI(makeCallbacks());
   } else {
     creds = await promptApiKeyCreds(provider);
   }
 
-  const storage = new AuthStorage();
   await storage.setCredentials(provider, creds);
 
   process.stdout.write(
@@ -102,6 +109,20 @@ function displayName(provider: string): string {
       return "OpenRouter";
     default:
       return provider;
+  }
+}
+
+async function promptAnthropicKey(signInRetired: boolean): Promise<OAuthCredentials | undefined> {
+  const tones = { note: chalk.dim, warn: chalk.yellow, error: chalk.red };
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await askAnthropicKey({
+      ask: (question) => rl.question(orange(question)),
+      print: (line, tone) => void process.stdout.write(tones[tone](line) + "\n"),
+      signInRetired,
+    });
+  } finally {
+    rl.close();
   }
 }
 
@@ -169,14 +190,22 @@ export async function runStatus(): Promise<void> {
     }),
   );
 
+  if (await storage.awaitsAnthropicKey()) {
+    const { message } = new NotLoggedInError("anthropic", {
+      signInRetired: await storage.hasRetiredSignIn(),
+    });
+    process.stdout.write(chalk.yellow(`  ${message}\n`));
+  }
+
   if (providers.length === 0) {
     process.stdout.write(chalk.yellow("  No credentials stored. Run `ggeditor login`.\n"));
     return;
   }
 
-  for (const p of providers) {
-    const c = await storage.getCredentials(p);
+  for (const stored of providers) {
+    const c = await storage.getCredentials(stored);
     if (!c) continue;
+    const p = stored === "anthropic-api" ? "anthropic" : stored;
     const isStatic = STATIC_KEY_PROVIDERS.has(p as SupportedAuthProvider);
     const expires = isStatic ? "—" : new Date(c.expiresAt).toLocaleString();
     const valid = isStatic || Date.now() < c.expiresAt;

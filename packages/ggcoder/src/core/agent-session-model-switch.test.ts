@@ -66,10 +66,6 @@ beforeEach(async () => {
     );
   await fs.mkdir(path.join(tempHome, ".gg"), { recursive: true });
   await fs.writeFile(
-    path.join(tempHome, ".gg", "claude-code-version.json"),
-    JSON.stringify({ version: "2.1.75", fetchedAt: Date.now() }),
-  );
-  await fs.writeFile(
     path.join(tempHome, ".gg", "auth.json"),
     JSON.stringify({
       gemini: {
@@ -78,7 +74,7 @@ beforeEach(async () => {
         expiresAt: Date.now() + 3_600_000,
         projectId: "test-google-project",
       },
-      anthropic: { accessToken: "t", refreshToken: "t", expiresAt: Date.now() + 3_600_000 },
+      "anthropic-api": { accessToken: "t", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
       openai: { accessToken: "t", refreshToken: "t", expiresAt: Date.now() + 3_600_000 },
       huggingface: { accessToken: "t", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
       moonshot: { accessToken: "t", refreshToken: "", expiresAt: Date.now() + 3_600_000 },
@@ -228,7 +224,8 @@ describe("AgentSession model switch", () => {
           maxTokens: getModel(model)?.maxOutputTokens ?? 16384,
         });
         if (provider === "anthropic") {
-          expect(request.userAgent).toMatch(/^claude-cli\//);
+          expect(request.apiKey).toBe("t");
+          expect(request).not.toHaveProperty("userAgent");
         }
         if (provider === "gemini") {
           expect(request.projectId).toBe("test-google-project");

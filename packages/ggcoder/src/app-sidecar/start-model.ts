@@ -1,4 +1,5 @@
 import {
+  ANTHROPIC_KEY_NEEDED,
   discoverLocalModels,
   type LocalEndpointProbe,
   parseLocalModelId,
@@ -145,7 +146,9 @@ export async function cloudModelProblem(
 ): Promise<string | undefined> {
   if (target.provider === "openai") await auth.refreshModelAccess();
   if (!(await auth.hasProviderAuth(target.provider)))
-    return `Provider ${target.provider} is not connected.`;
+    return target.provider === "anthropic"
+      ? `${ANTHROPIC_KEY_NEEDED} Add one in AI Providers.`
+      : `Provider ${target.provider} is not connected.`;
   return modelAccessProblem(target, auth.getModelAccess());
 }
 

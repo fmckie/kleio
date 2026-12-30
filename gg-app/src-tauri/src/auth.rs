@@ -95,14 +95,28 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
         value: "anthropic",
         label: "Anthropic",
         description: "Claude Fable 5.2, Opus 5.6, Opus 5.5 Fast, Sonnet 5.6, Haiku 5.5",
-        methods: &["oauth"],
+        // Claude Console keys only, under `anthropic-api`. The older `anthropic`
+        // entry can hold a retired sign-in or another app's record (see
+        // `anthropic_key_slot`) — mirrors gg-core's AUTH_PROVIDERS.
+        methods: &["apikey"],
         oauth_key: None,
         oauth_label: None,
-        method_details: &[],
-        api_key_label: None,
+        method_details: &[MethodDetail {
+            method: "apikey",
+            label: "Anthropic API key",
+            billing: "Anthropic bills this key per token on your Claude Console account, separately from any Claude plan.",
+            when: "",
+            requires: None,
+        }],
+        api_key_label: Some("Anthropic"),
         api_key_base_url: None,
-        api_key_url: None,
-        api_key_variants: &[],
+        api_key_url: Some("https://platform.claude.com/keys/api-keys"),
+        api_key_variants: &[ApiKeyVariant {
+            key: "anthropic-api",
+            label: "Claude Console",
+            base_url: None,
+            api_key_url: Some("https://platform.claude.com/keys/api-keys"),
+        }],
     },
     ProviderMeta {
         value: "openai",
@@ -318,6 +332,94 @@ pub(crate) const AUTH_PROVIDERS: &[ProviderMeta] = &[
     },
 ];
 
+/// Where Kleio keeps an Anthropic API key. Mirrors gg-core's `ANTHROPIC_API_KEY`.
+const ANTHROPIC_API_KEY: &str = "anthropic-api";
+
+/// What a stored or pasted Anthropic credential is. Mirrors gg-ai's
+/// anthropic-credential.ts; both are tested against one fixture.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum AnthropicCredential {
+    ApiKey,
+    SignIn,
+    AdminKey,
+    Unknown,
+}
+
+fn anthropic_credential_kind(credential: &str) -> AnthropicCredential {
+    let text = credential.trim().to_ascii_lowercase();
+    // Matched anywhere: people paste "Bearer …" and whole credential files.
+    if ["sk-ant-oat", "sk-ant-ort", "sk-ant-sid"]
+        .iter()
+        .any(|token| text.contains(token))
+    {
+        AnthropicCredential::SignIn
+    } else if text.contains("sk-ant-admin") || text.contains("sk-ant-api01-") {
+        AnthropicCredential::AdminKey
+    } else if text.starts_with("sk-ant-api") {
+        AnthropicCredential::ApiKey
+    } else {
+        AnthropicCredential::Unknown
+    }
+}
+
+/// Why Kleio won't use this credential, in words for the user.
+fn anthropic_credential_problem(credential: &str) -> Option<&'static str> {
+    match anthropic_credential_kind(credential) {
+        AnthropicCredential::SignIn => Some("That's a Claude sign-in token, not an API key. Kleio only works with an Anthropic API key, which is billed separately from any Claude plan. Create one in the Claude Console."),
+        AnthropicCredential::AdminKey => Some("That's an Anthropic admin key, which can't run Claude. Create a regular API key in the Claude Console."),
+        _ => None,
+    }
+}
+
+/// Whether Kleio may use this entry. One under the older `anthropic` key counts
+/// only when it is certainly an API key. Mirrors gg-core's `usableEntry`.
+fn anthropic_entry_usable(entry: &serde_json::Value, legacy: bool) -> bool {
+    let token = match entry.get("accessToken").and_then(|t| t.as_str()) {
+        Some(token) if !token.trim().is_empty() => token.trim(),
+        _ => return false,
+    };
+    match anthropic_credential_kind(token) {
+        AnthropicCredential::ApiKey => true,
+        // A gateway's key has no known shape, but a sign-in always came with a
+        // refresh token.
+        AnthropicCredential::Unknown => {
+            let no_refresh = match entry.get("refreshToken") {
+                None | Some(serde_json::Value::Null) => true,
+                Some(refresh) => refresh.as_str() == Some(""),
+            };
+            !legacy || (no_refresh && !token.to_ascii_lowercase().starts_with("sk-ant-"))
+        }
+        AnthropicCredential::SignIn | AnthropicCredential::AdminKey => false,
+    }
+}
+
+/// The auth.json key holding the Anthropic API key in use, if there is one.
+/// Mirrors gg-core's `firstUsableKey`.
+fn anthropic_key_slot(creds: &serde_json::Value) -> Option<&'static str> {
+    let usable = |key: &str, legacy: bool| {
+        creds
+            .get(key)
+            .is_some_and(|entry| anthropic_entry_usable(entry, legacy))
+    };
+    if usable(ANTHROPIC_API_KEY, false) {
+        return Some(ANTHROPIC_API_KEY);
+    }
+    // A refused key waits for the user: the older one behind it may bill someone else.
+    let refused = creds
+        .get(refused_key(ANTHROPIC_API_KEY))
+        .is_some_and(|entry| !entry.is_null());
+    (!refused && usable("anthropic", true)).then_some("anthropic")
+}
+
+/// True for a Claude sign-in kept from before Kleio stopped using them. An entry
+/// with no access token belongs to another app and is never Kleio's to judge.
+fn anthropic_sign_in_retired(creds: &serde_json::Value) -> bool {
+    creds.get("anthropic").is_some_and(|entry| {
+        entry.get("accessToken").is_some_and(|t| t.is_string())
+            && !anthropic_entry_usable(entry, true)
+    })
+}
+
 /// Pure: resolve `(storage_key, base_url)` for an API-key submission to
 /// `provider`, given an optional variant key. Providers with multiple
 /// `api_key_variants` (currently only Xiaomi: Token Plan vs. API Credits)
@@ -406,6 +508,9 @@ pub(crate) fn auth_status_snapshot(creds: Option<&serde_json::Value>) -> serde_j
         if !p.methods.contains(&"apikey") {
             return false;
         }
+        if p.value == "anthropic" {
+            return creds.and_then(anthropic_key_slot).is_some();
+        }
         // With variants, the variant keys are the API-key keys: the provider id
         // may hold something else (Gemini keeps its OAuth login there).
         if p.api_key_variants.is_empty() {
@@ -481,6 +586,9 @@ pub(crate) fn auth_status_snapshot(creds: Option<&serde_json::Value>) -> serde_j
             });
             if let Some(m) = active_method {
                 obj["activeMethod"] = serde_json::json!(m);
+            }
+            if p.value == "anthropic" && creds.is_some_and(anthropic_sign_in_retired) {
+                obj["signInRetired"] = serde_json::json!(true);
             }
             if let Some(until) = sidelined_until {
                 obj["oauthExhaustedUntil"] = serde_json::json!(until);
@@ -656,6 +764,11 @@ pub(crate) fn apply_apikey(
     now_ms: i64,
     key: &str,
 ) -> Result<String, String> {
+    if provider == ANTHROPIC_API_KEY {
+        if let Some(problem) = anthropic_credential_problem(key) {
+            return Err(problem.to_string());
+        }
+    }
     let mut root = parse_auth_object(existing)?;
     if let Some(map) = root.as_object_mut() {
         map.insert(
@@ -682,6 +795,10 @@ fn refused_key(storage_key: &str) -> String {
 /// provider entirely. Dropping a spent API key must not sign the user out of
 /// their subscription, and vice versa.
 ///
+/// Anthropic has API keys only, so disconnecting removes those and leaves
+/// anything else under `anthropic` alone. `Some("oauth")` there means the retired
+/// Claude sign-in, removed because the user asked.
+///
 /// Returns the new pretty-printed JSON (an empty object `{}` when nothing
 /// remains / no file).
 pub(crate) fn apply_logout(
@@ -690,6 +807,24 @@ pub(crate) fn apply_logout(
     method: Option<&str>,
 ) -> Result<String, String> {
     let mut root = parse_auth_object(existing)?;
+    if provider == "anthropic" {
+        let forget_older = if method == Some("oauth") {
+            anthropic_sign_in_retired(&root)
+        } else {
+            root.get("anthropic")
+                .is_some_and(|entry| anthropic_entry_usable(entry, true))
+        };
+        if let Some(map) = root.as_object_mut() {
+            if forget_older {
+                map.remove("anthropic");
+            }
+            if method != Some("oauth") {
+                map.remove(ANTHROPIC_API_KEY);
+                map.remove(&refused_key(ANTHROPIC_API_KEY));
+            }
+        }
+        return serde_json::to_string_pretty(&root).map_err(|e| e.to_string());
+    }
     let meta = AUTH_PROVIDERS.iter().find(|p| p.value == provider);
     if let Some(map) = root.as_object_mut() {
         if method != Some("apikey") {
@@ -746,6 +881,17 @@ pub(crate) fn parse_auth_object(existing: Option<&str>) -> Result<serde_json::Va
     }
 }
 
+/// auth.json as it is, before a change is written back. Only a missing file
+/// counts as empty: replacing one that couldn't be read would lose every
+/// credential in it.
+fn auth_file_to_change(path: &std::path::Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("Couldn't read the saved credentials: {e}")),
+    }
+}
+
 /// Atomically write auth.json (temp file + rename), creating ~/.gg if needed.
 /// On unix the file is mode 0600 (credentials). Mirrors gg-core's atomicWriteFile.
 pub(crate) fn write_auth_file(contents: &str) -> Result<(), String> {
@@ -792,7 +938,7 @@ pub(crate) async fn app_auth_apikey(
     }
     let (storage_key, base_url) = resolve_apikey_target(&provider, variant.as_deref())
         .ok_or_else(|| "provider does not support API key auth".to_string())?;
-    let existing = std::fs::read_to_string(auth_file_path()).ok();
+    let existing = auth_file_to_change(&auth_file_path())?;
     let now_ms = current_unix_millis();
     let next = apply_apikey(existing.as_deref(), &storage_key, base_url, now_ms, key)?;
     write_auth_file(&next)?;
@@ -822,7 +968,7 @@ pub(crate) async fn app_auth_logout(
             return Err(format!("unknown auth method: {m}"));
         }
     }
-    let existing = std::fs::read_to_string(auth_file_path()).ok();
+    let existing = auth_file_to_change(&auth_file_path())?;
     // Nothing to remove and no file → succeed silently (idempotent).
     if existing.is_none() {
         return Ok(serde_json::json!({ "ok": true }));
@@ -908,7 +1054,11 @@ mod tests {
             find("xiaomi")["apiKeyVariants"][1]["apiKeyUrl"],
             "https://platform.xiaomimimo.com/console/api-keys"
         );
-        assert!(find("anthropic").get("apiKeyUrl").is_none());
+        assert_eq!(
+            find("anthropic")["apiKeyUrl"],
+            "https://platform.claude.com/keys/api-keys"
+        );
+        assert!(find("openai").get("apiKeyUrl").is_none());
     }
 
     #[test]
@@ -957,7 +1107,7 @@ mod tests {
     #[test]
     fn resolve_apikey_target_gates_on_apikey_support() {
         // OAuth-only provider → not an API-key provider.
-        assert!(resolve_apikey_target("anthropic", None).is_none());
+        assert!(resolve_apikey_target("openai", None).is_none());
         // Unknown provider → None.
         assert!(resolve_apikey_target("nope", None).is_none());
         // API-key provider with no custom base URL, no variants.
@@ -1061,6 +1211,19 @@ mod tests {
     }
 
     #[test]
+    fn a_credentials_file_that_cannot_be_read_is_never_taken_for_empty() {
+        let path = std::env::temp_dir().join(format!("kleio-auth-test-{}", std::process::id()));
+        assert_eq!(auth_file_to_change(&path), Ok(None));
+        std::fs::write(&path, [0xff, 0xfe]).unwrap();
+        let unreadable = auth_file_to_change(&path);
+        std::fs::write(&path, "{}").unwrap();
+        let readable = auth_file_to_change(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(unreadable.is_err());
+        assert_eq!(readable, Ok(Some("{}".to_string())));
+    }
+
+    #[test]
     fn apply_apikey_rejects_malformed_file() {
         assert!(apply_apikey(Some("not json"), "glm", None, 0, "k").is_err());
         assert!(apply_apikey(Some("[1,2,3]"), "glm", None, 0, "k").is_err());
@@ -1138,12 +1301,12 @@ mod tests {
 
     #[test]
     fn apply_logout_oauth_only_provider_uses_provider_id_key() {
-        // Anthropic has no distinct OAuth key — its credential IS `anthropic`.
+        // OpenAI has no distinct OAuth key — its credential IS `openai`.
         let existing =
-            r#"{ "anthropic": { "accessToken": "t", "refreshToken": "r", "expiresAt": 1 } }"#;
-        let out = apply_logout(Some(existing), "anthropic", Some("oauth")).unwrap();
+            r#"{ "openai": { "accessToken": "t", "refreshToken": "r", "expiresAt": 1 } }"#;
+        let out = apply_logout(Some(existing), "openai", Some("oauth")).unwrap();
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert!(v.get("anthropic").is_none());
+        assert!(v.get("openai").is_none());
     }
 
     #[test]
@@ -1176,6 +1339,115 @@ mod tests {
                 Some("https://generativelanguage.googleapis.com/v1beta")
             )),
         );
+    }
+
+    /// The cases gg-core's anthropic-credentials.test.ts runs too, so the two
+    /// readers of auth.json can't drift apart.
+    fn anthropic_cases() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../packages/gg-core/src/__fixtures__/anthropic-credentials.json"
+        ))
+        .unwrap()
+    }
+
+    fn anthropic_row(creds: &serde_json::Value) -> serde_json::Value {
+        auth_status_snapshot(Some(creds))["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["value"] == "anthropic")
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn anthropic_credentials_are_read_as_gg_core_reads_them() {
+        let cases = anthropic_cases();
+        let keys = cases["keys"].as_array().unwrap();
+        assert!(!keys.is_empty());
+        for case in keys {
+            let text = case["text"].as_str().unwrap();
+            let kind = match anthropic_credential_kind(text) {
+                AnthropicCredential::ApiKey => "api_key",
+                AnthropicCredential::SignIn => "sign_in",
+                AnthropicCredential::AdminKey => "admin_key",
+                AnthropicCredential::Unknown => "unknown",
+            };
+            assert_eq!(kind, case["kind"].as_str().unwrap(), "{text}");
+        }
+    }
+
+    #[test]
+    fn anthropic_status_and_removal_match_gg_core_for_every_stored_file() {
+        let cases = anthropic_cases();
+        let files = cases["files"].as_array().unwrap();
+        assert!(!files.is_empty());
+        for case in files {
+            let name = case["name"].as_str().unwrap();
+            let file = &case["file"];
+            let row = anthropic_row(file);
+            assert_eq!(row["connected"], case["connected"], "{name}");
+            assert_eq!(
+                row.get("signInRetired").is_some(),
+                case["signInRetired"].as_bool().unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                row.get("activeMethod").and_then(|m| m.as_str()),
+                case["connected"].as_bool().unwrap().then_some("apikey"),
+                "{name}"
+            );
+            let used = anthropic_key_slot(file).map(|slot| file[slot]["accessToken"].clone());
+            assert_eq!(used.as_ref(), case.get("uses"), "{name}");
+
+            let text = file.to_string();
+            for (method, left) in [
+                (None, "afterDisconnect"),
+                (Some("apikey"), "afterDisconnect"),
+                (Some("oauth"), "afterRemovingSignIn"),
+            ] {
+                let out = apply_logout(Some(&text), "anthropic", method).unwrap();
+                let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+                assert_eq!(out, case[left], "{name}, {method:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_anthropic_key_is_saved_beside_an_old_sign_in_never_over_it() {
+        let row = anthropic_row(&serde_json::json!({}));
+        assert_eq!(row["methods"], serde_json::json!(["apikey"]));
+        assert!(row["methodGuidance"][0]["billing"]
+            .as_str()
+            .unwrap()
+            .contains("separately from any Claude plan"));
+
+        let (slot, base_url) = resolve_apikey_target("anthropic", None).unwrap();
+        assert_eq!(slot, "anthropic-api");
+        let before = serde_json::json!({
+            "anthropic": { "accessToken": "o", "refreshToken": "r", "expiresAt": 1 }
+        });
+        let out = apply_apikey(Some(&before.to_string()), &slot, base_url, 0, "k").unwrap();
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["anthropic"], before["anthropic"]);
+        assert_eq!(out["anthropic-api"]["accessToken"], "k");
+    }
+
+    #[test]
+    fn a_sign_in_token_or_admin_key_is_never_saved_as_an_anthropic_key() {
+        let cases = anthropic_cases();
+        for case in cases["keys"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            let saved = apply_apikey(None, "anthropic-api", None, 0, text);
+            match case["kind"].as_str().unwrap() {
+                "sign_in" | "admin_key" => {
+                    let problem = saved.unwrap_err();
+                    assert!(problem.contains("Claude Console"), "{problem}");
+                    assert!(!problem.contains("sk-ant"), "{problem}");
+                }
+                _ => assert!(saved.is_ok(), "{text}"),
+            }
+        }
     }
 
     #[test]
