@@ -818,11 +818,18 @@ export async function* agentLoop(
       : STREAM_HARD_TIMEOUT_MS; // 90s
   // Runaway tool-call circuit breaker. When a model glitches mid-tool-call it
   // can emit tens of thousands of toolcall_delta events without ever closing.
-  // Cap accumulated arg chars and event count so one bad stream cannot hang the
-  // run indefinitely. The loop automatically replays the untouched turn twice;
-  // only repeated failures surface to the user.
+  // Cap accumulated arg chars, and idle events (empty or whitespace only), so one
+  // bad stream cannot hang the run indefinitely. Events that add content are
+  // capped by size alone: how finely a provider splits a call says nothing about
+  // its health. The loop automatically replays the untouched turn twice; only
+  // repeated failures surface to the user.
   const MAX_TOOLCALL_DELTA_CHARS = 1_000_000; // 1 MB of accumulated tool-call args
-  const MAX_TOOLCALL_DELTA_EVENTS = 20_000; // 20k delta events in one stream
+  const MAX_TOOLCALL_IDLE_EVENTS = 20_000; // idle events not yet worked off by content
+  // Idle events that one event with content works off. Clearing them all would let
+  // a stuck stream run to the hard timeout on one character every few thousand
+  // events. Too few would stop healthy code: indented 60 spaces and sent a
+  // character at a time, it has about five idle events for each one with content.
+  const TOOLCALL_IDLE_EVENTS_PER_CONTENT = 10;
   let logicalTurnStartedAt = 0;
   let firstProviderEventAt: number | undefined;
   let providerDurationMs = 0;
@@ -924,12 +931,16 @@ export async function* agentLoop(
       const eventTypeCounts: Record<string, number> = {};
       let lastEventType = "";
       // Runaway tool-call detection — accumulated across all toolcall_delta
-      // events in this stream attempt. When tripped we abort the stream and
-      // bail out without retrying (the model has glitched, retries won't help).
+      // events in this stream attempt. Idle events are net of those worked off.
       let toolcallDeltaChars = 0;
       let toolcallDeltaCount = 0;
-      let runawayDetected: { kind: "chars" | "events"; chars: number; events: number } | null =
-        null;
+      let toolcallIdleEvents = 0;
+      let runawayDetected: {
+        kind: "chars" | "idle";
+        chars: number;
+        events: number;
+        idleEvents: number;
+      } | null = null;
       // Text streamed this attempt — preserved across transport-failure retries
       // instead of being discarded and re-billed (see the retry branch below).
       let attemptText = "";
@@ -1301,6 +1312,9 @@ export async function* agentLoop(
             const chunkChars = event.argsJson?.length ?? 0;
             toolcallDeltaChars += chunkChars;
             toolcallDeltaCount++;
+            toolcallIdleEvents = /\S/.test(event.argsJson ?? "")
+              ? Math.max(0, toolcallIdleEvents - TOOLCALL_IDLE_EVENTS_PER_CONTENT)
+              : toolcallIdleEvents + 1;
             // The tool call is still partial here — it only reaches the
             // assistant message (and execution) via result.response, which a
             // rule hit never awaits.
@@ -1313,12 +1327,13 @@ export async function* agentLoop(
             if (
               !runawayDetected &&
               (toolcallDeltaChars > MAX_TOOLCALL_DELTA_CHARS ||
-                toolcallDeltaCount > MAX_TOOLCALL_DELTA_EVENTS)
+                toolcallIdleEvents > MAX_TOOLCALL_IDLE_EVENTS)
             ) {
               runawayDetected = {
-                kind: toolcallDeltaChars > MAX_TOOLCALL_DELTA_CHARS ? "chars" : "events",
+                kind: toolcallDeltaChars > MAX_TOOLCALL_DELTA_CHARS ? "chars" : "idle",
                 chars: toolcallDeltaChars,
                 events: toolcallDeltaCount,
+                idleEvents: toolcallIdleEvents,
               };
               diag("runaway_toolcall_detected", {
                 ...runawayDetected,
@@ -1594,7 +1609,7 @@ export async function* agentLoop(
         // to non-streaming mode after STALL_RETRIES_BEFORE_NON_STREAMING attempts,
         // since broken SSE often recovers when replayed as plain HTTP.
         // Runaway tool-call: the model never closed a tool-call block and blew
-        // past the size/count caps. The partial call was never added to message
+        // past the size/idle caps. The partial call was never added to message
         // history, so replay the untouched turn automatically — exactly what a
         // manual "continue" fixed, without forcing the user to intervene.
         if (runawayDetected) {
@@ -1629,7 +1644,7 @@ export async function* agentLoop(
           const detail =
             runawayDetected.kind === "chars"
               ? `${(runawayDetected.chars / 1024).toFixed(0)} KB of tool-call arguments`
-              : `${runawayDetected.events} tool-call delta events`;
+              : `progress stalled after ${runawayDetected.events} tool-call events`;
           yield {
             type: "error" as const,
             error: new Error(
