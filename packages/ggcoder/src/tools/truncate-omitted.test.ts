@@ -38,6 +38,22 @@ describe("describeOmitted", () => {
     expect(d).toContain("3 files: src/main.rs, src/a.ts, …/app/config.py");
   });
 
+  it("describes coloured errors as it does plain ones, quoting them without colour", () => {
+    const coloured = [
+      "\x1b[1m\x1b[91merror[E0425]\x1b[0m\x1b[1m: cannot find value `totl`\x1b[0m",
+      " \x1b[1m\x1b[94m--> \x1b[0mbad.rs:3:20",
+      "\x1b[33mwarning\x1b[0m: unused import",
+    ];
+    const d = describeOmitted(coloured, "");
+    expect(d).toBe(
+      "Omitted part: 1 error line, 1 warning line (E0425); 1 file: bad.rs; " +
+        'first: "error[E0425]: cannot find value `totl`".',
+    );
+    expect(describeOmitted(coloured, coloured.join("\n"))).toBe(
+      "Omitted part: 1 error line, 1 warning line.",
+    );
+  });
+
   it("leaves out labels/files/lines already visible in the shown part", () => {
     const shown = "KeyError: 'port'\n  File \"/srv/app/config.py\", line 42";
     const d = describeOmitted(['  File "/srv/app/config.py", line 42', "KeyError: 'port'"], shown);

@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from "node:util";
+
 export const MAX_LINES = 2000;
 export const MAX_BYTES = 50 * 1024; // 50KB
 
@@ -158,9 +160,15 @@ const FRAME_LINE = new RegExp(
 /** Object-literal / call-argument continuation lines in source code. */
 const CODE_TAIL = /[,{([]\s*$/;
 
+/** For matching only: a colour code against a word hides it from `\b` and `^`. */
+export function withoutColour(line: string): string {
+  return line.includes("\x1b") ? stripVTControlCharacters(line) : line;
+}
+
 export function isError(line: string): boolean {
+  const text = withoutColour(line);
   return (
-    DIAG_PREFILTER.test(line) && !CODE_TAIL.test(line) && ERROR_LINE.some((re) => re.test(line))
+    DIAG_PREFILTER.test(text) && !CODE_TAIL.test(text) && ERROR_LINE.some((re) => re.test(text))
   );
 }
 
@@ -211,13 +219,15 @@ export function describeOmitted(omitted: readonly string[], shown: string): stri
   // Everything already tested against `shown` (hit or miss) — each distinct
   // candidate costs one substring scan, however often it repeats.
   const checked = new Set<string>();
+  const visible = withoutColour(shown);
   const isNew = (s: string): boolean => {
     if (checked.has(s)) return false;
     checked.add(s);
-    return !shown.includes(s);
+    return !visible.includes(s);
   };
 
-  for (const line of omitted) {
+  for (const raw of omitted) {
+    const line = withoutColour(raw);
     const err = isError(line);
     const warn = !err && isWarning(line);
     if (err) errors++;
@@ -276,7 +286,7 @@ export function describeOmitted(omitted: readonly string[], shown: string): stri
 
 /** Timestamps / hex addresses vary across "similar" repeats — ignore them. */
 function looseKey(line: string): string {
-  return line
+  return withoutColour(line)
     .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/g, "")
     .replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, "")
     .replace(/0x[0-9a-f]+/gi, "")
