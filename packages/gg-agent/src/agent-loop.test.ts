@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { z } from "zod";
 import { GGAIError, ProviderError, ResponseStalledError, formatChatError } from "@kleio/ai";
 import {
@@ -3107,6 +3107,316 @@ describe("tool-result cap divergence marker", () => {
     // already-trimmed intermediate size.
     expect(r.capped?.originalChars).toBe(100_000);
     expect(r.capped?.scope).toBe("per-turn");
+  });
+});
+
+describe("long tool-call streams", () => {
+  const write = "write";
+  const usage: Usage = { inputTokens: 10, outputTokens: 10 };
+  const messages = (): Message[] => [
+    { role: "system", content: "sys" },
+    { role: "user", content: "write the file" },
+  ];
+  /** Valid arguments of exactly `chars` characters, indented like code. */
+  const validArgs = (chars: number): string => {
+    const line = "        const total = items.reduce((sum, item) => sum + item, 0);\n";
+    const wrap = (content: string): string => JSON.stringify({ content });
+    let content = line.repeat(Math.floor((chars - wrap("").length) / (line.length + 1)));
+    content += "x".repeat(chars - wrap(content).length);
+    return wrap(content);
+  };
+  const split = (args: string, size: number): string[] =>
+    Array.from({ length: Math.ceil(args.length / size) }, (_, i) =>
+      args.slice(i * size, (i + 1) * size),
+    );
+  /** Never closes its call. The ceiling only keeps a broken guard from hanging the suite. */
+  function* endless(cycle: string[]): Generator<string> {
+    for (let sent = 0; sent < 2_000_000; sent += cycle.length) yield* cycle;
+    throw new Error("the runaway stream was never stopped");
+  }
+
+  /** One call sent as `pieces`, ending as a provider does: complete, or rejected once aborted. */
+  function streamCall(signal: AbortSignal | undefined, pieces: Iterable<string>, sent: number[]) {
+    const attempt = sent.push(0) - 1;
+    let complete!: (response: unknown) => void;
+    let fail!: (error: Error) => void;
+    const response = new Promise<unknown>((resolve, reject) => {
+      complete = resolve;
+      fail = reject;
+    });
+    response.catch(() => {});
+    return {
+      [Symbol.asyncIterator]: async function* () {
+        let args = "";
+        for (const argsJson of pieces) {
+          if (signal?.aborted) {
+            const error = Object.assign(new Error("aborted"), { name: "AbortError" });
+            fail(error);
+            throw error;
+          }
+          args += argsJson;
+          sent[attempt]!++;
+          yield { type: "toolcall_delta" as const, id: "big", name: write, argsJson };
+        }
+        complete({
+          message: {
+            role: "assistant",
+            content: [{ type: "tool_call", id: "big", name: write, args: JSON.parse(args) }],
+          },
+          stopReason: "tool_use",
+          usage,
+        });
+      },
+      response,
+    } as unknown as ReturnType<typeof stream>;
+  }
+
+  /** Runs one turn whose call arrives as `pieces()`, on every attempt, then a closing reply. */
+  async function run(
+    pieces: () => Iterable<string>,
+    options: { signal?: AbortSignal; onPiece?: (count: number) => void } = {},
+  ) {
+    const sent: number[] = [];
+    const written: string[] = [];
+    mockStream.mockImplementation((opts: StreamOptions) =>
+      written.length > 0
+        ? (mockOkResult("Done.") as unknown as ReturnType<typeof stream>)
+        : streamCall(opts.signal, pieces(), sent),
+    );
+    const tool: AgentTool = {
+      name: write,
+      description: "",
+      parameters: z.object({ content: z.string() }),
+      execute: (args) => {
+        written.push((args as { content: string }).content);
+        return "ok";
+      },
+    };
+    const loop = agentLoop(messages(), {
+      provider: "openai",
+      model: "test",
+      tools: [tool],
+      signal: options.signal,
+    });
+    let count = 0;
+    let chars = 0;
+    const events: AgentEvent[] = [];
+    const finished = (async () => {
+      for await (const event of loop) {
+        if (event.type === "toolcall_delta") {
+          chars += event.chars;
+          options.onPiece?.(++count);
+        } else events.push(event);
+      }
+    })().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(3_100); // both replay delays
+    const thrown = await finished;
+    const retries = events.filter((event) => event.type === "retry");
+    const failure = events.find((event) => event.type === "error");
+    return {
+      sent,
+      written,
+      chars,
+      events,
+      retries,
+      thrown,
+      failure: failure?.type === "error" ? failure.error.message : undefined,
+    };
+  }
+
+  beforeEach(() => {
+    mockStream.mockReset();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("runs a valid 82 KB call sent in 20,500 pieces once, with no retry", async () => {
+    const args = validArgs(82_000);
+    const pieces = split(args, 4);
+    expect(pieces).toHaveLength(20_500);
+    expect(pieces.every((piece) => piece.length > 0)).toBe(true);
+
+    const { sent, written, chars, retries, failure } = await run(() => pieces);
+
+    expect(failure).toBeUndefined();
+    expect(retries).toEqual([]);
+    expect(sent).toEqual([20_500]);
+    expect(chars).toBe(82_000);
+    expect(written).toEqual([(JSON.parse(args) as { content: string }).content]);
+    expect(mockStream).toHaveBeenCalledTimes(2); // the call, then the closing reply
+  });
+
+  it("runs it once when the provider sends an empty piece beside every real one", async () => {
+    const args = validArgs(82_000);
+    const { sent, written, retries, failure } = await run(() =>
+      split(args, 4).flatMap((piece) => ["", piece]),
+    );
+
+    expect(failure).toBeUndefined();
+    expect(retries).toEqual([]);
+    expect(sent).toEqual([41_000]);
+    expect(written).toHaveLength(1);
+  });
+
+  it("leaves a normal call as it was", async () => {
+    const { sent, written, events } = await run(() => ["", '{"content":', '"hello', ' world"}']);
+
+    expect(sent).toEqual([4]);
+    expect(written).toEqual(["hello world"]);
+    expect(events.map((event) => event.type)).toEqual([
+      "turn_end",
+      "tool_call_start",
+      "tool_call_end",
+      "checkpoint",
+      "text_delta",
+      "turn_end",
+      "agent_done",
+    ]);
+  });
+
+  it.each([
+    ["empty pieces", ""],
+    ["spaces", " "],
+    ["line breaks", "\n"],
+  ])("stops a call that only ever sends %s, after two retries", async (_, piece) => {
+    const { sent, written, retries, failure } = await run(() => endless([piece]));
+
+    expect(sent).toEqual([20_001, 20_001, 20_001]);
+    expect(retries).toHaveLength(2);
+    expect(failure).toContain("after 2 automatic retries");
+    expect(written).toEqual([]);
+  });
+
+  it("stops a call that makes progress and then gets stuck", async () => {
+    const { sent, written, failure } = await run(function* () {
+      yield* split(validArgs(82_000), 4).slice(0, -1);
+      yield* endless([""]);
+    });
+
+    expect(sent).toEqual([40_500, 40_500, 40_500]);
+    expect(failure).toContain("after 2 automatic retries");
+    expect(written).toEqual([]);
+  });
+
+  // Each piece with content works off 10 idle ones, and the limit is 20,000 idle.
+  const idle = (count: number, piece = ""): string[] => Array.from({ length: count }, () => piece);
+
+  it.each([
+    ["5,000 empty pieces", 5_000, "", 20_045],
+    ["5,000 spaces", 5_000, " ", 20_045],
+    ["19,999 empty pieces", 19_999, "", 20_012],
+    ["11 empty pieces, one over the ratio", 11, "", 239_891],
+  ])("stops an endless call that adds one character per %s", async (_, count, piece, stopsAt) => {
+    const { sent, written, retries, failure } = await run(() =>
+      endless([...idle(count, piece), "x"]),
+    );
+
+    expect(sent).toEqual([stopsAt, stopsAt, stopsAt]);
+    expect(retries.map((retry) => retry.type === "retry" && retry.reason)).toEqual([
+      "runaway_toolcall",
+      "runaway_toolcall",
+    ]);
+    expect(failure).toContain(`progress stalled after ${stopsAt} tool-call events`);
+    expect(written).toEqual([]);
+  });
+
+  it("runs a valid 82 KB call once with 10 empty pieces before every real one", async () => {
+    const { sent, written, retries, failure } = await run(function* () {
+      for (const piece of split(validArgs(82_000), 4)) {
+        yield* idle(10);
+        yield piece;
+      }
+    });
+
+    expect(failure).toBeUndefined();
+    expect(retries).toEqual([]);
+    expect(sent).toEqual([225_500]);
+    expect(written).toHaveLength(1);
+  });
+
+  it.each([
+    ["20,000 empty pieces in a row", [20_000], true],
+    ["20,001 empty pieces in a row", [20_001], false],
+    ["10 more after a real piece at the limit", [20_000, 10], true],
+    ["11 more after a real piece at the limit", [20_000, 11], false],
+    ["20,001 after real pieces with nothing to work off", [0, 0, 0, 20_001], false],
+  ])("holds the limit exactly: %s", async (_, gaps, completes) => {
+    const pieces = split('{"content":"hello"}', 4); // 5 pieces
+    const { sent, written, retries } = await run(() =>
+      pieces.flatMap((piece, i) => [...idle(gaps[i] ?? 0), piece]),
+    );
+
+    expect(written).toEqual(completes ? ["hello"] : []);
+    expect(retries).toHaveLength(completes ? 0 : 2);
+    expect(sent).toHaveLength(completes ? 1 : 3);
+  });
+
+  it("stops a call that never closes at 1 MB, however small its pieces", async () => {
+    const { sent, written, retries, failure } = await run(() => endless(["abcd"]));
+
+    expect(sent).toEqual([250_001, 250_001, 250_001]);
+    expect(retries).toHaveLength(2);
+    expect(failure).toContain("977 KB of tool-call arguments");
+    expect(written).toEqual([]);
+  });
+
+  it("still rejects valid arguments over 1 MB", async () => {
+    const pieces = split(validArgs(1_100_000), 10_000);
+    const { sent, written, retries, failure } = await run(() => pieces);
+
+    expect(sent).toEqual([101, 101, 101]);
+    expect(retries).toHaveLength(2);
+    expect(failure).toContain("KB of tool-call arguments");
+    expect(written).toEqual([]);
+  });
+
+  it("doesn't keep the text before a call that a dropped connection cut short", async () => {
+    const dropped = Object.assign(new Error("terminated"), { code: "UND_ERR_SOCKET" });
+    const response = Promise.reject(dropped);
+    response.catch(() => {});
+    const text = "Here is the plan for the file. ".repeat(10);
+    mockStream
+      .mockReturnValueOnce({
+        [Symbol.asyncIterator]: async function* () {
+          yield { type: "text_delta" as const, text };
+          yield {
+            type: "toolcall_delta" as const,
+            id: "big",
+            name: write,
+            argsJson: '{"content":',
+          };
+          throw dropped;
+        },
+        response,
+      } as unknown as ReturnType<typeof stream>)
+      .mockReturnValueOnce(mockOkResult("Done.") as unknown as ReturnType<typeof stream>);
+
+    const history = messages();
+    const finished = collectLoop(history, { provider: "openai", model: "test" });
+    await vi.advanceTimersByTimeAsync(1_100);
+    const { events } = await finished;
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "retry", reason: "stream_stall" }),
+    );
+    expect(JSON.stringify(history)).not.toContain("Here is the plan");
+  });
+
+  it("stops at once when cancelled far into a long call", async () => {
+    const controller = new AbortController();
+    const { sent, written, retries } = await run(() => split(validArgs(120_000), 4), {
+      signal: controller.signal,
+      onPiece: (count) => {
+        if (count === 25_000) controller.abort();
+      },
+    });
+
+    expect(sent).toEqual([25_000]);
+    expect(retries).toEqual([]);
+    expect(written).toEqual([]);
+    expect(mockStream).toHaveBeenCalledTimes(1);
   });
 });
 
