@@ -1,6 +1,7 @@
 import type { Provider } from "@kleio/ai";
 import {
   ALL_PROVIDERS,
+  loadProjectModelPrefs,
   saveProjectModelPrefs,
   persistModelSelection,
   persistThinkingLevel,
@@ -361,10 +362,9 @@ export function handleRunControlRoutes(
     // Persist per-project so THIS window restores its thinking state on
     // restart; keep the global write as a fallback (mirrors the CLI).
     // The default model of a provider that isn't connected was never picked.
-    void ctx.auth
-      .hasProviderAuth(st.provider)
-      .then((connected) =>
-        connected
+    void Promise.all([ctx.auth.hasProviderAuth(st.provider), loadProjectModelPrefs(ctx.cwd)])
+      .then(([connected, picked]) =>
+        connected || picked
           ? saveProjectModelPrefs(ctx.cwd, {
               provider: st.provider,
               model: st.model,

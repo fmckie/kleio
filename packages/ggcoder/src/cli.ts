@@ -496,7 +496,7 @@ async function runInkTUI(opts: {
     loggedInProviders,
   } = await resolveActiveProvider(authStorage, opts.provider, opts.model, {
     attended: true,
-    modelPicked: savedSettings.model !== undefined,
+    claudePicked: savedSettings.model !== undefined,
   });
 
   // Preload every logged-in provider's credentials for the model switcher.
@@ -1288,6 +1288,7 @@ async function runServe(): Promise<void> {
     authStorage,
     preferredProvider,
     serveValues.model ?? saved3.model,
+    serveValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = saved3.thinkingEnabled
@@ -1345,6 +1346,7 @@ async function runAcp(): Promise<void> {
     authStorage,
     preferredProvider,
     acpValues.model ?? savedAcp.model,
+    acpValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = savedAcp.thinkingEnabled
@@ -1501,6 +1503,7 @@ async function runAgentHome(): Promise<void> {
     authStorage,
     preferredProvider,
     ahValues.model ?? saved4.model,
+    ahValues.provider === "anthropic" ? { claudePicked: true } : {},
   );
 
   const thinkingLevel: ThinkingLevel | undefined = saved4.thinkingEnabled

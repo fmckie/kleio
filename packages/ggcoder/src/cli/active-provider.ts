@@ -8,6 +8,7 @@ import {
 } from "@kleio/core";
 import type { AuthStorage } from "../core/auth-storage.js";
 import { getDefaultModel, resolveSavedModel } from "../core/model-registry.js";
+import { pickedClaude } from "../core/resolve-start.js";
 import { displayName } from "./shared.js";
 
 const CODER_COMMAND = KLEIO_PRODUCT_PROFILE.coder.preferredCommand;
@@ -24,8 +25,11 @@ export async function resolveActiveProvider(
   authStorage: AuthStorage,
   preferred: Provider,
   savedModel: string | undefined,
-  // `modelPicked: false` says `savedModel` is only the provider's default.
-  { attended = false, modelPicked = true }: { attended?: boolean; modelPicked?: boolean } = {},
+  {
+    attended = false,
+    // Pass it when `savedModel` alone can't say: a bare `--provider`, or only a default model.
+    claudePicked = pickedClaude(savedModel),
+  }: { attended?: boolean; claudePicked?: boolean } = {},
 ): Promise<{ provider: Provider; model: string; loggedInProviders: Provider[] }> {
   const allProviders: Provider[] = [
     "anthropic",
@@ -49,7 +53,7 @@ export async function resolveActiveProvider(
   const awaitsKey =
     preferred === "anthropic" &&
     !loggedInProviders.includes(preferred) &&
-    ((modelPicked && savedModel !== undefined) || (await authStorage.awaitsAnthropicKey()));
+    (claudePicked || (await authStorage.awaitsAnthropicKey()));
   const signInRetired = awaitsKey && (await authStorage.hasRetiredSignIn());
   // Another connected provider may bill someone else, so only a person at the
   // keyboard, who sees the warning below, is moved to it.

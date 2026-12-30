@@ -47,6 +47,21 @@ describe("starting without a person watching", () => {
     );
   });
 
+  it("stops when Claude was asked for by name", async () => {
+    await expect(
+      resolveActiveProvider(await storage({ deepseek }), "anthropic", undefined, {
+        claudePicked: true,
+      }),
+    ).rejects.toThrow("Claude needs an Anthropic API key");
+  });
+
+  it("doesn't ask for a Claude key when the model named is someone else's", async () => {
+    // `serve --model deepseek-v4-pro` with no provider given or saved.
+    expect(
+      await resolveActiveProvider(await storage({ deepseek }), "anthropic", "deepseek-v4-pro"),
+    ).toMatchObject({ provider: "deepseek" });
+  });
+
   it("uses what is connected when Claude was never picked", async () => {
     expect(
       await resolveActiveProvider(await storage({ deepseek }), "anthropic", undefined),
@@ -65,7 +80,7 @@ describe("starting in the terminal", () => {
   it("says nothing to someone who never picked Claude", async () => {
     const started = await resolveActiveProvider(await storage({ deepseek }), "anthropic", CLAUDE, {
       attended: true,
-      modelPicked: false,
+      claudePicked: false,
     });
     expect(started.provider).toBe("deepseek");
     expect(warned).toEqual([]);

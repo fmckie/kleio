@@ -27,10 +27,10 @@ chat from Claude to another provider by itself. That includes a project where yo
 model and later removed the key. The `kleio-coder` terminal app can start with another connected
 provider, and says so when it does.
 
-Two exceptions apply once nothing of Claude's is on file. If you never picked a Claude model, new
-chats use another connected provider, as they do for any provider you disconnect. `ggeditor` doesn't
-remember a model, so it does the same. While an old sign-in or a refused key is still on file, it
-says so first.
+Two exceptions apply once nothing of Claude's is on file. If you never chose a Claude model, or how
+hard it thinks, new chats use another connected provider, as they do for any provider you disconnect.
+`ggeditor` doesn't remember a model, so it does the same. While an old sign-in or a refused key is
+still on file, it says so first.
 
 ## Which keys work
 

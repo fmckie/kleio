@@ -30,6 +30,13 @@ export interface ProviderAuthLookup {
   awaitsAnthropicKey?(): Promise<boolean>;
 }
 
+/** A saved Claude model means they chose Claude, even one that has since been retired. */
+export function pickedClaude(savedModel: string | undefined): boolean {
+  return (
+    savedModel !== undefined && (getModel(savedModel)?.provider ?? "anthropic") === "anthropic"
+  );
+}
+
 export function headlessDefaultModel(provider: Provider, access?: ModelAccess): string {
   return ["openai", "glm", "moonshot", "minimax", "huggingface", "openrouter"].includes(provider)
     ? getDefaultModel(provider, access).id
@@ -92,8 +99,7 @@ export async function resolveStartOrFallback(
 
   // Another connected provider may bill someone else, so only the user moves a chat off Claude.
   if (preferred === "anthropic" && !loggedIn.includes(preferred)) {
-    // A saved model means they picked Claude, even one that has since been retired.
-    if (savedModel || (await auth.awaitsAnthropicKey?.())) {
+    if (pickedClaude(savedModel) || (await auth.awaitsAnthropicKey?.())) {
       const model = resolveSavedModel(preferred, savedModel) ?? getDefaultModel(preferred);
       return { provider: preferred, model: model.id, loggedIn: false, needsAnthropicKey: true };
     }
