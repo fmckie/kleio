@@ -95,6 +95,26 @@ const ProjectInfoReply = z.object({
   success: z.literal(true),
   body: z.object({ configFileName: z.string(), languageServiceDisabled: z.boolean().optional() }),
 });
+const DIRECT_CHECK_COMMAND = "typescript.tsserverRequest";
+/** Leaves room to use an ordinary report already received when a direct check is never answered. */
+const DIRECT_CHECK_MARGIN_MS = 100;
+const DirectCheckLocation = z.object({
+  line: z.number().int().positive(),
+  offset: z.number().int().positive(),
+});
+const DirectCheckReply = z.object({
+  success: z.literal(true),
+  body: z.array(
+    z.object({
+      start: DirectCheckLocation,
+      end: DirectCheckLocation,
+      text: z.string(),
+      category: z.string(),
+      code: z.number().optional(),
+      source: z.string().optional(),
+    }),
+  ),
+});
 const PARTIAL_REFERENCE_COVERAGE =
   "Reference coverage is partial: the configless project exceeded its indexing budget or could not be fully read. Use grep to check additional callers.";
 const SHUTDOWN_TIMEOUT_MS = 2000;
@@ -135,6 +155,21 @@ function wireTracer(serverId: string): WireTracer | undefined {
       text: isServerMessage ? params?.message?.slice(0, 300) : undefined,
       error: message.error?.message,
     });
+  };
+}
+
+/** tsserver counts lines and columns from one; LSP counts from zero. */
+function fromDirectCheck(item: z.infer<typeof DirectCheckReply>["body"][number]): LspDiagnostic {
+  return {
+    range: {
+      start: { line: item.start.line - 1, character: item.start.offset - 1 },
+      end: { line: item.end.line - 1, character: item.end.offset - 1 },
+    },
+    // Anything unrecognised counts as an error, as in the server's own reports.
+    severity: item.category === "warning" ? 2 : item.category === "suggestion" ? 4 : 1,
+    message: item.text,
+    source: item.source ?? "typescript",
+    code: item.code,
   };
 }
 
@@ -280,6 +315,8 @@ export class LspClient {
   private readonly published = new Map<string, LspDiagnostic[]>();
   private readonly diagnosticTails = new Map<string, Promise<void>>();
   private readonly uncertainDiagnostics = new Set<string>();
+  /** Document version each file was last checked at by asking the server directly. */
+  private readonly directlyChecked = new Map<string, number>();
   private waiters: DiagnosticWaiter[] = [];
   private hasPullDiagnostics = false;
   /** Server capabilities from `initialize`; undefined until the handshake lands. */
@@ -695,12 +732,76 @@ export class LspClient {
     return this.uncertainDiagnostics.has(normalizeUri(uri));
   }
 
+  /** Did the server itself answer for the current text? Nothing later can correct that. */
+  wasCheckedDirectly(uri: string): boolean {
+    const version = this.documentVersion(uri);
+    return version !== undefined && this.directlyChecked.get(normalizeUri(uri)) === version;
+  }
+
+  private get canCheckDirectly(): boolean {
+    const provider = this.serverCapabilities?.executeCommandProvider as
+      { commands?: unknown } | undefined;
+    return (
+      this.spec.id === "typescript" &&
+      Array.isArray(provider?.commands) &&
+      provider.commands.includes(DIRECT_CHECK_COMMAND)
+    );
+  }
+
+  /**
+   * Ask the TypeScript server for its verdict on the synced text. It never
+   * publishes when a clean file stays clean, so waiting for a report spends the
+   * whole budget on every such edit. Null means it gave no usable verdict, never
+   * that the file is clean.
+   */
+  private async checkDirectly(uri: string, timeoutMs: number): Promise<LspDiagnostic[] | null> {
+    if (!this.canCheckDirectly) return null;
+    const file = fileURLToPath(uri);
+    const ask = (command: string, args: Record<string, unknown> = {}): Promise<unknown> =>
+      this.conn.request(
+        "workspace/executeCommand",
+        {
+          command: DIRECT_CHECK_COMMAND,
+          arguments: [command, { file, ...args }, { executionTarget: 0 }],
+        },
+        timeoutMs,
+      );
+    try {
+      const [project, syntactic, semantic] = await Promise.all([
+        ask("projectInfo", { needFileNameList: false }),
+        ask("syntacticDiagnosticsSync"),
+        ask("semanticDiagnosticsSync"),
+      ]);
+      // With type checking off, an empty answer says nothing about the file.
+      if (ProjectInfoReply.parse(project).body.languageServiceDisabled) return null;
+      return [syntactic, semantic].flatMap((reply) =>
+        DirectCheckReply.parse(reply).body.map(fromDirectCheck),
+      );
+    } catch (error) {
+      log("DEBUG", "lsp", `${this.spec.id} direct check unavailable`, {
+        error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+      });
+      return null;
+    }
+  }
+
   /** Race push against supported pull requests, rejecting superseded document versions. */
   async collectDiagnostics(uri: string, timeoutMs: number): Promise<LspDiagnostic[] | null> {
     const version = this.documentVersion(uri);
     const cancelPush = new AbortController();
     const push = this.waitForPublish(uri, timeoutMs, cancelPush.signal);
     if (!this.hasPullDiagnostics) {
+      const key = normalizeUri(uri);
+      const direct = await this.checkDirectly(uri, Math.max(1, timeoutMs - DIRECT_CHECK_MARGIN_MS));
+      if (direct && version !== undefined && this.documentVersion(uri) === version) {
+        cancelPush.abort();
+        this.directlyChecked.set(key, version);
+        this.uncertainDiagnostics.delete(key);
+        return direct;
+      }
+      // An earlier direct check left its own unversioned report unread. It may
+      // arrive now, so an empty report no longer proves this text is clean.
+      if (this.directlyChecked.has(key)) this.uncertainDiagnostics.add(key);
       const result = await push;
       if (result === null) this.uncertainDiagnostics.add(normalizeUri(uri));
       return this.documentVersion(uri) === version ? result : null;

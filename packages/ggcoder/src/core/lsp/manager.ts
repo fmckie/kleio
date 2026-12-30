@@ -529,8 +529,15 @@ export class LspManager {
     // before it type-checks, so this used to report a broken file as clean and
     // inline diagnostics silently did nothing on the first edit in a project.
     // Give it a bounded moment to correct itself. A follow-up that is ALSO empty
-    // changes nothing, so a genuinely clean file still lands on `clean`.
-    if (diagnostics.length === 0 && wasCold && client.hasReportedProgress && client.isAlive) {
+    // changes nothing, so a genuinely clean file still lands on `clean`. A direct
+    // check already waited for the project to load, so it has nothing to correct.
+    if (
+      diagnostics.length === 0 &&
+      wasCold &&
+      client.hasReportedProgress &&
+      client.isAlive &&
+      !client.wasCheckedDirectly(uri)
+    ) {
       const settleMs = Math.min(this.settleMs, deadline - Date.now());
       if (settleMs > 0) {
         const corrected = await client.awaitNextPublish(uri, settleMs);

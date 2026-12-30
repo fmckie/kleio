@@ -241,6 +241,10 @@ Hard rules:
   to before (debug-log only). A failed spawn marks `(server, root)` broken for the session.
 - **Lazy + budgeted.** Nothing spawns until the first edit of a matching file; diagnostics are
   capped at 3s warm / 8s first-touch — overruns return nothing and leave the server warm.
+- **TS/JS is asked directly.** `typescript-language-server` publishes nothing when a clean file
+  stays clean, so `client.ts` asks tsserver for its syntax and type errors
+  (`typescript.tsserverRequest`) instead of waiting out the budget. A missing, malformed or
+  outdated answer never counts as clean: it falls back to waiting for a published report.
 - **Errors only, capped at 5**, framed as informational so multi-file sequences aren't derailed.
 - Opt out with `"lspDiagnostics": false` in `~/.gg/settings.json`. Pools are per tool set:
   `rebuildToolsForCwd` (pixel chdir) shuts the old one down; exit handlers call

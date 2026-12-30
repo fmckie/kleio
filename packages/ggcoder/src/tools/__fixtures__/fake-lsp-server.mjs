@@ -25,8 +25,24 @@
  *   --nav-silent          advertise navigation, then never answer it
  *   --location-links      answer definition with LocationLink, not Location
  *   --flat-symbols        answer documentSymbol with legacy SymbolInformation
+ *   --quiet               publish nothing when a clean document stays clean, as
+ *                         typescript-language-server does
+ *   --direct[=MODE]       advertise and answer `typescript.tsserverRequest`. Direct
+ *                         answers say "direct error" ("ERROR" token) or "direct
+ *                         syntax error" ("SYNTAX" token), so a test can tell them
+ *                         from published reports. MODE breaks it on purpose:
+ *                           unadvertised  answer, but advertise only another command
+ *                           error         refuse every request
+ *                           malformed     answer problems in an unknown shape
+ *                           no-types      leave out the type-check answer
+ *                           untyped       report type checking as turned off
+ *                           mute          never answer
+ *                           once          answer the first check, refuse later ones
+ *                           crash         exit when asked
+ *   --direct-delay-ms=N   delay direct answers by N milliseconds
  */
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const hasPull = args.includes("--pull");
@@ -45,9 +61,17 @@ const noNav = args.includes("--no-nav");
 const navSilent = args.includes("--nav-silent");
 const locationLinks = args.includes("--location-links");
 const flatSymbols = args.includes("--flat-symbols");
+const quiet = args.includes("--quiet");
+const directArg = args.find((a) => a === "--direct" || a.startsWith("--direct="));
+const direct = directArg && (directArg.split("=")[1] ?? "works");
+const directDelayMs = Number(
+  args.find((a) => a.startsWith("--direct-delay-ms="))?.split("=")[1] ?? 0,
+);
+let directChecks = 0;
 if (pidFile) fs.writeFileSync(pidFile, String(process.pid));
 
 const documents = new Map(); // uri -> text
+const wasClean = new Map(); // uri -> whether the last synced text was clean
 
 function send(msg) {
   const body = JSON.stringify(msg);
@@ -73,6 +97,10 @@ function diagnosticsFor(text) {
 function publish(uri) {
   if (silent) return;
   const text = documents.get(uri) ?? "";
+  const clean = diagnosticsFor(text).length === 0;
+  const stayedClean = clean && wasClean.get(uri);
+  wasClean.set(uri, clean);
+  if (quiet && stayedClean) return;
   if (hasProgress) {
     send({
       jsonrpc: "2.0",
@@ -115,6 +143,51 @@ function publish(uri) {
   };
   if (delayMs > 0) setTimeout(fire, delayMs);
   else fire();
+}
+
+/** Problems in tsserver's own shape: one-based positions and `text`, not LSP's. */
+function directProblems(text, token, message) {
+  return text.split("\n").flatMap((line, i) => {
+    const at = line.indexOf(token);
+    if (at === -1) return [];
+    return [
+      {
+        start: { line: i + 1, offset: at + 1 },
+        end: { line: i + 1, offset: at + 1 + token.length },
+        text: `${message} on line ${i + 1}`,
+        code: 1,
+        category: "error",
+      },
+    ];
+  });
+}
+
+function answerDirectly(msg) {
+  const [command, { file }] = msg.params.arguments;
+  if (direct === "crash") process.exit(3);
+  if (direct === "mute") return;
+  if (command === "projectInfo") directChecks++;
+  const text = documents.get(pathToFileURL(file).href) ?? "";
+  const reply = (body) => ({ result: { type: "response", command, success: true, body } });
+  let answer;
+  if (direct === "error" || (direct === "once" && directChecks > 1)) {
+    answer = { error: { code: 1, message: "refused" } };
+  } else if (command === "projectInfo") {
+    answer = reply({ configFileName: "fake.json", languageServiceDisabled: direct === "untyped" });
+  } else if (command === "syntacticDiagnosticsSync") {
+    answer = reply(directProblems(text, "SYNTAX", "direct syntax error"));
+  } else if (direct === "no-types") {
+    answer = { result: { type: "noContent" } };
+  } else {
+    answer = reply(
+      direct === "malformed"
+        ? [{ message: "unknown shape" }]
+        : direct === "untyped"
+          ? []
+          : directProblems(text, "ERROR", "direct error"),
+    );
+  }
+  setTimeout(() => send({ jsonrpc: "2.0", id: msg.id, ...answer }), directDelayMs);
 }
 
 const NAVIGATION_METHODS = new Set([
@@ -192,6 +265,15 @@ function onMessage(msg) {
         result: {
           capabilities: {
             ...(hasPull ? { diagnosticProvider: {} } : {}),
+            ...(direct
+              ? {
+                  executeCommandProvider: {
+                    commands: [
+                      direct === "unadvertised" ? "fake.other" : "typescript.tsserverRequest",
+                    ],
+                  },
+                }
+              : {}),
             ...(noNav
               ? {}
               : {
@@ -229,6 +311,10 @@ function onMessage(msg) {
       });
     if (delayMs > 0) setTimeout(reply, delayMs);
     else reply();
+    return;
+  }
+  if (msg.method === "workspace/executeCommand" && direct) {
+    answerDirectly(msg);
     return;
   }
   if (NAVIGATION_METHODS.has(msg.method)) {
