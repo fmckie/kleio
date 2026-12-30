@@ -360,12 +360,20 @@ export function handleRunControlRoutes(
     ctx.session.setThinkingLevel(next);
     // Persist per-project so THIS window restores its thinking state on
     // restart; keep the global write as a fallback (mirrors the CLI).
-    void saveProjectModelPrefs(ctx.cwd, {
-      provider: st.provider,
-      model: st.model,
-      thinkingEnabled: !!next,
-      thinkingLevel: next ?? undefined,
-    }).then(() => persistThinkingLevel(ctx.paths.settingsFile, next));
+    // The default model of a provider that isn't connected was never picked.
+    void ctx.auth
+      .hasProviderAuth(st.provider)
+      .then((connected) =>
+        connected
+          ? saveProjectModelPrefs(ctx.cwd, {
+              provider: st.provider,
+              model: st.model,
+              thinkingEnabled: !!next,
+              thinkingLevel: next ?? undefined,
+            })
+          : undefined,
+      )
+      .then(() => persistThinkingLevel(ctx.paths.settingsFile, next));
     const payload = thinkingPayload(ctx.session, ctx.auth);
     ctx.broadcast("thinking_change", payload);
     json(res, 200, payload);

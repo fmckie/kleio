@@ -383,6 +383,8 @@ describe("a host with an old Claude sign-in", () => {
     await waitFor(() =>
       JSON.stringify(events.frames).includes("Claude needs an Anthropic API key"),
     );
+    // The error is shown first; the model can change once the run is over.
+    await waitFor(() => events.types.includes("run_end"));
     const switched = await request("POST", "/model", {
       session,
       body: { model: "deepseek-v4-pro" },
@@ -419,15 +421,36 @@ describe("a host with an old Claude sign-in", () => {
     // than moving to the chat's provider and its bill.
     const pin = { provider: "anthropic", model: "claude-opus-5-5" };
     expect((await request("POST", "/ken/model", { session, body: pin })).status).toBe(200);
-    await fs.writeFile(authFile, JSON.stringify({ anthropic: signIn, deepseek: other }));
-    const reopened = await createSession();
-    expect((await request("GET", "/state", { session: reopened })).json).toMatchObject({
-      kenProvider: "anthropic",
-      kenModel: "claude-opus-5-5",
-      kenModelOverride: true,
-    });
+    // The same once the key was removed and nothing of Claude's is on file.
+    for (const left of [{ anthropic: signIn, deepseek: other }, { deepseek: other }]) {
+      await fs.writeFile(authFile, JSON.stringify(left));
+      const reopened = await createSession();
+      expect((await request("GET", "/state", { session: reopened })).json).toMatchObject({
+        kenProvider: "anthropic",
+        kenModel: "claude-opus-5-5",
+        kenModelOverride: true,
+      });
+    }
   }, 120_000);
 });
+
+it("doesn't take a change of thinking for picking Claude", async () => {
+  // Nothing was connected, so the window opened on the default model.
+  const session = await createSession();
+  await fs.writeFile(
+    path.join(tmpHome, ".gg", "auth.json"),
+    JSON.stringify({
+      deepseek: { accessToken: "synthetic", refreshToken: "", expiresAt: 4_000_000_000_000 },
+    }),
+  );
+  expect((await request("POST", "/thinking", { session })).status).toBe(200);
+  const settings = path.join(tmpHome, ".gg", "settings.json");
+  await waitFor(async () =>
+    (await fs.readFile(settings, "utf-8").catch(() => "")).includes("think"),
+  );
+  const next = await createSession();
+  expect((await request("GET", "/state", { session: next })).json.provider).toBe("deepseek");
+}, 60_000);
 
 describe("a goal window reconnecting", () => {
   it("keeps the goal in the ready frame, as in GET /state", async () => {

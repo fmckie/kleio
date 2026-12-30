@@ -18,7 +18,7 @@ export interface ResolvedStartResult extends ResolvedStart {
   /** False when no provider has usable credentials — the sidecar boots anyway
    *  (logged-out, login endpoints reachable) instead of crashing. */
   loggedIn: boolean;
-  /** Claude stopped working here: start on it anyway, so the chat says what it needs. */
+  /** Claude was in use here and has no key: start on it anyway, so the chat says what it needs. */
   needsAnthropicKey?: true;
 }
 
@@ -91,13 +91,12 @@ export async function resolveStartOrFallback(
   }
 
   // Another connected provider may bill someone else, so only the user moves a chat off Claude.
-  if (
-    preferred === "anthropic" &&
-    !loggedIn.includes(preferred) &&
-    (await auth.awaitsAnthropicKey?.())
-  ) {
-    const model = resolveSavedModel(preferred, savedModel) ?? getDefaultModel(preferred);
-    return { provider: preferred, model: model.id, loggedIn: false, needsAnthropicKey: true };
+  if (preferred === "anthropic" && !loggedIn.includes(preferred)) {
+    // A saved model means they picked Claude, even one that has since been retired.
+    if (savedModel || (await auth.awaitsAnthropicKey?.())) {
+      const model = resolveSavedModel(preferred, savedModel) ?? getDefaultModel(preferred);
+      return { provider: preferred, model: model.id, loggedIn: false, needsAnthropicKey: true };
+    }
   }
 
   if (loggedIn.length === 0) {

@@ -1947,8 +1947,7 @@ async function createSession(
   // quietly move his runs onto another provider's bill.
   const kenTarget =
     savedKen &&
-    ((await auth.hasProviderAuth(savedKen.provider)) ||
-      (savedKen.provider === "anthropic" && (await auth.awaitsAnthropicKey())))
+    (savedKen.provider === "anthropic" || (await auth.hasProviderAuth(savedKen.provider)))
       ? resolveSavedModel(savedKen.provider, savedKen.model, auth.getModelAccess())
       : undefined;
   let kenModelOverride: KenModelPref | null = kenTarget
@@ -1975,7 +1974,8 @@ async function createSession(
 
   async function syncKenModel(provider: Provider, requested: string): Promise<void> {
     const model = withoutPaidTier(requested);
-    if (kenRunning) {
+    // A cancelled run may still be unwinding; its end applies this.
+    if (kenRunning || kenSession?.runActive) {
       pendingKenModel = { provider, model };
       return;
     }
@@ -2052,7 +2052,7 @@ async function createSession(
   async function syncKenAutoModel(provider: Provider, requested: string): Promise<void> {
     // The autopilot reviewer runs every turn, unwatched: never on a paid tier.
     const model = withoutPaidTier(requested);
-    if (autopilotReviewing) {
+    if (autopilotReviewing || kenAutoSession?.runActive) {
       pendingKenAutoModel = { provider, model };
       return;
     }

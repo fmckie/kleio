@@ -711,6 +711,13 @@ export async function* agentLoop(
   let providerCalls = 0;
   let nonStreamingCalls = 0;
   let warnedNonStreaming = false;
+  // What the last request went out with, for a turn whose credentials can't be read.
+  let lastCredentials = {
+    apiKey: options.apiKey,
+    accountId: options.accountId,
+    projectId: options.projectId,
+    baseUrl: options.baseUrl,
+  };
   // Prompt-cache health warns once per run — every turn still logs a
   // cache_health diag line, but the miss alert must not spam a long session.
   let warnedPromptCacheMiss = false;
@@ -1037,7 +1044,7 @@ export async function* agentLoop(
         // Re-resolve auth per turn. A refresh performed by any process sharing
         // auth.json invalidates the access token captured when this run began,
         // so a pinned key silently dies partway through a long run. A resolver
-        // failure is not fatal here: fall back to the captured credential and
+        // failure is not fatal here: fall back to the last credential used and
         // let the provider report the real auth error.
         let liveApiKey = options.apiKey;
         let liveAccountId = options.accountId;
@@ -1050,6 +1057,12 @@ export async function* agentLoop(
             if (fresh.accountId !== undefined) liveAccountId = fresh.accountId;
             if (fresh.projectId !== undefined) liveProjectId = fresh.projectId;
             if ("baseUrl" in fresh) liveBaseUrl = fresh.baseUrl;
+            lastCredentials = {
+              apiKey: liveApiKey,
+              accountId: liveAccountId,
+              projectId: liveProjectId,
+              baseUrl: liveBaseUrl,
+            };
           } catch (credErr) {
             // Removed on purpose: the captured Anthropic key must not outlive it.
             if (
@@ -1059,6 +1072,10 @@ export async function* agentLoop(
             ) {
               throw credErr;
             }
+            liveApiKey = lastCredentials.apiKey;
+            liveAccountId = lastCredentials.accountId;
+            liveProjectId = lastCredentials.projectId;
+            liveBaseUrl = lastCredentials.baseUrl;
             diag("credential_refresh_failed", {
               error: (credErr instanceof Error ? credErr.message : String(credErr)).slice(0, 200),
             });

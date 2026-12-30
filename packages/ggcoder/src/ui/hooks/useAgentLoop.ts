@@ -1127,6 +1127,17 @@ export function useAgentLoop(
         return wasAborted;
       }; // end runSingle
 
+      const refusedAnthropicKey = async (err: unknown): Promise<boolean> => {
+        if (
+          options.provider !== "anthropic" ||
+          !(err instanceof ProviderError) ||
+          err.statusCode !== 401
+        )
+          return false;
+        await options.onKeyRefused?.(err, lastResolvedApiKey.current);
+        return true;
+      };
+
       // Run the initial message.
       // On 401, force-refresh the OAuth token and retry once — the provider may
       // have revoked the token server-side before the stored expiry. An
@@ -1134,14 +1145,7 @@ export function useAgentLoop(
       try {
         await runSingle(userContent);
       } catch (err) {
-        if (
-          options.provider === "anthropic" &&
-          err instanceof ProviderError &&
-          err.statusCode === 401
-        ) {
-          await options.onKeyRefused?.(err, lastResolvedApiKey.current);
-          throw err;
-        }
+        if (await refusedAnthropicKey(err)) throw err;
         if (err instanceof ProviderError && err.statusCode === 401 && options.resolveCredentials) {
           // Pop the user message we pushed — runSingle will re-push it
           messages.current.pop();
@@ -1180,7 +1184,12 @@ export function useAgentLoop(
         // Let React process the onDone state updates before starting next run
         await new Promise((r) => setTimeout(r, 100));
         onQueuedStart?.(merged);
-        await runSingle(merged);
+        try {
+          await runSingle(merged);
+        } catch (err) {
+          await refusedAnthropicKey(err);
+          throw err;
+        }
       }
     },
     [

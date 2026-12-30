@@ -23,8 +23,14 @@ Your chats, projects and settings stay as they are. New messages to Claude need 
 A Claude plan does not cover it. You can set a spend limit in the Console.
 
 Prefer not to? Choose another provider with `/model` or in **AI providers**. Kleio never changes a
-chat from Claude to another provider by itself. The `kleio-coder` and `ggeditor` terminal apps can
-start with another connected provider, and say so when they do.
+chat from Claude to another provider by itself. That includes a project where you picked a Claude
+model and later removed the key. The `kleio-coder` terminal app can start with another connected
+provider, and says so when it does.
+
+Two exceptions apply once nothing of Claude's is on file. If you never picked a Claude model, new
+chats use another connected provider, as they do for any provider you disconnect. `ggeditor` doesn't
+remember a model, so it does the same. While an old sign-in or a refused key is still on file, it
+says so first.
 
 ## Which keys work
 

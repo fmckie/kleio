@@ -2904,6 +2904,12 @@ export class AgentSession {
     // Recording it anyway would write a redundant marker and a redundant
     // history note on every no-op re-selection from the UI.
     const changed = model !== prevModel || (Boolean(provider) && provider !== prevProvider);
+    // The run in progress resolves its key for the live provider, but keeps
+    // sending to the one it started on: switching now would hand one
+    // provider's key to another.
+    if (this.runLoopDepth > 0 && provider && provider !== prevProvider) {
+      throw new Error("Finish or stop the current reply before switching to another AI provider.");
+    }
     if (provider) this.provider = provider as Provider;
     this.model = model;
     this.thinkingLevel = resolveThinkingLevel(
@@ -3337,20 +3343,22 @@ export class AgentSession {
     focus?: string,
   ): Promise<void> {
     this.lastCompactionCompacted = false;
+    // The model may be switched while this waits: the key stays with its own provider.
+    const { provider, model } = this;
     // An Anthropic key removed or replaced during the run must not pay for the summary.
     const creds =
-      existingCredentials && this.provider !== "anthropic"
+      existingCredentials && provider !== "anthropic"
         ? existingCredentials
-        : await this.authStorage.resolveCredentials(this.provider, {
+        : await this.authStorage.resolveCredentials(provider, {
             storageKeys: this.currentAuthStorageKeys(),
           });
-    const contextWindow = getContextWindow(this.model, {
-      provider: this.provider,
+    const contextWindow = getContextWindow(model, {
+      provider,
       accountId: creds.accountId,
     });
     const policy = resolveCompactionPolicy({
-      provider: this.provider,
-      model: this.model,
+      provider,
+      model,
       contextWindow,
       threshold: this.settingsManager.get("compactThreshold"),
       accountId: creds.accountId,
@@ -3363,8 +3371,8 @@ export class AgentSession {
     let contextSelection: CompactionContextSelection | undefined;
     const runCompactor = async () => {
       const output = await compact(this.messages, {
-        provider: this.provider,
-        model: this.model,
+        provider,
+        model,
         apiKey: creds.accessToken,
         accountId: creds.accountId,
         projectId: creds.projectId,
@@ -4628,6 +4636,10 @@ export class AgentSession {
   }
 
   private runLoopDepth = 0;
+  /** A run is still going, or still unwinding after it was cancelled. */
+  get runActive(): boolean {
+    return this.runLoopDepth > 0;
+  }
   private lastRealRequestAt = 0;
   private lastPrewarmAt = 0;
   private prewarmController: AbortController | null = null;
@@ -4707,10 +4719,11 @@ export class AgentSession {
     this.prewarmController = controller;
     const started = Date.now();
     try {
-      const creds = await this.authStorage.resolveCredentials(this.provider, {
+      const { provider } = this;
+      const creds = await this.authStorage.resolveCredentials(provider, {
         storageKeys: this.currentAuthStorageKeys(),
       });
-      if (controller.signal.aborted || this.runLoopDepth > 0) {
+      if (controller.signal.aborted || this.runLoopDepth > 0 || provider !== this.provider) {
         return { ok: false, reason: "aborted" };
       }
       const modelInfo = getModel(this.model);

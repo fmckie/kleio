@@ -3298,6 +3298,44 @@ describe("agentLoop — per-turn credential resolution", () => {
     expect(mockStream).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to the key it used last, not the one it replaced", async () => {
+    for (let turn = 0; turn < 2; turn++) {
+      mockStream.mockReturnValueOnce(
+        mockToolCallResult("context_probe", {
+          inputTokens: 10,
+          outputTokens: 5,
+        }) as unknown as ReturnType<typeof stream>,
+      );
+    }
+    mockStream.mockReturnValueOnce(mockOkResult("Done") as unknown as ReturnType<typeof stream>);
+    let turn = 0;
+
+    await collectLoop([{ role: "user", content: "test" }], {
+      provider: "anthropic",
+      model: "test",
+      apiKey: "replaced-key",
+      baseUrl: "https://gateway.test",
+      resolveCredentials: async () => {
+        if (turn++ === 1) throw new Error("auth.json is temporarily unreadable");
+        return { apiKey: "new-key", baseUrl: undefined };
+      },
+      tools: [
+        {
+          name: "context_probe",
+          description: "continue the test",
+          parameters: emptyParams,
+          execute: () => "ok",
+        },
+      ],
+    });
+
+    expect(mockStream.mock.calls.map(([o]) => [o.apiKey, o.baseUrl])).toEqual([
+      ["new-key", undefined],
+      ["new-key", undefined],
+      ["new-key", undefined],
+    ]);
+  });
+
   it("falls back to the captured key when the resolver fails", async () => {
     // A transient failure reading auth.json must not abort a live run — let the
     // provider report the real auth error instead.

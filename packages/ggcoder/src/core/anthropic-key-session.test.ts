@@ -306,6 +306,30 @@ describe("Claude with an API key", () => {
     expect(direct).toEqual([token("api03", "console")]);
   });
 
+  it("never pairs one provider's key with another when the model is switched mid-run", async () => {
+    await fs.writeFile(path.join(project, "note.txt"), "hi");
+    await save({ "anthropic-api": key("main"), deepseek: key("deepseek") });
+    const session = await openSession();
+    let refused: unknown;
+    replies = [
+      (res) =>
+        void failure(session.switchModel("deepseek", "deepseek-v4-pro")).then((error) => {
+          refused = error;
+          reads(path.join(project, "note.txt"))(res);
+        }),
+    ];
+    try {
+      await session.prompt("read it");
+      expect(String(refused)).toContain("Finish or stop the current reply");
+      expect(session.getState()).toMatchObject({ provider: "anthropic", model: MODEL });
+      expect(keysSent()).toEqual([token("api03", "main"), token("api03", "main")]);
+      await session.switchModel("deepseek", "deepseek-v4-pro");
+      expect(session.getState()).toMatchObject({ provider: "deepseek" });
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("doesn't summarise a long chat with a key that was removed during the run", async () => {
     await save({ anthropic: SIGN_IN, "anthropic-api": key("first") });
     const session = await openSession();

@@ -616,7 +616,7 @@ export class AuthStorage {
     await withFileLock(this.filePath, async () => {
       try {
         const content = await fs.readFile(this.filePath, "utf-8");
-        this.data = JSON.parse(content) as AuthData;
+        this.data = parseAuthData(content);
         if (first) {
           log("INFO", "auth", `Loaded credentials from ${this.filePath}`, {
             providers: Object.keys(this.data).join(",") || "(none)",
@@ -1249,11 +1249,20 @@ export class AuthStorage {
   }
 }
 
+/** Node's own parse error quotes the text around the fault, which here can be part of a key. */
+function parseAuthData(content: string): AuthData {
+  try {
+    return JSON.parse(content) as AuthData;
+  } catch {
+    throw new Error("The saved credentials file is not valid JSON.");
+  }
+}
+
 /** Read the latest complete auth snapshot while a caller holds the file lock. */
 async function readAuthData(filePath: string): Promise<AuthData> {
   try {
     const content = await fs.readFile(filePath, "utf-8");
-    return JSON.parse(content) as AuthData;
+    return parseAuthData(content);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw error;

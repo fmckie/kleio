@@ -11,7 +11,12 @@ import { formatUserError } from "../utils/error-handler.js";
 import { log, closeLogger } from "../core/logger.js";
 import { installTerminationHandlers } from "../core/shutdown.js";
 import { getAppPaths } from "../config.js";
-import { MODELS, getContextWindow, getListedModels } from "../core/model-registry.js";
+import {
+  MODELS,
+  getContextWindow,
+  getListedModels,
+  type ModelInfo,
+} from "../core/model-registry.js";
 import { estimateConversationTokens } from "../core/compaction/token-estimator.js";
 import { PROMPT_COMMANDS } from "../core/prompt-commands.js";
 import { loadCustomCommands } from "../core/custom-commands.js";
@@ -192,6 +197,18 @@ export async function startServeMode(options: ServeModeOptions): Promise<ServeCo
 
   function resolveProjectPath(chatId: number): string {
     return config.chats[String(chatId)] ?? options.cwd;
+  }
+
+  /** A refused switch is answered in the chat: thrown from here it would stop the bot. */
+  async function switchModel(chatId: number, target: ModelInfo): Promise<void> {
+    try {
+      const { session } = await getOrCreateChat(chatId, resolveProjectPath(chatId));
+      await session.switchModel(target.provider, target.id);
+    } catch (err) {
+      await bot.send(chatId, `Couldn't switch model: ${formatUserError(err)}`);
+      return;
+    }
+    await bot.send(chatId, `Switched to *${target.name}*`);
   }
 
   // ── Per-chat typing ────────────────────────────────────
@@ -445,10 +462,7 @@ export async function startServeMode(options: ServeModeOptions): Promise<ServeCo
         await bot.send(chatId, paidModelRefusal(selected.name));
         return;
       }
-      const projectPath = resolveProjectPath(chatId);
-      const chatState = await getOrCreateChat(chatId, projectPath);
-      await chatState.session.switchModel(selected.provider, selected.id);
-      await bot.send(chatId, `Switched to *${selected.name}*`);
+      await switchModel(chatId, selected);
       return;
     }
 
@@ -595,10 +609,7 @@ export async function startServeMode(options: ServeModeOptions): Promise<ServeCo
             await bot.send(chatId, paidModelRefusal(selected.name));
             return;
           }
-          const projectPath = resolveProjectPath(chatId);
-          const chatState = await getOrCreateChat(chatId, projectPath);
-          await chatState.session.switchModel(selected.provider, selected.id);
-          await bot.send(chatId, `Switched to *${selected.name}*`);
+          await switchModel(chatId, selected);
           return;
         }
         // Try matching by name fragment
@@ -611,10 +622,7 @@ export async function startServeMode(options: ServeModeOptions): Promise<ServeCo
             await bot.send(chatId, paidModelRefusal(match.name));
             return;
           }
-          const projectPath = resolveProjectPath(chatId);
-          const chatState = await getOrCreateChat(chatId, projectPath);
-          await chatState.session.switchModel(match.provider, match.id);
-          await bot.send(chatId, `Switched to *${match.name}*`);
+          await switchModel(chatId, match);
           return;
         }
         await bot.send(chatId, `No model matching "${args}". Send /m to see the list.`);

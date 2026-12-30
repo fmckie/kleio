@@ -97,6 +97,18 @@ describe("resolveStartOrFallback", () => {
       loggedIn: false,
       needsAnthropicKey: true,
     });
+    // The key was removed, so nothing is on file: the Claude model they picked still says so.
+    expect(
+      await resolveStartOrFallback(auth("deepseek"), ALL, "anthropic", "claude-opus-5-6"),
+    ).toMatchObject({ provider: "anthropic", loggedIn: false, needsAnthropicKey: true });
+    // So does a Claude model that has since been retired.
+    expect(
+      await resolveStartOrFallback(auth("deepseek"), ALL, "anthropic", "claude-fable-5"),
+    ).toMatchObject({
+      provider: "anthropic",
+      model: getDefaultModel("anthropic").id,
+      needsAnthropicKey: true,
+    });
     // Someone who chose another provider is unaffected.
     expect(await resolveStartOrFallback(waiting, ALL, "deepseek", undefined)).toMatchObject({
       provider: "deepseek",

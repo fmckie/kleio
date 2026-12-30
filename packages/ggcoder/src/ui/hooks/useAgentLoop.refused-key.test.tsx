@@ -19,10 +19,11 @@ vi.mock("@kleio/agent", async () => ({
 function Harness(props: {
   provider: Provider;
   auth: AuthStorage;
+  followUp?: string;
   onError: (error: unknown) => void;
 }): React.ReactNode {
   const messages = useRef<Message[]>([]);
-  const { run } = useAgentLoop(messages, {
+  const { run, queueMessage } = useAgentLoop(messages, {
     provider: props.provider,
     model: "test-model",
     tools: [],
@@ -37,6 +38,7 @@ function Harness(props: {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (props.followUp) queueMessage(props.followUp);
     run("hi").then(() => props.onError(undefined), props.onError);
   });
   return null;
@@ -49,13 +51,14 @@ const key = (accessToken: string) => ({
   refreshToken: "",
   expiresAt: 4_000_000_000_000,
 });
-const failureOf = async (provider: Provider): Promise<unknown> => {
+const failureOf = async (provider: Provider, followUp?: string): Promise<unknown> => {
   let app: ReturnType<typeof render> | undefined;
   try {
     return await new Promise((resolve) => {
-      app = render(<Harness provider={provider} auth={auth} onError={resolve} />, {
-        patchConsole: false,
-      });
+      app = render(
+        <Harness provider={provider} auth={auth} followUp={followUp} onError={resolve} />,
+        { patchConsole: false },
+      );
     });
   } finally {
     app?.unmount();
@@ -80,6 +83,20 @@ describe("useAgentLoop when the provider answers 401", () => {
     expect(agentLoop).toHaveBeenCalledTimes(1);
     expect(await auth.hasProviderAuth("anthropic")).toBe(false);
     expect(await auth.refusedKey("anthropic-api")).toMatchObject({ status: 401 });
+  });
+
+  it("sets it aside when it is refused on a queued message too", async () => {
+    await auth.setCredentials("anthropic-api", key("refused-key"));
+    agentLoop
+      .mockImplementationOnce(async function* () {
+        yield* [];
+      })
+      .mockImplementationOnce(() => {
+        throw new ProviderError("anthropic", "invalid x-api-key", { statusCode: 401 });
+      });
+    expect(await failureOf("anthropic", "and this")).toMatchObject({ keyRefused: true });
+    expect(agentLoop).toHaveBeenCalledTimes(2);
+    expect(await auth.hasProviderAuth("anthropic")).toBe(false);
   });
 
   it("leaves a key another window saved meanwhile in use", async () => {

@@ -133,6 +133,15 @@ describe("an old Claude sign-in on file", () => {
 });
 
 describe("an Anthropic API key", () => {
+  it("never shows up in the error for a damaged credentials file", async () => {
+    const quoted = "visible-part";
+    await fs.writeFile(file, `{"anthropic-api":{"accessToken":"${quoted}"${quoted}}}`);
+    const storage = new AuthStorage(file);
+    const error = await storage.resolveCredentials("anthropic").catch((e: unknown) => e);
+    expect(String(error)).toContain("not valid JSON");
+    expect(String(error)).not.toContain("visible");
+  });
+
   it.each(["sk-ant-oat01-synthetic", "sk-ant-ort01-synthetic", "sk-ant-admin01-synthetic"])(
     "is refused at save when it is really %s",
     async (token) => {
