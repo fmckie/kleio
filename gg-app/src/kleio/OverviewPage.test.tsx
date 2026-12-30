@@ -69,7 +69,7 @@ function provider(connected: boolean) {
     value: "anthropic",
     label: "Anthropic",
     description: "",
-    methods: ["oauth", "apikey"] as ("oauth" | "apikey")[],
+    methods: ["apikey"] as ("oauth" | "apikey")[],
     connected,
     connectedMethods: [],
   };
@@ -380,7 +380,7 @@ describe("OverviewPage's first run", () => {
   it("offers local and account choices directly without repeating setup", async () => {
     vi.mocked(authStatusWithError).mockResolvedValue({
       providers: [
-        { ...provider(false), methods: ["oauth"] },
+        provider(false),
         { ...provider(false), value: "openai", label: "OpenAI", methods: ["oauth"] },
         { ...provider(false), value: "deepseek", label: "DeepSeek", methods: ["apikey"] },
       ],
@@ -396,15 +396,16 @@ describe("OverviewPage's first run", () => {
     fireEvent.click(screen.getByText("Got it"));
     fireEvent.click(within(routes).getByRole("button", { name: "Choose a provider" }));
     expect(screen.getByRole("button", { name: "Sign in to ChatGPT" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Sign in to DeepSeek/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign in to (Claude|DeepSeek)/ })).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(within(routes).getByRole("button", { name: "Use an API key" }));
     expect(screen.getByRole("button", { name: "Paste an API key for DeepSeek" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Paste.*(OpenAI|Anthropic)/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Paste an API key for Anthropic" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Paste.*OpenAI/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign in without a key (OAuth)" }));
     expect(screen.getByText(/No API key needed/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in to ChatGPT" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in to Claude" })).toBeNull();
     expect(onOpenTab).not.toHaveBeenCalled();
   });
 
@@ -856,6 +857,16 @@ describe("OverviewPage when something needs a look", () => {
     });
     await renderPage();
     expect(status("models")).toBe("Z.AI refused your key");
+    expect(mark("models")).toBe("is-fault");
+  });
+
+  it("says Claude needs a key when an old sign-in was all there was", async () => {
+    vi.mocked(authStatusWithError).mockResolvedValue({
+      providers: [{ ...provider(false), signInRetired: true }],
+      error: null,
+    });
+    await renderPage();
+    expect(status("models")).toBe("Claude needs an Anthropic API key");
     expect(mark("models")).toBe("is-fault");
   });
 

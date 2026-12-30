@@ -429,7 +429,7 @@ ggeditor "transcribe these 12 mp4s in this folder and emit one EDL per file with
 ## Subcommands
 
 ```
-ggeditor login                   Authenticate (OAuth for Anthropic / OpenAI; API key for GLM / Moonshot)
+ggeditor login                   Authenticate (OAuth for OpenAI; API key for Anthropic / GLM / Moonshot)
 ggeditor login --provider <p>    Skip the picker and login to a specific provider
 ggeditor logout [provider]       Clear stored credentials (one provider or all)
 ggeditor auth                    Show stored credentials + expiry

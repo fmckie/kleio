@@ -86,9 +86,9 @@ beforeEach(async () => {
   agentLoopMock.mockReset();
 
   await writeJson(path.join(tmpHome, ".gg", "auth.json"), {
-    anthropic: {
+    "anthropic-api": {
       accessToken: "test" + "-access",
-      refreshToken: "test-refresh",
+      refreshToken: "",
       expiresAt: Date.now() + 3_600_000,
     },
   });

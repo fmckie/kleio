@@ -235,7 +235,7 @@ pub(crate) async fn agent_usage(
     provider: String,
 ) -> Result<serde_json::Value, String> {
     let port = port_for(&webview).ok_or("daemon not ready")?;
-    if provider != "anthropic" && provider != "openai" && provider != "moonshot" {
+    if provider != "openai" && provider != "moonshot" {
         return Err("unsupported usage provider".into());
     }
     let res = client
@@ -1064,7 +1064,7 @@ pub(crate) async fn agent_models(
 
 /// Proxy: switch the active model. Returns the new provider/model + thinking state.
 /// `confirm_paid` carries the user's explicit "yes, spend real money" for a
-/// model that bills usage credits; the sidecar refuses such a switch without it.
+/// model that bills a premium rate; the sidecar refuses such a switch without it.
 #[tauri::command]
 pub(crate) async fn agent_switch_model(
     webview: WebviewWindow,

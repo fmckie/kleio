@@ -22,7 +22,7 @@ import { ConfirmModal } from "../ConfirmModal";
 import { useCallOpen } from "./voiceCall";
 import { KleioMark } from "./KleioMark";
 import { hasChatModel } from "./privateModels";
-import { refusedProvider } from "../provider-state";
+import { brokenProviderWords } from "../provider-state";
 import { useKleioRemote } from "./useKleioRemote";
 import { diagnosisText } from "./connectionDiagnosis";
 import { useHostReach, useHostReachWords } from "./hostReach";
@@ -92,8 +92,8 @@ export function KleioHome({
     specialists: boolean;
   } | null>(null);
   const latestRequest = useRef<symbol | null>(null);
-  // With no model: the provider whose key was refused, so the words can say why.
-  const [refused, setRefused] = useState<string | null>(null);
+  // With no model: what stopped the provider the user had, so the words can say why.
+  const [broken, setBroken] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const backgroundOn = useHomeBackgroundEnabled();
   // The voice screen covers this one: the smoke holds still.
@@ -143,11 +143,11 @@ export function KleioHome({
     ]);
     // A list that couldn't be read (e.g. the Mac mini restarted and is still
     // replacing this phone's session) is unknown, not "nobody signed in".
-    const lost = auth && !auth.error ? refusedProvider(auth.providers) : undefined;
+    const why = auth && !auth.error ? brokenProviderWords(auth.providers) : undefined;
     if (request !== latestRequest.current) return;
     const model =
       !auth || !!auth.error || !local || !!local.error || hasChatModel(auth.providers, local);
-    setRefused(lost ? (lost.apiKeyLabel ?? lost.label) : null);
+    setBroken(why ?? null);
     setReady({
       folder: settings ? (settings.configured ?? Boolean(settings.projectsRoot)) : true,
       model,
@@ -189,7 +189,7 @@ export function KleioHome({
 
   const modelReady = ready === null || ready.model;
   const mac = canHostHere();
-  const needsSetup = !mac && !modelReady && !refused;
+  const needsSetup = !mac && !modelReady && !broken;
   const specialists = ready?.specialists ?? true;
   const voiceEnabled = mac || modelReady || voiceReady === true;
   useImperativeHandle(shortcuts, () => ({ specialists, voice: voiceEnabled }), [
@@ -199,12 +199,7 @@ export function KleioHome({
   const codeReady = ready === null || (ready.folder && ready.model);
 
   function needModel(): void {
-    toast(
-      refused
-        ? `${refused} refused your key. Fix it in AI Providers.`
-        : "Connect an AI model first.",
-      "warning",
-    );
+    toast(broken ? `${broken}. Fix it in AI Providers.` : "Connect an AI model first.", "warning");
     onSettings("providers");
   }
 
@@ -327,9 +322,7 @@ export function KleioHome({
         <div className={`rf-home-line${hint ? " is-hint" : ""}`}>
           {mac && !modelReady ? (
             <button type="button" className="st-text-btn" onClick={() => onSettings("providers")}>
-              {refused
-                ? `${refused} refused your key. Reconnect AI`
-                : "Connect AI to send messages"}
+              {broken ? `${broken}. Reconnect AI` : "Connect AI to send messages"}
             </button>
           ) : (
             <p>

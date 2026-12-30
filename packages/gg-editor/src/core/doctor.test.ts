@@ -96,6 +96,22 @@ describe("isOnboarded / onboardedMarkerPath", () => {
     expect(auth.detail).toBe("signed in");
   });
 
+  it("auth check says an old Claude sign-in needs replacing, unless something else works", () => {
+    const home = mkdtempSync(join(tmpdir(), "gg-doctor-"));
+    mkdirSync(join(home, ".gg"), { recursive: true });
+    const token = ["sk", "ant", "oat01", "synthetic"].join("-");
+    const signIn = { accessToken: token, refreshToken: "r", expiresAt: 1 };
+    const authCheck = (data: object) => {
+      writeFileSync(join(home, ".gg", "auth.json"), JSON.stringify(data), "utf8");
+      return runDoctor(home).checks.find((c) => c.id === "auth")!;
+    };
+    const old = authCheck({ anthropic: signIn });
+    expect(old).toMatchObject({ status: "warn", detail: expect.stringContaining("old Claude") });
+    expect(old.fix).toContain("ggeditor login");
+    expect(old.fix).not.toMatch(/Anthropic OAuth/);
+    expect(authCheck({ anthropic: signIn, openai: { accessToken: "t" } }).status).toBe("ok");
+  });
+
   it("auth check reports missing on a fresh home", () => {
     const home = mkdtempSync(join(tmpdir(), "gg-doctor-"));
     const r = runDoctor(home);

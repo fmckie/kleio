@@ -8,7 +8,7 @@ import { platform } from "node:os";
  * Windows note: do NOT use `cmd /c start <url>` (i.e. `spawn(..., { shell: true })`).
  * cmd.exe interprets `&` as a command separator, so any OAuth URL with
  * `&client_id=...` gets truncated at the first `&` \u2014 the browser opens to
- * `https://claude.ai/oauth/authorize?code=true` and the auth provider responds
+ * the bare authorize URL and the auth provider responds
  * with "Missing client_id parameter". `rundll32 url.dll,FileProtocolHandler`
  * is the canonical Win32 URL opener: single execve, no shell parsing, no
  * `&` escaping required. (Reproduced against gg-editor 0.6.6 on Windows 11.)

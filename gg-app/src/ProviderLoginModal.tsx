@@ -78,6 +78,8 @@ function untilLabel(epochMs: number): string {
 }
 
 function setupAuthError(error: string, key: boolean): string {
+  // Kleio's own words about an Anthropic key already say what to do.
+  if (error.includes("Claude Console")) return error;
   if (/admin|permission|not allowed/i.test(error))
     return "Check that you have permission to manage accounts on this host.";
   if (/network|offline|reach|fetch|connection refused/i.test(error))
@@ -453,6 +455,7 @@ export function ProviderLoginModal({
   const apiKeyLabel = provider.apiKeyLabel ?? provider.label;
   const connectedMethods = provider.connectedMethods ?? [];
   const guidance = provider.methodGuidance ?? [];
+  const keyBilling = guidance.find((g) => g.method === "apikey")?.billing;
   const refused = provider.keyState === "refused";
   // Check again could only ever say it can't check: don't offer it.
   const recheckable = provider.keyCheckable !== false;
@@ -498,8 +501,7 @@ export function ProviderLoginModal({
       ) : firstRun && method === "apikey" ? (
         <p>
           Kleio saves the key on {hostLabel}. Messages go to {recipient} and any service it routes
-          them to. API use may be billed separately.{" "}
-          {guidance.find((g) => g.method === "apikey")?.billing}
+          them to. API use may be billed separately. {keyBilling}
         </p>
       ) : direct ? (
         <div className="login-modal-desc">
@@ -507,6 +509,24 @@ export function ProviderLoginModal({
         </div>
       ) : (
         <div className="login-modal-desc">{provider.description}</div>
+      )}
+
+      {provider.signInRetired && (
+        <div className="login-method-card" role="group" aria-label="Old Claude sign-in">
+          <div className="login-method-card-line">
+            Kleio no longer uses Claude sign-ins. Your old one is still on {hostLabel}, unused.
+          </div>
+          {!provider.connected && (
+            <div className="login-method-card-line">
+              To keep using Claude, add an Anthropic API key, or choose another provider.
+            </div>
+          )}
+          <div className="login-method-card-actions">
+            <button className="modal-btn" disabled={busy} onClick={() => void disconnect("oauth")}>
+              Remove old sign-in
+            </button>
+          </div>
+        </div>
       )}
 
       {/* A key the provider refused in a chat. It was set aside, not deleted: a
@@ -620,6 +640,10 @@ export function ProviderLoginModal({
       {/* API key entry. */}
       {method === "apikey" && (
         <>
+          {/* Said before the key is saved. The first run says it above. */}
+          {!firstRun && provider.value === "anthropic" && keyBilling && (
+            <div className="login-method-note">{keyBilling}</div>
+          )}
           {keyNotChecked(provider) && (
             <div className="login-method-note">
               {`${apiKeyLabel} couldn't be asked about the key on file, so it was saved as it is. The first chat that gets a reply confirms it.`}

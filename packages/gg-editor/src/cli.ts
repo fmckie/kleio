@@ -52,8 +52,10 @@ import {
   runLogin,
   runLogout,
   runStatus,
+  setAsideRefusedAnthropicKey,
   type SupportedAuthProvider,
 } from "./core/auth/index.js";
+import { liveCredential, type LiveCredential } from "./core/auth/credentials.js";
 import { isOnboarded, onboardedMarkerPath } from "./core/doctor.js";
 import { runDoctorInteractive } from "./core/doctor-runner.js";
 import { closeLogger, defaultLogPath, initLogger, logError, logInfo } from "./core/logger.js";
@@ -126,9 +128,14 @@ function markOnboarded(): void {
 
 async function pickProvider(auth: AuthStorage): Promise<SupportedAuthProvider | undefined> {
   for (const p of PROVIDER_ORDER) {
-    if (await auth.hasCredentials(p)) return p;
+    if (await isConnected(auth, p)) return p;
   }
   return undefined;
+}
+
+/** Anthropic keys have a storage key of their own, so its name alone isn't enough. */
+async function isConnected(auth: AuthStorage, p: SupportedAuthProvider): Promise<boolean> {
+  return p === "anthropic" ? auth.hasProviderAuth(p) : auth.hasCredentials(p);
 }
 
 async function main(): Promise<void> {
@@ -184,6 +191,14 @@ async function main(): Promise<void> {
   const auth = new AuthStorage();
   await auth.load();
   const provider = await pickProvider(auth);
+  if (await auth.awaitsAnthropicKey()) {
+    // Claude would have been picked first: say why it isn't, before another one is used.
+    const { message } = new NotLoggedInError("anthropic", {
+      signInRetired: await auth.hasRetiredSignIn(),
+    });
+    process.stderr.write(chalk.yellow(`${message}\n`));
+    if (provider) process.stderr.write(chalk.yellow(`Using ${provider} for this session.\n`));
+  }
   if (!provider) {
     process.stderr.write(
       chalk.red("Not logged in.\n") +
@@ -195,9 +210,9 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  let token: string;
+  let token: LiveCredential;
   try {
-    token = await auth.resolveToken(provider);
+    token = await liveCredential(auth, provider);
   } catch (e) {
     if (e instanceof NotLoggedInError) {
       process.stderr.write(chalk.red(`${e.message}\n`));
@@ -226,10 +241,10 @@ async function main(): Promise<void> {
 
   // All providers the user has logged into — used by /model selector.
   // Same set Kleio Coder supports.
-  const allProviders = await auth.listProviders();
-  const loggedInProviders = allProviders.filter((p): p is Provider =>
-    (PROVIDER_ORDER as string[]).includes(p),
-  ) as Provider[];
+  const loggedInProviders: Provider[] = [];
+  for (const p of PROVIDER_ORDER) {
+    if (await isConnected(auth, p)) loggedInProviders.push(p);
+  }
 
   // Initialize debug logger before host detection so the first detection
   // line lands in the log. ~/.gg/ggeditor.log, append-mode across sessions.
@@ -262,7 +277,13 @@ async function main(): Promise<void> {
     provider === "openai" ||
     provider === "glm" ||
     provider === "moonshot"
-      ? { provider, model, apiKey: token, maxTurns: 10 }
+      ? {
+          provider,
+          model,
+          apiKey: token.apiKey,
+          resolveCredential: () => liveCredential(auth, provider),
+          maxTurns: 10,
+        }
       : undefined;
   const tools = createEditorTools({ host, cwd, reviewConfig, skills });
 
@@ -279,17 +300,15 @@ async function main(): Promise<void> {
   await renderEditorTui({
     provider: provider as Provider,
     model,
-    apiKey: token,
+    apiKey: token.apiKey,
     accountId,
-    // OAuth tokens expire mid-session (Anthropic ~8h, OpenAI shorter). Without
+    // OAuth tokens expire mid-session. Without
     // this callback, useAgentLoop reuses the startup token forever — the next
     // turn after expiry returns 401 and the CLI dies. Re-resolve before each
     // turn (and on 401 retry with forceRefresh) using whatever provider the
     // user has currently selected via /model.
-    resolveCredentials: async (p, opts) => {
-      const c = await auth.resolveCredentials(p as SupportedAuthProvider, opts);
-      return { apiKey: c.accessToken, accountId: c.accountId };
-    },
+    resolveCredentials: (p, opts) => liveCredential(auth, p as SupportedAuthProvider, opts),
+    onKeyRefused: (error, rejectedToken) => setAsideRefusedAnthropicKey(auth, error, rejectedToken),
     tools,
     systemPrompt: system,
     staticPromptBody,

@@ -140,7 +140,8 @@ export function useContextCompaction({
           compactApiKey = creds.accessToken;
           compactAccountId = creds.accountId;
           compactProjectId = creds.projectId;
-          compactBaseUrl = creds.baseUrl ?? compactBaseUrl;
+          compactBaseUrl =
+            currentProvider === "anthropic" ? creds.baseUrl : (creds.baseUrl ?? compactBaseUrl);
         }
 
         const result = await compact(messages, {

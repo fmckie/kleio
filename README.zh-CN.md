@@ -172,17 +172,17 @@ Kleio 是**自托管**的：它运行在你自己的一台 Mac 上。没有 Klei
 
 想连几个就连几个，都在 **Settings → AI providers**（设置 → AI 提供商）里。
 
-| 连接                                                             | 方式                                                                                    |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Claude（Anthropic）                                              | 登录。请先查看 [Anthropic 的条款](https://code.claude.com/docs/en/legal-and-compliance) |
-| ChatGPT（OpenAI）                                                | 登录即可，使用你现有的套餐                                                              |
-| Grok（xAI）                                                      | 用 SuperGrok 或 X Premium 登录，或者添加 API 密钥                                       |
-| Kimi（Moonshot）                                                 | 用 Kimi For Coding 套餐登录，或者添加 API 密钥                                          |
-| Z.AI（GLM）、MiniMax、DeepSeek、Sakana、OpenRouter、Hugging Face | 添加 API 密钥                                                                           |
-| Xiaomi MiMo                                                      | 添加 Token Plan 或 API Credits 密钥                                                     |
-| Ollama                                                           | 在你自己的 Mac 上运行，不需要密钥                                                       |
-| LM Studio、llama.cpp、vLLM 或任何兼容 OpenAI 的服务器            | 添加它的地址                                                                            |
-| Tinfoil                                                          | 在运行 Kleio 的 Mac 上手动设置                                                          |
+| 连接                                                             | 方式                                                                                         |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Claude（Anthropic）                                              | 添加 Anthropic API 密钥。按 token 计费，[与任何 Claude 套餐分开结算](docs/claude-api-key.md) |
+| ChatGPT（OpenAI）                                                | 登录即可，使用你现有的套餐                                                                   |
+| Grok（xAI）                                                      | 用 SuperGrok 或 X Premium 登录，或者添加 API 密钥                                            |
+| Kimi（Moonshot）                                                 | 用 Kimi For Coding 套餐登录，或者添加 API 密钥                                               |
+| Z.AI（GLM）、MiniMax、DeepSeek、Sakana、OpenRouter、Hugging Face | 添加 API 密钥                                                                                |
+| Xiaomi MiMo                                                      | 添加 Token Plan 或 API Credits 密钥                                                          |
+| Ollama                                                           | 在你自己的 Mac 上运行，不需要密钥                                                            |
+| LM Studio、llama.cpp、vLLM 或任何兼容 OpenAI 的服务器            | 添加它的地址                                                                                 |
+| Tinfoil                                                          | 在运行 Kleio 的 Mac 上手动设置                                                               |
 
 ### 担心隐私？
 

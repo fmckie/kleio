@@ -63,8 +63,8 @@ describe("ModelSelect — models that change what you pay", () => {
     name: "Claude Opus 5.5 Fast",
     provider: "anthropic",
     billing: {
-      label: "bills usage credits",
-      detail: "Fast mode bills your Claude usage credits, never your plan's included usage.",
+      label: "bills a premium rate",
+      detail: "Fast mode bills your Anthropic API account at a premium rate.",
       paid: true,
     },
   };
@@ -108,7 +108,7 @@ describe("ModelSelect — models that change what you pay", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
     expect(
-      screen.getByRole("menuitemradio", { name: "Claude Opus 5.5 Fast · bills usage credits" }),
+      screen.getByRole("menuitemradio", { name: "Claude Opus 5.5 Fast · bills a premium rate" }),
     ).toBeTruthy();
   });
 });
@@ -119,8 +119,8 @@ describe("ModelSelect — confirming a model that spends real money", () => {
     name: "Claude Opus 5.5 Fast",
     provider: "anthropic",
     billing: {
-      label: "bills usage credits",
-      detail: "Fast mode bills your Claude usage credits from the first token.",
+      label: "bills a premium rate",
+      detail: "Fast mode bills your Anthropic API account at a premium rate.",
       paid: true,
       standardModel: "claude-opus-5-5",
     },
@@ -161,7 +161,7 @@ describe("ModelSelect — confirming a model that spends real money", () => {
     "asks first, with Cancel as the default, and never switches on its own (native=%s)",
     (native) => {
       const { onSelect } = renderMain(native);
-      pick(native, paid.id, "Claude Opus 5.5 Fast · bills usage credits");
+      pick(native, paid.id, "Claude Opus 5.5 Fast · bills a premium rate");
 
       expect(onSelect).not.toHaveBeenCalled();
       expect(screen.getByText(QUESTION)).toBeTruthy();
@@ -177,7 +177,7 @@ describe("ModelSelect — confirming a model that spends real money", () => {
 
   it("backs out on Escape", () => {
     const { onSelect } = renderMain(false);
-    pick(false, paid.id, "Claude Opus 5.5 Fast · bills usage credits");
+    pick(false, paid.id, "Claude Opus 5.5 Fast · bills a premium rate");
     fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), { key: "Escape" });
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.queryByText(QUESTION)).toBeNull();
@@ -187,7 +187,7 @@ describe("ModelSelect — confirming a model that spends real money", () => {
     "switches only after the explicit yes, and says so on the request (native=%s)",
     (native) => {
       const { onSelect } = renderMain(native);
-      pick(native, paid.id, "Claude Opus 5.5 Fast · bills usage credits");
+      pick(native, paid.id, "Claude Opus 5.5 Fast · bills a premium rate");
       fireEvent.click(screen.getByRole("button", { name: "Use it and pay" }));
       expect(onSelect).toHaveBeenCalledWith("claude-opus-5-5-fast", { confirmPaid: true });
       expect(screen.queryByText(QUESTION)).toBeNull();
@@ -203,7 +203,7 @@ describe("ModelSelect — confirming a model that spends real money", () => {
 
   it("drops the question when a run starts, so it can't switch mid-run", () => {
     const { onSelect, view } = renderMain(false);
-    pick(false, paid.id, "Claude Opus 5.5 Fast · bills usage credits");
+    pick(false, paid.id, "Claude Opus 5.5 Fast · bills a premium rate");
     expect(screen.getByText(QUESTION)).toBeTruthy();
     view.rerender(
       <ModelSelect
@@ -248,7 +248,7 @@ describe("ModelSelect — confirming a model that spends real money", () => {
       />,
     );
     const trigger = screen.getByRole("button", { name: "Claude Opus 5.5 Fast · paid" });
-    expect(trigger.getAttribute("title")).toContain("bills your Claude usage credits");
+    expect(trigger.getAttribute("title")).toContain("bills your Anthropic API account");
   });
 });
 

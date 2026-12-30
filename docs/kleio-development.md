@@ -91,8 +91,8 @@ for success, or press **Control + Option + 0** to disarm it.
 
 The normal Cancel buttons also work. Use the real Get started button. The install steps,
 connection, host, account and model responses are local simulations; reopening reloads the
-same native window. ChatGPT finishes automatically. For Claude submit a dummy code such as
-`demo`. **Never enter real credentials.** The catalogue and screens are real, but only these
+same native window. ChatGPT and Grok finish automatically.
+**Never enter real credentials.** The catalogue and screens are real, but only these
 two sign-ins are simulated. The exercise ends at the real focused composer. Sending, opening
 external links, pairing a real computer, downloads and other services are unavailable.
 

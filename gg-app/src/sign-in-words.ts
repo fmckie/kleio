@@ -9,7 +9,7 @@ export function isSignInEndReason(value: unknown): value is SignInEndReason {
   return value === "cancelled" || value === "timeout" || value === "replaced" || value === "failed";
 }
 
-/** The name people know the account by: the sign-in is to Claude, not "Anthropic". */
+/** The name people know the provider's AI by: "ChatGPT", not "OpenAI". */
 export function accountName(provider: { value: string; label: string }): string {
   switch (provider.value) {
     case "anthropic":
@@ -51,10 +51,10 @@ export interface CodePrompt {
 }
 
 /**
- * What to ask for when the host wants something pasted. Anthropic always needs
- * its code. OpenAI finishes by itself when the browser and the host are the
- * same computer; from any other device the browser ends on a page that can't
- * load, and its address is what the host needs.
+ * What to ask for when the host wants something pasted. OpenAI finishes by
+ * itself when the browser and the host are the same computer; from any other
+ * device the browser ends on a page that can't load, and its address is what
+ * the host needs.
  */
 export function codePrompt(
   provider: { value: string; label: string },
@@ -62,12 +62,6 @@ export function codePrompt(
   onThisMac: boolean,
 ): CodePrompt {
   const name = accountName(provider);
-  if (provider.value === "anthropic") {
-    return {
-      label: `Sign in to ${name} in your browser. It then shows a code: copy it and paste it here.`,
-      placeholder: "Paste the code",
-    };
-  }
   if (/didn't contain an authorization code/i.test(hostMessage)) {
     return {
       label:

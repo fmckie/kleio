@@ -3,6 +3,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_process";
+import type { AddressInfo } from "node:net";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -256,7 +257,7 @@ describe("loopback daemon auth", () => {
 });
 
 describe("a model that spends real money", () => {
-  /** Restart the daemon logged in to Anthropic, with fast mode saved as the default. */
+  /** Restart the daemon with an Anthropic key, with fast mode saved as the default. */
   async function restartWithSavedPaidModel(): Promise<void> {
     const running = daemon;
     daemon = undefined;
@@ -269,9 +270,9 @@ describe("a model that spends real money", () => {
     await fs.writeFile(
       path.join(tmpHome, ".gg", "auth.json"),
       JSON.stringify({
-        anthropic: {
-          accessToken: "sk-ant-oat-fake-for-tests",
-          refreshToken: "fake-refresh",
+        "anthropic-api": {
+          accessToken: "synthetic-key",
+          refreshToken: "",
           expiresAt: Date.now() + 86_400_000,
         },
       }),
@@ -329,6 +330,102 @@ describe("a model that spends real money", () => {
       body: { model: "claude-opus-5-5-fast" },
     });
     expect(kenPin.status).toBe(400);
+  }, 120_000);
+});
+
+describe("a host with an old Claude sign-in", () => {
+  it("asks for a key, stays on Claude, and never contacts Anthropic or changes the sign-in", async () => {
+    await stopDaemon();
+    // Below every HTTP client: records and refuses each connection off this machine.
+    const attempts = path.join(tmpHome, "attempts.log");
+    await fs.writeFile(attempts, "");
+    const block = path.join(tmpHome, "block.cjs");
+    await fs.writeFile(
+      block,
+      `const net = require("node:net"), fs = require("node:fs");
+       const connect = net.Socket.prototype.connect;
+       net.Socket.prototype.connect = function (...args) {
+         const [target, host] = Array.isArray(args[0]) ? args[0] : args;
+         const to = typeof target === "object" && target ? target.host : host;
+         if (!to || ["127.0.0.1", "::1", "localhost"].includes(to)) return connect.apply(this, args);
+         fs.appendFileSync(${JSON.stringify(attempts)}, to + "\\n");
+         process.nextTick(() => this.destroy(new Error("blocked by the test")));
+         return this;
+       };`,
+    );
+    const token = (kind: string): string => ["sk", "ant", kind, "synthetic"].join("-");
+    const signIn = { accessToken: token("oat01"), refreshToken: token("ort01"), expiresAt: 1 };
+    const other = { accessToken: "synthetic", refreshToken: "", expiresAt: 4_000_000_000_000 };
+    const authFile = path.join(tmpHome, ".gg", "auth.json");
+    await fs.writeFile(authFile, JSON.stringify({ anthropic: signIn, deepseek: other }));
+    await startDaemon({ NODE_OPTIONS: `--require "${block.replaceAll("\\", "/")}"` });
+
+    const anthropic = async (session: string): Promise<Record<string, unknown> | undefined> =>
+      (
+        (await request("GET", "/auth/status", { session })).json.providers as Record<
+          string,
+          unknown
+        >[]
+      ).find((p) => p.value === "anthropic");
+    const session = await createSession();
+    expect(await anthropic(session)).toMatchObject({
+      methods: ["apikey"],
+      connected: false,
+      signInRetired: true,
+    });
+    // DeepSeek is connected too, but moving there is the user's choice.
+    expect((await request("GET", "/state", { session })).json.provider).toBe("anthropic");
+    const usage = await request("GET", "/usage?provider=anthropic", { session });
+    expect(usage.status).toBe(400);
+
+    const events = await openEventStream(session);
+    await request("POST", "/prompt", { session, body: { text: "hi" } });
+    await waitFor(() =>
+      JSON.stringify(events.frames).includes("Claude needs an Anthropic API key"),
+    );
+    const switched = await request("POST", "/model", {
+      session,
+      body: { model: "deepseek-v4-pro" },
+    });
+    expect(switched.status).toBe(200);
+
+    expect(JSON.parse(await fs.readFile(authFile, "utf-8"))).toEqual({
+      anthropic: signIn,
+      deepseek: other,
+    });
+    // DeepSeek's attempt shows the block works, so none to Anthropic means none was made.
+    await request("POST", "/prompt", { session, body: { text: "hi" } });
+    await waitFor(async () => (await fs.readFile(attempts, "utf-8")).includes("deepseek"));
+    await request("POST", "/cancel", { session });
+    expect(await fs.readFile(attempts, "utf-8")).not.toMatch(/anthropic|claude/i);
+    const log = await fs.readFile(path.join(tmpHome, ".gg", "gg-app-sidecar.log"), "utf-8");
+    expect(log).not.toContain("sk-ant");
+
+    // Adding a key connects Claude; the old sign-in goes only when asked.
+    await request("POST", "/auth/apikey", {
+      session,
+      body: { provider: "anthropic", key: token("api03") },
+    });
+    expect(await anthropic(session)).toMatchObject({ connected: true, signInRetired: true });
+    await request("POST", "/auth/logout", {
+      session,
+      body: { provider: "anthropic", method: "oauth" },
+    });
+    const after = await anthropic(session);
+    expect(after).toMatchObject({ connected: true });
+    expect(after).not.toHaveProperty("signInRetired");
+
+    // Ken pinned to Claude keeps his model when Claude loses its key, rather
+    // than moving to the chat's provider and its bill.
+    const pin = { provider: "anthropic", model: "claude-opus-5-5" };
+    expect((await request("POST", "/ken/model", { session, body: pin })).status).toBe(200);
+    await fs.writeFile(authFile, JSON.stringify({ anthropic: signIn, deepseek: other }));
+    const reopened = await createSession();
+    expect((await request("GET", "/state", { session: reopened })).json).toMatchObject({
+      kenProvider: "anthropic",
+      kenModel: "claude-opus-5-5",
+      kenModelOverride: true,
+    });
   }, 120_000);
 });
 
@@ -547,14 +644,30 @@ describe("connecting a provider", () => {
 });
 
 describe("OAuth login across windows", () => {
-  /** Park an Anthropic OAuth flow at its "paste the code" step in one window. */
+  /** Stands in for Grok's sign-in server: takes the request and never answers. */
+  const issuer = http.createServer(() => {});
+
+  beforeEach(async () => {
+    await new Promise<void>((resolve) => issuer.listen(0, "127.0.0.1", resolve));
+  });
+  afterEach(async () => {
+    issuer.closeAllConnections();
+    await new Promise((resolve) => issuer.close(resolve));
+  });
+  async function restartWithGrokStub(): Promise<void> {
+    await stopDaemon();
+    const { port: stubPort } = issuer.address() as AddressInfo;
+    await startDaemon({ XAI_OAUTH_ISSUER: `http://127.0.0.1:${stubPort}` });
+  }
+
+  /** Park a ChatGPT sign-in at its "paste the address" step in one window. */
   async function startParkedLogin(
     session: string,
   ): Promise<Awaited<ReturnType<typeof openEventStream>>> {
     const stream = await openEventStream(session);
     const started = await request("POST", "/auth/oauth/start", {
       session,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(started.status).toBe(202);
     // The flow opens a browser URL, then blocks on the pasted code.
@@ -626,7 +739,7 @@ describe("OAuth login across windows", () => {
     const streamB = await openEventStream(windowB);
     const second = await request("POST", "/auth/oauth/start", {
       session: windowB,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(second.status).toBe(202);
     await waitFor(() => streamB.types.includes("auth_need_code"));
@@ -634,37 +747,37 @@ describe("OAuth login across windows", () => {
 
     expect(authErrors(streamA)).toEqual([
       {
-        provider: "anthropic",
+        provider: "openai",
         reason: "replaced",
         message: "Sign-in was started again in another window.",
       },
     ]);
     expect(authErrors(streamB)).toEqual([]);
     expect(await signInOf(windowA)).toBeNull();
-    expect(await signInOf(windowB)).toBe("anthropic");
+    expect(await signInOf(windowB)).toBe("openai");
   }, 90_000);
 
   it("lets the newest sign-in win in one window, with nothing to report", async () => {
+    await restartWithGrokStub();
     const windowA = await createSession();
     const stream = await startParkedLogin(windowA);
 
     const again = await request("POST", "/auth/oauth/start", {
       session: windowA,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     // Never "a login is already in progress".
     expect(again.status).toBe(202);
     await waitFor(() => count(stream, "auth_need_code") === 2);
-    expect(await signInOf(windowA)).toBe("anthropic");
+    expect(await signInOf(windowA)).toBe("openai");
 
-    // A different provider replaces it too: the window has moved on. (OpenAI's
-    // flow waits on a local listener, so this needs no network.)
+    // A different provider replaces it too: the window has moved on.
     const other = await request("POST", "/auth/oauth/start", {
       session: windowA,
-      body: { provider: "openai" },
+      body: { provider: "xai" },
     });
     expect(other.status).toBe(202);
-    await waitFor(async () => (await signInOf(windowA)) === "openai");
+    await waitFor(async () => (await signInOf(windowA)) === "xai");
     // The window replaced its own sign-in: there is no error to show it.
     expect(authErrors(stream).filter((e) => e.reason === "replaced")).toEqual([]);
     await request("POST", "/auth/oauth/cancel", { session: windowA, body: {} });
@@ -674,32 +787,31 @@ describe("OAuth login across windows", () => {
     const windowA = await createSession();
     expect(await signInOf(windowA)).toBeNull();
     const stream = await startParkedLogin(windowA);
-    expect(await signInOf(windowA)).toBe("anthropic");
+    expect(await signInOf(windowA)).toBe("openai");
 
     // A late cancel for some other provider must not stop this one.
     const wrong = await request("POST", "/auth/oauth/cancel", {
       session: windowA,
-      body: { provider: "openai" },
+      body: { provider: "xai" },
     });
     expect(wrong.json).toEqual({ ok: true, cancelled: false });
-    expect(await signInOf(windowA)).toBe("anthropic");
+    expect(await signInOf(windowA)).toBe("openai");
 
     const cancelled = await request("POST", "/auth/oauth/cancel", {
       session: windowA,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(cancelled.json).toEqual({ ok: true, cancelled: true });
     await waitFor(() => authErrors(stream).length > 0);
     expect(authErrors(stream)).toEqual([
-      { provider: "anthropic", reason: "cancelled", message: "Sign-in cancelled." },
+      { provider: "openai", reason: "cancelled", message: "Sign-in cancelled." },
     ]);
     expect(await signInOf(windowA)).toBeNull();
 
-    // Anthropic's flow waits on a pasted code with no limit of its own: before
-    // cancel existed this start answered 409 until the app was restarted.
+    // Before cancel existed, this start answered 409 until the app was restarted.
     const next = await request("POST", "/auth/oauth/start", {
       session: windowA,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(next.status).toBe(202);
     await waitFor(() => count(stream, "auth_need_code") === 2);
@@ -720,7 +832,7 @@ describe("OAuth login across windows", () => {
 
     const late = await request("POST", "/auth/oauth/code", {
       session: windowA,
-      body: { code: "anything#state" },
+      body: { code: "code=anything&state=state" },
     });
     expect(late.status).toBe(409);
   }, 90_000);
@@ -736,7 +848,7 @@ describe("OAuth login across windows", () => {
     const logFile = path.join(tmpHome, ".gg", "gg-app-sidecar.log");
     const ended = (): Promise<boolean> =>
       fs.readFile(logFile, "utf-8").then(
-        (text) => /sign-in ended.*anthropic.*cancelled/.test(text),
+        (text) => /sign-in ended.*openai.*cancelled/.test(text),
         () => false,
       );
     await waitFor(ended);
@@ -751,7 +863,7 @@ describe("OAuth login across windows", () => {
     await waitFor(() => authErrors(stream).length > 0);
     expect(authErrors(stream)).toEqual([
       {
-        provider: "anthropic",
+        provider: "openai",
         reason: "timeout",
         message: "The sign-in ran out of time. Try again.",
       },
@@ -760,21 +872,22 @@ describe("OAuth login across windows", () => {
 
     const next = await request("POST", "/auth/oauth/start", {
       session: windowA,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(next.status).toBe(202);
   }, 90_000);
 
   it("allows a different provider to log in concurrently", async () => {
+    await restartWithGrokStub();
     const windowA = await createSession();
     const windowB = await createSession();
     await startParkedLogin(windowA);
 
-    // The guard is per provider, not a global lock: connecting Anthropic in
-    // one window must not block connecting OpenAI in another.
+    // The guard is per provider, not a global lock: connecting ChatGPT in
+    // one window must not block connecting Grok in another.
     const other = await request("POST", "/auth/oauth/start", {
       session: windowB,
-      body: { provider: "openai" },
+      body: { provider: "xai" },
     });
     expect(other.status).toBe(202);
   }, 90_000);
@@ -788,7 +901,7 @@ describe("OAuth login across windows", () => {
     // A malformed code fails the state check locally — no network needed.
     const sent = await request("POST", "/auth/oauth/code", {
       session: windowA,
-      body: { code: "bogus#mismatch" },
+      body: { code: "code=bogus&state=mismatch" },
     });
     expect(sent.status).toBe(200);
     await waitFor(() => streamA.types.includes("auth_error"));
@@ -805,7 +918,7 @@ describe("OAuth login across windows", () => {
 
     await request("POST", "/auth/oauth/code", {
       session: windowA,
-      body: { code: "bogus#mismatch" },
+      body: { code: "code=bogus&state=mismatch" },
     });
     await waitFor(() => streamA.types.includes("auth_error"));
 
@@ -813,7 +926,7 @@ describe("OAuth login across windows", () => {
     // would be permanently unloggable until the app restarts.
     const retry = await request("POST", "/auth/oauth/start", {
       session: windowB,
-      body: { provider: "anthropic" },
+      body: { provider: "openai" },
     });
     expect(retry.status).toBe(202);
   }, 90_000);

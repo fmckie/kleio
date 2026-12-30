@@ -788,25 +788,10 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("the nearest file wins");
   });
 
-  it("uses the exact Claude Code identity only for Anthropic", async () => {
-    const cwd = await makeProject();
-    const anthropic = await buildSystemPrompt(
-      cwd,
-      undefined,
-      false,
-      undefined,
-      ["read"],
-      undefined,
-      "anthropic",
-    );
-
-    expect(anthropic.startsWith("You are Claude Code")).toBe(true);
-    expect(anthropic).not.toContain("Kleio Coder");
-  });
-
-  it("uses Kleio Coder for every non-Anthropic provider", async () => {
+  it("introduces itself as Kleio Coder to every provider", async () => {
     const cwd = await makeProject();
     const providers = [
+      "anthropic",
       "xiaomi",
       "openai",
       "gemini",

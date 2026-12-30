@@ -81,6 +81,7 @@ import {
 import type { MCPClientManager } from "../core/mcp/index.js";
 import { getAllMcpServers } from "../core/mcp/index.js";
 import type { AuthStorage } from "../core/auth-storage.js";
+import { setAsideRefusedAnthropicKey } from "../core/auth/anthropic-key.js";
 import {
   trimFlushedItems,
   flushOnTurnText,
@@ -937,6 +938,8 @@ export function App(props: AppProps) {
           apiKey: creds.accessToken,
           accountId: creds.accountId,
           projectId: creds.projectId,
+          // A key added mid-run must not go to the replaced key's gateway.
+          ...(currentProvider === "anthropic" ? { baseUrl: creds.baseUrl } : {}),
         };
       }
       return { apiKey: activeApiKey!, accountId: activeAccountId, projectId: activeProjectId };
@@ -970,6 +973,10 @@ export function App(props: AppProps) {
       accountId: activeAccountId,
       projectId: activeProjectId,
       resolveCredentials,
+      onKeyRefused: async (error, rejectedToken) => {
+        if (props.authStorage)
+          await setAsideRefusedAnthropicKey(props.authStorage, error, rejectedToken);
+      },
       transformContext,
       getProjectRuntime: () => ({ tools: currentToolsRef.current }),
       getLoopBreakMessage: (stats, stage) => {

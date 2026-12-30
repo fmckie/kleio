@@ -3224,6 +3224,80 @@ describe("agentLoop — per-turn credential resolution", () => {
     expect(mockStream.mock.calls[1]?.[0].apiKey).toBe("token-b");
   });
 
+  it("sends a key to its own endpoint, not the one the run started with", async () => {
+    const turns = [
+      { apiKey: "gateway-key", baseUrl: "https://gateway.test" },
+      { apiKey: "console-key", baseUrl: undefined },
+      { apiKey: "other-key" },
+    ];
+    for (let turn = 1; turn < turns.length; turn++) {
+      mockStream.mockReturnValueOnce(
+        mockToolCallResult("context_probe", {
+          inputTokens: 10,
+          outputTokens: 5,
+        }) as unknown as ReturnType<typeof stream>,
+      );
+    }
+    mockStream.mockReturnValueOnce(mockOkResult("Done") as unknown as ReturnType<typeof stream>);
+    let turn = 0;
+
+    await collectLoop([{ role: "user", content: "test" }], {
+      provider: "anthropic",
+      model: "test",
+      apiKey: "gateway-key",
+      baseUrl: "https://gateway.test",
+      resolveCredentials: async () => turns[turn++]!,
+      tools: [
+        {
+          name: "context_probe",
+          description: "continue the test",
+          parameters: emptyParams,
+          execute: () => "ok",
+        },
+      ],
+    });
+
+    expect(mockStream.mock.calls.map(([o]) => [o.apiKey, o.baseUrl])).toEqual([
+      ["gateway-key", "https://gateway.test"],
+      ["console-key", undefined],
+      // No word on the endpoint: the run's own, as for every other provider.
+      ["other-key", "https://gateway.test"],
+    ]);
+  });
+
+  it("stops, instead of using the captured key, once the Anthropic key was removed", async () => {
+    mockStream.mockReturnValueOnce(
+      mockToolCallResult("context_probe", {
+        inputTokens: 10,
+        outputTokens: 5,
+      }) as unknown as ReturnType<typeof stream>,
+    );
+    let removed = false;
+    const run = collectLoop([{ role: "user", content: "test" }], {
+      provider: "anthropic",
+      model: "test",
+      apiKey: "key",
+      resolveCredentials: async () => {
+        if (!removed) return { apiKey: "key" };
+        throw Object.assign(new Error("Not logged in to anthropic."), { name: "NotLoggedInError" });
+      },
+      tools: [
+        {
+          name: "context_probe",
+          description: "continue the test",
+          parameters: emptyParams,
+          execute: () => {
+            removed = true;
+            return "ok";
+          },
+        },
+      ],
+    });
+
+    await expect(run).rejects.toThrow("Not logged in to anthropic.");
+    expect(mockStream).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to the captured key when the resolver fails", async () => {
     // A transient failure reading auth.json must not abort a live run — let the
     // provider report the real auth error instead.

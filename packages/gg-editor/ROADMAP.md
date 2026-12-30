@@ -14,7 +14,7 @@ Legend: `[x]` done · `[~]` partial / stubbed honestly · `[ ]` not started
 - **Bundled skills** (recipes): `long-form-content-edit`, `short-form-content-edit` — fetched on demand via `read_skill`
 - **TUI footer** with running token + tool counts
 - **Slash command autocomplete** with menu and Tab completion
-- **OAuth login** (`ggeditor login`) — PKCE flow for Anthropic + OpenAI, shared `~/.gg/auth.json` with Kleio Coder
+- **Login** (`ggeditor login`) — PKCE flow for OpenAI, API key for Anthropic, shared `~/.gg/auth.json` with Kleio Coder
 - **Ink TUI** with header, streaming text, animated spinner, tool-call lines, slash commands
 - **3 host adapters**: Resolve (live bridge), Premiere (live bridge on macOS), None (file-only)
 - **Cross-platform**: macOS ✓, Linux ✓ (Resolve only), Windows ✓ (Resolve only)
@@ -308,7 +308,7 @@ Legend: `[x]` done · `[~]` partial / stubbed honestly · `[ ]` not started
 
 - [ ] Session persistence (current state, decisions journal) like Kleio Coder has
 - [ ] `--resume <session-id>`
-- [x] OAuth for Anthropic + OpenAI (PKCE flow, shared `auth.json` with Kleio Coder; currently API key only)
+- [x] OAuth for OpenAI (PKCE flow, shared `auth.json` with Kleio Coder); Anthropic uses an API key
 - [ ] Cost tracking per session (tokens used, frames analyzed, transcribe minutes)
 - [ ] Undo journal (every host op records inverse operation when possible)
 

@@ -23,8 +23,10 @@ import { Badge } from "../Badge";
 import { ProviderLoginModal } from "../ProviderLoginModal";
 import {
   connectedForSure,
+  KEY_NEEDED,
   KEY_NOT_CHECKED,
   KEY_REFUSED,
+  keyNeeded,
   keyNotChecked,
   keyRefused,
 } from "../provider-state";
@@ -163,10 +165,12 @@ export function ProvidersPage({
 
   const servers = privateServers(local);
   const privateReady = local.endpoints.filter(usableEndpoint).length;
-  // A provider whose key was refused stays with the connected ones, marked: it
-  // is the user's own provider, and it needs them.
-  const connected = providers.filter((p) => p.connected || keyRefused(p));
-  const toAdd = providers.filter((p) => !p.connected && !keyRefused(p));
+  // A provider whose key was refused, or whose sign-in stopped being used, stays
+  // with the connected ones, marked: it is the user's own, and it needs them.
+  const faultOf = (p: AuthProvider): string | null =>
+    keyRefused(p) ? KEY_REFUSED : keyNeeded(p) ? KEY_NEEDED : null;
+  const connected = providers.filter((p) => p.connected || faultOf(p));
+  const toAdd = providers.filter((p) => !p.connected && !faultOf(p));
   // A key nobody has confirmed is on the page but not in the count.
   const connectedCount = connected.filter(connectedForSure).length + privateReady;
   // Whether the cloud list was read: until it is, nothing is said about where messages go.
@@ -252,16 +256,16 @@ export function ProvidersPage({
         <ul className="rf-more-rows" aria-label="Connected cloud providers">
           {connected.map((p) => {
             const methods = p.connectedMethods ?? [];
-            const refused = keyRefused(p);
-            const unsure = !refused && keyNotChecked(p);
+            const fault = faultOf(p);
+            const unsure = !fault && keyNotChecked(p);
             return (
               <li key={p.value}>
                 <button
                   type="button"
                   className="rf-pv-row"
                   aria-label={
-                    refused
-                      ? `${p.label}: ${KEY_REFUSED.toLowerCase()}. Fix`
+                    fault
+                      ? `${p.label}: ${fault.toLowerCase()}. Fix`
                       : unsure
                         ? `${p.label}: ${KEY_NOT_CHECKED.toLowerCase()}. Manage`
                         : `${p.label}: connected with ${methods.map((m) => METHOD_LABEL[m]).join(" and ")}. Manage`
@@ -271,15 +275,15 @@ export function ProvidersPage({
                   <span className="rf-pv-logo">
                     <Logo provider={p} />
                     <span
-                      className={`pv-dot${refused ? " is-fault" : unsure ? "" : " is-on"}`}
+                      className={`pv-dot${fault ? " is-fault" : unsure ? "" : " is-on"}`}
                       aria-hidden="true"
                     />
                   </span>
                   <span className="rf-pv-name">{p.label}</span>
-                  <span className={`rf-pv-how${refused ? " is-fault" : ""}`}>
-                    {refused && KEY_REFUSED}
+                  <span className={`rf-pv-how${fault ? " is-fault" : ""}`}>
+                    {fault}
                     {unsure && KEY_NOT_CHECKED}
-                    {!refused &&
+                    {!fault &&
                       !unsure &&
                       methods.map((m, i) => (
                         <Fragment key={m}>

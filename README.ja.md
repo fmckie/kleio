@@ -172,17 +172,17 @@ Kleioにプロジェクトを指定して、やりたいことを伝えてくだ
 
 **Settings → AI providers**（設定 → AIプロバイダー）で、好きなだけ接続できます。
 
-| 接続先                                                           | 方法                                                                                                      |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Claude（Anthropic）                                              | サインイン。先に[Anthropicの規約](https://code.claude.com/docs/en/legal-and-compliance)を確認してください |
-| ChatGPT（OpenAI）                                                | サインイン。今のプランを使います                                                                          |
-| Grok（xAI）                                                      | SuperGrokかX Premiumでサインイン、またはAPIキーを追加                                                     |
-| Kimi（Moonshot）                                                 | Kimi For Codingプランでサインイン、またはAPIキーを追加                                                    |
-| Z.AI（GLM）、MiniMax、DeepSeek、Sakana、OpenRouter、Hugging Face | APIキーを追加                                                                                             |
-| Xiaomi MiMo                                                      | Token PlanかAPI Creditsのキーを追加                                                                       |
-| Ollama                                                           | 自分のMacで動きます。キーは不要です                                                                       |
-| LM Studio、llama.cpp、vLLM、そのほかのOpenAI互換サーバー         | サーバーのアドレスを追加                                                                                  |
-| Tinfoil                                                          | Kleioを動かすMacで、手動で設定                                                                            |
+| 接続先                                                           | 方法                                                                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Claude（Anthropic）                                              | AnthropicのAPIキーを追加。トークン単位の課金で、[Claudeのプランとは別に請求されます](docs/claude-api-key.md) |
+| ChatGPT（OpenAI）                                                | サインイン。今のプランを使います                                                                             |
+| Grok（xAI）                                                      | SuperGrokかX Premiumでサインイン、またはAPIキーを追加                                                        |
+| Kimi（Moonshot）                                                 | Kimi For Codingプランでサインイン、またはAPIキーを追加                                                       |
+| Z.AI（GLM）、MiniMax、DeepSeek、Sakana、OpenRouter、Hugging Face | APIキーを追加                                                                                                |
+| Xiaomi MiMo                                                      | Token PlanかAPI Creditsのキーを追加                                                                          |
+| Ollama                                                           | 自分のMacで動きます。キーは不要です                                                                          |
+| LM Studio、llama.cpp、vLLM、そのほかのOpenAI互換サーバー         | サーバーのアドレスを追加                                                                                     |
+| Tinfoil                                                          | Kleioを動かすMacで、手動で設定                                                                               |
 
 ### プライバシーが気になる方へ
 

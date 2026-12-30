@@ -33,20 +33,9 @@ export const CONTEXT_FILES = [
 /** Combined byte budget for all project instruction files (Codex default). */
 export const PROJECT_CONTEXT_MAX_BYTES = CONTEXT_LIMITS.projectContextBytes;
 const UNCACHED_MARKER = "<!-- uncached -->";
-const ANTHROPIC_PROMPT_IDENTITY = "Claude Code";
 
-/**
- * Anthropic retains its provider-required Claude Code prompt identity; every
- * other provider receives the Kleio Coder product identity.
- */
-function productName(provider: Provider | undefined): string {
-  return provider === "anthropic"
-    ? ANTHROPIC_PROMPT_IDENTITY
-    : KLEIO_PRODUCT_PROFILE.coder.displayName;
-}
-
-function renderIdentitySection(provider: Provider | undefined): string {
-  const name = productName(provider);
+function renderIdentitySection(): string {
+  const name = KLEIO_PRODUCT_PROFILE.coder.displayName;
   return `You are ${name}, a coding agent that works directly in the user's codebase, completing tasks end-to-end: explore, change, verify.`;
 }
 
@@ -522,8 +511,7 @@ export async function buildSubAgentSystemPrompt(
  * @param toolNames — if provided, the Tools section only lists these tools.
  *   Pass `tools.map(t => t.name)` from the session so the prompt reflects
  *   exactly what the model can call. Defaults to the full built-in set.
- * @param provider — the active LLM provider. Drives the product identity
- *   (`anthropic` → "Claude Code", everything else → "Kleio Coder").
+ * @param provider — the active LLM provider.
  * @param environment — extra Environment-section facts (additional workspace
  *   roots, network allowlist). This sits in the cached prefix, so changing it
  *   costs exactly one cache-miss turn.
@@ -550,7 +538,7 @@ export async function buildSystemPrompt(
   // not re-rendered when the tool is promoted.
   const reachableTools = withDeferred(toolNames, deferredToolNames);
   const sections: string[] = [
-    renderIdentitySection(provider),
+    renderIdentitySection(),
     renderTalkSection(toolNames),
     renderWorkSection(reachableTools, provider),
   ];

@@ -203,7 +203,7 @@ export const toolkits = [
 // ── AI providers ────────────────────────────────────────────────────────
 const prov = (value, label, description, connected, methods = ["oauth", "apikey"], connectedMethods = []) => ({ value, label, description, methods, connected, connectedMethods });
 export const providersMixed = [
-  prov("anthropic", "Anthropic", "Claude models", true, ["oauth", "apikey"], ["oauth", "apikey"]),
+  prov("anthropic", "Anthropic", "Claude models", true, ["apikey"], ["apikey"]),
   prov("openai", "OpenAI", "Codex + GPT models", true, ["oauth", "apikey"], ["oauth"]),
   prov("gemini", "Google Gemini", "Gemini models", false, ["apikey"]),
   prov("moonshot", "Moonshot", "Kimi models", false, ["apikey"]),

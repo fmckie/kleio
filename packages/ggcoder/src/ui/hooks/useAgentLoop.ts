@@ -23,7 +23,6 @@ import {
   type CycleDetection,
   type LoopBreakStats,
 } from "../../core/loop-breaker.js";
-import { getClaudeCliUserAgent } from "../../core/claude-code-version.js";
 import { resolveSessionTurnToolResultCharLimit } from "../../core/agent-session.js";
 import { kimiCodingHeaders, isKimiCodingEndpoint } from "../../core/oauth/kimi.js";
 import { log } from "../../core/logger.js";
@@ -129,7 +128,15 @@ export interface AgentLoopOptions {
     /** Access token the provider just rejected, so the refresh can adopt a
      *  newer token another process already wrote instead of minting one. */
     rejectedToken?: string;
-  }) => Promise<{ apiKey: string; accountId?: string; projectId?: string }>;
+  }) => Promise<{
+    apiKey: string;
+    accountId?: string;
+    projectId?: string;
+    /** Present when the endpoint belongs to this key; `undefined` is the provider's own. */
+    baseUrl?: string | undefined;
+  }>;
+  /** Anthropic refused the API key that was sent: stop using it. */
+  onKeyRefused?: (error: ProviderError, rejectedToken: string | undefined) => Promise<void>;
   transformContext?: (
     messages: Message[],
     options: TransformContextOptions,
@@ -575,12 +582,14 @@ export function useAgentLoop(
           let apiKey = options.apiKey;
           let accountId = options.accountId;
           let projectId = options.projectId;
+          let baseUrl = options.baseUrl;
           const credsStart = Date.now();
           if (options.resolveCredentials) {
             const creds = await options.resolveCredentials(credentialOpts);
             apiKey = creds.apiKey;
             accountId = creds.accountId;
             projectId = creds.projectId;
+            if ("baseUrl" in creds) baseUrl = creds.baseUrl;
           }
           lastResolvedApiKey.current = apiKey;
           log("INFO", "ui", "creds_resolved", {
@@ -589,21 +598,12 @@ export function useAgentLoop(
             resolved: options.resolveCredentials ? "yes" : "no",
           });
 
-          const uaStart = Date.now();
-          const userAgent =
-            options.provider === "anthropic" ? await getClaudeCliUserAgent() : undefined;
           // Kimi For Coding gates the managed endpoint on coding-agent identity
           // headers; attach them only when the Kimi OAuth token is in use.
           const defaultHeaders =
             options.provider === "moonshot" && isKimiCodingEndpoint(options.baseUrl)
               ? kimiCodingHeaders()
               : undefined;
-          if (options.provider === "anthropic") {
-            log("INFO", "ui", "useragent_resolved", {
-              ms: String(Date.now() - uaStart),
-              sinceRunStartMs: String(Date.now() - runStartRef.current),
-            });
-          }
 
           log("INFO", "ui", "agent_loop_invoke", {
             sinceRunStartMs: String(Date.now() - runStartRef.current),
@@ -631,7 +631,7 @@ export function useAgentLoop(
                   },
                 }
               : {}),
-            baseUrl: options.baseUrl,
+            baseUrl,
             accountId,
             projectId,
             // Aggregate per-turn budget across parallel tool results — same
@@ -642,7 +642,6 @@ export function useAgentLoop(
               accountId,
             ),
             signal: ac.signal,
-            userAgent,
             defaultHeaders,
             // Wrap transformContext to flag when a compaction actually shrank
             // the context — the re-grounding hook keys off this.
@@ -1130,10 +1129,19 @@ export function useAgentLoop(
 
       // Run the initial message.
       // On 401, force-refresh the OAuth token and retry once — the provider may
-      // have revoked the token server-side before the stored expiry.
+      // have revoked the token server-side before the stored expiry. An
+      // Anthropic API key has nothing to refresh, so it is set aside instead.
       try {
         await runSingle(userContent);
       } catch (err) {
+        if (
+          options.provider === "anthropic" &&
+          err instanceof ProviderError &&
+          err.statusCode === 401
+        ) {
+          await options.onKeyRefused?.(err, lastResolvedApiKey.current);
+          throw err;
+        }
         if (err instanceof ProviderError && err.statusCode === 401 && options.resolveCredentials) {
           // Pop the user message we pushed — runSingle will re-push it
           messages.current.pop();

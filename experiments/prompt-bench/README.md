@@ -23,13 +23,13 @@ Flags:
 - `-s, --section <key>` — `talk` or `work` (default: all).
 - `-t, --targets <a,b>` — `opus`, `gpt-5.5` (default: both).
 
-Auth comes from `~/.gg/auth.json` via the CLI's `AuthStorage` (OAuth refresh
-included). If a provider returns a 401 with "invalidated token," re-run
+Auth comes from `~/.gg/auth.json` via the CLI's `AuthStorage`: an Anthropic API
+key, and an OpenAI sign-in (refresh included). If a provider returns a 401 with "invalidated token," re-run
 `kleio-coder login` for that provider.
 
 ## How it works
 
-- **`auth.ts`** — resolves OAuth creds (Opus + gpt-5.5) through `AuthStorage`.
+- **`auth.ts`** — resolves credentials (Opus + gpt-5.5) through `AuthStorage`.
 - **`sandbox.ts`** — a jailed read/write/edit/ls/bash toolset rooted at a
   throwaway temp dir. Every call is recorded into a `trajectory`. Destructive
   commands can only damage the sandbox, never the real repo.
@@ -56,6 +56,4 @@ keep them.
   decision (and don't reveal the answer in the prompt, or read-before-edit
   becomes unnecessary).
 - **Low N lies.** 1–2 iterations is a smoke test, not a result.
-- **Anthropic OAuth** force-injects the "Claude Code" identity line regardless
-  of the `identity` section — so that line isn't a compression candidate.
 - This is a scratch experiment, excluded from the build/lint suite.

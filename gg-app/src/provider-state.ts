@@ -28,7 +28,19 @@ export function keyRefused(p: AuthProvider): boolean {
 
 export const KEY_REFUSED = "Key refused";
 
-/** The first provider whose only way in is a key it refused, if any. */
-export function refusedProvider(providers: readonly AuthProvider[]): AuthProvider | undefined {
-  return providers.find(keyRefused);
+/**
+ * The user's Claude sign-in stopped being used and no API key replaced it. The
+ * sign-in is still on file, so this is their own provider needing them.
+ */
+export function keyNeeded(p: AuthProvider): boolean {
+  return p.signInRetired === true && !p.connected && !keyRefused(p);
+}
+
+export const KEY_NEEDED = "Needs an API key";
+
+/** What stopped a provider the user had set up, as the start of a sentence. */
+export function brokenProviderWords(providers: readonly AuthProvider[]): string | undefined {
+  const refused = providers.find(keyRefused);
+  if (refused) return `${refused.apiKeyLabel ?? refused.label} refused your key`;
+  return providers.some(keyNeeded) ? "Claude needs an Anthropic API key" : undefined;
 }

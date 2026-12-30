@@ -8,9 +8,9 @@ import { profile, simulation } from "./simulation";
 import { ticket, studioUrl, pairCode } from "./studio";
 
 const catalogue = async () => ({
-  providers: ["openai", "anthropic"].map((value) => ({
+  providers: ["openai", "xai"].map((value) => ({
     value,
-    label: value === "openai" ? "OpenAI" : "Anthropic",
+    label: value === "openai" ? "OpenAI" : "xAI (Grok)",
     description: value,
     methods: ["oauth" as const],
     connected: false,
@@ -69,7 +69,7 @@ afterEach(() => {
 });
 afterAll(clearMocks);
 
-it.each(["ChatGPT", "Claude"])(
+it.each(["ChatGPT", "Grok"])(
   "uses the approved Welcome, retry and %s screens to focus the real composer",
   async (name) => {
     const state = profile(sessionStorage, localStorage, false);
@@ -88,18 +88,11 @@ it.each(["ChatGPT", "Claude"])(
     state.control("Digit6", restart);
     await click(`Continue with ${name}`);
     await click("Try again");
-    if (name === "Claude") {
-      const field = await screen.findByPlaceholderText("Paste the code");
-      fireEvent.change(field, { target: { value: "demo" } });
-      await click("Submit");
-    }
     const composer = await screen.findByPlaceholderText("Tell Kleio what you want");
     await waitFor(() => expect(document.activeElement).toBe(composer));
     expect(shouldOpenSetup(localStorage, false)).toBe(false);
     expect(sessionStorage.length).toBe(1);
-    expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe(
-      name === "Claude" ? "anthropic" : "openai",
-    );
+    expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe(name === "Grok" ? "xai" : "openai");
     cleanup();
     localStorage.clear();
     const resumed = profile(sessionStorage, localStorage, true);

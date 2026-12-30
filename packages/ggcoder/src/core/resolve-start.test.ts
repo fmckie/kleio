@@ -89,6 +89,21 @@ describe("resolveStartOrFallback", () => {
     expect(res.model).toBe(getDefaultModel("openai").id);
   });
 
+  it("stays on Claude when it stopped working, rather than moving the chat to a provider that may bill", async () => {
+    const waiting = { ...auth("deepseek"), awaitsAnthropicKey: async () => true };
+    expect(await resolveStartOrFallback(waiting, ALL, "anthropic", "claude-opus-5-6")).toEqual({
+      provider: "anthropic",
+      model: "claude-opus-5-6",
+      loggedIn: false,
+      needsAnthropicKey: true,
+    });
+    // Someone who chose another provider is unaffected.
+    expect(await resolveStartOrFallback(waiting, ALL, "deepseek", undefined)).toMatchObject({
+      provider: "deepseek",
+      loggedIn: true,
+    });
+  });
+
   it("picks the first connected provider in registry order", async () => {
     // Both gemini and glm connected; ALL lists gemini before glm.
     const res = await resolveStartOrFallback(auth("glm", "gemini"), ALL, "anthropic", undefined);

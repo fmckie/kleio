@@ -40,6 +40,7 @@ export interface ReviewOptions {
     provider: "anthropic" | "openai" | "glm" | "moonshot";
     model: string;
     apiKey: string;
+    baseUrl?: string;
     maxTurns?: number;
   };
   signal?: AbortSignal;
@@ -120,6 +121,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewResult> {
     system: REVIEW_SYSTEM,
     tools,
     apiKey: config.apiKey,
+    ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
     maxTurns: config.maxTurns ?? 10,
     signal,
   });

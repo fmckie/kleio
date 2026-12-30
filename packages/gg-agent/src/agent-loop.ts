@@ -268,8 +268,8 @@ export function isBillingError(err: unknown): boolean {
 }
 
 /**
- * Detect subscription/plan usage-window exhaustion (e.g. an Anthropic OAuth
- * plan running out of usage). Unlike a transient per-minute 429, this does NOT
+ * Detect subscription/plan usage-window exhaustion (e.g. a ChatGPT plan
+ * running out of usage). Unlike a transient per-minute 429, this does NOT
  * clear with a quick retry — the user must wait for the window to reset — so the
  * loop surfaces it immediately instead of retrying for minutes. Matches the
  * canonical message @kleio/ai stamps onto the provider error.
@@ -1042,13 +1042,23 @@ export async function* agentLoop(
         let liveApiKey = options.apiKey;
         let liveAccountId = options.accountId;
         let liveProjectId = options.projectId;
+        let liveBaseUrl = options.baseUrl;
         if (options.resolveCredentials) {
           try {
             const fresh = await options.resolveCredentials();
             liveApiKey = fresh.apiKey;
             if (fresh.accountId !== undefined) liveAccountId = fresh.accountId;
             if (fresh.projectId !== undefined) liveProjectId = fresh.projectId;
+            if ("baseUrl" in fresh) liveBaseUrl = fresh.baseUrl;
           } catch (credErr) {
+            // Removed on purpose: the captured Anthropic key must not outlive it.
+            if (
+              options.provider === "anthropic" &&
+              credErr instanceof Error &&
+              credErr.name === "NotLoggedInError"
+            ) {
+              throw credErr;
+            }
             diag("credential_refresh_failed", {
               error: (credErr instanceof Error ? credErr.message : String(credErr)).slice(0, 200),
             });
@@ -1113,7 +1123,7 @@ export async function* agentLoop(
               temperature: options.temperature,
               thinking: options.thinking,
               apiKey: liveApiKey,
-              baseUrl: options.baseUrl,
+              baseUrl: liveBaseUrl,
               signal,
               accountId: liveAccountId,
               transportSessionId: options.transportSessionId,
@@ -1129,7 +1139,6 @@ export async function* agentLoop(
               supportsVideo: options.supportsVideo,
               compaction: options.compaction,
               clearToolUses: options.clearToolUses,
-              userAgent: options.userAgent,
               defaultHeaders: options.defaultHeaders,
               providerOptions: options.providerOptions,
               fetch: options.fetch,
@@ -1397,8 +1406,8 @@ export async function* agentLoop(
           provider: options.provider,
           model: options.model,
         });
-        // Subscription/plan usage-window exhaustion (e.g. Anthropic OAuth plan
-        // out of usage). Not a transient throttle — retrying just burns minutes
+        // Subscription/plan usage-window exhaustion (e.g. a ChatGPT plan out of
+        // usage). Not a transient throttle — retrying just burns minutes
         // before failing, which looks like a hang. Surface immediately so the
         // host UI shows a clear "usage finished" message. The conversation in
         // `messages` is left intact so the user can resume once it resets.

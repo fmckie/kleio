@@ -10,6 +10,7 @@
  * firewall answers (Sakana's API answers 403 to every request from the EU), and
  * what a key that is known but restricted gets.
  */
+import { anthropicCredentialProblem } from "@kleio/ai";
 import { probeMiniMaxKey } from "./minimax-region.js";
 import { probeXiaomiTokenPlanKey } from "./xiaomi-region.js";
 
@@ -19,6 +20,8 @@ export interface KeyCheckResult {
   verdict: KeyCheckVerdict;
   /** The endpoint that accepted a regional key (MiniMax, Xiaomi Token Plan). */
   baseUrl?: string;
+  /** Why the key was refused, in words for the user, when more is known than "no". */
+  problem?: string;
 }
 
 export interface KeyCheckOptions {
@@ -35,11 +38,12 @@ async function bearerGet(
   options: KeyCheckOptions,
   /** The provider's own bad-key reply when it isn't a 401. */
   alsoRefused?: (status: number, body: string) => boolean,
+  headers: Record<string, string> = {},
 ): Promise<KeyCheckResult> {
   let res: Response;
   try {
     res = await (options.fetch ?? fetch)(url, {
-      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...headers },
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch {
@@ -59,10 +63,34 @@ function xaiBadKey(status: number, body: string): boolean {
   return status === 400 && /incorrect api key/i.test(body);
 }
 
+/** Sign-in tokens and admin keys are refused here, unsent. */
+async function checkAnthropicKey(key: string, options: KeyCheckOptions): Promise<KeyCheckResult> {
+  const problem = anthropicCredentialProblem(key);
+  if (problem) return { verdict: "refused", problem };
+  // A key for the whole organization works only when each request names a workspace.
+  let needsWorkspace = false;
+  const result = await bearerGet(
+    "https://api.anthropic.com/v1/models?limit=1",
+    key,
+    options,
+    (status, body) => (needsWorkspace = status === 400 && /anthropic-workspace-id/i.test(body)),
+    { "anthropic-version": "2026-10-21" },
+  );
+  if (result.verdict !== "refused") return result;
+  return {
+    verdict: "refused",
+    problem: needsWorkspace
+      ? "This key isn't tied to one workspace, so Kleio can't use it. Create a key for a single workspace in the Claude Console."
+      : "Anthropic doesn't accept this key. It may be incomplete, expired or turned off. Check it in the Claude Console.",
+  };
+}
+
 type Check = (key: string, options: KeyCheckOptions) => Promise<KeyCheckResult>;
 
 /** By storage key, so Xiaomi's two kinds of key each get their own check. */
 const CHECKS: Record<string, Check> = {
+  anthropic: checkAnthropicKey,
+  "anthropic-api": checkAnthropicKey,
   xai: (key, o) => bearerGet("https://api.x.ai/v1/api-key", key, o, xaiBadKey),
   deepseek: (key, o) => bearerGet("https://api.deepseek.com/user/balance", key, o),
   openrouter: (key, o) => bearerGet("https://openrouter.ai/api/v1/key", key, o),
@@ -89,9 +117,12 @@ export function hasKeyCheck(provider: string, variant?: string): boolean {
  * Whether a check can tell anything about this particular key. False where the
  * provider has no free check (Sakana), and for MiniMax pay-as-you-go keys
  * (`sk-api-`), whose balance endpoint answers a good key and a bad one alike.
+ * A Claude key with its own endpoint belongs to a gateway: only Anthropic could
+ * be asked, and it must not be sent someone else's key.
  */
-export function canCheckKey(storageKey: string, key: string): boolean {
+export function canCheckKey(storageKey: string, key: string, baseUrl?: string): boolean {
   if (!hasKeyCheck(storageKey)) return false;
+  if (storageKey === "anthropic-api" && baseUrl) return false;
   return !(storageKey === "minimax" && key.startsWith("sk-api-"));
 }
 

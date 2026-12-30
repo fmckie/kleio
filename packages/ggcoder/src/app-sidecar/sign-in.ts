@@ -3,7 +3,7 @@ import type { OAuthLoginCallbacks } from "../core/oauth/types.js";
 /** Why a sign-in ended without connecting. `failed` is the provider's own failure. */
 export type SignInEndReason = "cancelled" | "timeout" | "replaced" | "failed";
 
-/** The longest any sign-in may wait: Anthropic's pasted code has no limit of its own. */
+/** The longest any sign-in may wait: a flow asking for a pasted code may have no limit of its own. */
 export const SIGN_IN_LIMIT_MS = 10 * 60 * 1000;
 
 /** Overrides the limit (ms), e.g. a short one for a real check. */

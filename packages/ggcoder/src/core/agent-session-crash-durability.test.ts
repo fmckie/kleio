@@ -75,9 +75,9 @@ beforeEach(async () => {
   tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "gg-crash-home-"));
   tmpProject = await fs.mkdtemp(path.join(os.tmpdir(), "gg-crash-project-"));
   await writeJson(path.join(tmpHome, ".gg", "auth.json"), {
-    anthropic: {
+    "anthropic-api": {
       accessToken: "test-access",
-      refreshToken: "test-refresh",
+      refreshToken: "",
       expiresAt: Date.now() + 3_600_000,
     },
   });

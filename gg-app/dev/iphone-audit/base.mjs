@@ -48,7 +48,7 @@ const authProviders = [
   value,
   label,
   description,
-  methods: ["oauth", "apikey"],
+  methods: value === "anthropic" ? ["apikey"] : ["oauth", "apikey"],
   connected,
 }));
 
@@ -123,8 +123,8 @@ export const responses = {
   agent_state: state,
   agent_progress: null,
   agent_usage: {
-    provider: "anthropic",
-    displayName: "Anthropic",
+    provider: "openai",
+    displayName: "ChatGPT",
     connected: true,
     windows: [{ kind: "current", label: "5-hour", usedPercent: 34, resetsAt: Date.now() + 96 * 60_000 }],
     fetchedAt: Date.now(),

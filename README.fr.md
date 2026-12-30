@@ -207,17 +207,17 @@ discussion.
 
 Connectez-en autant que vous voulez dans **Settings → AI providers** (réglages → fournisseurs d'IA).
 
-| À connecter                                                       | Comment                                                                                                              |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Claude (Anthropic)                                                | Connectez-vous. Consultez d'abord les [conditions d'Anthropic](https://code.claude.com/docs/en/legal-and-compliance) |
-| ChatGPT (OpenAI)                                                  | Connectez-vous. Utilise votre abonnement actuel                                                                      |
-| Grok (xAI)                                                        | Connectez-vous avec SuperGrok ou X Premium, ou ajoutez une clé API                                                   |
-| Kimi (Moonshot)                                                   | Connectez-vous avec un abonnement Kimi For Coding, ou ajoutez une clé API                                            |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face   | Ajoutez une clé API                                                                                                  |
-| Xiaomi MiMo                                                       | Ajoutez une clé Token Plan ou API Credits                                                                            |
-| Ollama                                                            | Tourne sur votre propre Mac. Aucune clé                                                                              |
-| LM Studio, llama.cpp, vLLM ou tout serveur compatible avec OpenAI | Ajoutez son adresse                                                                                                  |
-| Tinfoil                                                           | À configurer à la main sur le Mac qui fait tourner Kleio                                                             |
+| À connecter                                                       | Comment                                                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                                | Ajoutez une clé API Anthropic. Facturée au token, [séparément de tout abonnement Claude](docs/claude-api-key.md) |
+| ChatGPT (OpenAI)                                                  | Connectez-vous. Utilise votre abonnement actuel                                                                  |
+| Grok (xAI)                                                        | Connectez-vous avec SuperGrok ou X Premium, ou ajoutez une clé API                                               |
+| Kimi (Moonshot)                                                   | Connectez-vous avec un abonnement Kimi For Coding, ou ajoutez une clé API                                        |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face   | Ajoutez une clé API                                                                                              |
+| Xiaomi MiMo                                                       | Ajoutez une clé Token Plan ou API Credits                                                                        |
+| Ollama                                                            | Tourne sur votre propre Mac. Aucune clé                                                                          |
+| LM Studio, llama.cpp, vLLM ou tout serveur compatible avec OpenAI | Ajoutez son adresse                                                                                              |
+| Tinfoil                                                           | À configurer à la main sur le Mac qui fait tourner Kleio                                                         |
 
 ### Et la confidentialité ?
 

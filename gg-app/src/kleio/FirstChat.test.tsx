@@ -42,11 +42,17 @@ const provider = (value: string, label: string, connected = false) => ({
   connectedMethods: connected ? ["oauth"] : [],
 });
 const available = [
-  provider("anthropic", "Anthropic"),
+  provider("xai", "xAI (Grok)"),
   provider("openai", "OpenAI"),
   provider("gemini", "Gemini"),
 ];
-const choice = { id: "chat-model", provider: "anthropic", name: "Chat model" };
+const CLAUDE = {
+  ...provider("anthropic", "Anthropic"),
+  methods: ["apikey"],
+  apiKeyLabel: "Anthropic",
+  apiKeyUrl: "https://platform.claude.com/keys/api-keys",
+};
+const choice = { id: "chat-model", provider: "xai", name: "Chat model" };
 const start = vi.fn(async () => {});
 const off = vi.fn();
 const launch = () =>
@@ -120,16 +126,16 @@ describe("Mac hand-off after pairing", () => {
   it("cancels, retries and uses only the chosen account’s non-premium model", async () => {
     launch();
     await choose();
-    fireEvent.click(screen.getByRole("button", { name: "Continue with Claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Grok" }));
     await waitFor(() => expect(native.authOAuthStart).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(native.authOAuthCancel).toHaveBeenCalledWith("anthropic");
+    expect(native.authOAuthCancel).toHaveBeenCalledWith("xai");
     await choose();
     expect(start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     await waitFor(() => expect(native.authOAuthStart).toHaveBeenCalledWith("openai"));
     native.authStatusWithError.mockResolvedValue({
-      providers: [provider("anthropic", "Anthropic", true), provider("openai", "OpenAI", true)],
+      providers: [provider("xai", "xAI (Grok)", true), provider("openai", "OpenAI", true)],
       error: null,
     });
     native.listModels.mockResolvedValue([
@@ -147,7 +153,7 @@ describe("Mac hand-off after pairing", () => {
   });
   it("reuses the selected model once after a delayed read, never a different connected provider", async () => {
     native.authStatusWithError.mockResolvedValue({
-      providers: [provider("openai", "OpenAI", true), provider("anthropic", "Anthropic", true)],
+      providers: [provider("openai", "OpenAI", true), provider("xai", "xAI (Grok)", true)],
       error: null,
     });
     native.getSettings.mockResolvedValue({
@@ -165,7 +171,7 @@ describe("Mac hand-off after pairing", () => {
   });
   it("keeps the hand-off resumable if the workspace fails to open", async () => {
     native.authStatusWithError.mockResolvedValue({
-      providers: [provider("anthropic", "Anthropic", true)],
+      providers: [provider("xai", "xAI (Grok)", true)],
       error: null,
     });
     native.listModels.mockResolvedValue([choice]);
@@ -176,13 +182,13 @@ describe("Mac hand-off after pairing", () => {
     launch();
     expect((await screen.findByRole("alert")).textContent).not.toContain("private detail");
     expect(shouldOpenSetup(localStorage, false)).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Use Chat model with Anthropic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use Chat model with xAI (Grok)" }));
     await waitFor(() => expect(shouldOpenSetup(localStorage, false)).toBe(false));
     expect(start).toHaveBeenCalledTimes(2);
   });
   it("does not replace an offline local selection with cloud", async () => {
     native.authStatusWithError.mockResolvedValue({
-      providers: [provider("anthropic", "Anthropic", true)],
+      providers: [provider("xai", "xAI (Grok)", true)],
       error: null,
     });
     native.listModels.mockResolvedValue([choice]);
@@ -192,8 +198,33 @@ describe("Mac hand-off after pairing", () => {
     launch();
     await choose();
     expect(start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Use Chat model with Anthropic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use Chat model with xAI (Grok)" }));
     expect(start).toHaveBeenCalledWith(expect.any(AbortSignal), choice.id);
+  });
+  it("offers Claude only through an Anthropic API key", async () => {
+    native.authStatusWithError.mockResolvedValue({ providers: [CLAUDE, ...available] });
+    launch();
+    await choose();
+    expect(screen.queryByRole("button", { name: /Claude|Anthropic/ })).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "API key or server" }));
+    expect(
+      await screen.findByRole("button", { name: "Paste an API key for Anthropic" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Get a key from Anthropic" })).toBeTruthy();
+  });
+  it("tells someone with an old Claude sign-in that Claude now needs a key, and offers the rest", async () => {
+    native.authStatusWithError.mockResolvedValue({
+      providers: [{ ...CLAUDE, signInRetired: true }, ...available],
+    });
+    launch();
+    await choose();
+    expect(screen.getByRole("note").textContent).toBe(
+      "Kleio no longer uses Claude sign-ins. To keep using Claude, add an Anthropic API key, which is billed separately from any Claude plan. Or choose another AI below.",
+    );
+    expect(screen.queryByRole("button", { name: "Continue with Claude" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with ChatGPT" })).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
   });
   it("restarts a failed window session before checking readiness again", async () => {
     native.waitForReady.mockRejectedValueOnce(new Error("start failed"));
@@ -212,12 +243,12 @@ describe("Mac hand-off after pairing", () => {
     launch();
     await choose();
     native.authStatusWithError.mockResolvedValue({
-      providers: [provider("anthropic", "Anthropic", true)],
+      providers: [provider("xai", "xAI (Grok)", true)],
     });
     native.listModels.mockResolvedValue([choice]);
     await act(async () => announceSessionRenewed());
     expect(
-      await screen.findByRole("button", { name: "Use Chat model with Anthropic" }),
+      await screen.findByRole("button", { name: "Use Chat model with xAI (Grok)" }),
     ).toBeTruthy();
     expect(start).not.toHaveBeenCalled();
   });

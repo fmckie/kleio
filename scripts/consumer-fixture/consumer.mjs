@@ -50,12 +50,12 @@ for (const name of ["@kleio/coder", "@kenkaiiii/ggcoder"]) {
     for (const member of [
       "AuthStorage",
       "NotLoggedInError",
-      "loginAnthropic",
       "loginOpenAI",
-      "refreshAnthropicToken",
       "refreshOpenAIToken",
     ])
       assert.equal(typeof auth[member], "function", member);
+    for (const retired of ["loginAnthropic", "refreshAnthropicToken"])
+      assert.equal(auth[retired], undefined, retired);
   });
   await contract(name + ":sessions", async () => {
     const { SessionManager } = await publicImport(name);

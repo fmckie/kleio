@@ -207,17 +207,17 @@ neben dem Chat.
 
 Verbinde so viele, wie du willst, unter **Settings → AI providers** (Einstellungen → KI-Anbieter).
 
-| Verbinden                                                             | So geht es                                                                                                  |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Claude (Anthropic)                                                    | Anmelden. Lies vorher die [Bedingungen von Anthropic](https://code.claude.com/docs/en/legal-and-compliance) |
-| ChatGPT (OpenAI)                                                      | Anmelden. Nutzt dein bestehendes Abo                                                                        |
-| Grok (xAI)                                                            | Mit SuperGrok oder X Premium anmelden oder einen API-Schlüssel hinzufügen                                   |
-| Kimi (Moonshot)                                                       | Mit einem Abo für Kimi For Coding anmelden oder einen API-Schlüssel hinzufügen                              |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face       | Einen API-Schlüssel hinzufügen                                                                              |
-| Xiaomi MiMo                                                           | Einen Schlüssel für Token Plan oder API Credits hinzufügen                                                  |
-| Ollama                                                                | Läuft auf deinem eigenen Mac. Kein Schlüssel nötig                                                          |
-| LM Studio, llama.cpp, vLLM oder jeder andere OpenAI-kompatible Server | Die Adresse hinzufügen                                                                                      |
-| Tinfoil                                                               | Von Hand auf dem Mac einrichten, auf dem Kleio läuft                                                        |
+| Verbinden                                                             | So geht es                                                                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                                    | Einen Anthropic-API-Schlüssel hinzufügen. Abrechnung pro Token, [getrennt von jedem Claude-Abo](docs/claude-api-key.md) |
+| ChatGPT (OpenAI)                                                      | Anmelden. Nutzt dein bestehendes Abo                                                                                    |
+| Grok (xAI)                                                            | Mit SuperGrok oder X Premium anmelden oder einen API-Schlüssel hinzufügen                                               |
+| Kimi (Moonshot)                                                       | Mit einem Abo für Kimi For Coding anmelden oder einen API-Schlüssel hinzufügen                                          |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face       | Einen API-Schlüssel hinzufügen                                                                                          |
+| Xiaomi MiMo                                                           | Einen Schlüssel für Token Plan oder API Credits hinzufügen                                                              |
+| Ollama                                                                | Läuft auf deinem eigenen Mac. Kein Schlüssel nötig                                                                      |
+| LM Studio, llama.cpp, vLLM oder jeder andere OpenAI-kompatible Server | Die Adresse hinzufügen                                                                                                  |
+| Tinfoil                                                               | Von Hand auf dem Mac einrichten, auf dem Kleio läuft                                                                    |
 
 ### Machst du dir Sorgen um deine Privatsphäre?
 

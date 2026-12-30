@@ -170,7 +170,6 @@ export async function enhancePrompt(opts: {
   baseUrl?: string;
   accountId?: string;
   projectId?: string;
-  userAgent?: string;
   signal?: AbortSignal;
 }): Promise<EnhanceResult> {
   // Append a one-line, fact-only stack hint so terminology is idiomatic to the
@@ -199,7 +198,6 @@ export async function enhancePrompt(opts: {
     baseUrl: opts.baseUrl,
     accountId: opts.accountId,
     projectId: opts.projectId,
-    userAgent: opts.userAgent,
     signal: opts.signal,
   });
 

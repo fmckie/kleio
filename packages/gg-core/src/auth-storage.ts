@@ -9,7 +9,6 @@ import {
   type KeyCheckOptions,
   type KeyCheckResult,
 } from "./key-check.js";
-import { refreshAnthropicToken } from "./oauth/anthropic.js";
 import { chatgptPlan, planModels, refreshOpenAIToken } from "./oauth/openai.js";
 import { refreshGeminiToken } from "./oauth/gemini.js";
 import { isKimiCodingEndpoint, refreshKimiToken } from "./oauth/kimi.js";
@@ -18,7 +17,7 @@ import { withFileLock } from "./file-lock.js";
 import { log } from "./logger.js";
 import { KLEIO_PRODUCT_PROFILE } from "./product-profile.js";
 import { isHiddenProvider } from "./hidden-providers.js";
-import { LOCAL_NO_API_KEY } from "@kleio/ai";
+import { LOCAL_NO_API_KEY, anthropicCredentialKind, anthropicCredentialProblem } from "@kleio/ai";
 import { detectMiniMaxBaseUrl } from "./minimax-region.js";
 import { detectXiaomiTokenPlanBaseUrl } from "./xiaomi-region.js";
 
@@ -108,9 +107,11 @@ export function oauthStorageKey(provider: string): string | undefined {
 
 /**
  * Both storage keys a dual-auth provider may hold, in resolution order
- * (OAuth first). Single-method providers yield just their own key.
+ * (OAuth first), or both places an Anthropic API key may be. Single-method
+ * providers yield just their own key.
  */
 export function providerStorageKeys(provider: string): string[] {
+  if (provider === "anthropic") return [ANTHROPIC_API_KEY, "anthropic"];
   const dual = dualAuthProvider(provider);
   return dual ? [dual.oauthKey, dual.provider] : [provider];
 }
@@ -138,6 +139,12 @@ export const GEMINI_API_KEY = "gemini-api";
 export const GEMINI_API_KEY_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
 /**
+ * Storage key for an Anthropic API key. The older `anthropic` entry may hold a
+ * retired Claude sign-in or another app's record, so Kleio never writes there.
+ */
+export const ANTHROPIC_API_KEY = "anthropic-api";
+
+/**
  * Prefix for local-endpoint credentials (`local:ollama`, `local:lmstudio`, …).
  * One entry per endpoint, each carrying that endpoint's `baseUrl`, so the
  * existing `resolveCredentials({ storageKeys })` override resolves a local model
@@ -157,6 +164,68 @@ export const REFUSED_KEY_PREFIX = "refused:";
 
 export function refusedStorageKey(storageKey: string): string {
   return `${REFUSED_KEY_PREFIX}${storageKey}`;
+}
+
+/**
+ * The entry under `key`, unless Kleio may not use it. Only Anthropic has such
+ * entries: `anthropic` counts only when it is certainly an API key.
+ */
+function usableEntry(data: AuthData, key: string): OAuthCredentials | undefined {
+  const creds = data[key];
+  if (!creds) return undefined;
+  const legacy = key === "anthropic";
+  if (!legacy && key !== ANTHROPIC_API_KEY && key !== refusedStorageKey(ANTHROPIC_API_KEY)) {
+    return creds;
+  }
+  const token: unknown = creds.accessToken;
+  if (typeof token !== "string" || !token.trim()) return undefined;
+  const kind = anthropicCredentialKind(token);
+  if (kind === "api_key") return creds;
+  if (kind !== "unknown") return undefined;
+  // A gateway's key has no known shape, but a sign-in always came with a refresh token.
+  return !legacy || (!creds.refreshToken && !/^sk-ant-/i.test(token.trim())) ? creds : undefined;
+}
+
+/** The first of `keys` that holds something Kleio may use. */
+function firstUsableKey(data: AuthData, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    if (usableEntry(data, key)) return key;
+    // A refused key waits for the user: the older one behind it may bill someone else.
+    if (key === ANTHROPIC_API_KEY && data[refusedStorageKey(key)]) return undefined;
+  }
+  return undefined;
+}
+
+/** Storage keys in use, without refused keys and entries Kleio may not use. */
+function visibleKeys(data: AuthData): string[] {
+  return Object.keys(data).filter((key) => {
+    if (key.startsWith(REFUSED_KEY_PREFIX)) return false;
+    if (key === "anthropic" && !firstUsableKey(data, providerStorageKeys(key))) return false;
+    return Boolean(usableEntry(data, key));
+  });
+}
+
+/** Anthropic's keys share one set-aside place, wherever they were stored. */
+function setAsideUnder(storageKey: string): string {
+  return storageKey === "anthropic" ? ANTHROPIC_API_KEY : storageKey;
+}
+
+/** Kleio's own entries always hold a token: other apps sharing the file store theirs without one. */
+function hasStoredToken(creds: OAuthCredentials | undefined): boolean {
+  return typeof creds?.accessToken === "string";
+}
+
+/** True for a Claude sign-in kept under `anthropic` from before Kleio stopped using them. */
+export function isRetiredSignIn(entry: unknown): boolean {
+  const creds = entry as OAuthCredentials | undefined;
+  return hasStoredToken(creds) && !usableEntry({ anthropic: creds! }, "anthropic");
+}
+
+/** Drop every Anthropic API key, old layout included. Anything else under `anthropic` stays. */
+function forgetAnthropicKeys(data: AuthData): void {
+  delete data[ANTHROPIC_API_KEY];
+  delete data[refusedStorageKey(ANTHROPIC_API_KEY)];
+  if (usableEntry(data, "anthropic")) delete data.anthropic;
 }
 
 /** What is known about a set-aside key. Never the key itself. */
@@ -184,6 +253,10 @@ const LOCAL_CREDENTIAL_LIFETIME_MS = 100 * 365 * 24 * 60 * 60 * 1000;
  * so both paths agree on the active endpoint.
  */
 function activeBaseUrlEntry(data: AuthData, provider: string): OAuthCredentials | undefined {
+  if (provider === "anthropic") {
+    const key = firstUsableKey(data, providerStorageKeys(provider));
+    return key ? data[key] : undefined;
+  }
   const dual = dualAuthProvider(provider);
   if (dual) {
     const oauth = data[dual.oauthKey];
@@ -257,6 +330,7 @@ const USAGE_EXHAUSTED_DEFAULT_MS = 15 * 60 * 1000;
 
 /** Providers whose credentials are static API keys (no refresh mechanism). */
 const STATIC_API_KEY_PROVIDERS = new Set([
+  "anthropic",
   "glm",
   "moonshot",
   "xiaomi",
@@ -325,13 +399,46 @@ export class AuthStorage {
   /** List provider keys with stored credentials. Set-aside (refused) keys are not listed. */
   async listProviders(): Promise<string[]> {
     await this.ensureFresh();
-    return Object.keys(this.data).filter((key) => !key.startsWith(REFUSED_KEY_PREFIX));
+    return visibleKeys(this.data);
   }
 
-  /** True if credentials exist for `provider`. */
+  /** True if usable credentials exist for `provider`. */
   async hasCredentials(provider: string): Promise<boolean> {
     await this.ensureFresh();
-    return Boolean(this.data[provider]);
+    return Boolean(usableEntry(this.data, provider));
+  }
+
+  /**
+   * True when the file still holds a Claude sign-in from before Kleio stopped
+   * using them. It is never sent, refreshed or changed.
+   */
+  async hasRetiredSignIn(): Promise<boolean> {
+    await this.ensureFresh();
+    return isRetiredSignIn(this.data.anthropic);
+  }
+
+  /**
+   * True when Claude stopped working here: no key is in use, but an old sign-in
+   * or a refused key is on file. What replaces it is the user's choice.
+   */
+  async awaitsAnthropicKey(): Promise<boolean> {
+    if (await this.hasProviderAuth("anthropic")) return false;
+    return (
+      isRetiredSignIn(this.data.anthropic) ||
+      Boolean(this.data[refusedStorageKey(ANTHROPIC_API_KEY)])
+    );
+  }
+
+  /** Delete the retired Claude sign-in, because the user asked to. True when there was one. */
+  async removeRetiredSignIn(): Promise<boolean> {
+    if (!(await this.hasRetiredSignIn())) return false;
+    let removed = false;
+    await this.mutateLatest((latest) => {
+      if (!isRetiredSignIn(latest.anthropic)) return;
+      delete latest.anthropic;
+      removed = true;
+    });
+    return removed;
   }
 
   /**
@@ -343,7 +450,7 @@ export class AuthStorage {
    */
   async pickStorageKey(keys: string[]): Promise<string | undefined> {
     await this.ensureFresh();
-    return keys.find((key) => Boolean(this.data[key]));
+    return firstUsableKey(this.data, keys);
   }
 
   /**
@@ -365,6 +472,9 @@ export class AuthStorage {
     }
     if (provider === "gemini") {
       return Boolean(this.data["gemini"] || this.data[GEMINI_API_KEY]);
+    }
+    if (provider === "anthropic") {
+      return firstUsableKey(this.data, providerStorageKeys(provider)) !== undefined;
     }
     // `local` has no single credential — any configured endpoint counts.
     if (provider === "local") {
@@ -488,7 +598,7 @@ export class AuthStorage {
     const openai = this.data.openai;
     const catalog = this.cachedCatalog()?.catalog ?? openai?.chatgpt;
     return {
-      storageKeys: Object.keys(this.data).filter((key) => !key.startsWith(REFUSED_KEY_PREFIX)),
+      storageKeys: visibleKeys(this.data),
       kimiCode: isKimiCodingEndpoint(this.getStoredBaseUrl("moonshot")),
       minimaxPlan: this.data.minimax?.accessToken?.startsWith("sk-cp-"),
       openaiPlan:
@@ -609,7 +719,7 @@ export class AuthStorage {
 
   async getCredentials(provider: string): Promise<OAuthCredentials | undefined> {
     await this.ensureFresh();
-    return this.data[provider];
+    return usableEntry(this.data, provider);
   }
 
   /**
@@ -633,10 +743,15 @@ export class AuthStorage {
   }
 
   async setCredentials(provider: string, creds: OAuthCredentials): Promise<void> {
+    const storageKey = provider === "anthropic" ? ANTHROPIC_API_KEY : provider;
+    if (storageKey === ANTHROPIC_API_KEY) {
+      const problem = anthropicCredentialProblem(creds.accessToken);
+      if (problem) throw new Error(problem);
+    }
     await this.mutateLatest((latest) => {
-      latest[provider] = creds;
+      latest[storageKey] = creds;
       // A new key replaces the one that was set aside.
-      delete latest[refusedStorageKey(provider)];
+      delete latest[refusedStorageKey(storageKey)];
     });
     if (provider === "openai") planCatalogs.delete(this.filePath);
   }
@@ -693,8 +808,9 @@ export class AuthStorage {
     if (storageKey.startsWith(REFUSED_KEY_PREFIX) || dualAuthProviderByOAuthKey(storageKey))
       return false;
     let moved = false;
+    const asideKey = setAsideUnder(storageKey);
     await this.mutateLatest((latest) => {
-      const creds = latest[storageKey];
+      const creds = usableEntry(latest, storageKey);
       if (!creds) return;
       if (options.rejectedToken !== undefined && creds.accessToken !== options.rejectedToken) {
         return;
@@ -702,7 +818,7 @@ export class AuthStorage {
       const aside: OAuthCredentials = { ...creds, refusedAt: Date.now() };
       delete aside.unchecked;
       if (options.status !== undefined) aside.refusedStatus = options.status;
-      latest[refusedStorageKey(storageKey)] = aside;
+      latest[refusedStorageKey(asideKey)] = aside;
       delete latest[storageKey];
       moved = true;
     });
@@ -712,12 +828,13 @@ export class AuthStorage {
   /** When and how the key set aside under `storageKey` was refused, if one is. */
   async refusedKey(storageKey: string): Promise<RefusedKeyInfo | undefined> {
     await this.ensureFresh();
-    const aside = this.data[refusedStorageKey(storageKey)];
+    const asideKey = setAsideUnder(storageKey);
+    const aside = usableEntry(this.data, refusedStorageKey(asideKey));
     if (!aside) return undefined;
     return {
       refusedAt: aside.refusedAt ?? 0,
       ...(aside.refusedStatus !== undefined ? { status: aside.refusedStatus } : {}),
-      checkable: canCheckKey(storageKey, aside.accessToken),
+      checkable: canCheckKey(asideKey, aside.accessToken, aside.baseUrl),
     };
   }
 
@@ -733,9 +850,9 @@ export class AuthStorage {
     } = {},
   ): Promise<RefusedKeyRecheck> {
     await this.ensureFresh();
-    const aside = this.data[refusedStorageKey(storageKey)];
+    const aside = usableEntry(this.data, refusedStorageKey(storageKey));
     if (!aside) return "missing";
-    if (!canCheckKey(storageKey, aside.accessToken)) return "no_check";
+    if (!canCheckKey(storageKey, aside.accessToken, aside.baseUrl)) return "no_check";
     const result = options.check
       ? await options.check(storageKey, aside.accessToken)
       : await checkApiKey(storageKey, aside.accessToken, undefined, options);
@@ -765,7 +882,9 @@ export class AuthStorage {
     let removed = false;
     await this.mutateLatest((latest) => {
       if (!latest[refusedStorageKey(storageKey)]) return;
-      delete latest[refusedStorageKey(storageKey)];
+      // An older Anthropic key must not take over because this one was removed.
+      if (storageKey === ANTHROPIC_API_KEY) forgetAnthropicKeys(latest);
+      else delete latest[refusedStorageKey(storageKey)];
       removed = true;
     });
     return removed;
@@ -774,6 +893,10 @@ export class AuthStorage {
   /** Also removes a key set aside under the same name: disconnecting leaves nothing on file. */
   async clearCredentials(provider: string): Promise<void> {
     await this.mutateLatest((latest) => {
+      if (provider === "anthropic" || provider === ANTHROPIC_API_KEY) {
+        forgetAnthropicKeys(latest);
+        return;
+      }
       delete latest[provider];
       delete latest[refusedStorageKey(provider)];
     });
@@ -811,11 +934,12 @@ export class AuthStorage {
     );
   }
 
+  /** Keeps entries with no token of Kleio's: they belong to another app sharing the file. */
   async clearAll(): Promise<void> {
-    await this.ensureLoaded();
-    await withFileLock(this.filePath, async () => {
-      this.data = {};
-      await atomicWriteFile(this.filePath, JSON.stringify(this.data, null, 2));
+    await this.mutateLatest((latest) => {
+      for (const key of Object.keys(latest)) {
+        if (hasStoredToken(latest[key])) delete latest[key];
+      }
     });
   }
 
@@ -846,6 +970,9 @@ export class AuthStorage {
       rejectedToken?: string;
     },
   ): Promise<OAuthCredentials> {
+    if (provider === "anthropic" || provider === ANTHROPIC_API_KEY) {
+      return await this.resolveAnthropicKey();
+    }
     // Pick up a rotation performed by another process before serving a cached
     // token. Long-lived processes (the desktop sidecar runs for days) would
     // otherwise keep handing out an access token that a sibling's refresh
@@ -1021,15 +1148,13 @@ export class AuthStorage {
       }
 
       const refreshFn =
-        provider === "anthropic"
-          ? refreshAnthropicToken
-          : provider === "gemini"
-            ? refreshGeminiToken
-            : provider === MOONSHOT_OAUTH_KEY
-              ? refreshKimiToken
-              : provider === XAI_OAUTH_KEY
-                ? refreshXaiToken
-                : refreshOpenAIToken;
+        provider === "gemini"
+          ? refreshGeminiToken
+          : provider === MOONSHOT_OAUTH_KEY
+            ? refreshKimiToken
+            : provider === XAI_OAUTH_KEY
+              ? refreshXaiToken
+              : refreshOpenAIToken;
       let refreshed: OAuthCredentials;
       try {
         refreshed =
@@ -1079,10 +1204,13 @@ export class AuthStorage {
       if (!refreshed.baseUrl && latestCreds.baseUrl) {
         refreshed.baseUrl = latestCreds.baseUrl;
       }
-      latest[provider] = refreshed;
-      this.data = latest;
+      // Onto the file as it is now: writing the pre-request snapshot back would
+      // restore a key another window removed or replaced meanwhile.
+      const current = await readAuthData(this.filePath).catch(() => latest);
+      current[provider] = refreshed;
+      this.data = current;
       // Write atomically (we already hold the file lock).
-      await atomicWriteFile(this.filePath, JSON.stringify(latest, null, 2));
+      await atomicWriteFile(this.filePath, JSON.stringify(current, null, 2));
       return refreshed;
     });
 
@@ -1096,6 +1224,19 @@ export class AuthStorage {
       // write as a foreign change and re-reads the file on every resolve.
       await this.rememberSnapshot();
     }
+  }
+
+  /** The Anthropic API key in use. Never refreshes anything and never falls back to a sign-in. */
+  private async resolveAnthropicKey(): Promise<OAuthCredentials> {
+    await this.ensureFresh();
+    let key = firstUsableKey(this.data, providerStorageKeys("anthropic"));
+    if (!key) {
+      // A read that failed looks like an empty file: look again before saying so.
+      await this.reloadLatest();
+      key = firstUsableKey(this.data, providerStorageKeys("anthropic"));
+    }
+    if (key) return this.data[key]!;
+    throw new NotLoggedInError("anthropic", { signInRetired: await this.hasRetiredSignIn() });
   }
 
   /**
@@ -1119,10 +1260,28 @@ async function readAuthData(filePath: string): Promise<AuthData> {
   }
 }
 
+/** Said wherever Claude can't be used because there is no API key. */
+export const ANTHROPIC_KEY_NEEDED =
+  "Claude needs an Anthropic API key, billed separately from any Claude plan.";
+/** Added when the reason is a sign-in that used to work. */
+export const CLAUDE_SIGN_IN_RETIRED = "Kleio no longer uses Claude sign-ins.";
+
+function notLoggedInWords(provider: string, signInRetired: boolean): string {
+  if (provider !== "anthropic") {
+    return `Not logged in to ${provider}. Run "${LOGIN_COMMAND}" to authenticate.`;
+  }
+  return [
+    "Not logged in to anthropic.",
+    ...(signInRetired ? [CLAUDE_SIGN_IN_RETIRED] : []),
+    ANTHROPIC_KEY_NEEDED,
+    `Run "${LOGIN_COMMAND}" to add one, or use another provider.`,
+  ].join(" ");
+}
+
 export class NotLoggedInError extends Error {
   provider: string;
-  constructor(provider: string) {
-    super(`Not logged in to ${provider}. Run "${LOGIN_COMMAND}" to authenticate.`);
+  constructor(provider: string, options: { signInRetired?: boolean } = {}) {
+    super(notLoggedInWords(provider, options.signInRetired === true));
     this.name = "NotLoggedInError";
     this.provider = provider;
   }

@@ -2,7 +2,6 @@ import { json, readBody } from "./http.js";
 import { log } from "../core/logger.js";
 import { AUTH_PROVIDERS, type AuthMethod } from "../core/auth-providers.js";
 import type { OAuthCredentials } from "../core/oauth/types.js";
-import { loginAnthropic } from "../core/oauth/anthropic.js";
 import { loginOpenAI } from "../core/oauth/openai.js";
 import { loginGemini } from "../core/oauth/gemini.js";
 import { loginKimi } from "../core/oauth/kimi.js";
@@ -77,7 +76,9 @@ export function handleAuthRoutes(
       if (check.verdict === "refused") {
         log("INFO", "auth", "API key refused at save", { provider: storageKey });
         json(res, 422, {
-          error: `${meta.apiKeyLabel ?? meta.label} refused this key. Check you copied all of it.`,
+          error:
+            check.problem ??
+            `${meta.apiKeyLabel ?? meta.label} refused this key. Check you copied all of it.`,
           reason: "key_refused",
         });
         return;
@@ -210,8 +211,7 @@ export function handleAuthRoutes(
           throwIfCancelled(signIn.controller.signal);
           let creds: OAuthCredentials;
           let storageKey = provider;
-          if (provider === "anthropic") creds = await loginAnthropic(cb);
-          else if (provider === "openai") {
+          if (provider === "openai") {
             const previous = await ctx.auth.getCredentials(provider);
             creds = await loginOpenAI(cb, {
               previous,
@@ -415,6 +415,15 @@ export function handleAuthRoutes(
           body.method === "oauth" || body.method === "apikey" ? body.method : undefined;
       } catch {
         json(res, 400, { error: "invalid JSON body" });
+        return;
+      }
+      if (provider === "anthropic") {
+        // "oauth" here only ever means the retired sign-in, removed because the
+        // user asked. Disconnecting removes API keys and leaves it alone.
+        if (logoutMethod === "oauth") await ctx.auth.removeRetiredSignIn();
+        else await ctx.auth.clearCredentials(provider);
+        ctx.broadcast("auth_done", { provider });
+        json(res, 200, { ok: true });
         return;
       }
       const dual = dualAuthProvider(provider);

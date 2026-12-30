@@ -6,8 +6,8 @@ import { PaidModelConfirm } from "./PaidModelConfirm";
 const MODEL = {
   name: "Claude Opus 5.5 Fast",
   billing: {
-    label: "bills usage credits",
-    detail: "Fast mode bills your Claude usage credits from the first token.",
+    label: "bills a premium rate",
+    detail: "Fast mode bills your Anthropic API account at a premium rate.",
     paid: true,
     standardModel: "claude-opus-5-5",
   },
@@ -28,7 +28,7 @@ describe("PaidModelConfirm", () => {
     expect(
       screen.getByRole("group", { name: "Claude Opus 5.5 Fast spends real money." }),
     ).toBeTruthy();
-    expect(screen.getByText(/bills your Claude usage credits/)).toBeTruthy();
+    expect(screen.getByText(/bills your Anthropic API account/)).toBeTruthy();
     // Names what sessions fall back to, not a Claude-only "standard speed".
     expect(screen.getByText(/go back to Claude Opus 5\.5, and the Helper/)).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));

@@ -110,7 +110,7 @@ describe("model registry invariants", () => {
       expect(billing, `${id} declares its billing`).toBeDefined();
       expect(base.billing, `${resolved.model} bills normally`).toBeUndefined();
     }
-    // Claude fast mode spends real money (usage credits); Codex fast spends plan allowance.
+    // Claude fast mode spends real money (a premium API rate); Codex fast spends plan allowance.
     expect(getModel("claude-opus-5-5-fast")?.billing?.paid).toBe(true);
     expect(getModel("gpt-6.1-sol-fast")?.billing?.paid).toBe(false);
     // Only a real-money tier is ever stripped back to the standard model.
@@ -595,8 +595,18 @@ describe("model registry context windows", () => {
   });
 
   it("every other provider defaults to a single-entry [provider] auth-storage key", () => {
-    expect(getAuthStorageKeys("anthropic", "claude-sonnet-5-5")).toEqual(["anthropic"]);
-    expect(getAuthStorageKey("anthropic", "claude-sonnet-5-5")).toBe("anthropic");
+    expect(getAuthStorageKeys("openai", "gpt-6-luna")).toEqual(["openai"]);
+    expect(getAuthStorageKey("openai", "gpt-6-luna")).toBe("openai");
+    // A dual-auth provider's order depends on plan usage, so AuthStorage decides it.
+    expect(getAuthStorageKeys("xai", "grok-4.7")).toEqual(["xai"]);
+  });
+
+  it("looks for an Anthropic API key in both places it may be, for listed and unlisted models", () => {
+    const keys = ["anthropic-api", "anthropic"];
+    for (const model of getModelsForProvider("anthropic")) {
+      expect(getAuthStorageKeys("anthropic", model.id), model.id).toEqual(keys);
+    }
+    expect(getAuthStorageKeys("anthropic", "claude-not-in-the-registry")).toEqual(keys);
   });
 
   it("defaults Xiaomi to the full-modal MiMo-V2.6-Pro and retires the V2.5 ids", () => {

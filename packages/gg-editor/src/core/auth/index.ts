@@ -15,10 +15,10 @@
 export {
   AuthStorage,
   NotLoggedInError,
-  loginAnthropic,
+  isRetiredSignIn,
   loginOpenAI,
-  refreshAnthropicToken,
   refreshOpenAIToken,
+  setAsideRefusedAnthropicKey,
 } from "@kleio/coder/auth";
 export type { OAuthCredentials, OAuthLoginCallbacks } from "@kleio/coder/auth";
 

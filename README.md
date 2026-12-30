@@ -197,17 +197,17 @@ you. You can see everything it remembers, right beside the chat.
 
 Connect as many as you like in **Settings → AI providers**.
 
-| Connect                                                         | How                                                                                            |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Claude (Anthropic)                                              | Sign in. [Check Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) first |
-| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                                                               |
-| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key                                         |
-| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key                                         |
-| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                                                                 |
-| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                                                            |
-| Ollama                                                          | Runs on your own Mac. No key                                                                   |
-| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                                                                |
-| Tinfoil                                                         | Set up by hand on the Mac that runs Kleio                                                      |
+| Connect                                                         | How                                                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                              | Add an Anthropic API key. Billed per token, [separately from any Claude plan](docs/claude-api-key.md) |
+| ChatGPT (OpenAI)                                                | Sign in. Uses your existing plan                                                                      |
+| Grok (xAI)                                                      | Sign in with SuperGrok or X Premium, or add an API key                                                |
+| Kimi (Moonshot)                                                 | Sign in with a Kimi For Coding plan, or add an API key                                                |
+| Z.AI (GLM), MiniMax, DeepSeek, Sakana, OpenRouter, Hugging Face | Add an API key                                                                                        |
+| Xiaomi MiMo                                                     | Add a Token Plan or API Credits key                                                                   |
+| Ollama                                                          | Runs on your own Mac. No key                                                                          |
+| LM Studio, llama.cpp, vLLM or any OpenAI-compatible server      | Add its address                                                                                       |
+| Tinfoil                                                         | Set up by hand on the Mac that runs Kleio                                                             |
 
 ### Worried about privacy?
 

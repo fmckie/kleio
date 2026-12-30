@@ -12,7 +12,7 @@ const current = "dev.setup.current";
 const outcome = "dev.setup.outcome";
 const models = [
   { provider: "openai", id: "gpt-6.3-astra", name: "GPT-6.3 Astra" },
-  { provider: "anthropic", id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
+  { provider: "xai", id: "grok-4.7", name: "Grok 4.7" },
 ] as const;
 const cwd = "/simulated/projects";
 type Provider = (typeof models)[number]["provider"];
@@ -159,15 +159,11 @@ export function simulation(
       };
   }
 
-  async function login(attempt: { provider: string }, submitted = false) {
+  async function login(attempt: { provider: string }) {
     const { provider } = attempt;
-    await pause(submitted ? 350 : 900);
+    await pause(900);
     if (pending !== attempt) return;
     const reason = state.take("auth");
-    if (!reason && provider === "anthropic" && !submitted) {
-      await emit({ type: "auth_need_code", data: { provider } });
-      return;
-    }
     pending = undefined;
     if (reason) await emit({ type: "auth_error", data: { provider, reason } });
     else {
@@ -277,10 +273,6 @@ export function simulation(
         if (!active || !args.provider || !models.some((m) => m.provider === args.provider)) break;
         pending = { provider: args.provider };
         void login(pending);
-        return;
-      case "agent_auth_oauth_code":
-        if (pending?.provider !== "anthropic" || !args.code?.trim()) break;
-        void login(pending, true);
         return;
       case "agent_auth_oauth_cancel":
         if (args.provider === pending?.provider) pending = undefined;

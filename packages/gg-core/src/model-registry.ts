@@ -1,6 +1,11 @@
 import { resolveFastModeModel, type Provider, type ThinkingLevel } from "@kleio/ai";
 import { isKimiCodingEndpoint } from "./oauth/kimi.js";
-import { GEMINI_API_KEY, MOONSHOT_OAUTH_KEY, XIAOMI_CREDITS_KEY } from "./auth-storage.js";
+import {
+  GEMINI_API_KEY,
+  MOONSHOT_OAUTH_KEY,
+  XIAOMI_CREDITS_KEY,
+  providerStorageKeys,
+} from "./auth-storage.js";
 import { isHiddenProvider } from "./hidden-providers.js";
 
 export { HIDDEN_PROVIDERS, isHiddenProvider } from "./hidden-providers.js";
@@ -59,7 +64,8 @@ export interface ModelInfo {
    *     first (the user chose to pay per token, and Code Assist OAuth now
    *     refuses personal accounts), then the Code Assist OAuth login.
    * Falls back to `[provider]` — the normal single-credential case — when
-   * unset. Read via `getAuthStorageKeys()` / `getAuthStorageKey()`.
+   * unset; Claude models to both places an Anthropic API key may be. Read via
+   * `getAuthStorageKeys()` / `getAuthStorageKey()`.
    */
   authStorageKeys?: string[];
   /**
@@ -72,7 +78,7 @@ export interface ModelInfo {
 }
 
 export interface ModelBilling {
-  /** Short picker label, e.g. "bills usage credits". */
+  /** Short picker label, e.g. "bills a premium rate". */
   label: string;
   /** One-sentence explanation for tooltips and notes. */
   detail: string;
@@ -87,11 +93,11 @@ export interface ModelBilling {
   standardModel?: string;
 }
 
-/** Claude fast mode: billed to usage credits from the first token. */
+/** Claude fast mode: the API's premium per-token rate. */
 const CLAUDE_FAST_BILLING: ModelBilling = {
-  label: "bills usage credits",
+  label: "bills a premium rate",
   detail:
-    "Fast mode bills your Claude usage credits ($8 in / $40 out per million tokens) from the first token, never your plan's included usage.",
+    "Fast mode bills your Anthropic API account at a premium rate ($8 in / $40 out per million tokens).",
   paid: true,
   standardModel: "claude-opus-5-5",
 };
@@ -850,7 +856,8 @@ export function withoutPaidTier(modelId: string): string {
  */
 export function getAuthStorageKeys(provider: Provider, modelId: string): string[] {
   const model = getAllModels().find((m) => m.id === modelId && m.provider === provider);
-  return model?.authStorageKeys ?? [provider];
+  if (model?.authStorageKeys) return model.authStorageKeys;
+  return provider === "anthropic" ? providerStorageKeys(provider) : [provider];
 }
 
 /** The preferred (first) auth-storage key for `(provider, model)` — see `getAuthStorageKeys()`. */

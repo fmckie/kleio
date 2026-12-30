@@ -124,7 +124,12 @@ import { applyAsyncSubagentPolicy } from "./core/subagent-policy.js";
 import { blockedSkillNotice, discoverSkillsWithBlocked } from "./core/skills.js";
 import path from "node:path";
 import chalk from "chalk";
-import { KLEIO_PRODUCT_PROFILE } from "@kleio/core";
+import {
+  ANTHROPIC_KEY_NEEDED,
+  CLAUDE_SIGN_IN_RETIRED,
+  KLEIO_PRODUCT_PROFILE,
+  NotLoggedInError,
+} from "@kleio/core";
 import { resolveCoderTelegramEnvironment } from "./cli/environment.js";
 import { checkAndAutoUpdate } from "./core/auto-update.js";
 
@@ -494,7 +499,7 @@ async function runInkTUI(opts: {
     provider: preferredProvider,
     model: preferredModel,
     loggedInProviders,
-  } = await resolveActiveProvider(authStorage, opts.provider, opts.model);
+  } = await resolveActiveProvider(authStorage, opts.provider, opts.model, { attended: true });
 
   // Preload every logged-in provider's credentials for the model switcher.
   // Resolve each one BEFORE picking the active provider, so a dead OAuth
@@ -1539,6 +1544,7 @@ async function resolveActiveProvider(
   authStorage: AuthStorage,
   preferred: Provider,
   savedModel: string | undefined,
+  { attended = false }: { attended?: boolean } = {},
 ): Promise<{ provider: Provider; model: string; loggedInProviders: Provider[] }> {
   const allProviders: Provider[] = [
     "anthropic",
@@ -1559,6 +1565,14 @@ async function resolveActiveProvider(
     if (await authStorage.hasProviderAuth(p)) loggedInProviders.push(p);
   }
 
+  const awaitsKey = preferred === "anthropic" && (await authStorage.awaitsAnthropicKey());
+  const signInRetired = awaitsKey && (await authStorage.hasRetiredSignIn());
+  // Another connected provider may bill someone else, so only a person at the
+  // keyboard, who sees the warning below, is moved to it.
+  if (awaitsKey && (!attended || loggedInProviders.length === 0)) {
+    throw new NotLoggedInError("anthropic", { signInRetired });
+  }
+
   if (loggedInProviders.length === 0) {
     throw new Error(`Not logged in to any provider. Run "${CODER_COMMAND} login" to authenticate.`);
   }
@@ -1577,6 +1591,15 @@ async function resolveActiveProvider(
   // that is, and use that provider's default model (the saved model
   // belonged to a provider the user can no longer reach).
   const provider = loggedInProviders[0]!;
+  if (awaitsKey) {
+    console.warn(
+      chalk.yellow(
+        `⚠ ${signInRetired ? `${CLAUDE_SIGN_IN_RETIRED} ` : ""}${ANTHROPIC_KEY_NEEDED} ` +
+          `Using ${displayName(provider)} for this launch.\n` +
+          `  Run "${CODER_COMMAND} login" to add a key.`,
+      ),
+    );
+  }
   return { provider, model: getDefaultModel(provider, access).id, loggedInProviders };
 }
 

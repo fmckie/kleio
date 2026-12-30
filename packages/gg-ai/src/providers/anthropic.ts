@@ -31,6 +31,7 @@ import {
   isAdaptiveThinkingModel,
 } from "./transform.js";
 import { isJsonObject } from "../utils/json.js";
+import { requireAnthropicApiKey } from "../anthropic-credential.js";
 import {
   FAST_MODE_REJECTION_HEADER,
   describeFastModeRejection,
@@ -44,25 +45,16 @@ import {
   withBodyActivity,
 } from "../utils/provider-fetch.js";
 
-/** Frozen request identity required by Anthropic's Claude Code OAuth edge. */
-export const ANTHROPIC_OAUTH_TOKEN_PREFIX = "sk-ant-oat";
-export const ANTHROPIC_OAUTH_FALLBACK_USER_AGENT = "claude-cli/2.1.75 (external, cli)";
-export const ANTHROPIC_OAUTH_X_APP = "cli";
-export const ANTHROPIC_OAUTH_SYSTEM_IDENTITY =
-  "You are Claude Code, Anthropic's official CLI for Claude.";
-
-function isAnthropicOAuth(apiKey: string | undefined): boolean {
-  return apiKey?.startsWith(ANTHROPIC_OAUTH_TOKEN_PREFIX) ?? false;
-}
+/** How Kleio names itself to Anthropic. */
+const KLEIO_USER_AGENT = "KleioCoder/1.0";
 
 /**
  * Client cache — avoids re-instantiating the SDK on every stream() call.
  * The SDK constructor parses config, computes auth headers, and sets up the
  * fetch dispatcher. Node's undici pool already reuses TCP connections, but
  * the SDK overhead itself (config parsing, header computation) repeats on
- * every call. Keyed by the identity-relevant fields (apiKey, baseUrl,
- * userAgent) so a mid-session model switch (which may change the UA) gets a
- * fresh client.
+ * every call. Keyed by provider, key and base URL so a mid-session switch gets
+ * a fresh client.
  */
 const anthropicClientCache = new Map<string, Anthropic>();
 
@@ -125,8 +117,7 @@ export const anthropicServerFallback = {
 };
 
 function serverFallbackKey(options: StreamOptions): string {
-  const auth = options.apiKey?.startsWith("sk-ant-oat") ? "oauth" : "key";
-  return `${options.baseUrl ?? process.env.ANTHROPIC_BASE_URL ?? ""}|${auth}`;
+  return options.baseUrl ?? process.env.ANTHROPIC_BASE_URL ?? "";
 }
 
 /**
@@ -184,9 +175,11 @@ export function sumUsageIterations(usage: unknown): IterationTotals | null {
 }
 
 function createClient(options: StreamOptions): Anthropic {
-  const isOAuth = isAnthropicOAuth(options.apiKey);
-  const userAgent = isOAuth ? (options.userAgent ?? ANTHROPIC_OAUTH_FALLBACK_USER_AGENT) : "";
-  const cacheKey = `${options.apiKey ?? ""}|${options.baseUrl ?? ""}|${userAgent}`;
+  const firstParty = options.provider !== "minimax";
+  const apiKey = firstParty
+    ? requireAnthropicApiKey(options.apiKey ?? process.env.ANTHROPIC_API_KEY)
+    : options.apiKey;
+  const cacheKey = `${options.provider}|${apiKey ?? ""}|${options.baseUrl ?? ""}`;
 
   // Skip cache when a custom fetch is provided (tests, React Native, etc.) —
   // the cached client would carry the wrong fetch implementation.
@@ -196,18 +189,21 @@ function createClient(options: StreamOptions): Anthropic {
   }
 
   const client = new Anthropic({
-    ...(isOAuth
-      ? { apiKey: null as unknown as string, authToken: options.apiKey }
-      : { apiKey: options.apiKey }),
+    // Left undefined, the SDK looks up credentials itself: a sign-in token in
+    // ANTHROPIC_AUTH_TOKEN would travel next to the key.
+    apiKey: apiKey ?? null,
+    authToken: null,
     ...(options.baseUrl ? { baseURL: options.baseUrl } : {}),
     // Default transport lifts undici's 300s header/body caps (see provider-fetch.ts).
     fetch: options.fetch ?? providerFetch,
     maxRetries: 0,
-    ...(isOAuth
+    ...(firstParty
       ? {
           defaultHeaders: {
-            "user-agent": userAgent,
-            "x-app": ANTHROPIC_OAUTH_X_APP,
+            "user-agent": KLEIO_USER_AGENT,
+            // Anthropic takes one credential per request. A gateway may need its own
+            // Authorization, set through ANTHROPIC_CUSTOM_HEADERS.
+            ...(isDirectAnthropicApi(options.baseUrl) ? { authorization: null } : {}),
           },
         }
       : {}),
@@ -241,15 +237,14 @@ export async function prewarmAnthropicCache(options: {
   tools?: StreamOptions["tools"];
   serverTools?: StreamOptions["serverTools"];
   baseUrl?: string;
-  userAgent?: string;
   cacheRetention?: StreamOptions["cacheRetention"];
   signal?: AbortSignal;
 }): Promise<void> {
   try {
     const client = createClient({
+      provider: "anthropic",
       apiKey: options.apiKey,
       baseUrl: options.baseUrl,
-      userAgent: options.userAgent,
     } as StreamOptions);
     const cacheControl = toAnthropicCacheControl(options.cacheRetention ?? "long", options.baseUrl);
     const { system, messages } = toAnthropicMessages(
@@ -259,16 +254,6 @@ export async function prewarmAnthropicCache(options: {
       ],
       cacheControl,
     );
-    const isOAuth = options.apiKey.startsWith("sk-ant-oat");
-    const fullSystem = isOAuth
-      ? [
-          {
-            type: "text" as const,
-            text: "You are Claude Code, Anthropic's official CLI for Claude.",
-          },
-          ...(system ?? []),
-        ]
-      : system;
     const tools = options.tools?.length
       ? toAnthropicTools(options.tools, {
           cacheControl,
@@ -282,7 +267,7 @@ export async function prewarmAnthropicCache(options: {
         model: options.model,
         max_tokens: 1,
         messages,
-        ...(fullSystem ? { system: fullSystem as Anthropic.MessageCreateParams["system"] } : {}),
+        ...(system ? { system: system as Anthropic.MessageCreateParams["system"] } : {}),
         ...(tools
           ? {
               tools: [
@@ -294,17 +279,11 @@ export async function prewarmAnthropicCache(options: {
       } as Anthropic.MessageCreateParamsNonStreaming,
       {
         signal: options.signal ?? undefined,
-        ...(() => {
-          // Mirror runStream's beta headers for the parts that affect caching:
-          // OAuth identity betas + the extended-cache-ttl beta, without which a
-          // 1-h pre-warm silently writes a 5-min cache and expires before the
-          // user's first turn.
-          const betas = [
-            ...(isOAuth ? ["claude-code-20250219", "oauth-2025-04-20"] : []),
-            ...(cacheControl?.ttl === "1h" ? ["extended-cache-ttl-2025-04-11"] : []),
-          ];
-          return betas.length ? { headers: { "anthropic-beta": betas.join(",") } } : {};
-        })(),
+        // Mirrors runStream: without this beta a 1-h pre-warm silently writes a
+        // 5-min cache, which expires before the user's first turn.
+        ...(cacheControl?.ttl === "1h"
+          ? { headers: { "anthropic-beta": "extended-cache-ttl-2025-04-11" } }
+          : {}),
       },
     );
   } catch {
@@ -318,7 +297,6 @@ export function streamAnthropic(options: StreamOptions): StreamResult {
 
 async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, StreamResponse> {
   const client = createClient(options);
-  const isOAuth = isAnthropicOAuth(options.apiKey);
   // Prewarm uses a single non-streaming request: the stream flag is not part of
   // the prompt-cache key, and a 1-token response needs no incremental events.
   const useStreaming = options.streaming !== false && !options.prewarm;
@@ -342,7 +320,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     options.provider === "anthropic" && /^(?:claude-)?(?:opus|sonnet)-5[-.]6$/.test(options.model);
   // Compaction and tool changes can invalidate individual signed blocks in a resumed chat.
   const bindThinking = isClaude56 && isDirectAnthropicApi(options.baseUrl);
-  const { system: rawSystem, messages } = toAnthropicMessages(downgradedMessages, cacheControl, {
+  const { system, messages } = toAnthropicMessages(downgradedMessages, cacheControl, {
     fallbackBlocks: useServerFallback,
     allowUnsignedThinking: isM4,
   });
@@ -353,17 +331,6 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     options.speed === "fast" &&
     options.provider === "anthropic" &&
     isDirectAnthropicApi(options.baseUrl);
-
-  // OAuth tokens require Claude Code identity in the system prompt
-  const system = isOAuth
-    ? [
-        {
-          type: "text" as const,
-          text: ANTHROPIC_OAUTH_SYSTEM_IDENTITY,
-        },
-        ...(rawSystem ?? []),
-      ]
-    : rawSystem;
 
   let maxTokens = options.maxTokens ?? 4096;
   let thinking: Anthropic.ThinkingConfigParam | undefined;
@@ -473,7 +440,6 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
   const hasAdaptiveThinking = isM4 || isAdaptiveThinkingModel(options.model);
 
   const betaHeaders = [
-    ...(isOAuth ? ["claude-code-20250219", "oauth-2025-04-20"] : []),
     ...(options.compaction ? ["compact-2026-01-12"] : []),
     ...(options.clearToolUses ? ["context-management-2025-06-27"] : []),
     // Eager tool-input streaming beta — opt-in only (see
@@ -589,7 +555,7 @@ async function* runStream(options: StreamOptions): AsyncGenerator<StreamEvent, S
     // helper. The helper starts its request immediately; if Anthropic rejects the
     // request before our async iterator attaches listeners, its iterator can miss
     // the already-emitted error/end event and wait forever. That surfaced as the
-    // CLI sitting on "Working..." when an OAuth account ran out of usage.
+    // CLI sitting on "Working..." when an account ran out of usage.
     const onActivity = options.onTransportActivity;
     const streamClient = onActivity
       ? client.withOptions({ fetch: withBodyActivity(options.fetch ?? providerFetch, onActivity) })
@@ -1030,8 +996,8 @@ function readFastModeRejection(
 }
 
 /**
- * Read Anthropic's unified rate-limit headers — the subscription (OAuth) quota
- * signal. `anthropic-ratelimit-unified-status: rejected` means the usage window
+ * Read Anthropic's unified rate-limit headers.
+ * `anthropic-ratelimit-unified-status: rejected` means the usage window
  * is spent (not a transient per-minute throttle); `-reset` is the unix-seconds
  * reset time. Works against a web `Headers` object or a plain header record.
  */
@@ -1101,12 +1067,11 @@ function toError(
         ? `${bodyType}: ${bodyMessage}`
         : (bodyMessage ?? fallbackMessage);
 
-    // Fast mode on a Claude subscription bills usage credits only. When it
-    // can't, Anthropic answers 429 with a generic body and the real reason in
+    // Fast mode bills usage credits. When it can't, Anthropic answers 429 with a generic body and the real reason in
     // the overage-disabled-reason header (no credits, credits off, spend cap,
     // org policy). It also carries a far-off unified reset, so it must be read
-    // before the plan-limit check below or it shows as "usage limit reached".
-    // The header can also accompany plain plan-limit 429s, so only trust it on
+    // before the usage-window check below or it shows as "usage limit reached".
+    // The header can also accompany plain usage-limit 429s, so only trust it on
     // a fast request; the body wording is fast-mode specific either way.
     const fastRejection = readFastModeRejection(err, message, context?.fastMode === true);
     if (fastRejection) {
@@ -1118,9 +1083,9 @@ function toError(
       });
     }
 
-    // Subscription (OAuth) usage-window exhaustion. Anthropic returns 429 with
+    // Usage-window exhaustion. Anthropic returns 429 with
     // the unified rate-limit headers; a "rejected" status — or a reset stamp
-    // meaningfully in the future — means the plan's usage is spent, not a
+    // meaningfully in the future — means the window's usage is spent, not a
     // transient per-minute throttle. Stamp a canonical message so downstream
     // retry logic stops instead of burning minutes retrying.
     if (err.status === 429) {

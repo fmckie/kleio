@@ -349,6 +349,8 @@ export interface AgentOptions {
     apiKey: string;
     accountId?: string;
     projectId?: string;
+    /** Present when the endpoint belongs to this key; `undefined` is the provider's own. */
+    baseUrl?: string | undefined;
   }>;
   baseUrl?: string;
   signal?: AbortSignal;
@@ -359,8 +361,6 @@ export interface AgentOptions {
   onContextPrepared?: StreamOptions["onContextPrepared"];
   /** Stable per-session cache routing key for providers that support it. */
   promptCacheKey?: StreamOptions["promptCacheKey"];
-  /** Override the User-Agent sent with OAuth-authenticated Anthropic requests. */
-  userAgent?: StreamOptions["userAgent"];
   /** Extra HTTP headers attached to every model request (e.g. Kimi For Coding
    *  client-identity headers). Merged into the underlying SDK default headers. */
   defaultHeaders?: StreamOptions["defaultHeaders"];

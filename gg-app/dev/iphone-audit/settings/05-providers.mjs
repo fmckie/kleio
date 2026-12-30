@@ -9,12 +9,11 @@ const xaiGuide = [
   { method: "apikey", label: "xAI API key", billing: "Pay per token, billed on console.x.ai.", when: "Choose this for metered use, or as a fallback when the plan runs out." },
 ];
 const claudeGuide = [
-  { method: "oauth", label: "Sign in with Claude", billing: "Uses your Claude Pro or Max plan.", when: "Choose this if you already pay for Claude." },
-  { method: "apikey", label: "Anthropic API key", billing: "Pay per token, billed on console.anthropic.com.", when: "Covers you when the plan's window runs out." },
+  { method: "apikey", label: "Anthropic API key", billing: "Anthropic bills this key per token on your Claude Console account, separately from any Claude plan.", when: "" },
 ];
 const note = "With both connected, your subscription is used first; the API key takes over while its usage window is spent.";
 const mixed = providersMixed.map((p) =>
-  p.value === "xai" ? { ...p, methodGuidance: xaiGuide, priorityNote: note } : p.value === "anthropic" ? { ...p, activeMethod: "oauth", methodGuidance: claudeGuide, priorityNote: note } : p,
+  p.value === "xai" ? { ...p, methodGuidance: xaiGuide, priorityNote: note } : p.value === "anthropic" ? { ...p, methodGuidance: claudeGuide } : p,
 );
 const common = { agent_hf_pull_status: { active: null }, agent_hf_search: { models: [] }, agent_auth_oauth_start: null, app_auth_apikey: null };
 
