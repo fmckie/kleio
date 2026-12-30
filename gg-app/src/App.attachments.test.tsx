@@ -36,6 +36,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearMocks();
+  // What the closed app still asks for is never answered.
+  mockWindows("main");
+  mockIPC(() => new Promise(() => {}));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();

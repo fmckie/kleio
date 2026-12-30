@@ -1,7 +1,7 @@
 // What you were writing, kept on this device for each chat: leaving a chat, closing the app or
 // iOS ending it in the background doesn't lose it. Sent or cleared, it's gone.
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { localStorageOrNull } from "../app-entry-view";
 
 const STORE = "kleio.drafts";
@@ -51,7 +51,8 @@ export function useKeptDraft(
   restore: (kept: string) => void,
 ): () => void {
   const latest = useRef({ text, restore });
-  useEffect(() => {
+  // Layout effects: a later one could undo a send pressed as soon as the kept words are shown.
+  useLayoutEffect(() => {
     if (key === null) return;
     const kept = keptDraft(key);
     if (kept && !latest.current.text.trim()) latest.current.restore(kept);
@@ -69,7 +70,7 @@ export function useKeptDraft(
     };
   }, [key]);
   // After the effect above, so its goodbye still sees what was in this chat's box.
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { text, restore };
     if (key === null) return;
     const timer = setTimeout(() => keepDraft(key, text), 300);

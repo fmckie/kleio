@@ -16,6 +16,9 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   clearMocks();
+  // What the closed app still asks for is never answered.
+  mockWindows("main");
+  mockIPC(() => new Promise(() => {}));
   localStorage.clear();
   if (scrollToDescriptor)
     Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
