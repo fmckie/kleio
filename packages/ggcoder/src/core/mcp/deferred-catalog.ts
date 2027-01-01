@@ -39,18 +39,23 @@ function wordsMatch(a: string, b: string): boolean {
  */
 export class DeferredToolCatalog {
   private byName = new Map<string, AgentTool>();
+  /** Tools already handed out, still searched so asking again finds them, not a stand-in. */
+  private loaded = new Map<string, AgentTool>();
 
   constructor(private readonly limits: ContextLimits = CONTEXT_LIMITS) {}
 
   add(tools: AgentTool[]): void {
-    for (const tool of tools)
-      this.byName.set(tool.name, clampMcpToolDescription(tool, this.limits));
+    for (const tool of tools) {
+      // A loaded tool whose server connects late must not become loadable twice.
+      const held = this.loaded.has(tool.name) ? this.loaded : this.byName;
+      held.set(tool.name, clampMcpToolDescription(tool, this.limits));
+    }
   }
 
   /** Remove tools (e.g. when their MCP server is reloaded/removed). */
   removeWhere(predicate: (name: string) => boolean): void {
-    for (const name of [...this.byName.keys()]) {
-      if (predicate(name)) this.byName.delete(name);
+    for (const held of [this.byName, this.loaded]) {
+      for (const name of [...held.keys()]) if (predicate(name)) held.delete(name);
     }
   }
 
@@ -82,7 +87,7 @@ export class DeferredToolCatalog {
     const words = [...new Set(tokenize(query))];
     if (words.length === 0) return [];
     const scored: { tool: AgentTool; score: number }[] = [];
-    for (const tool of this.byName.values()) {
+    for (const tool of [...this.byName.values(), ...this.loaded.values()]) {
       const nameWords = tokenize(tool.name);
       const descWords = new Set(tokenize(tool.description));
       let score = 0;
@@ -95,10 +100,11 @@ export class DeferredToolCatalog {
     if (scored.length === 0) return [];
     scored.sort((a, b) => b.score - a.score);
     const floor = scored[0]!.score * 0.75;
-    return scored
-      .filter((s) => s.score >= floor)
-      .slice(0, limit)
-      .map((s) => s.tool);
+    const near = scored.filter((s) => s.score >= floor).map((s) => s.tool);
+    // Limited apart, so loaded tools never crowd out ones still waiting.
+    return [this.byName, this.loaded].flatMap((held) =>
+      near.filter((tool) => held.has(tool.name)).slice(0, limit),
+    );
   }
 
   /** Remove the named tools from the catalog and return them for activation. */
@@ -108,6 +114,7 @@ export class DeferredToolCatalog {
       const tool = this.byName.get(name);
       if (tool) {
         this.byName.delete(name);
+        this.loaded.set(name, tool);
         promoted.push(tool);
       }
     }

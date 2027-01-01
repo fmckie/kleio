@@ -59,6 +59,11 @@ export class McpToolRegistry {
     return this.catalog?.promote(names) ?? [];
   }
 
+  /** Names still held for tool_search, cached stubs included. */
+  waitingToolNames(): string[] {
+    return this.catalog?.names() ?? [];
+  }
+
   // Cached stubs can be promoted before the server has actually connected.
   liveToolNames(): string[] {
     return [...this.liveTools.keys()];

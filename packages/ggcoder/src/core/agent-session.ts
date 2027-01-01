@@ -810,6 +810,8 @@ export class AgentSession {
   private agentPrompt?: string;
   /** Stable prompt prefix retained separately from the volatile uncached tail. */
   private baseSystemPrompt = "";
+  /** Tool lists the prompt tail last described; see {@link describeTools}. */
+  private describedTools?: { lists: SessionToolInventory; offered: string };
   /**
    * Project languages whose verify commands are in the standard prompt.
    * Only ever grows within a session (same policy as the terminal UI): a
@@ -4155,6 +4157,7 @@ export class AgentSession {
    * context, return contract and Environment), or the standard prompt.
    */
   private async buildBasePrompt(planMode: boolean, approvedPlanPath?: string): Promise<string> {
+    this.describedTools = undefined;
     if (this.customSystemPrompt) return this.customSystemPrompt;
     // Listed once: a rebuild (plan mode, /add-dir, compaction) must not churn the
     // prompt as the agent adds files.
@@ -4301,16 +4304,33 @@ export class AgentSession {
     const orchestration = this.orchestrationPolicyTail();
     if (orchestration) tailParts.push(orchestration);
     if (this.opts.getSystemPromptTail) {
-      const active = disableTools ? [] : this.tools.map((tool) => tool.name);
-      const hostTail = this.opts.getSystemPromptTail({
-        active,
-        deferred: disableTools ? [] : this.deferredToolNamesForPrompt(active),
-        mcp: disableTools ? [] : this.mcp.liveToolNames(),
-      });
+      const hostTail = this.opts.getSystemPromptTail(
+        disableTools ? { active: [], deferred: [], mcp: [] } : this.describeTools(),
+      );
       if (hostTail) tailParts.push(hostTail);
     }
     if (tailParts.length === 0) return basePrompt;
     return `${basePrompt}\n\n<!-- uncached -->\n${tailParts.join("\n\n")}`;
+  }
+
+  /**
+   * Tool lists for the host's prompt tail. That text precedes the conversation,
+   * so any change to it re-sends every message. Loading a tool only moves its
+   * name between lists and the request carries its schema either way, so the
+   * last lists stand until a tool is added or removed or the prompt is rebuilt.
+   */
+  private describeTools(): SessionToolInventory {
+    const active = this.tools.map((tool) => tool.name);
+    const mcp = this.mcp.liveToolNames();
+    const names = new Set([...active, ...this.mcp.waitingToolNames()]);
+    const offered = JSON.stringify([[...names].sort(), [...mcp].sort()]);
+    const last = this.describedTools;
+    if (last?.offered === offered && last.lists.active.every((name) => active.includes(name))) {
+      return last.lists;
+    }
+    const lists = { active, deferred: this.deferredToolNamesForPrompt(active), mcp };
+    this.describedTools = { lists, offered };
+    return lists;
   }
 
   /**

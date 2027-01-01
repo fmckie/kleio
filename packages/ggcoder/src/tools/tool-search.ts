@@ -66,20 +66,20 @@ export function createToolSearchTool(
           `Raise the contextLimits.mcpToolSchemaBytes setting if this tool is trusted.`
         );
       }
-      const promoted = catalog.promote(promotable.map((t) => t.name));
-      onPromote(promoted);
+      // Matches that are loaded already stay as they are and are reported again.
+      onPromote(catalog.promote(promotable.map((t) => t.name)));
 
       const unavailable = new Map<string, CachedToolResolution>();
       if (resolveCached) {
         const settled = await Promise.all(
-          promoted.map(async (tool) => [tool.name, await resolveCached(tool.name)] as const),
+          promotable.map(async (tool) => [tool.name, await resolveCached(tool.name)] as const),
         );
         for (const [name, resolution] of settled) {
           if (resolution && !resolution.ok) unavailable.set(name, resolution);
         }
       }
 
-      const available = promoted.filter((tool) => !unavailable.has(tool.name));
+      const available = promotable.filter((tool) => !unavailable.has(tool.name));
       const failures = [...unavailable].map(
         ([name, resolution]) =>
           `- ${name}: MCP server "${resolution.serverName}" did not connect (${resolution.error ?? "unknown error"}).`,

@@ -180,4 +180,62 @@ describe("tool_search", () => {
     expect(catalog.search("debugger").map((t) => t.name)).toEqual(["debug"]);
     expect(catalog.search("nothing relevant here")).toEqual([]);
   });
+
+  it("finds a loaded tool again instead of denying it or loading a stand-in", async () => {
+    const catalog = new DeferredToolCatalog();
+    catalog.add([
+      stub("mcp__notes__create", "Notes: create"),
+      stub("mcp__notes__archive", "Notes: archive"),
+    ]);
+    const loaded: string[] = [];
+    const tool = createToolSearchTool(catalog, (tools) => loaded.push(...tools.map((t) => t.name)));
+    for (const query of ["notes create", "mcp__notes__create", "create"]) {
+      expect(await search(tool, query)).toBe(
+        "1 tool(s) now available:\n- mcp__notes__create: Notes: create",
+      );
+    }
+    expect(loaded).toEqual(["mcp__notes__create"]);
+    // A tool still waiting is never hidden by an equally good loaded one.
+    expect(await search(tool, "notes")).toContain("mcp__notes__archive");
+    expect(loaded).toEqual(["mcp__notes__create", "mcp__notes__archive"]);
+  });
+
+  it("keeps offering the next matches when the first ones are loaded", async () => {
+    const catalog = new DeferredToolCatalog();
+    catalog.add(Array.from({ length: 7 }, (_, i) => stub(`mcp__notes__n${i}`, "Notes")));
+    const loaded: string[] = [];
+    const tool = createToolSearchTool(catalog, (tools) => loaded.push(...tools.map((t) => t.name)));
+    await search(tool, "notes");
+    expect(loaded).toHaveLength(5);
+    await search(tool, "notes");
+    expect(new Set(loaded).size).toBe(7);
+    expect(loaded).toHaveLength(7);
+  });
+
+  it("never loads a tool twice when its server connects late, and forgets removed ones", async () => {
+    const catalog = new DeferredToolCatalog();
+    catalog.add([stub("mcp__notes__create", "Notes: create")]);
+    const loaded: string[] = [];
+    const tool = createToolSearchTool(catalog, (tools) => loaded.push(...tools.map((t) => t.name)));
+    await search(tool, "notes create");
+    catalog.add([stub("mcp__notes__create", "Notes: create")]);
+    await search(tool, "notes create");
+    expect(loaded).toEqual(["mcp__notes__create"]);
+    expect(catalog.names()).toEqual([]);
+    catalog.removeWhere((name) => name.startsWith("mcp__"));
+    expect(await search(tool, "notes create")).toContain("No tools matched");
+  });
+
+  it("still reports an unreachable tool as unreachable when it is searched for again", async () => {
+    const catalog = new DeferredToolCatalog();
+    catalog.add([stub("mcp__notes__create", "Notes: create")]);
+    const tool = createToolSearchTool(
+      catalog,
+      () => {},
+      async () => ({ serverName: "notes", ok: false, error: "spawn ENOENT" }),
+    );
+    const first = await search(tool, "notes create");
+    expect(first).toContain("No usable tools matched");
+    expect(await search(tool, "notes create")).toBe(first);
+  });
 });
