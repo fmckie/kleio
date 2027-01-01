@@ -19,7 +19,7 @@ export const KLEIO_FEATURES: readonly KleioFeature[] = [
   {
     id: "chat",
     line: "Chat (here): answers, sourced research, writing and plans, from documents and photos too. Makes files, and images with OpenAI connected.",
-    more: "Chat has three kinds: General, Research (sourced reports) and Therapist. Attach files and up to 100 MB of images per message, dictate instead of typing, and queue follow-ups while a reply runs. Past chats can be found, resumed or exported. `/schedule <prompt> | 15m` repeats a prompt.",
+    more: "Chat has three kinds: General, Research (sourced reports) and Therapist. Attach up to 100 MB of files and images per message, dictate instead of typing, and queue follow-ups while a reply runs. Past chats can be found, resumed or exported. `/schedule <prompt> | 15m` repeats a prompt.",
     covers: ["chat", "prompts", "files"],
   },
   {

@@ -121,28 +121,27 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 describe("composer attachments", () => {
-  it("accepts 100 decimal MB of photos in one message but not one byte more", () => {
+  it("accepts 100 decimal MB in one message, photos or files, but not one byte more", () => {
     const photo = { ...image, data: "A".repeat(13_333_334) + "==" };
-    const photos = Array<PendingAttachment>(10).fill(photo);
-    expect(attachments.oversizedAttachmentsMessage(photos)).toBeNull();
-    expect(
-      attachments.oversizedAttachmentsMessage([...photos, { ...image, data: "AA==" }]),
-    ).toContain("up to 100 MB");
+    const file = {
+      ...photo,
+      kind: "file" as const,
+      name: "scan.pdf",
+      mediaType: "application/pdf",
+    };
+    const video = { ...photo, kind: "video" as const, name: "clip.mp4", mediaType: "video/mp4" };
+    for (const one of [photo, file, video]) {
+      const full = Array<PendingAttachment>(10).fill(one);
+      expect(attachments.oversizedAttachmentsMessage(full)).toBeNull();
+      expect(
+        attachments.oversizedAttachmentsMessage([...full, { ...image, data: "AA==" }]),
+      ).toContain("up to 100 MB");
+    }
   });
 
-  it("recognizes HEIC photos with no browser MIME type and keeps the non-image limit", async () => {
+  it("recognizes HEIC photos with no browser MIME type", async () => {
     const photo = await attachments.fileToPending(new File(["photo"], "IMG_5015.HEIC"));
     expect(photo).toMatchObject({ kind: "image", mediaType: "image/heic" });
-    const file = { ...image, kind: "file" as const, name: "notes.txt", mediaType: "text/plain" };
-    expect(
-      attachments.oversizedAttachmentsMessage([photo, { ...file, data: "A".repeat(8_000_000) }]),
-    ).toBeNull();
-    expect(
-      attachments.oversizedAttachmentsMessage([
-        photo,
-        { ...file, data: "A".repeat(8_000_000) + "AA==" },
-      ]),
-    ).toContain("up to 6 MB of non-image files");
   });
 
   it("reads and sends a pasted screenshot on the first click", async () => {

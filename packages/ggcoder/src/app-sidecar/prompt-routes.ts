@@ -18,18 +18,15 @@ import type http from "node:http";
 // 100 MB becomes 133,333,336 base64 bytes; 128 MiB leaves room for JSON and text.
 const PROMPT_BODY_MAX = 128 * 1024 * 1024;
 
-function promptFits(raw: string, attachments: AppAttachment[], checked = attachments): boolean {
-  let remaining = Buffer.byteLength(raw);
+/** Attachments get 100 decimal MB between them; everything else keeps the ordinary body cap. */
+function promptFits(raw: string, attachments: AppAttachment[]): boolean {
+  let rest = Buffer.byteLength(raw);
   let total = 0;
-  let nonImages = 0;
-  for (const [i, a] of attachments.entries()) {
-    const bytes = Buffer.byteLength(a.data, "base64");
-    total += bytes;
-    if (checked[i]?.kind === "image" && a.mediaType.startsWith("image/"))
-      remaining -= a.data.length;
-    else nonImages += bytes;
+  for (const { data } of attachments) {
+    total += Buffer.byteLength(data, "base64");
+    rest -= data.length;
   }
-  return total <= 100_000_000 && nonImages <= 6_000_000 && remaining <= MAX_HTTP_BODY_BYTES;
+  return total <= 100_000_000 && rest <= MAX_HTTP_BODY_BYTES;
 }
 
 export function handlePromptRoutes(
@@ -145,7 +142,7 @@ export function handlePromptRoutes(
           json(res, 400, { error: "empty prompt" });
           return;
         }
-        // Charge undecodable images as files before saving anything or accepting the turn.
+        // Shrink images for the model before saving anything or accepting the turn.
         let previews: AppAttachment[] = [];
         if (attachments.length) {
           try {
@@ -153,10 +150,6 @@ export function handlePromptRoutes(
           } catch (error) {
             if (error instanceof RangeError) json(res, 413, { error: "too many images" });
             else json(res, 400, { error: "could not prepare images" });
-            return;
-          }
-          if (!promptFits(raw, attachments, previews)) {
-            json(res, 413, { error: "request body too large" });
             return;
           }
         }

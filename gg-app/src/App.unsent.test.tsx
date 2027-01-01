@@ -91,8 +91,8 @@ describe("composer attachments", () => {
   it("refuses attachments too large for one message and keeps the draft", async () => {
     const { input, sends } = await setup();
     fireEvent.change(input, { target: { value: "Transcribe this recording" } });
-    // Over the 6 MB of attachments one message can carry.
-    const recording = new File([new Uint8Array(6_500_000)], "Pearscroft Road.m4a", {
+    // Over the 100 MB of attachments one message can carry.
+    const recording = new File([new Uint8Array(100_500_000)], "Pearscroft Road.m4a", {
       type: "audio/mp4",
     });
     fireEvent.paste(input, { clipboardData: { files: [recording] } });
@@ -101,7 +101,7 @@ describe("composer attachments", () => {
     fireEvent.click(screen.getByTitle("Send"));
 
     expect(notifications.toast).toHaveBeenCalledWith(
-      "Pearscroft Road.m4a is too large to send (6.5 MB; a message can carry up to 6 MB). " +
+      "Pearscroft Road.m4a is too large to send (100.5 MB; a message can carry up to 100 MB). " +
         "Remove it and mention the file's path in your message instead.",
       "error",
     );

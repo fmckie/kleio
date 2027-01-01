@@ -1797,7 +1797,7 @@ export function createHost(options: HostOptions): Host {
   // ------------------------------------------------------------------ proxy
 
   const PROXY_BODY_MAX = 8 * 1024 * 1024;
-  // Match the sidecar's /prompt envelope for 100 decimal MB of base64-encoded images.
+  // Match the sidecar's /prompt envelope for 100 decimal MB of base64-encoded attachments.
   const PROMPT_BODY_MAX = 128 * 1024 * 1024;
 
   /** Note a new session's mode and cwd from its POST /session request. */

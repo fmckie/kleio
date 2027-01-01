@@ -45,7 +45,7 @@ function post(
 
 const image = { kind: "image", mediaType: "image/png", name: "photo.png" } as const;
 
-describe("POST /prompt image budget", () => {
+describe("POST /prompt attachments", () => {
   it("fits the whole batch into the model budget and keeps every original", async () => {
     const queue = vi.fn((_text: string, _files: Saved[]) => 1);
     const original = await sharp(randomBytes(1024 * 1024 * 3), {
@@ -70,25 +70,34 @@ describe("POST /prompt image budget", () => {
     }
   }, 15_000);
 
-  it("rejects disguised files, including mixed batches, before saving or queueing", async () => {
-    const queue = vi.fn(() => 1);
-    const data = "A".repeat(MAX_HTTP_BODY_BYTES);
-    expect(await post({ text: data }, queue)).toBe(413);
-    expect(await post({ attachments: [{ ...image, kind: "file", data }] }, queue)).toBe(413);
-    expect(await post({ attachments: [{ ...image, data }] }, queue)).toBe(413);
-    expect(
-      await post(
-        {
-          attachments: [
-            { ...image, data: "A".repeat(8_000_000) },
-            { ...image, kind: "file", data: "AA==" },
-          ],
-        },
-        queue,
-      ),
-    ).toBe(413);
+  it("takes 100 decimal MB of files, saves them whole and refuses one byte more", async () => {
+    const queue = vi.fn((_text: string, _files: Saved[]) => 1);
+    const file = { ...image, kind: "file", name: "scan.pdf", mediaType: "application/pdf" };
+    // 100,000,000 bytes exactly: base64 of 3n + 1 bytes ends in "==".
+    const full = { ...file, data: "A".repeat(133_333_334) + "==" };
+    expect(await post({ attachments: [full, { ...file, data: "AA==" }] }, queue)).toBe(413);
     expect(queue).not.toHaveBeenCalled();
     expect(await fs.readdir(cwd)).toEqual([]);
+
+    expect(await post({ text: "Read this", attachments: [full] }, queue)).toBe(202);
+    const [saved] = queue.mock.calls[0]![1];
+    expect(saved!.kind).toBe("file");
+    expect((await fs.stat(saved!.path)).size).toBe(100_000_000);
+  }, 30_000);
+
+  it("keeps the ordinary cap on a message's words", async () => {
+    const queue = vi.fn(() => 1);
+    expect(await post({ text: "A".repeat(MAX_HTTP_BODY_BYTES) }, queue)).toBe(413);
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  it("saves an image it can't decode as a file", async () => {
+    const queue = vi.fn((_text: string, _files: Saved[]) => 1);
+    const data = "A".repeat(12_000_000);
+    expect(await post({ attachments: [{ ...image, data }] }, queue)).toBe(202);
+    const [saved] = queue.mock.calls[0]![1];
+    expect(saved!.kind).toBe("file");
+    expect((await fs.stat(saved!.path)).size).toBe(9_000_000);
   });
 
   it("transcodes even small HEIF containers to a native vision block", async () => {
