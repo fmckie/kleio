@@ -46,9 +46,8 @@ export function fileToPending(file: File): Promise<PendingAttachment> {
   });
 }
 
-// Decimal file bytes, before base64. Only images can use the larger message budget.
+// Decimal file bytes, before base64. Matches the sidecar's check in prompt-routes.ts.
 const MAX_ATTACHMENT_BYTES = 100_000_000;
-const MAX_NON_IMAGE_BYTES = 6_000_000;
 
 /** Size of the file behind an attachment's base64 `data`. */
 function attachmentBytes(a: Attachment): number {
@@ -59,20 +58,13 @@ function attachmentBytes(a: Attachment): number {
 /** Why these attachments can't go in one message, or null when they fit. The
  *  composer checks before sending, since an oversized message never arrives. */
 export function oversizedAttachmentsMessage(attachments: readonly Attachment[]): string | null {
-  const files = attachments.filter((a) => a.kind !== "image");
-  const fileBytes = files.reduce((sum, a) => sum + attachmentBytes(a), 0);
-  const filesTooLarge = fileBytes > MAX_NON_IMAGE_BYTES;
-  const over = filesTooLarge ? files : attachments;
-  const total = filesTooLarge
-    ? fileBytes
-    : attachments.reduce((sum, a) => sum + attachmentBytes(a), 0);
-  const limit = filesTooLarge ? MAX_NON_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
-  if (total <= limit) return null;
+  const total = attachments.reduce((sum, a) => sum + attachmentBytes(a), 0);
+  if (total <= MAX_ATTACHMENT_BYTES) return null;
   const sizes =
     `(${(total / 1_000_000).toFixed(1)} MB; ` +
-    `a message can carry up to ${limit / 1_000_000} MB${over.length < attachments.length ? " of non-image files" : ""})`;
-  const [only] = over;
-  return over.length === 1 && only
+    `a message can carry up to ${MAX_ATTACHMENT_BYTES / 1_000_000} MB)`;
+  const [only] = attachments;
+  return attachments.length === 1 && only
     ? `${only.name} is too large to send ${sizes}. ` +
         "Remove it and mention the file's path in your message instead."
     : `These attachments are too large to send together ${sizes}. ` +
