@@ -1,8 +1,17 @@
+import { createRequire } from "node:module";
 import path from "node:path";
+import type ts from "typescript";
 import { z } from "zod";
 import { readFileBounded } from "../../tools/operations.js";
 import { log } from "../logger.js";
 import { findProjectRoot, type LspServerSpec } from "./servers.js";
+
+const require = createRequire(import.meta.url);
+
+/** Loads TypeScript on first use. Not `import()`: that takes twice as long and cannot retry a failed load. */
+export function loadTypescript(): typeof ts {
+  return require("typescript") as typeof ts;
+}
 
 const referencesSchema = z.object({
   references: z.array(z.object({ path: z.string().min(1) })).min(1),
@@ -44,8 +53,7 @@ export async function findServerProjectRoot(
         const text = (await readFileBounded(configPath, MAX_CONFIG_BYTES)).toString("utf8");
         if (signal?.aborted) return nearest;
         // Lazy: plain/configless projects do not pay to load TypeScript's parser.
-        const { parseConfigFileTextToJson } = await import("typescript");
-        const parsed = parseConfigFileTextToJson(configPath, text);
+        const parsed = loadTypescript().parseConfigFileTextToJson(configPath, text);
         if (parsed.error) continue;
         const raw: unknown = parsed.config;
         const config = referencesSchema.safeParse(raw);

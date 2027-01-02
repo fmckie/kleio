@@ -11,7 +11,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { stageRoot } from "./kleio/stage.mjs";
@@ -106,6 +106,22 @@ function smokeTypescriptLanguageServer(node) {
     fail(`bundled TypeScript language server returned invalid version: ${version}`);
   }
   console.log(`smoke: bundled TypeScript language server starts cleanly (${version})`);
+}
+
+/** The engine loads TypeScript on first use, so a broken copy no longer stops it starting. */
+function smokeTypescriptOnDemand(node) {
+  const atLaunch = /(?:\bfrom|\bimport)\s*["']typescript["']/;
+  if (atLaunch.test(readFileSync(sidecar, "utf8")))
+    fail("the sidecar imports TypeScript at launch");
+  const probe = `
+    const require = process.getBuiltinModule("module").createRequire(${JSON.stringify(sidecar)});
+    const { config } = require("typescript").parseConfigFileTextToJson("tsconfig.json", "{/**/}");
+    console.log(JSON.stringify([config, require.resolve("typescript")]));`;
+  const [config, from] = JSON.parse(execFileSync(node, ["-e", probe], { encoding: "utf8" }));
+  const bundled = realpathSync(join(srcTauri, "sidecar", "node_modules", "typescript")) + sep;
+  if (!config || !from.startsWith(bundled))
+    fail(`TypeScript did not load from the bundle: ${from}`);
+  console.log("smoke: bundled TypeScript loads on demand, not at launch");
 }
 
 /** source_path also spawns a copied CLI that esbuild cannot discover. */
@@ -371,6 +387,7 @@ async function main() {
 
   if (layout) smokeMacLayout(node);
   smokeTypescriptLanguageServer(node);
+  smokeTypescriptOnDemand(node);
   smokeOpenSrc(node);
   smokeSandboxRuntime(node);
   smokeMotionBundle(node);
